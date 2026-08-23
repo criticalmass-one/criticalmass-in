@@ -72,4 +72,17 @@ final class SecurityConfigurationTest extends TestCase
 
         self::assertSame(5, $main['login_throttling']['max_attempts']);
     }
+
+    public function testEnvDistCarriesNoRealOAuthSecrets(): void
+    {
+        $env = (string) file_get_contents(self::PROJECT_DIR . '/.env.dist');
+
+        // Die bis 12/2026 hier veroeffentlichten Werte.
+        self::assertStringNotContainsString('62beb3cccb8b321cb6064d80d07e6517', $env);
+        self::assertStringNotContainsString('504d229c4c02cdbc4ff722cd6de647f2', $env);
+
+        foreach (['OAUTH_PASSPHRASE', 'OAUTH_ENCRYPTION_KEY'] as $name) {
+            self::assertMatchesRegularExpression(sprintf('/^%s=ChangeMeInEnvLocal$/m', $name), $env);
+        }
+    }
 }
