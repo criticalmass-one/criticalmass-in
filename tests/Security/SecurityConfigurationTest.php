@@ -85,4 +85,11 @@ final class SecurityConfigurationTest extends TestCase
             self::assertMatchesRegularExpression(sprintf('/^%s=ChangeMeInEnvLocal$/m', $name), $env);
         }
     }
+
+    public function testComposerRefusesPackagesWithKnownAdvisories(): void
+    {
+        $composer = json_decode((string) file_get_contents(self::PROJECT_DIR . '/composer.json'), true, flags: \JSON_THROW_ON_ERROR);
+
+        self::assertTrue($composer['config']['audit']['block-insecure'] ?? null);
+    }
 }
