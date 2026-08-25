@@ -45,10 +45,6 @@ class Board implements BoardInterface, RouteableInterface
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     protected ?string $slug = null;
 
-    public function __construct()
-    {
-    }
-
     public function getId(): ?int
     {
         return $this->id;
@@ -90,7 +86,7 @@ class Board implements BoardInterface, RouteableInterface
         return $this->enabled;
     }
 
-    public function setLastThread(?Thread $lastThread = null): BoardInterface
+    public function setLastThread(Thread $lastThread): BoardInterface
     {
         $this->lastThread = $lastThread;
 
@@ -114,16 +110,9 @@ class Board implements BoardInterface, RouteableInterface
         return $this->postNumber ?? 0;
     }
 
-    public function incPostNumber(int $amount = 1): BoardInterface
+    public function incPostNumber(): BoardInterface
     {
-        $this->postNumber = ($this->postNumber ?? 0) + $amount;
-
-        return $this;
-    }
-
-    public function decPostNumber(int $amount = 1): BoardInterface
-    {
-        $this->postNumber = max(0, ($this->postNumber ?? 0) - $amount);
+        ++$this->postNumber;
 
         return $this;
     }
@@ -143,13 +132,6 @@ class Board implements BoardInterface, RouteableInterface
     public function incThreadNumber(): BoardInterface
     {
         ++$this->threadNumber;
-
-        return $this;
-    }
-
-    public function decThreadNumber(): BoardInterface
-    {
-        $this->threadNumber = max(0, ($this->threadNumber ?? 0) - 1);
 
         return $this;
     }
