@@ -1909,12 +1909,6 @@ parameters:
 			path: src/Criticalmass/Timeline/Collector/CityCreatedCollector.php
 
 		-
-			message: '#^If condition is always true\.$#'
-			identifier: if.alwaysTrue
-			count: 1
-			path: src/Criticalmass/Timeline/Collector/CityCreatedCollector.php
-
-		-
 			message: '#^Method App\\Criticalmass\\Timeline\\Collector\\CityCreatedCollector\:\:convertGroupedEntities\(\) has parameter \$groupedEntities with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
