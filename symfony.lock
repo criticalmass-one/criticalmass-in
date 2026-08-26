@@ -162,6 +162,9 @@
             "config/packages/oneup_flysystem.yaml"
         ]
     },
+    "phpstan/phpstan": {
+        "version": "2.4.0"
+    },
     "phpunit/phpunit": {
         "version": "11.5",
         "recipe": {
@@ -368,6 +371,19 @@
             "assets/controllers/csrf_protection_controller.js",
             "assets/controllers/hello_controller.js",
             "assets/stimulus_bootstrap.js"
+        ]
+    },
+    "symfony/translation": {
+        "version": "8.1",
+        "recipe": {
+            "repo": "github.com/symfony/recipes",
+            "branch": "main",
+            "version": "6.3",
+            "ref": "620a1b84865ceb2ba304c8f8bf2a185fbf32a843"
+        },
+        "files": [
+            "config/packages/translation.yaml",
+            "translations/.gitignore"
         ]
     },
     "symfony/twig-bundle": {
