@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "38bf34d738712da1ab58070f1d96f62d",
+    "content-hash": "20f43d31bdf795c4e000b7c43f48bc88",
     "packages": [
         {
             "name": "adriangibbons/php-fit-file-analysis",
