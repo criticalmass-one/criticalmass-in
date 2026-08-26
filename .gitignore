@@ -83,12 +83,6 @@ docker
 ###< liip/imagine-bundle ###
 
 .yarnrc.yml
-
-
-###> phpstan/phpstan ###
-phpstan.neon
-###< phpstan/phpstan ###
-
 ###> phpunit ###
 .phpunit.cache/
 ###< phpunit ###
