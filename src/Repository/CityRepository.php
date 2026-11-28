@@ -355,8 +355,10 @@ class CityRepository extends ServiceEntityRepository
     {
         $builder = $this->createQueryBuilder('c');
 
+        // mainSlug per Fetch-Join, sonst laedt Doctrine den EAGER-Slug in einer zweiten Abfrage nach
         $builder
-            ->select('c')
+            ->select('c', 'ms')
+            ->leftJoin('c.mainSlug', 'ms')
             ->where($builder->expr()->eq('c.enabled', ':enabled'))
             ->andWhere($builder->expr()->gt('c.cityPopulation', 0))
             ->orderBy('c.cityPopulation', 'DESC')
