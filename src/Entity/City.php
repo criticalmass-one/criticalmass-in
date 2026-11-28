@@ -56,7 +56,9 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     protected ?Region $region = null;
 
     #[Routing\RouteParameter(name: 'citySlug')]
-    #[ORM\ManyToOne(targetEntity: 'CitySlug', inversedBy: 'city')]
+    // EAGER: Jede Stadt-URL braucht den Slug. Lazy lud Doctrine ihn je Stadt
+    // einzeln (Startseite 130 Abfragen, Suche 743); EAGER sammelt sie in einer.
+    #[ORM\ManyToOne(targetEntity: 'CitySlug', inversedBy: 'city', fetch: 'EAGER')]
     #[ORM\JoinColumn(name: 'main_slug_id', referencedColumnName: 'id')]
     #[Groups(['ride-list', 'ride-details'])]
     protected ?CitySlug $mainSlug = null;

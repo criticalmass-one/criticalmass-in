@@ -618,8 +618,10 @@ class RideRepository extends ServiceEntityRepository
     ): array {
         $builder = $this->createQueryBuilder('ride');
 
+        // Die Stadt gleich mitladen: Kalender und Karte brauchen sie fuer jede
+        // Tour, sonst laedt Doctrine jede Stadt einzeln nach.
         $builder
-            ->select('ride')
+            ->select('ride', 'city')
             ->join('ride.city', 'city')
             ->where($builder->expr()->eq('city.enabled', ':enabled'))
             ->setParameter('enabled', true);
