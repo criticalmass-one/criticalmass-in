@@ -78,7 +78,7 @@
                                 {% if photo.posts|length > 0 %}
                                     <span class="badge bg-danger position-absolute top-0 end-0 translate-middle-y">{{ photo.posts|length }}</span>
                                 {% endif %}
-                                <img class="img-fluid rounded shadow-sm"
+                                <img loading="lazy" class="img-fluid rounded shadow-sm"
                                      src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}"/>
                             </a>
                         </div>
