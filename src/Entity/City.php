@@ -42,7 +42,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[DataQuery\Sortable]
     protected ?int $id = null;
 
-    #[ORM\ManyToOne(targetEntity: 'User', inversedBy: 'cities')]
+    #[ORM\ManyToOne(targetEntity: 'User')]
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id')]
     #[Ignore]
     protected ?User $user = null;

@@ -33,7 +33,7 @@ class Post
     #[Ignore]
     protected Collection $children;
 
-    #[ORM\ManyToOne(targetEntity: 'User', inversedBy: 'posts')]
+    #[ORM\ManyToOne(targetEntity: 'User')]
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id')]
     #[Groups(['post-list'])]
     protected ?User $user = null;
@@ -50,7 +50,7 @@ class Post
     #[Ignore]
     protected ?City $city = null;
 
-    #[ORM\ManyToOne(targetEntity: 'Thread', inversedBy: 'posts')]
+    #[ORM\ManyToOne(targetEntity: 'Thread')]
     #[ORM\JoinColumn(name: 'thread_id', referencedColumnName: 'id')]
     #[Ignore]
     protected ?Thread $thread = null;
