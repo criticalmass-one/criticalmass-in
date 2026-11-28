@@ -28,12 +28,22 @@ class CityListController extends AbstractController
 
         // Eingeschlafene Staedte bleiben erreichbar, stehen aber nicht mehr
         // gleichrangig neben denen, in denen gefahren wird.
-        foreach ($cityRepository->findEnabledCities() as $city) {
+        // Je Stadt einzeln gefragt waren das bei gut 700 Staedten ueber 2.000
+        // Abfragen und zwei Sekunden Antwortzeit; jetzt sind es vier. Die
+        // Staedte zuerst, damit Touren und Zyklen auf geladene Staedte zeigen.
+        $cities = $cityRepository->findEnabledCitiesWithMainSlug();
+        $currentRides = $rideRepository->findCurrentRidesIndexedByCityId();
+        $cycles = $cityCycleRepository->findValidIndexedByCityId($now);
+        $rideCounts = $rideRepository->countRidesIndexedByCityId();
+
+        foreach ($cities as $city) {
+            $cityId = $city->getId();
+
             $model = new CityListModel(
                 $city,
-                $rideRepository->findCurrentRideForCity($city),
-                $cityCycleRepository->findByCity($city, $now, $now),
-                $rideRepository->countRidesByCity($city),
+                $currentRides[$cityId] ?? null,
+                $cycles[$cityId] ?? [],
+                $rideCounts[$cityId] ?? 0,
             );
 
             if ($city->isInactive()) {
