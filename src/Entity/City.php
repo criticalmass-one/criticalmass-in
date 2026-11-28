@@ -202,7 +202,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[Ignore]
     protected int $colorBlue = 0;
 
-    #[ORM\ManyToOne(targetEntity: 'Thread', inversedBy: 'cities')]
+    #[ORM\ManyToOne(targetEntity: 'Thread')]
     #[ORM\JoinColumn(name: 'lastthread_id', referencedColumnName: 'id')]
     #[Ignore]
     protected ?Thread $lastThread = null;
