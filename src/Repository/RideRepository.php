@@ -717,6 +717,46 @@ class RideRepository extends ServiceEntityRepository
         return $query->getResult();
     }
 
+    /**
+     * Laedt fuer /api/ride?extended=true Stadt (samt slugs), Zyklus und Beitraege
+     * aller Touren gesammelt, statt sie beim Serialisieren je Tour einzeln zu holen.
+     *
+     * tracks, subrides, photos und socialNetworkProfiles bleiben bewusst lazy: ohne
+     * #[OrderBy] liefert PostgreSQL sie in physischer Reihenfolge (ctid), die bei
+     * einem Teil der Touren nicht der id-Reihenfolge entspricht. Ein Vorabladen
+     * wuerde die Reihenfolge im JSON veraendern.
+     *
+     * @param array<Ride> $rides
+     */
+    public function prefetchExtendedListAssociations(array $rides): void
+    {
+        if ([] === $rides) {
+            return;
+        }
+
+        // Ergebnisse werden verworfen: der Hydrator initialisiert Proxys und
+        // Collections der bereits verwalteten Touren.
+        $this->createQueryBuilder('r')
+            ->select('r', 'c', 'cs', 'cy')
+            ->leftJoin('r.city', 'c')
+            ->leftJoin('c.slugs', 'cs')
+            ->leftJoin('r.cycle', 'cy')
+            ->where('r IN (:rides)')
+            ->setParameter('rides', $rides)
+            ->orderBy('cs.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        $this->createQueryBuilder('r')
+            ->select('r', 'p')
+            ->leftJoin('r.posts', 'p')
+            ->where('r IN (:rides)')
+            ->setParameter('rides', $rides)
+            ->orderBy('p.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function findRidesInRegionInInterval(
         Region $region,
         ?\DateTime $startDateTime = null,
@@ -758,6 +798,11 @@ class RideRepository extends ServiceEntityRepository
 
         $builder
             ->select('r')
+            // Stadt fuer object_path(ride), Benutzer fuer Name und Profilbild im Item
+            ->leftJoin('r.city', 'c')
+            ->addSelect('c')
+            ->leftJoin('r.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->isNotNull('r.updatedAt'));
 
         if ($startDateTime) {

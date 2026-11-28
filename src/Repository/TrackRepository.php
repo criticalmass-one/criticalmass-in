@@ -72,6 +72,16 @@ class TrackRepository extends ServiceEntityRepository
 
         $builder
             ->select('t')
+            // Tour samt Stadt und Benutzer liest jedes Timeline-Item. rideEstimate ist die
+            // inverse Seite eines OneToOne und wuerde sonst je Track einzeln nachgeladen.
+            ->leftJoin('t.ride', 'r')
+            ->addSelect('r')
+            ->leftJoin('r.city', 'c')
+            ->addSelect('c')
+            ->leftJoin('t.user', 'u')
+            ->addSelect('u')
+            ->leftJoin('t.rideEstimate', 're')
+            ->addSelect('re')
             ->where($builder->expr()->isNotNull('t.ride'))
             ->andWhere($builder->expr()->isNotNull('t.user'))
             ->andWhere($builder->expr()->eq('t.enabled', ':enabled'))
@@ -94,6 +104,11 @@ class TrackRepository extends ServiceEntityRepository
 
         if ($limit) {
             $builder->setMaxResults($limit);
+        } else {
+            // Polylinien nur ohne Limit mitladen: ein To-many-Fetch-Join verfaelscht setMaxResults
+            $builder
+                ->leftJoin('t.trackPolylines', 'tp')
+                ->addSelect('tp');
         }
 
         $query = $builder->getQuery();

@@ -50,7 +50,7 @@ class Post
     #[Ignore]
     protected ?City $city = null;
 
-    #[ORM\ManyToOne(targetEntity: 'Thread', inversedBy: 'posts')]
+    #[ORM\ManyToOne(targetEntity: 'Thread')]
     #[ORM\JoinColumn(name: 'thread_id', referencedColumnName: 'id')]
     #[Ignore]
     protected ?Thread $thread = null;

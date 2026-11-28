@@ -419,6 +419,13 @@ class PhotoRepository extends ServiceEntityRepository
 
         $builder
             ->select('p')
+            // Gruppiert wird nach Benutzer und Tour, das Item verlinkt die Tour samt Stadt
+            ->leftJoin('p.ride', 'r')
+            ->addSelect('r')
+            ->leftJoin('r.city', 'c')
+            ->addSelect('c')
+            ->leftJoin('p.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('p.deleted', ':deleted'))
