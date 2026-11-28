@@ -23,6 +23,13 @@ class RideEstimateRepository extends ServiceEntityRepository
 
         $builder
             ->select('e')
+            // Tour samt Stadt und Benutzer liest jedes Timeline-Item
+            ->leftJoin('e.ride', 'r')
+            ->addSelect('r')
+            ->leftJoin('r.city', 'c')
+            ->addSelect('c')
+            ->leftJoin('e.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->isNull('e.track'))
             ->andWhere($builder->expr()->isNull('e.estimatedDistance'))
             ->andWhere($builder->expr()->isNull('e.estimatedDuration'))

@@ -111,6 +111,52 @@ class CityRepository extends ServiceEntityRepository
         return (int) $query->getSingleScalarResult();
     }
 
+    /**
+     * Zaehlt die aktiven Staedte je Regionskette (Region, Eltern-, Grosselternregion)
+     * in einer einzigen Abfrage. Ersetzt den COUNT je Unterregion auf den Regionsseiten.
+     *
+     * @return list<array{region1Id: int, region2Id: int|null, region3Id: int|null, cityCount: int|string}>
+     */
+    public function countEnabledCitiesByRegionChain(): array
+    {
+        return $this->createQueryBuilder('c')
+            ->select('r1.id AS region1Id', 'r2.id AS region2Id', 'r3.id AS region3Id', 'COUNT(c.id) AS cityCount')
+            ->join('c.region', 'r1')
+            ->leftJoin('r1.parent', 'r2')
+            ->leftJoin('r2.parent', 'r3')
+            ->where('c.enabled = :enabled')
+            ->setParameter('enabled', true)
+            ->groupBy('r1.id')
+            ->addGroupBy('r2.id')
+            ->addGroupBy('r3.id')
+            ->getQuery()
+            ->getArrayResult();
+    }
+
+    /**
+     * Initialisiert City::$slugs fuer alle uebergebenen Staedte mit einer Abfrage,
+     * statt beim Serialisieren eine Abfrage je Stadt auszuloesen.
+     *
+     * @param array<City> $cities
+     */
+    public function prefetchSlugs(array $cities): void
+    {
+        if ([] === $cities) {
+            return;
+        }
+
+        // Ergebnis wird verworfen: der Hydrator fuellt die noch leeren Collections
+        // der bereits verwalteten Staedte. s.id entspricht der bisherigen Reihenfolge.
+        $this->createQueryBuilder('c')
+            ->select('c', 's')
+            ->leftJoin('c.slugs', 's')
+            ->where('c IN (:cities)')
+            ->setParameter('cities', $cities)
+            ->orderBy('s.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function findChildrenCitiesOfRegion(Region $region): array
     {
         $builder = $this->createQueryBuilder('city');
@@ -268,6 +314,9 @@ class CityRepository extends ServiceEntityRepository
 
         $builder
             ->select('c')
+            // Benutzer gleich mitladen, das Timeline-Item zeigt Name und Profilbild
+            ->leftJoin('c.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->isNotNull('c.updatedAt'))
             ->andWhere($builder->expr()->isNotNull('c.user'))
             ->addOrderBy('c.updatedAt', 'DESC');
@@ -302,6 +351,8 @@ class CityRepository extends ServiceEntityRepository
 
         $builder
             ->select('c')
+            ->leftJoin('c.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->isNull('c.updatedAt'))
             ->andWhere($builder->expr()->isNotNull('c.user'))
             ->addOrderBy('c.createdAt', 'DESC');

@@ -109,7 +109,15 @@ class ThreadRepository extends ServiceEntityRepository
 
         $builder
             ->select('t')
+            // Erster Beitrag samt Verfasser fuer Text und Autor, Stadt bzw. Forum fuer object_path(thread)
             ->join('t.firstPost', 'firstPost')
+            ->addSelect('firstPost')
+            ->leftJoin('firstPost.user', 'u')
+            ->addSelect('u')
+            ->leftJoin('t.city', 'tc')
+            ->addSelect('tc')
+            ->leftJoin('t.board', 'tb')
+            ->addSelect('tb')
             ->where($builder->expr()->eq('t.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->addOrderBy('firstPost.dateTime', 'DESC');
