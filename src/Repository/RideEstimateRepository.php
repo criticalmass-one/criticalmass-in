@@ -59,8 +59,10 @@ class RideEstimateRepository extends ServiceEntityRepository
     {
         $builder = $this->createQueryBuilder('e');
 
+        // user gleich mitladen, die Schaetzungsliste zeigt den Benutzernamen; LEFT, weil anonyme Schaetzungen keinen haben
         $builder
-            ->select('e')
+            ->select('e', 'u')
+            ->leftJoin('e.user', 'u')
             ->where($builder->expr()->eq('e.ride', ':ride'))
             ->andWhere($builder->expr()->isNotNull('e.estimatedParticipants'))
             ->setParameter('ride', $ride)

@@ -265,21 +265,29 @@ class PostController extends AbstractController
         ?int $rideId = null,
         ?int $photoId = null
     ): Response {
-        $criteria = ['enabled' => true];
+        // Autor gleich mitladen, sonst kostet jeder Verfasser in Post/post.html.twig eine eigene Abfrage
+        $builder = $postRepository->createQueryBuilder('p')
+            ->select('p', 'u')
+            ->leftJoin('p.user', 'u')
+            ->where('p.enabled = :enabled')
+            ->setParameter('enabled', true);
 
         if ($cityId) {
-            $criteria['city'] = $cityId;
+            $builder->andWhere('p.city = :city')->setParameter('city', $cityId);
         }
 
         if ($rideId) {
-            $criteria['ride'] = $rideId;
+            $builder->andWhere('p.ride = :ride')->setParameter('ride', $rideId);
         }
 
         if ($photoId) {
-            $criteria['photo'] = $photoId;
+            $builder->andWhere('p.photo = :photo')->setParameter('photo', $photoId);
         }
 
-        $posts = $postRepository->findBy($criteria, ['dateTime' => 'DESC']);
+        $posts = $builder
+            ->orderBy('p.dateTime', 'DESC')
+            ->getQuery()
+            ->getResult();
 
         return $this->render('Post/list.html.twig', ['posts' => $posts]);
     }
