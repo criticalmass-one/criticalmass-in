@@ -152,7 +152,8 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?float $estimatedDuration = null;
 
-    #[ORM\OneToMany(targetEntity: 'Post', mappedBy: 'ride', fetch: 'LAZY')]
+    // EXTRA_LAZY: der Zaehler auf der Tourseite braucht nur ein COUNT statt aller Beitraege
+    #[ORM\OneToMany(targetEntity: 'Post', mappedBy: 'ride', fetch: 'EXTRA_LAZY')]
     #[Groups(['extended-ride-list', 'ride-details'])]
     protected Collection $posts;
 

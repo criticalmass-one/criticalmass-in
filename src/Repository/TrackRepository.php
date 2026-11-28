@@ -22,8 +22,12 @@ class TrackRepository extends ServiceEntityRepository
     {
         $builder = $this->createQueryBuilder('t');
 
+        // rideEstimate ist die inverse Seite eines OneToOne und wuerde sonst je Track einzeln
+        // nachgeladen; user liest die Track-Liste fuer den Benutzernamen
         $builder
-            ->select('t')
+            ->select('t', 'u', 're')
+            ->leftJoin('t.user', 'u')
+            ->leftJoin('t.rideEstimate', 're')
             ->where($builder->expr()->eq('t.ride', ':ride'))
             ->setParameter('ride', $ride)
             ->andWhere($builder->expr()->eq('t.enabled', ':enabled'))

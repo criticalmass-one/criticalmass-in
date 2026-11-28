@@ -244,6 +244,21 @@ class PhotoRepository extends ServiceEntityRepository
         return $builder->getQuery()->getResult();
     }
 
+    /**
+     * Zaehlt genau die Fotos, die findPhotosByRide() liefern wuerde, ohne sie zu hydrieren.
+     */
+    public function countDisplayedPhotosByRide(Ride $ride): int
+    {
+        $builder = $this->buildQueryPhotosByRide($ride);
+
+        // PostgreSQL lehnt ein ORDER BY auf exifCreationDate neben dem Aggregat ab
+        $builder
+            ->select('COUNT(p.id)')
+            ->resetDQLPart('orderBy');
+
+        return (int) $builder->getQuery()->getSingleScalarResult();
+    }
+
     public function countPhotosByRide(Ride $ride): int
     {
         $builder = $this->createQueryBuilder('p');
