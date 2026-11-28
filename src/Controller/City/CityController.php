@@ -112,7 +112,6 @@ class CityController extends AbstractController
             'nearCities' => $cityRepository->findNearCities($city),
             'locations' => $locationRepository->findLocationsByCity($city),
             'photos' => $photoRepository->findSomePhotos(8, $city),
-            'rides' => $rideRepository->findRidesForCity($city, 'DESC', 6),
             'socialNetworkProfiles' => $socialNetworkProfileRepository->findByCity($city),
             'statusPosts' => $featureManager->isActive('status_posts') ? $postRepository->findStatusPostsForCity($city) : null,
         ]);
