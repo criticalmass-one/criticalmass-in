@@ -201,10 +201,12 @@ class RideRepository extends ServiceEntityRepository
     {
         $builder = $this->createQueryBuilder('r');
 
+        // Stadt und Hauptslug gleich mitladen, damit getCity() und object_path() keine Abfrage mehr ausloesen
         $builder
-            ->select('r')
+            ->select('r', 'c', 'ms')
             ->join('r.city', 'c')
             ->join('c.slugs', 'cs')
+            ->leftJoin('c.mainSlug', 'ms')
             ->where($builder->expr()->eq('cs.slug', ':citySlug'))
             ->andWhere($builder->expr()->eq('r.slug', ':rideSlug'))
             ->setParameter('citySlug', $citySlug)
@@ -214,6 +216,53 @@ class RideRepository extends ServiceEntityRepository
         $query = $builder->getQuery();
 
         return $query->getOneOrNullResult();
+    }
+
+    /**
+     * Wie findCityRideByDate(), loest die Stadt aber direkt ueber den Slug auf (eine Abfrage statt zwei).
+     */
+    public function findOneByCitySlugAndDay(string $citySlug, \DateTime $dateTime): ?Ride
+    {
+        $builder = $this->createQueryBuilder('r');
+
+        $builder
+            ->select('r', 'c', 'ms')
+            ->join('r.city', 'c')
+            ->join('c.slugs', 'cs')
+            ->leftJoin('c.mainSlug', 'ms')
+            ->where($builder->expr()->eq('cs.slug', ':citySlug'))
+            ->andWhere($builder->expr()->gt('r.dateTime', ':fromDateTime'))
+            ->andWhere($builder->expr()->lt('r.dateTime', ':untilDateTime'))
+            ->setParameter('citySlug', $citySlug)
+            ->setParameter('fromDateTime', DateTimeUtil::getDayStartDateTime($dateTime))
+            ->setParameter('untilDateTime', DateTimeUtil::getDayEndDateTime($dateTime))
+            ->setMaxResults(1);
+
+        return $builder->getQuery()->getOneOrNullResult();
+    }
+
+    /**
+     * Erste Tour des Monats wie array_shift(findByCityAndMonth()), Stadt direkt ueber den Slug.
+     */
+    public function findFirstByCitySlugAndMonth(string $citySlug, \DateTime $monthDateTime): ?Ride
+    {
+        $builder = $this->createQueryBuilder('r');
+
+        $builder
+            ->select('r', 'c', 'ms')
+            ->join('r.city', 'c')
+            ->join('c.slugs', 'cs')
+            ->leftJoin('c.mainSlug', 'ms')
+            ->where($builder->expr()->eq('cs.slug', ':citySlug'))
+            ->andWhere($builder->expr()->gte('r.dateTime', ':startDateTime'))
+            ->andWhere($builder->expr()->lte('r.dateTime', ':endDateTime'))
+            ->addOrderBy('r.dateTime', 'ASC')
+            ->setParameter('citySlug', $citySlug)
+            ->setParameter('startDateTime', DateTimeUtil::getMonthStartDateTime($monthDateTime))
+            ->setParameter('endDateTime', DateTimeUtil::getMonthEndDateTime($monthDateTime))
+            ->setMaxResults(1);
+
+        return $builder->getQuery()->getOneOrNullResult();
     }
 
     public function findFrontpageRides(): array
