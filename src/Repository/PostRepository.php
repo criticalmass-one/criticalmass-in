@@ -19,6 +19,39 @@ class PostRepository extends ServiceEntityRepository
         parent::__construct($registry, Post::class);
     }
 
+    /**
+     * Freigegebene Beitraege zu Stadt, Tour oder Foto, neueste zuerst, wie
+     * findBy() sie liefert, aber mit der Person gleich dabei: Jeder Beitrag
+     * zeigt Avatar und Namen, sonst kaeme jede Person einzeln nach.
+     *
+     * @return list<Post>
+     */
+    public function findEnabledForList(?int $cityId = null, ?int $rideId = null, ?int $photoId = null): array
+    {
+        $builder = $this->createQueryBuilder('po')
+            ->leftJoin('po.user', 'u')
+            ->addSelect('u')
+            ->where('po.enabled = :enabled')
+            ->setParameter('enabled', true);
+
+        if ($cityId) {
+            $builder->andWhere('po.city = :city')->setParameter('city', $cityId);
+        }
+
+        if ($rideId) {
+            $builder->andWhere('po.ride = :ride')->setParameter('ride', $rideId);
+        }
+
+        if ($photoId) {
+            $builder->andWhere('po.photo = :photo')->setParameter('photo', $photoId);
+        }
+
+        return $builder
+            ->orderBy('po.dateTime', 'DESC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function getPostsForRide(Ride $ride): array
     {
         $builder = $this->createQueryBuilder('p');

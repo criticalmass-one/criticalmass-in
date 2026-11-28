@@ -265,21 +265,7 @@ class PostController extends AbstractController
         ?int $rideId = null,
         ?int $photoId = null
     ): Response {
-        $criteria = ['enabled' => true];
-
-        if ($cityId) {
-            $criteria['city'] = $cityId;
-        }
-
-        if ($rideId) {
-            $criteria['ride'] = $rideId;
-        }
-
-        if ($photoId) {
-            $criteria['photo'] = $photoId;
-        }
-
-        $posts = $postRepository->findBy($criteria, ['dateTime' => 'DESC']);
+        $posts = $postRepository->findEnabledForList($cityId, $rideId, $photoId);
 
         return $this->render('Post/list.html.twig', ['posts' => $posts]);
     }
