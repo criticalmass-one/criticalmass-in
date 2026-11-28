@@ -143,6 +143,26 @@ class CityRepository extends ServiceEntityRepository
         return $this->findCities();
     }
 
+    /**
+     * Wie findEnabledCities(), laedt aber den Haupt-Slug gleich mit — die
+     * Staedteliste braucht ihn fuer jede Zeile.
+     *
+     * @return list<City>
+     */
+    public function findEnabledCitiesWithMainSlug(): array
+    {
+        $builder = $this->createQueryBuilder('c');
+
+        $builder
+            ->select('c', 's')
+            ->leftJoin('c.mainSlug', 's')
+            ->where($builder->expr()->eq('c.enabled', ':enabled'))
+            ->orderBy('c.city', 'ASC')
+            ->setParameter('enabled', true);
+
+        return $builder->getQuery()->getResult();
+    }
+
     public function findCities(): array
     {
         $builder = $this->createQueryBuilder('c');

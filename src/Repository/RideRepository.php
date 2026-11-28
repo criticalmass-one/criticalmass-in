@@ -472,6 +472,60 @@ class RideRepository extends ServiceEntityRepository
         return $result;
     }
 
+    /**
+     * Naechste Tour je Stadt fuer alle Staedte in einer Abfrage, nach denselben
+     * Regeln wie findCurrentRideForCity() (frueheste zuerst, bei Gleichstand die
+     * kleinere ID). Fuer die Staedteliste, die sonst je Stadt einzeln fragt.
+     *
+     * @return array<int, Ride> nach City-ID
+     */
+    public function findCurrentRidesIndexedByCityId(): array
+    {
+        $dateTime = \DateTime::createFromFormat('U', (string)time()); // this will allow to mock the clock in functional tests
+
+        $builder = $this->createQueryBuilder('r');
+
+        $builder
+            ->select('r')
+            ->where($builder->expr()->gte('r.dateTime', ':dateTime'))
+            ->addOrderBy('r.dateTime', 'ASC')
+            ->addOrderBy('r.id', 'ASC')
+            ->setParameter('dateTime', $dateTime);
+
+        $result = [];
+
+        foreach ($builder->getQuery()->getResult() as $ride) {
+            $cityId = $ride->getCity()?->getId();
+
+            if (null !== $cityId && !isset($result[$cityId])) {
+                $result[$cityId] = $ride;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array<int, int> Anzahl der Touren nach City-ID
+     */
+    public function countRidesIndexedByCityId(): array
+    {
+        $builder = $this->createQueryBuilder('r');
+
+        $builder
+            ->select('IDENTITY(r.city) AS cityId', 'COUNT(r.id) AS rideCount')
+            ->where($builder->expr()->isNotNull('r.city'))
+            ->groupBy('r.city');
+
+        $result = [];
+
+        foreach ($builder->getQuery()->getArrayResult() as $row) {
+            $result[(int) $row['cityId']] = (int) $row['rideCount'];
+        }
+
+        return $result;
+    }
+
     public function countRidesByCity(City $city): int
     {
         $builder = $this->createQueryBuilder('r');
