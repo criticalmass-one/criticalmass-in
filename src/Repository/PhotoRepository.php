@@ -299,11 +299,22 @@ class PhotoRepository extends ServiceEntityRepository
 
         $this->nurAnzeigbareBilder($builder);
 
+        // Die Tour wird mitgeladen, weil jede Foto-URL ihr Datum bzw. ihren Slug
+        // braucht; als Proxy kostete das je Foto eine eigene Abfrage.
         if ($city) {
             $builder
                 ->join('p.ride', 'r')
+                ->addSelect('r')
                 ->andWhere($builder->expr()->eq('r.city', ':city'))
                 ->setParameter('city', $city);
+        } else {
+            // LEFT JOIN, damit Fotos ohne Tour im Ergebnis bleiben. Die Galerie
+            // liest zusaetzlich die Stadt der Tour, daher auch r.city mitladen.
+            $builder
+                ->leftJoin('p.ride', 'r')
+                ->addSelect('r')
+                ->leftJoin('r.city', 'rc')
+                ->addSelect('rc');
         }
 
         $builder
