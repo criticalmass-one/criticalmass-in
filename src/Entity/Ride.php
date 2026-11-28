@@ -46,7 +46,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Groups(['ride-list', 'ride-details'])]
     protected ?int $id = null;
 
-    #[ORM\ManyToOne(targetEntity: 'User', inversedBy: 'rides', fetch: 'LAZY')]
+    #[ORM\ManyToOne(targetEntity: 'User', fetch: 'LAZY')]
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id')]
     #[Ignore]
     protected ?User $user = null;
@@ -152,7 +152,8 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?float $estimatedDuration = null;
 
-    #[ORM\OneToMany(targetEntity: 'Post', mappedBy: 'ride', fetch: 'LAZY')]
+    // EXTRA_LAZY: der Zaehler auf der Tourseite braucht nur ein COUNT statt aller Beitraege
+    #[ORM\OneToMany(targetEntity: 'Post', mappedBy: 'ride', fetch: 'EXTRA_LAZY')]
     #[Groups(['extended-ride-list', 'ride-details'])]
     protected Collection $posts;
 

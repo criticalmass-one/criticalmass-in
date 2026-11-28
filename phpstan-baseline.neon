@@ -559,12 +559,6 @@ parameters:
 			path: src/Controller/Profile/ProfilePhotoController.php
 
 		-
-			message: '#^Call to an undefined method App\\Repository\\RegionRepository\:\:findOneBySlug\(\)\.$#'
-			identifier: method.notFound
-			count: 3
-			path: src/Controller/RegionController.php
-
-		-
 			message: '#^Call to an undefined method App\\Criticalmass\\Ical\\RideIcalGeneratorInterface\:\:getSerializedContent\(\)\.$#'
 			identifier: method.notFound
 			count: 1
@@ -615,12 +609,6 @@ parameters:
 		-
 			message: '#^Call to an undefined method App\\Repository\\SocialNetworkProfileRepository\:\:findByRide\(\)\.$#'
 			identifier: method.notFound
-			count: 1
-			path: src/Controller/Ride/RideTabsController.php
-
-		-
-			message: '#^Left side of && is always true\.$#'
-			identifier: booleanAnd.leftAlwaysTrue
 			count: 1
 			path: src/Controller/Ride/RideTabsController.php
 
@@ -4043,24 +4031,6 @@ parameters:
 			identifier: missingType.iterableValue
 			count: 1
 			path: src/ValueResolver/RegionValueResolver.php
-
-		-
-			message: '#^Call to an undefined method Doctrine\\Persistence\\ObjectRepository\<App\\Entity\\Ride\>\:\:findByCityAndMonth\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/ValueResolver/RideValueResolver.php
-
-		-
-			message: '#^Call to an undefined method Doctrine\\Persistence\\ObjectRepository\<App\\Entity\\Ride\>\:\:findCityRideByDate\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/ValueResolver/RideValueResolver.php
-
-		-
-			message: '#^Call to an undefined method Doctrine\\Persistence\\ObjectRepository\<App\\Entity\\Ride\>\:\:findOneByCityAndSlug\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/ValueResolver/RideValueResolver.php
 
 		-
 			message: '#^Method App\\ValueResolver\\RideValueResolver\:\:resolve\(\) return type has no value type specified in iterable type iterable\.$#'
