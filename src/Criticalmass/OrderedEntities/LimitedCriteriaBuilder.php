@@ -32,6 +32,12 @@ class LimitedCriteriaBuilder implements CriteriaBuilderInterface
     {
         $criteria = $this->inner->build($orderedEntity, $direction);
 
+        // Ohne Sortierung gibt es kein "erstes" Element, das dem bisherigen
+        // array_pop() entspraeche; dann bleibt alles wie im Bundle.
+        if ([] === $criteria->orderings()) {
+            return $criteria;
+        }
+
         $flipped = [];
 
         foreach ($criteria->orderings() as $field => $order) {
