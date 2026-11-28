@@ -303,25 +303,16 @@ class PhotoRepository extends ServiceEntityRepository
 
     public function findSomePhotos(int $limit = 16, ?City $city = null): array
     {
+        // Zwei Schritte: erst die zufaelligen IDs ohne Joins, dann nur diese
+        // Fotos samt Tour, Stadt und Hauptslug. Ein ORDER BY RANDOM() ueber die
+        // gejointe Menge muesste alle Fotos mit Tour und Stadt verbinden, bevor
+        // es die wenigen herausgreift — das war doppelt so langsam wie vorher.
+        // Ohne die Joins laedt dagegen jede Foto-URL Tour und Stadt einzeln.
         $builder = $this->createQueryBuilder('p');
 
-        // Tour, deren Stadt und die Stadt des Fotos samt Hauptslug gleich
-        // mitladen: Galerie und Stadtseite fragen fuer Link und Stadtliste
-        // jedes Foto danach, sonst je Tour und je Stadt eine eigene Abfrage.
-        // Nur To-one-Joins, die Zeilenzahl und damit LIMIT bleiben unberuehrt.
         $builder
-            ->select('p')
+            ->select('p.id')
             ->addSelect('RAND() as HIDDEN rand')
-            ->leftJoin('p.ride', 'r')
-            ->addSelect('r')
-            ->leftJoin('r.city', 'rc')
-            ->addSelect('rc')
-            ->leftJoin('rc.mainSlug', 'rcs')
-            ->addSelect('rcs')
-            ->leftJoin('p.city', 'pc')
-            ->addSelect('pc')
-            ->leftJoin('pc.mainSlug', 'pcs')
-            ->addSelect('pcs')
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('p.deleted', ':deleted'))
@@ -330,8 +321,8 @@ class PhotoRepository extends ServiceEntityRepository
         $this->nurAnzeigbareBilder($builder);
 
         if ($city) {
-            // Wirkt wie der fruehere innere Join: ohne Tour kein Treffer.
             $builder
+                ->join('p.ride', 'r')
                 ->andWhere($builder->expr()->eq('r.city', ':city'))
                 ->setParameter('city', $city);
         }
@@ -340,9 +331,35 @@ class PhotoRepository extends ServiceEntityRepository
             ->addOrderBy('rand')
             ->setMaxResults($limit);
 
-        $query = $builder->getQuery();
+        $ids = array_map('intval', array_column($builder->getQuery()->getScalarResult(), 'id'));
 
-        return $query->getResult();
+        if ([] === $ids) {
+            return [];
+        }
+
+        $photos = $this->createQueryBuilder('p')
+            ->select('p', 'r', 'rc', 'rcs', 'pc', 'pcs')
+            ->leftJoin('p.ride', 'r')
+            ->leftJoin('r.city', 'rc')
+            ->leftJoin('rc.mainSlug', 'rcs')
+            ->leftJoin('p.city', 'pc')
+            ->leftJoin('pc.mainSlug', 'pcs')
+            ->where('p.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->getQuery()
+            ->getResult();
+
+        $photosById = [];
+
+        foreach ($photos as $photo) {
+            $photosById[$photo->getId()] = $photo;
+        }
+
+        // In der zufaelligen Reihenfolge aus dem ersten Schritt zurueckgeben.
+        return array_values(array_filter(array_map(
+            static fn (int $id): ?Photo => $photosById[$id] ?? null,
+            $ids,
+        )));
     }
 
     /**
