@@ -280,7 +280,10 @@ class PostRepository extends ServiceEntityRepository
         $builder = $this->createQueryBuilder('p');
 
         $builder
-            ->select('p')
+            // Jeder Beitrag zeigt Avatar, Name und Rang seines Autors; ohne Fetch-Join
+            // kostet jeder weitere Autor eine eigene Abfrage.
+            ->select('p', 'u')
+            ->leftJoin('p.user', 'u')
             ->where($builder->expr()->eq('p.thread', ':thread'))
             ->setParameter('thread', $thread)
             ->andWhere($builder->expr()->eq('p.enabled', ':enabled'))

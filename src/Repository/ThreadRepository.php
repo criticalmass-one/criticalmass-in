@@ -45,8 +45,13 @@ class ThreadRepository extends ServiceEntityRepository
         $builder = $this->createQueryBuilder('t');
 
         $builder
-            ->select('t')
+            // Die Themenliste zeigt Autor des ersten und des letzten Beitrags; ohne
+            // Fetch-Join kostet jedes Thema bis zu vier Einzelabfragen.
+            ->select('t', 'firstPost', 'firstPostUser', 'lastPost', 'lastPostUser')
+            ->leftJoin('t.firstPost', 'firstPost')
+            ->leftJoin('firstPost.user', 'firstPostUser')
             ->leftJoin('t.lastPost', 'lastPost')
+            ->leftJoin('lastPost.user', 'lastPostUser')
             ->where($builder->expr()->eq($field, ':board'))
             ->setParameter('board', $board)
             ->andWhere($builder->expr()->eq('t.enabled', ':enabled'))

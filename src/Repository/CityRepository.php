@@ -259,6 +259,30 @@ class CityRepository extends ServiceEntityRepository
         return $query->getResult();
     }
 
+    /**
+     * Wie findCitiesWithBoard(), aber mit letztem Thema, dessen letztem Beitrag und Autor
+     * fuer die Forenuebersicht; sonst kostet jede Stadt drei einzelne Abfragen.
+     *
+     * @return list<City>
+     */
+    public function findCitiesWithBoardForOverview(): array
+    {
+        $builder = $this->createQueryBuilder('c');
+
+        $builder
+            ->select('c', 'lt', 'lp', 'u')
+            ->leftJoin('c.lastThread', 'lt')
+            ->leftJoin('lt.lastPost', 'lp')
+            ->leftJoin('lp.user', 'u')
+            ->where($builder->expr()->eq('c.enabled', ':enabled'))
+            ->setParameter('enabled', true)
+            ->andWhere($builder->expr()->eq('c.enableBoard', ':enableBoard'))
+            ->setParameter('enableBoard', true)
+            ->orderBy('c.city', 'ASC');
+
+        return $builder->getQuery()->getResult();
+    }
+
     public function findForTimelineCityEditCollector(
         ?\DateTime $startDateTime = null,
         ?\DateTime $endDateTime = null,

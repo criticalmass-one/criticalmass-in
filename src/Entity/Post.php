@@ -33,7 +33,7 @@ class Post
     #[Ignore]
     protected Collection $children;
 
-    #[ORM\ManyToOne(targetEntity: 'User', inversedBy: 'posts')]
+    #[ORM\ManyToOne(targetEntity: 'User')]
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id')]
     #[Groups(['post-list'])]
     protected ?User $user = null;
