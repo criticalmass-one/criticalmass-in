@@ -37,7 +37,8 @@
                     <a href="{{ object_path(photo) }}"><img src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}" alt="" loading="lazy"></a>
                     <figcaption>
                         <b>{{ photo.user ? photo.user.username }}</b>
-                        {% if photo.posts|length > 0 %}<span>{{ photo.posts|length }} {{ photo.posts|length == 1 ? 'Kommentar' : 'Kommentare' }}</span>{% endif %}
+                        {% set postCount = postCounts[photo.id] ?? 0 %}
+                        {% if postCount > 0 %}<span>{{ postCount }} {{ postCount == 1 ? 'Kommentar' : 'Kommentare' }}</span>{% endif %}
                     </figcaption>
                 </figure>
             {% endfor %}

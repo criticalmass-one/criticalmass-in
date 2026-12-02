@@ -5,6 +5,7 @@ namespace App\Controller\Ride;
 use App\Controller\AbstractController;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\SeoPage\SeoPageInterface;
+use App\Design\DesignChoice;
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
 use App\Entity\Weather;
@@ -58,6 +59,7 @@ class RideController extends AbstractController
         PhotoRepository $photoRepository,
         RideEstimateRepository $rideEstimateRepository,
         SeoPageInterface $seoPage,
+        DesignChoice $designChoice,
         ?Ride $ride = null
     ): Response {
         if (!$ride) {
@@ -124,6 +126,8 @@ class RideController extends AbstractController
             'tracks' => $showRideTabs ? $trackRepository->findTracksByRide($ride) : [],
             'estimates' => $showRideTabs ? $rideEstimateRepository->findEstimatesByRide($ride) : [],
             'photoCount' => $showRideTabs ? $photoRepository->countDisplayedPhotosByRide($ride) : 0,
+            // Only v2/Ride/show.html.twig reads the photo list (preview and photographers), the old page gets by with the counter
+            'photos' => $showRideTabs && $designChoice->isV2() ? $photoRepository->findPhotosByRide($ride) : [],
             'subrides' => $subrideRepository->getSubridesForRide($ride),
             'dateTime' => $now,
             'weatherForecast' => $weatherForecast,

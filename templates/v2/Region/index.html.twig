@@ -22,8 +22,9 @@
                 {% endif %}
             </div>
             <h1>{{ region.isWorld() ? 'Critical Mass weltweit' : 'Critical Mass in ' ~ region.name }}</h1>
-            {% if allCities|length > 0 %}
-                <p>{{ allCities|length }} {{ allCities|length == 1 ? 'Stadt' : 'Städte' }}</p>
+            {% set cityCount = childrenCityCount|default(0) %}
+            {% if cityCount > 0 %}
+                <p>{{ cityCount }} {{ cityCount == 1 ? 'Stadt' : 'Städte' }}</p>
             {% endif %}
         </div>
 
@@ -36,7 +37,7 @@
         {% endif %}
     </div>
 
-    {% if allCities|length > 0 %}
+    {% if hasChildrenCities %}
         <div class="cm-card cm-rg-map">
             <div id="region-map"
                  data-controller="map--query-map"

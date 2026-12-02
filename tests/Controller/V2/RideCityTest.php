@@ -126,6 +126,50 @@ class RideCityTest extends AbstractControllerTestCase
         self::assertSelectorTextContains('h1', (string) $city->getTitle());
     }
 
+    /**
+     * The controller only passes "rides" for the new design; main dropped the
+     * parameter once because the old template does not read it.
+     */
+    public function testCityPageListsRecentRides(): void
+    {
+        $client = $this->client();
+        $client->request('GET', $this->path($this->hamburg()));
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('body.cm-v2');
+        self::assertSelectorExists('#ride-list-table tbody tr');
+        self::assertAnySelectorTextContains('.cm-sect h2', 'Touren');
+    }
+
+    /**
+     * The photo preview needs the photo list, the old design only the counter.
+     */
+    public function testPastRidePageShowsPhotoPreview(): void
+    {
+        // The client has to exist before the container is used, the kernel boots only once
+        $client = $this->client();
+
+        $photo = $this->entityManager()->getRepository(Photo::class)->createQueryBuilder('p')
+            ->join('p.ride', 'r')
+            ->where('p.enabled = true')
+            ->andWhere('p.deleted = false')
+            ->andWhere('r.enabled = true')
+            ->andWhere('r.dateTime < :now')
+            ->setParameter('now', new \DateTime())
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+        self::assertInstanceOf(Photo::class, $photo);
+
+        $this->loginAs($client, 'cyclist@criticalmass.in');
+        $client->request('GET', $this->path($photo->getRide()));
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('body.cm-v2');
+        self::assertSelectorExists('.cm-pics a.cm-lead img');
+        self::assertSelectorExists('.cm-sect h2 a[href$="/listphotos"]');
+    }
+
     public function testCityTrackListShowsMenuForOwner(): void
     {
         $client = $this->client();
