@@ -173,7 +173,18 @@ class SubrideCopyWithoutPreviousRideTest extends AbstractControllerTestCase
 
         $this->loginAs($client, $this->irgendeineEmail($entityManager));
 
-        $client->request('GET', sprintf('/%s/1991-03-01/copysubrides/1991-04-05', $stadt->getMainSlugString()));
+        // Der Knopf der Vorbereitungsseite wird gedrueckt, damit Formular und
+        // Aktion denselben Vertrag pruefen: POST, Feld `_token`, Token-ID
+        // `subride_copy_<ID der Quelltour>`.
+        $formular = $this->kopierFormular($client, $stadt);
+
+        self::assertSame('POST', $formular->getMethod());
+        self::assertStringEndsWith(
+            sprintf('/%s/1991-03-01/copysubrides/1991-04-05', $stadt->getMainSlugString()),
+            $formular->getUri()
+        );
+
+        $client->submit($formular);
 
         self::assertResponseRedirects(sprintf('/%s/1991-04-05', $stadt->getMainSlugString()));
 
@@ -198,6 +209,100 @@ class SubrideCopyWithoutPreviousRideTest extends AbstractControllerTestCase
     }
 
     /**
+     * Wer das Formular ein zweites Mal abschickt (Doppelklick, Zurueck-Knopf),
+     * landet wieder auf der Tour, ohne dass die Mini-Masses doppelt entstehen:
+     * Kopieren wird nur angeboten, solange die Zieltour keine hat.
+     */
+    public function testCopyingTwiceDoesNotDuplicateTheSubrides(): void
+    {
+        $client = static::createClient();
+        $entityManager = static::getContainer()->get('doctrine')->getManager();
+
+        [$stadt, $alt, $neu] = $this->zweiTourenMitEinerMiniMass($entityManager);
+        $ids = [$alt->getId(), $neu->getId()];
+
+        $this->loginAs($client, $this->irgendeineEmail($entityManager));
+
+        $formular = $this->kopierFormular($client, $stadt);
+
+        $client->submit($formular);
+        self::assertResponseRedirects(sprintf('/%s/1991-04-05', $stadt->getMainSlugString()));
+
+        static::getContainer()->get('doctrine')->getManager()->clear();
+
+        $client->submit($formular);
+        self::assertResponseRedirects(sprintf('/%s/1991-04-05', $stadt->getMainSlugString()));
+
+        $entityManager = static::getContainer()->get('doctrine')->getManager();
+        $entityManager->clear();
+
+        self::assertCount(
+            1,
+            $entityManager->getRepository(Subride::class)->findBy(['ride' => $ids[1]]),
+            'Auch nach dem zweiten Abschicken haengt nur eine Mini-Mass an der neuen Tour.'
+        );
+
+        $this->raeumeAuf($entityManager, $ids);
+    }
+
+    /**
+     * Kopieren schreibt, also nicht per GET: Ein Link oder ein vorab ladender
+     * Browser darf nichts ausloesen.
+     */
+    public function testCopyingByGetIsNotAllowed(): void
+    {
+        $client = static::createClient();
+        $entityManager = static::getContainer()->get('doctrine')->getManager();
+
+        [$stadt, $alt, $neu] = $this->zweiTourenMitEinerMiniMass($entityManager);
+        $ids = [$alt->getId(), $neu->getId()];
+
+        $this->loginAs($client, $this->irgendeineEmail($entityManager));
+
+        $client->request('GET', sprintf('/%s/1991-03-01/copysubrides/1991-04-05', $stadt->getMainSlugString()));
+
+        self::assertResponseStatusCodeSame(405);
+        $this->assertNichtsKopiert($ids[1]);
+
+        $this->raeumeAuf(static::getContainer()->get('doctrine')->getManager(), $ids);
+    }
+
+    /**
+     * Ohne Token oder mit einem falschen ist Schluss, bevor etwas kopiert wird.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('ungueltigeTokens')]
+    public function testCopyingWithoutAValidTokenIsForbidden(array $felder): void
+    {
+        $client = static::createClient();
+        $entityManager = static::getContainer()->get('doctrine')->getManager();
+
+        [$stadt, $alt, $neu] = $this->zweiTourenMitEinerMiniMass($entityManager);
+        $ids = [$alt->getId(), $neu->getId()];
+
+        $this->loginAs($client, $this->irgendeineEmail($entityManager));
+
+        $client->request(
+            'POST',
+            sprintf('/%s/1991-03-01/copysubrides/1991-04-05', $stadt->getMainSlugString()),
+            $felder
+        );
+
+        self::assertResponseStatusCodeSame(403);
+        $this->assertNichtsKopiert($ids[1]);
+
+        $this->raeumeAuf(static::getContainer()->get('doctrine')->getManager(), $ids);
+    }
+
+    /**
+     * @return iterable<string, array{0: array<string, string>}>
+     */
+    public static function ungueltigeTokens(): iterable
+    {
+        yield 'ohne Token' => [[]];
+        yield 'falsches Token' => [['_token' => 'falsch']];
+    }
+
+    /**
      * Am Zieldatum gibt es keine Tour: Das ist eine Adresse, die auf nichts
      * zeigt, also 404 — vorher lief die Aktion mit null weiter.
      */
@@ -211,7 +316,15 @@ class SubrideCopyWithoutPreviousRideTest extends AbstractControllerTestCase
 
         $this->loginAs($client, $this->irgendeineEmail($entityManager));
 
-        $client->request('GET', sprintf('/%s/1991-03-01/copysubrides/1991-06-15', $stadt->getMainSlugString()));
+        // Das Token gilt der Quelltour, nicht dem Ziel — das Formular der
+        // echten Zieltour liefert also ein gueltiges.
+        $token = $this->kopierFormular($client, $stadt)->get('_token')->getValue();
+
+        $client->request(
+            'POST',
+            sprintf('/%s/1991-03-01/copysubrides/1991-06-15', $stadt->getMainSlugString()),
+            ['_token' => $token]
+        );
 
         self::assertResponseStatusCodeSame(404);
 
@@ -233,7 +346,15 @@ class SubrideCopyWithoutPreviousRideTest extends AbstractControllerTestCase
 
         $this->loginAs($client, $this->irgendeineEmail($entityManager));
 
-        $client->request('GET', sprintf('/%s/1991-03-01/copysubrides/irgendwann', $stadt->getMainSlugString()));
+        // Das Token gilt der Quelltour, nicht dem Ziel — das Formular der
+        // echten Zieltour liefert also ein gueltiges.
+        $token = $this->kopierFormular($client, $stadt)->get('_token')->getValue();
+
+        $client->request(
+            'POST',
+            sprintf('/%s/1991-03-01/copysubrides/irgendwann', $stadt->getMainSlugString()),
+            ['_token' => $token]
+        );
 
         self::assertResponseStatusCodeSame(404);
 
@@ -281,6 +402,33 @@ class SubrideCopyWithoutPreviousRideTest extends AbstractControllerTestCase
         $entityManager->clear();
 
         return [$stadt, $touren[0], $touren[1]];
+    }
+
+    /**
+     * Das Formular hinter dem Knopf „Kopieren“ auf der Vorbereitungsseite der
+     * spaeteren Tour.
+     */
+    private function kopierFormular(\Symfony\Bundle\FrameworkBundle\KernelBrowser $client, \App\Entity\City $stadt): \Symfony\Component\DomCrawler\Form
+    {
+        $crawler = $client->request('GET', sprintf('/%s/1991-04-05/preparecopysubrides', $stadt->getMainSlugString()));
+
+        self::assertResponseIsSuccessful();
+
+        static::getContainer()->get('doctrine')->getManager()->clear();
+
+        return $crawler->selectButton('Kopieren')->form();
+    }
+
+    private function assertNichtsKopiert(int $neuId): void
+    {
+        $entityManager = static::getContainer()->get('doctrine')->getManager();
+        $entityManager->clear();
+
+        self::assertCount(
+            0,
+            $entityManager->getRepository(Subride::class)->findBy(['ride' => $neuId]),
+            'An der neuen Tour haengt nichts.'
+        );
     }
 
     /**
