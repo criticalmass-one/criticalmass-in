@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\City;
 use App\Entity\Photo;
+use App\Entity\Post;
 use App\Entity\Ride;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -244,6 +245,21 @@ class PhotoRepository extends ServiceEntityRepository
         return $builder->getQuery()->getResult();
     }
 
+    /**
+     * Zaehlt genau die Fotos, die findPhotosByRide() liefern wuerde, ohne sie zu hydrieren.
+     */
+    public function countDisplayedPhotosByRide(Ride $ride): int
+    {
+        $builder = $this->buildQueryPhotosByRide($ride);
+
+        // PostgreSQL lehnt ein ORDER BY auf exifCreationDate neben dem Aggregat ab
+        $builder
+            ->select('COUNT(p.id)')
+            ->resetDQLPart('orderBy');
+
+        return (int) $builder->getQuery()->getSingleScalarResult();
+    }
+
     public function countPhotosByRide(Ride $ride): int
     {
         $builder = $this->createQueryBuilder('p');
@@ -287,10 +303,15 @@ class PhotoRepository extends ServiceEntityRepository
 
     public function findSomePhotos(int $limit = 16, ?City $city = null): array
     {
+        // Zwei Schritte: erst die zufaelligen IDs ohne Joins, dann nur diese
+        // Fotos samt Tour, Stadt und Hauptslug. Ein ORDER BY RANDOM() ueber die
+        // gejointe Menge muesste alle Fotos mit Tour und Stadt verbinden, bevor
+        // es die wenigen herausgreift — das war doppelt so langsam wie vorher.
+        // Ohne die Joins laedt dagegen jede Foto-URL Tour und Stadt einzeln.
         $builder = $this->createQueryBuilder('p');
 
         $builder
-            ->select('p')
+            ->select('p.id')
             ->addSelect('RAND() as HIDDEN rand')
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
@@ -310,9 +331,100 @@ class PhotoRepository extends ServiceEntityRepository
             ->addOrderBy('rand')
             ->setMaxResults($limit);
 
-        $query = $builder->getQuery();
+        $ids = array_map('intval', array_column($builder->getQuery()->getScalarResult(), 'id'));
 
-        return $query->getResult();
+        if ([] === $ids) {
+            return [];
+        }
+
+        $photos = $this->createQueryBuilder('p')
+            ->select('p', 'r', 'rc', 'rcs', 'pc', 'pcs')
+            ->leftJoin('p.ride', 'r')
+            ->leftJoin('r.city', 'rc')
+            ->leftJoin('rc.mainSlug', 'rcs')
+            ->leftJoin('p.city', 'pc')
+            ->leftJoin('pc.mainSlug', 'pcs')
+            ->where('p.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->getQuery()
+            ->getResult();
+
+        $photosById = [];
+
+        foreach ($photos as $photo) {
+            $photosById[$photo->getId()] = $photo;
+        }
+
+        // In der zufaelligen Reihenfolge aus dem ersten Schritt zurueckgeben.
+        return array_values(array_filter(array_map(
+            static fn (int $id): ?Photo => $photosById[$id] ?? null,
+            $ids,
+        )));
+    }
+
+    /**
+     * Ein Foto fuer die Fotoseite, mit Stadt samt Hauptslug, Tour und Person.
+     *
+     * Seite und Controller greifen auf alle drei zu; ueber find() kaeme jede
+     * als eigener Proxy-Abruf nach. Der Hauptslug muss ausdruecklich mit,
+     * sonst laedt das EAGER-Mapping ihn in einer weiteren Abfrage.
+     */
+    public function findOneForShow(int|string $id): ?Photo
+    {
+        return $this->createQueryBuilder('p')
+            ->leftJoin('p.city', 'c')
+            ->addSelect('c')
+            ->leftJoin('c.mainSlug', 'cs')
+            ->addSelect('cs')
+            ->leftJoin('p.ride', 'r')
+            ->addSelect('r')
+            ->leftJoin('p.user', 'u')
+            ->addSelect('u')
+            ->where('p.id = :id')
+            ->setParameter('id', (int) $id)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    /**
+     * Anzahl der Beitraege je Foto in einer Abfrage, statt fuer jedes Foto
+     * die ganze Beitragssammlung zu laden, nur um sie zu zaehlen.
+     *
+     * Bewusst ohne Filter: Die Galerie zaehlte bisher die ungefilterte
+     * Sammlung. Fotos ohne Beitrag fehlen im Ergebnis.
+     *
+     * @param iterable<Photo> $photos
+     *
+     * @return array<int, int> Foto-ID => Anzahl
+     */
+    public function countPostsByPhotos(iterable $photos): array
+    {
+        $ids = [];
+
+        foreach ($photos as $photo) {
+            $ids[] = $photo->getId();
+        }
+
+        if ([] === $ids) {
+            return [];
+        }
+
+        $rows = $this->getEntityManager()->createQueryBuilder()
+            ->select('IDENTITY(po.photo) AS photoId', 'COUNT(po.id) AS postCount')
+            ->from(Post::class, 'po')
+            ->where('po.photo IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->groupBy('po.photo')
+            ->getQuery()
+            ->getArrayResult();
+
+        $counts = [];
+
+        foreach ($rows as $row) {
+            $counts[(int) $row['photoId']] = (int) $row['postCount'];
+        }
+
+        return $counts;
     }
 
     public function findForTimelineRidePhotoCollector(
@@ -324,6 +436,13 @@ class PhotoRepository extends ServiceEntityRepository
 
         $builder
             ->select('p')
+            // Gruppiert wird nach Benutzer und Tour, das Item verlinkt die Tour samt Stadt
+            ->leftJoin('p.ride', 'r')
+            ->addSelect('r')
+            ->leftJoin('r.city', 'c')
+            ->addSelect('c')
+            ->leftJoin('p.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('p.deleted', ':deleted'))

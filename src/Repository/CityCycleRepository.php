@@ -56,6 +56,50 @@ class CityCycleRepository extends ServiceEntityRepository
         return $query->getResult();
     }
 
+    /**
+     * Wie findByCity($city, $dateTime, $dateTime), aber fuer alle Staedte in
+     * einer Abfrage.
+     *
+     * @return array<int, list<CityCycle>> nach City-ID
+     */
+    public function findValidIndexedByCityId(\DateTimeInterface $dateTime): array
+    {
+        $builder = $this->createQueryBuilder('cc');
+
+        $builder
+            ->where($builder->expr()->isNull('cc.disabledAt'))
+            ->andWhere(
+                $builder->expr()->orX(
+                    $builder->expr()->lte('cc.validFrom', ':dateTime'),
+                    $builder->expr()->isNull('cc.validFrom')
+                )
+            )
+            ->andWhere(
+                $builder->expr()->orX(
+                    $builder->expr()->gte('cc.validUntil', ':dateTime'),
+                    $builder->expr()->isNull('cc.validUntil')
+                )
+            )
+            ->addOrderBy('cc.validFrom', 'DESC')
+            ->addOrderBy('cc.location')
+            // Bei gleichem Beginn und Ort (z. B. erster bis vierter Dienstag)
+            // in der Reihenfolge des Anlegens, sonst entscheidet der Zufall.
+            ->addOrderBy('cc.id')
+            ->setParameter('dateTime', $dateTime);
+
+        $result = [];
+
+        foreach ($builder->getQuery()->getResult() as $cycle) {
+            $cityId = $cycle->getCity()?->getId();
+
+            if (null !== $cityId) {
+                $result[$cityId][] = $cycle;
+            }
+        }
+
+        return $result;
+    }
+
     public function findForApi(
         ?City $city = null,
         ?Region $region = null,
