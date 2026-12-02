@@ -49,6 +49,9 @@ class TrackToolsTest extends AbstractControllerTestCase
         return static::getContainer()->get('doctrine')->getManager();
     }
 
+    /**
+     * @param array<string, string> $parameters
+     */
     private function path(object $entity, ?string $route = null, array $parameters = []): string
     {
         /** @var ObjectRouterInterface $router */
