@@ -49,12 +49,12 @@ class TrackToolsTest extends AbstractControllerTestCase
         return static::getContainer()->get('doctrine')->getManager();
     }
 
-    private function path(object $entity, ?string $route = null): string
+    private function path(object $entity, ?string $route = null, array $parameters = []): string
     {
         /** @var ObjectRouterInterface $router */
         $router = static::getContainer()->get(ObjectRouterInterface::class);
 
-        return $router->generate($entity, $route);
+        return $router->generate($entity, $route, $parameters);
     }
 
     private function hamburgRide(): Ride
@@ -189,6 +189,57 @@ class TrackToolsTest extends AbstractControllerTestCase
             $client->request('GET', $this->path($subride, 'caldera_criticalmass_subride_edit'));
             $this->assertV2Page('Mini-Mass bearbeiten');
             self::assertInputValueSame('subride[title]', 'Zubringer V2-Test');
+        } finally {
+            $em = $this->entityManager();
+            $em->remove($em->getRepository(Subride::class)->find($subride->getId()));
+            $em->flush();
+        }
+    }
+
+    public function testSubrideCopyIsAPostFormWithToken(): void
+    {
+        $client = $this->client();
+        $newRide = $this->hamburgRide();
+
+        $em = $this->entityManager();
+        $oldRide = $em->getRepository(Ride::class)->createQueryBuilder('r')
+            ->where('r.city = :city')
+            ->andWhere('r.dateTime < :dateTime')
+            ->setParameter('city', $newRide->getCity())
+            ->setParameter('dateTime', $newRide->getDateTime())
+            ->orderBy('r.dateTime', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+        self::assertInstanceOf(Ride::class, $oldRide);
+
+        $subride = (new Subride())
+            ->setRide($oldRide)
+            ->setUser($this->getUser(self::USER))
+            ->setDateTime($oldRide->getDateTime())
+            ->setTitle('Zubringer V2-Kopiertest')
+            ->setLocation('Bahnhof')
+            ->setLatitude(53.55)
+            ->setLongitude(9.93);
+        $em->persist($subride);
+        $em->flush();
+
+        try {
+            $crawler = $client->request('GET', $this->path($newRide, 'caldera_criticalmass_subride_preparecopy'));
+            $this->assertV2Page('Mini-Masses kopieren');
+            self::assertSelectorTextContains('.cm-tt-subrides', 'Zubringer V2-Kopiertest');
+
+            $copyPath = $this->path($oldRide, 'caldera_criticalmass_subride_copy', [
+                'newDate' => $newRide->getDateTime()->format('Y-m-d'),
+            ]);
+
+            $form = $crawler->filter('.cm-tt-actions form');
+            self::assertCount(1, $form);
+            self::assertSame('post', strtolower((string) $form->attr('method')));
+            self::assertSame($copyPath, $form->attr('action'));
+            self::assertNotSame('', (string) $form->filter('input[type="hidden"][name="_token"]')->attr('value'));
+            self::assertSame('Kopieren', trim($form->filter('button[type="submit"].cm-btn.cm-btn-go')->text()));
+            self::assertCount(0, $crawler->filter('a[href*="/copysubrides/"]'));
         } finally {
             $em = $this->entityManager();
             $em->remove($em->getRepository(Subride::class)->find($subride->getId()));
