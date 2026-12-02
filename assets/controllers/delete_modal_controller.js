@@ -1,3 +1,5 @@
+/* stimulusFetch: 'lazy' */
+// Lazy: Handlebars (samt Compiler) braucht nur, wer einen Dialog auf der Seite hat.
 import { Controller } from '@hotwired/stimulus';
 import { Modal } from 'bootstrap';
 import Handlebars from 'handlebars/dist/handlebars';

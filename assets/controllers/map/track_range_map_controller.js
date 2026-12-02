@@ -2,6 +2,9 @@ import BaseMapController from './base_map_controller';
 import L from 'leaflet';
 import polylineEncoded from 'polyline-encoded';
 
+// jQuery ausdruecklich importieren: bootstrap-slider haengt sich per AMD an
+// genau diese Instanz. Global ist es nicht mehr (kein autoProvidejQuery).
+import $ from 'jquery';
 import 'bootstrap-slider/dist/bootstrap-slider.min';
 import 'bootstrap-slider/dist/css/bootstrap-slider.min.css';
 
@@ -88,8 +91,7 @@ export default class extends BaseMapController {
         const endPoint = parseInt(endInput?.value ?? '0', 10);
         const points = parseInt(pointsInput.value, 10);
 
-        const $ = window.$ || window.jQuery;
-        if (!$ || !$.fn.slider) {
+        if (!$.fn.slider) {
             console.warn('[track-range] bootstrap-slider nicht verfügbar');
             return;
         }
