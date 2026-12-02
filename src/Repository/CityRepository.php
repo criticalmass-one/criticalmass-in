@@ -200,8 +200,12 @@ class CityRepository extends ServiceEntityRepository
         $builder = $this->createQueryBuilder('c');
 
         $builder
-            ->select('c', 's')
+            // Region and country (the region's parent) are shown by v2/CityList/list.html.twig;
+            // without the joins every region proxy is loaded with a query of its own
+            ->select('c', 's', 'r', 'rp')
             ->leftJoin('c.mainSlug', 's')
+            ->leftJoin('c.region', 'r')
+            ->leftJoin('r.parent', 'rp')
             ->where($builder->expr()->eq('c.enabled', ':enabled'))
             ->orderBy('c.city', 'ASC')
             ->setParameter('enabled', true);

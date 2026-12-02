@@ -5,6 +5,7 @@ namespace App\Controller\City;
 use App\Controller\AbstractController;
 use App\Entity\City;
 use App\Criticalmass\SeoPage\SeoPageInterface;
+use App\Design\DesignChoice;
 use App\Repository\BlockedCityRepository;
 use App\Repository\CityRepository;
 use App\Repository\LocationRepository;
@@ -74,6 +75,7 @@ class CityController extends AbstractController
         PostRepository $postRepository,
         FeatureManagerInterface $featureManager,
         SeoPageInterface $seoPage,
+        DesignChoice $designChoice,
         ?City $city = null
     ): Response {
         if (!$city) {
@@ -109,6 +111,8 @@ class CityController extends AbstractController
         return $this->render('City/show.html.twig', [
             'city' => $city,
             'currentRide' => $rideRepository->findCurrentRideForCity($city),
+            // Only v2/City/show.html.twig reads this list, the old page does not need the query
+            'rides' => $designChoice->isV2() ? $rideRepository->findRidesForCity($city, 'DESC', 6) : [],
             'nearCities' => $cityRepository->findNearCities($city),
             'locations' => $locationRepository->findLocationsByCity($city),
             'photos' => $photoRepository->findSomePhotos(8, $city),
