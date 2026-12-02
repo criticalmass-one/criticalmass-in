@@ -101,6 +101,10 @@
                 </span>
             </div>
 
+            <a class="cm-cal-map" href="{{ path('caldera_criticalmass_ride_map', {date: tagDatum|date('Y-m-d')}) }}">
+                <svg width="18" height="18" aria-hidden="true"><use href="#i-map"/></svg>Auf der Karte
+            </a>
+
             {% if touren is empty %}
                 <p class="cm-dim mt-2 mb-0">An diesem Tag ist keine Tour eingetragen.</p>
             {% elseif touren|length > 20 %}

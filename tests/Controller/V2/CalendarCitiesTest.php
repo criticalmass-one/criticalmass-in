@@ -86,6 +86,39 @@ class CalendarCitiesTest extends AbstractControllerTestCase
         self::assertSelectorTextContains('.cm-cl-links', 'Stadt hinzufügen');
     }
 
+    public function testRegionShowsCityCount(): void
+    {
+        $client = $this->v2Client();
+        $client->request('GET', '/world/europe/germany');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('body.cm-v2');
+        self::assertSelectorTextContains('h1 + p', 'Städte');
+    }
+
+    public function testRideMap(): void
+    {
+        $client = $this->v2Client();
+        $client->request('GET', '/map?date=2026-02-13&range=week');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('body.cm-v2');
+        self::assertSelectorExists('.cm-shell-map .cm-daymap[data-controller="map--day-map"]');
+        self::assertSelectorExists('[data-map--day-map-target="map"]');
+        self::assertSelectorExists('[data-map--day-map-target="list"]');
+        self::assertSelectorTextContains('h1', 'Übersichtskarte');
+        self::assertSelectorNotExists('.day-map');
+    }
+
+    public function testCalendarDayLinksToRideMap(): void
+    {
+        $client = $this->v2Client();
+        $client->request('GET', '/calendar?year=2026&month=2&day=13');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('a.cm-cal-map[href="/map?date=2026-02-13"]');
+    }
+
     public function testExplore(): void
     {
         $client = $this->v2Client();
