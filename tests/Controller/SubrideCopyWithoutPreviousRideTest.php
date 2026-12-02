@@ -269,6 +269,8 @@ class SubrideCopyWithoutPreviousRideTest extends AbstractControllerTestCase
 
     /**
      * Ohne Token oder mit einem falschen ist Schluss, bevor etwas kopiert wird.
+     *
+     * @param array<string, string> $felder
      */
     #[\PHPUnit\Framework\Attributes\DataProvider('ungueltigeTokens')]
     public function testCopyingWithoutAValidTokenIsForbidden(array $felder): void
