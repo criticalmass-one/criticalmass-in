@@ -5,6 +5,7 @@ namespace App\Controller\Api;
 use App\Criticalmass\CitySlug\Handler\CitySlugHandler;
 use App\Entity\City;
 use App\Entity\CitySlug;
+use App\Repository\CityRepository;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
 use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
 use OpenApi\Attributes as OA;
@@ -80,10 +81,16 @@ class CityController extends BaseController
     #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10.', schema: new OA\Schema(type: 'integer'))]
     #[OA\Parameter(name: 'extended', in: 'query', description: 'Set true to retrieve a more detailed list.', schema: new OA\Schema(type: 'boolean'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function listAction(Request $request, DataQueryManagerInterface $dataQueryManager): JsonResponse
-    {
+    public function listAction(
+        Request $request,
+        DataQueryManagerInterface $dataQueryManager,
+        CityRepository $cityRepository,
+    ): JsonResponse {
         $queryParameterList = RequestToListConverter::convert($request);
         $cityList = $dataQueryManager->query($queryParameterList, City::class);
+
+        // slugs gehoert zur Gruppe ride-list und wuerde sonst je Stadt einzeln geladen
+        $cityRepository->prefetchSlugs($cityList);
 
         $groups = ['ride-list'];
 

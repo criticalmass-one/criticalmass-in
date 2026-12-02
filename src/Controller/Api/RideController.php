@@ -6,6 +6,7 @@ use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
 use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
 use App\Entity\City;
 use App\Entity\Ride;
+use App\Repository\RideRepository;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -147,8 +148,11 @@ class RideController extends BaseController
     #[OA\Parameter(name: 'extended', in: 'query', description: 'Set true to retrieve a more detailed list.', schema: new OA\Schema(type: 'boolean'))]
     #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10.', schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function listAction(Request $request, DataQueryManagerInterface $dataQueryManager): JsonResponse
-    {
+    public function listAction(
+        Request $request,
+        DataQueryManagerInterface $dataQueryManager,
+        RideRepository $rideRepository,
+    ): JsonResponse {
         $queryParameterList = RequestToListConverter::convert($request);
         $rideList = $dataQueryManager->query($queryParameterList, Ride::class);
 
@@ -156,6 +160,8 @@ class RideController extends BaseController
 
         if ($request->query->has('extended') && true === $request->query->getBoolean('extended')) {
             $groups[] = 'extended-ride-list';
+
+            $rideRepository->prefetchExtendedListAssociations($rideList);
         }
 
         return $this->createStandardResponse($rideList, ['groups' => $groups]);
@@ -177,7 +183,7 @@ class RideController extends BaseController
 
         $ride->setCity($city);
 
-        $rideIdentifier = $request->get('rideIdentifier');
+        $rideIdentifier = $request->attributes->get('rideIdentifier');
         $isDateIdentifier = false;
 
         try {
@@ -227,7 +233,7 @@ class RideController extends BaseController
         $this->deserializeRequestInto($request, $ride);
 
         if (!$ride->getDateTime()) {
-            $rideIdentifier = $request->get('rideIdentifier');
+            $rideIdentifier = $request->attributes->get('rideIdentifier');
 
             try {
                 $ride->setDateTime(new \DateTime($rideIdentifier));

@@ -45,8 +45,8 @@ class BoardController extends AbstractController
     ): Response
     {
         return $this->render('Board/overview.html.twig', [
-            'boards' => $boardRepository->findEnabledBoards(),
-            'cities' => $cityRepository->findCitiesWithBoard(),
+            'boards' => $boardRepository->findEnabledBoardsForOverview(),
+            'cities' => $cityRepository->findCitiesWithBoardForOverview(),
         ]);
     }
 
