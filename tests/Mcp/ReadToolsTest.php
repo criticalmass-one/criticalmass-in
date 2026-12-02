@@ -79,7 +79,8 @@ final class ReadToolsTest extends AbstractMcpTestCase
     public function testGetCurrentRide(): void
     {
         $city = $this->createCity();
-        $this->createRide($city, '2026-12-01 19:00:00');
+        // Relative to today: a fixed date turns into a past ride and the tool finds no current one
+        $this->createRide($city, (new \DateTime('+7 days'))->format('Y-m-d 19:00:00'));
         $token = $this->obtainAccessToken('ride:read');
 
         $result = $this->callTool($token, 'get_current_ride', ['citySlug' => $city->getMainSlugString()]);
