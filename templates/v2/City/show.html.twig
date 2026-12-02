@@ -69,7 +69,7 @@
             {% endif %}
         </section>
 
-        {% if rides|length > 0 %}
+        {% if rides|default([]) is not empty %}
             <section class="cm-card cm-sect">
                 <h2>Touren <a href="{{ object_path(city, 'caldera_criticalmass_city_listrides') }}">Alle Touren</a></h2>
                 {% include 'v2/City/Includes/_ride_table.html.twig' with { rides: rides, compact: true } %}
