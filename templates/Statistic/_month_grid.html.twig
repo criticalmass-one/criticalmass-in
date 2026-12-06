@@ -1,0 +1,62 @@
+{% set metricLabels = {
+    rides: 'Touren',
+    devices: 'Critical-Maps-Geräte',
+    estimate: 'Schätzung',
+    photos: 'Fotos',
+    tracks: 'Tracks',
+} %}
+{% set monthNames = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'] %}
+{% set defaultMetric = 'rides' %}
+
+<div class="card border-0 shadow-sm mb-4" id="month-grid"
+     data-controller="month-grid"
+     data-month-grid-metric-value="{{ defaultMetric }}"
+     {% for metric, max in monthGridMaxima %}data-month-grid-max-{{ metric }}="{{ max }}" {% endfor %}>
+    <div class="card-header bg-white border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h5 class="card-title mb-0"><i class="far fa-th text-primary me-2"></i>Kalender</h5>
+        <div class="btn-group btn-group-sm" role="group">
+            {% for metric, label in metricLabels %}
+                {% if monthGridMaxima[metric] > 0 %}
+                    <button type="button"
+                            class="btn btn-outline-primary{% if metric == defaultMetric %} active{% endif %}"
+                            data-month-grid-target="button"
+                            data-metric="{{ metric }}"
+                            data-action="month-grid#select"
+                            aria-pressed="{{ metric == defaultMetric ? 'true' : 'false' }}">{{ label }}</button>
+                {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+    <div class="card-body table-responsive">
+        <table class="table table-sm table-borderless text-center mb-0 month-grid" style="table-layout: fixed; min-width: 560px;">
+            <thead>
+                <tr>
+                    <th scope="col" style="width: 4rem;"></th>
+                    {% for name in monthNames %}
+                        <th scope="col" class="small text-muted fw-normal">{{ name }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for year, months in monthGrid %}
+                    <tr>
+                        <th scope="row" class="small text-muted fw-normal text-start">{{ year }}</th>
+                        {% for month, values in months %}
+                            {% set value = values[defaultMetric] %}
+                            {% set max = monthGridMaxima[defaultMetric] %}
+                            <td class="p-1">
+                                <div class="rounded small py-1{% if value > 0 and max > 0 and value / max > 0.55 %} text-white{% endif %}"
+                                     data-month-grid-target="cell"
+                                     data-year="{{ year }}"
+                                     data-month="{{ month }}"
+                                     {% for metric, metricValue in values %}data-value-{{ metric }}="{{ metricValue }}" {% endfor %}
+                                     style="background-color: rgba(51, 122, 183, {{ value > 0 and max > 0 ? (0.15 + 0.85 * value / max)|round(2) : 0.06 }});"
+                                     title="{{ monthNames[month - 1] }} {{ year }}: {{ value }} {{ metricLabels[defaultMetric] }}">{{ value > 0 ? value : '' }}&nbsp;</div>
+                            </td>
+                        {% endfor %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
