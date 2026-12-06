@@ -56,3 +56,9 @@ framework:
             policy: token_bucket
             limit: 1000
             rate: { interval: '1 minute', amount: 200 }
+
+        # Datenexport pro Nutzer: drei ZIPs am Tag reichen, jedes liest alle Tracks.
+        data_export:
+            policy: sliding_window
+            limit: 3
+            interval: '1 day'
