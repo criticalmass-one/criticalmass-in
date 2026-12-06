@@ -1,4 +1,5 @@
 parameters:
+    env(CRITICALMAPS_URL): 'https://criticalmaps.criticalmass.one'
     mailer_transport: sendmail
     mailer_host: 127.0.0.1
     mailer_user: null
@@ -73,6 +74,7 @@ services:
             $instagramScraperProxyServerPort: '%env(INSTAGRAM_SCRAPER_PROXY_PORT)%'
             cachePrefix: 'media/cache'
             $feedsApiUrl: '%env(FEEDS_API_URL)%'
+            $criticalMapsUrl: '%env(CRITICALMAPS_URL)%'
             $feedsApiToken: '%env(FEEDS_API_TOKEN)%'
             $feedsCacheTtl: '%feeds.cache_ttl%'
 
