@@ -20,6 +20,30 @@ class RideRepository extends ServiceEntityRepository
         parent::__construct($registry, Ride::class);
     }
 
+    /**
+     * Die nächsten aktiven Touren einer Stadt, für Terminbild und Widget.
+     * Abgesagte (deaktivierte) Touren fehlen bewusst.
+     *
+     * @return list<Ride>
+     */
+    public function findUpcomingEnabledRidesForCity(City $city, int $limit): array
+    {
+        $dateTime = \DateTime::createFromFormat('U', (string) time());
+
+        return $this->createQueryBuilder('r')
+            ->where('r.city = :city')
+            ->andWhere('r.dateTime >= :dateTime')
+            ->andWhere('r.enabled = :enabled')
+            ->setParameter('city', $city)
+            ->setParameter('dateTime', $dateTime)
+            ->setParameter('enabled', true)
+            ->addOrderBy('r.dateTime', 'ASC')
+            ->addOrderBy('r.id', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+    }
+
     public function findCurrentRideForCity(City $city, bool $cycleMandatory = false, bool $slugsAllowed = true): ?Ride
     {
         $dateTime = \DateTime::createFromFormat('U', (string)time()); // this will allow to mock the clock in functional tests
