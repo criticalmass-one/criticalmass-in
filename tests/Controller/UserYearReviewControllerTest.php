@@ -140,4 +140,49 @@ class UserYearReviewControllerTest extends AbstractControllerTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('#user-year-review-link[href="/profile/jahr"]');
     }
+
+    public function testTheShareImageIsOnlyForTheUserThemself(): void
+    {
+        $client = static::createClient();
+        $year = $this->localYear($this->visibleTrack(self::TESTUSER, 'Hamburg')->getRide());
+        $path = sprintf('/profile/jahr/%d.png', $year);
+
+        $client->request('GET', $path);
+        self::assertResponseRedirects();
+        self::assertStringContainsString('/login', (string) $client->getResponse()->headers->get('Location'));
+
+        $this->loginAs($client, self::TESTUSER);
+        $client->request('GET', $path);
+
+        self::assertResponseIsSuccessful();
+        self::assertResponseHeaderSame('Content-Type', 'image/png');
+        $cacheControl = (string) $client->getResponse()->headers->get('Cache-Control');
+        self::assertStringContainsString('private', $cacheControl);
+        self::assertStringContainsString('no-store', $cacheControl);
+
+        $size = getimagesizefromstring((string) $client->getResponse()->getContent());
+        self::assertSame([1080, 1350], [$size[0], $size[1]]);
+    }
+
+    public function testTheReviewPageOffersTheImage(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::TESTUSER);
+        $year = $this->localYear($this->visibleTrack(self::TESTUSER, 'Hamburg')->getRide());
+
+        $client->request('GET', sprintf('/profile/jahr/%d', $year));
+
+        self::assertSelectorExists(sprintf('#user-year-review-image img[src="/profile/jahr/%d.png"]', $year));
+    }
+
+    public function testAnotherUserGetsNoImageForAYearWithoutOwnData(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'admin@criticalmass.in');
+        $year = $this->localYear($this->visibleTrack(self::TESTUSER, 'Hamburg')->getRide());
+
+        $client->request('GET', sprintf('/profile/jahr/%d.png', $year));
+
+        self::assertResponseStatusCodeSame(404);
+    }
 }

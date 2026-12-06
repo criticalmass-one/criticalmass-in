@@ -66,6 +66,20 @@
             </div>
         </div>
 
+        {% set imageUrl = path('criticalmass_user_year_review_image', { year: review.year }) %}
+        <div class="card border-0 shadow-sm mb-4" id="user-year-review-image">
+            <div class="card-body text-center">
+                <a href="{{ imageUrl }}" download="criticalmass-{{ review.year }}.png">
+                    <img src="{{ imageUrl }}" alt="Dein Jahr {{ review.year }}" class="img-fluid rounded mb-3" width="1080" height="1350" loading="lazy" style="max-height: 420px; width: auto;">
+                </a>
+                <div>
+                    <a href="{{ imageUrl }}" download="criticalmass-{{ review.year }}.png" class="btn btn-primary btn-sm">
+                        <i class="far fa-download me-1"></i>Bild herunterladen
+                    </a>
+                </div>
+            </div>
+        </div>
+
         <div class="row">
             <div class="col-lg-4 mb-4">
                 <div class="card border-0 shadow-sm h-100">
