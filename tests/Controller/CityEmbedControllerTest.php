@@ -26,6 +26,22 @@ class CityEmbedControllerTest extends AbstractControllerTestCase
         return $ride;
     }
 
+    /**
+     * Andere Tests legen weitere Touren an; maßgeblich ist, was die Abfrage gerade liefert.
+     *
+     * @return list<string>
+     */
+    private function expectedWidgetLinks(): array
+    {
+        static::getContainer()->get(ManagerRegistry::class)->getManager()->clear();
+        $router = static::getContainer()->get(ObjectRouterInterface::class);
+
+        return array_map(
+            static fn (Ride $ride): string => $router->generate($ride),
+            static::getContainer()->get(RideRepository::class)->findUpcomingEnabledRidesForCity($this->hamburg(), 3),
+        );
+    }
+
     private function localDate(Ride $ride, string $format): string
     {
         return (clone $ride->getDateTime())->setTimezone(new \DateTimeZone($ride->getCity()->getTimezone()))->format($format);
@@ -91,7 +107,7 @@ class CityEmbedControllerTest extends AbstractControllerTestCase
         $crawler = $client->request('GET', '/hamburg/widget');
 
         self::assertResponseIsSuccessful();
-        self::assertCount(3, $crawler->filter('.cm-widget li'));
+        self::assertSame($this->expectedWidgetLinks(), $crawler->filter('.cm-widget li a')->each(static fn ($link): string => (string) $link->attr('href')));
         self::assertStringContainsString($this->localDate($ride, 'H:i') . ' Uhr', $crawler->filter('.cm-widget li')->first()->text());
         self::assertStringContainsString('Moorweide', $crawler->filter('.cm-widget li')->first()->text());
     }
@@ -131,7 +147,7 @@ class CityEmbedControllerTest extends AbstractControllerTestCase
 
             self::assertResponseIsSuccessful();
             self::assertSelectorNotExists(sprintf('.cm-widget li a[href="%s"]', $ridePath));
-            self::assertCount(2, $crawler->filter('.cm-widget li'), 'Hamburg hat drei kommende Touren, eine davon abgesagt.');
+            self::assertSame($this->expectedWidgetLinks(), $crawler->filter('.cm-widget li a')->each(static fn ($link): string => (string) $link->attr('href')));
         } finally {
             $setEnabled(true);
         }
