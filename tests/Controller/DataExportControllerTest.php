@@ -98,7 +98,14 @@ class DataExportControllerTest extends AbstractControllerTestCase
 
         $entries = $this->download($client);
 
-        self::assertSame(['profil.json', 'teilnahmen.csv', 'fotos.csv', 'tracks.csv'], array_keys($entries));
+        $names = array_keys($entries);
+        self::assertSame(['profil.json', 'teilnahmen.csv', 'fotos.csv', 'tracks.csv'], array_slice($names, 0, 4));
+
+        // GPX-Dateien gibt es nur, wenn ein anderer Test der Suite einen echten Track hochgeladen hat.
+        foreach (array_slice($names, 4) as $name) {
+            self::assertMatchesRegularExpression('#^tracks/\d+\.gpx$#', $name);
+            self::assertStringContainsString($name, $entries['tracks.csv']);
+        }
         self::assertSame(self::TESTUSER, json_decode($entries['profil.json'], true)['email']);
         self::assertCount(count($doctrine->getRepository(Track::class)->findBy(['user' => $user])), self::csvRows($entries['tracks.csv']));
         self::assertCount(count($doctrine->getRepository(Photo::class)->findBy(['user' => $user])), self::csvRows($entries['fotos.csv']));
