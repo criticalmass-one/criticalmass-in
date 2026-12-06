@@ -137,6 +137,11 @@
         {% endif %}
 
         <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white border-bottom text-end">
+                <a class="btn btn-outline-primary btn-sm" id="year-review-routes" href="{{ path('caldera_criticalmass_city_route_overlay', { citySlug: city.mainSlugString, jahr: review.year }) }}">
+                    <i class="far fa-route me-1"></i>Routen {{ review.year }} auf der Karte
+                </a>
+            </div>
             <ul class="list-group list-group-flush" id="year-review-rides">
                 {% for ride in review.rides %}
                     <li class="list-group-item">

@@ -41,6 +41,9 @@
                     {% for year in reviewYears|reverse %}
                         <a class="btn btn-outline-primary btn-sm" href="{{ path('caldera_criticalmass_city_year_review', { citySlug: city.mainSlugString, year: year }) }}">{{ year }}</a>
                     {% endfor %}
+                    <a class="btn btn-primary btn-sm ms-md-auto" id="route-overlay-link" href="{{ path('caldera_criticalmass_city_route_overlay', { citySlug: city.mainSlugString }) }}">
+                        <i class="far fa-route me-1"></i>Routen auf der Karte
+                    </a>
                 </div>
             </div>
         {% endif %}
