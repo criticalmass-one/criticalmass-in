@@ -34,6 +34,17 @@
             </div>
         </div>
 
+        {% if reviewYears is not empty %}
+            <div class="card border-0 shadow-sm mb-4" id="year-review-links">
+                <div class="card-body d-flex flex-wrap align-items-center gap-2">
+                    <span class="me-2"><i class="far fa-calendar-star text-primary me-2"></i>Jahresrückblick</span>
+                    {% for year in reviewYears|reverse %}
+                        <a class="btn btn-outline-primary btn-sm" href="{{ path('caldera_criticalmass_city_year_review', { citySlug: city.mainSlugString, year: year }) }}">{{ year }}</a>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+
         {# Chart Card #}
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-header bg-white border-bottom">

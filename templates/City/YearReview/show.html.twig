@@ -1,0 +1,150 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% set cityTitle = city.title ?: 'Critical Mass ' ~ city.city %}
+{% set monthNames = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'] %}
+
+{% block title %}{{ cityTitle }} {{ review.year }}{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item(city.city, object_path(city)) }}
+    {{ breadcrumb.item('Statistiken', object_path(city, 'caldera_criticalmass_statistic_city')) }}
+    {{ breadcrumb.active(review.year) }}
+{% endblock %}
+
+{% macro highlight(icon, label, item, unit) %}
+    {% if item %}
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+            <span><i class="far {{ icon }} text-primary me-2"></i>{{ label }}</span>
+            <a href="{{ object_path(item.ride) }}" class="text-end">
+                <strong>{{ item.value|number_format(item.value == item.value|round ? 0 : 1, ',', '.') }}{{ unit }}</strong>
+                <span class="text-muted small ms-1">{{ item.ride.dateTime|date('d.m.', item.ride.city.timezone) }}</span>
+            </a>
+        </li>
+    {% endif %}
+{% endmacro %}
+
+{% block content %}
+    <div class="container" id="year-review">
+        {{ include('City/Includes/_tabs.html.twig', { tab: 'statistic' }) }}
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body d-flex justify-content-between align-items-center">
+                {% if review.previousYear %}
+                    <a class="btn btn-outline-primary btn-sm" href="{{ path('caldera_criticalmass_city_year_review', { citySlug: city.mainSlugString, year: review.previousYear }) }}" rel="prev">
+                        <i class="far fa-chevron-left me-1"></i>{{ review.previousYear }}
+                    </a>
+                {% else %}
+                    <span></span>
+                {% endif %}
+
+                <h4 class="mb-0 text-center">{{ cityTitle }} <span class="text-primary">{{ review.year }}</span></h4>
+
+                {% if review.nextYear %}
+                    <a class="btn btn-outline-primary btn-sm" href="{{ path('caldera_criticalmass_city_year_review', { citySlug: city.mainSlugString, year: review.nextYear }) }}" rel="next">
+                        {{ review.nextYear }}<i class="far fa-chevron-right ms-1"></i>
+                    </a>
+                {% else %}
+                    <span></span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4" id="year-review-numbers">
+            {% set numbers = [
+                { value: review.rideCount, label: review.rideCount == 1 ? 'Tour' : 'Touren', icon: 'fa-bicycle' },
+                { value: review.monthsWithRides ~ '/12', label: 'Monate mit Tour', icon: 'fa-calendar-check' },
+                { value: review.criticalMapsDevices, label: 'Geräte in Critical Maps', icon: 'fa-mobile', hide: review.criticalMapsRides == 0 },
+                { value: review.groupRouteKilometers|number_format(0, ',', '.') ~ ' km', label: 'gemeinsam gefahren', icon: 'fa-route', hide: review.criticalMapsRides == 0 },
+                { value: review.photoCount, label: 'Fotos', icon: 'fa-camera' },
+                { value: review.trackCount, label: 'Tracks', icon: 'fa-map-marked' },
+            ] %}
+
+            {% for number in numbers|filter(n => not n.hide|default(false)) %}
+                <div class="col-6 col-md-4 col-lg-2">
+                    <div class="card border-0 shadow-sm h-100 text-center">
+                        <div class="card-body">
+                            <i class="far {{ number.icon }} text-primary mb-2"></i>
+                            <div class="fs-3 fw-bold">{{ number.value }}</div>
+                            <div class="small text-muted">{{ number.label }}</div>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <div class="d-flex flex-wrap gap-2 justify-content-between" id="year-review-months">
+                    {% for month, count in review.ridesPerMonth %}
+                        <div class="flex-fill text-center rounded py-2 {{ count > 0 ? 'bg-primary text-white' : 'bg-light text-muted' }}" data-month="{{ month }}" data-rides="{{ count }}">
+                            <div class="small">{{ monthNames[month - 1] }}</div>
+                            <div class="fw-bold">{{ count }}</div>
+                        </div>
+                    {% endfor %}
+                </div>
+                {% if review.longestMonthStreak > 1 %}
+                    <div class="text-muted small mt-2">{{ review.longestMonthStreak }} Monate in Folge</div>
+                {% endif %}
+                {% if review.cancelledRides > 0 %}
+                    <div class="text-muted small">{{ review.cancelledRides }} {{ review.cancelledRides == 1 ? 'Tour' : 'Touren' }} abgesagt</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-lg-6 mb-4">
+                <div class="card border-0 shadow-sm h-100">
+                    <ul class="list-group list-group-flush" id="year-review-highlights">
+                        {{ _self.highlight('fa-mobile', 'Größte Gruppe in Critical Maps', review.mostDevices, ' Geräte') }}
+                        {{ _self.highlight('fa-route', 'Längste Gruppenroute', review.longestGroupRoute, ' km') }}
+                        {{ _self.highlight('fa-users', 'Meiste geschätzte Teilnehmer', review.mostEstimatedParticipants, '') }}
+                        {{ _self.highlight('fa-sun', 'Wärmste Tour', review.warmest, ' °C') }}
+                        {{ _self.highlight('fa-snowflake', 'Kälteste Tour', review.coldest, ' °C') }}
+                        {{ _self.highlight('fa-cloud-rain', 'Nasseste Tour', review.wettest, ' mm') }}
+                    </ul>
+                </div>
+            </div>
+
+            <div class="col-lg-6 mb-4">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body text-center">
+                        {% set imageUrl = path('caldera_criticalmass_city_year_review_image', { citySlug: city.mainSlugString, year: review.year }) %}
+                        <a href="{{ imageUrl }}" download="{{ city.mainSlugString }}-{{ review.year }}.png">
+                            <img src="{{ imageUrl }}" alt="{{ cityTitle }} {{ review.year }}" class="img-fluid rounded mb-3" width="1080" height="1350" loading="lazy" style="max-height: 420px; width: auto;">
+                        </a>
+                        <div>
+                            <a href="{{ imageUrl }}" download="{{ city.mainSlugString }}-{{ review.year }}.png" class="btn btn-primary btn-sm" id="year-review-download">
+                                <i class="far fa-download me-1"></i>Bild herunterladen
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {% if review.samplePhotos is not empty %}
+            <div class="row g-2 mb-4" id="year-review-photos">
+                {% for photo in review.samplePhotos %}
+                    <div class="col-4 col-md-2">
+                        <a href="{{ object_path(photo) }}">
+                            <img loading="lazy" class="img-fluid rounded" alt="{{ photo.ride ? photo.ride.title : city.city }}"
+                                 src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}">
+                        </a>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <div class="card border-0 shadow-sm mb-4">
+            <ul class="list-group list-group-flush" id="year-review-rides">
+                {% for ride in review.rides %}
+                    <li class="list-group-item">
+                        <a href="{{ object_path(ride) }}">{{ ride.dateTime|date('d.m.Y', city.timezone) }}</a>
+                        <span class="text-muted ms-2">{{ ride.title }}</span>
+                    </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+{% endblock %}
