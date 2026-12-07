@@ -138,6 +138,7 @@ export default class extends Controller {
             staged: { css: 'text-bg-info', label: 'Gespeichert' },
             parked: { css: 'text-bg-warning', label: 'Geparkt' },
             duplicate: { css: 'text-bg-secondary', label: 'Duplikat' },
+            skipped: { css: 'text-bg-light', label: 'Aussortiert' },
             error: { css: 'text-bg-danger', label: 'Fehler' },
         };
 
@@ -150,6 +151,7 @@ export default class extends Controller {
             staged: 'Bild gespeichert — du kannst es gleich zuordnen.',
             parked: 'Keiner Tour zugeordnet — zum Prüfen geparkt.',
             duplicate: 'Wurde bereits hochgeladen.',
+            skipped: 'Nicht gespeichert.',
         };
 
         return messages[status] || '';
