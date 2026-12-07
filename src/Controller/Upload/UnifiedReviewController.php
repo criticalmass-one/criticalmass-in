@@ -3,6 +3,7 @@
 namespace App\Controller\Upload;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\MassTrackImport\ExistingTracks\ExistingTrackFinder;
 use App\Criticalmass\PhotoImport\PhotoCandidateImporter\PhotoCandidateImporterInterface;
 use App\Criticalmass\PhotoImport\Review\CandidatePreviewThumbnailer;
 use App\Criticalmass\PhotoImport\Review\UploadReviewAssembler;
@@ -33,13 +34,21 @@ class UnifiedReviewController extends AbstractController
 {
     #[IsGranted('ROLE_USER')]
     #[Route('/upload/review', name: 'caldera_criticalmass_unified_review', methods: ['GET'], priority: 310)]
-    public function listAction(UploadReviewAssembler $assembler, #[CurrentUser] User $user): Response
+    public function listAction(UploadReviewAssembler $assembler, ExistingTrackFinder $existingTrackFinder, #[CurrentUser] User $user): Response
     {
         /** @var TrackImportCandidateRepository $trackRepository */
         $trackRepository = $this->managerRegistry->getRepository(TrackImportCandidate::class);
 
         $matchedTracks = $trackRepository->findMatchedUploadCandidatesForUser($user);
         $parkedTracks = $trackRepository->findParkedUploadCandidatesForUser($user);
+
+        // Kandidaten, deren Bestätigen einen über die Strava-API importierten Track ausblendet.
+        $replacesStrava = [];
+        foreach ($matchedTracks as $candidate) {
+            if (null !== $candidate->getRide() && $existingTrackFinder->find($user, $candidate->getRide())->hasStravaTrack()) {
+                $replacesStrava[$candidate->getId()] = true;
+            }
+        }
 
         $trackReassignOptions = [];
         foreach ([...$matchedTracks, ...$parkedTracks] as $candidate) {
@@ -50,6 +59,7 @@ class UnifiedReviewController extends AbstractController
             'matchedTracks' => $matchedTracks,
             'parkedTracks' => $parkedTracks,
             'trackReassignOptions' => $trackReassignOptions,
+            'replacesStrava' => $replacesStrava,
             'photoGalleries' => $assembler->photoGalleries($user),
         ]);
     }

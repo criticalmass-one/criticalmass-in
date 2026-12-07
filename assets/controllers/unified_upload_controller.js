@@ -26,7 +26,7 @@ const ACCEPTED_FILE_TYPES = ['.gpx', '.fit', '.tcx', '.gz', '.jpg', '.jpeg', '.p
 // erkennt genau diesen einzeiligen Kommentar.
 /* stimulusFetch: 'lazy' */
 export default class extends Controller {
-    static targets = ['dashboard', 'results', 'reviewLink'];
+    static targets = ['dashboard', 'results', 'reviewLink', 'summary'];
 
     static values = {
         uploadUrl: String,
@@ -69,7 +69,10 @@ export default class extends Controller {
 
         this.uppy.on('upload-success', (file, response) => this.handleSuccess(file, response));
         this.uppy.on('upload-error', (file, error) => this.handleError(file, error));
-        this.uppy.on('complete', () => this.revealReviewLink());
+        this.uppy.on('complete', () => {
+            this.revealReviewLink();
+            this.renderSummary();
+        });
     }
 
     disconnect() {
@@ -112,7 +115,32 @@ export default class extends Controller {
         }
     }
 
+    renderSummary() {
+        if (!this.hasSummaryTarget || !this.counts) {
+            return;
+        }
+
+        const labels = [
+            ['matched', 'zugeordnet'],
+            ['staged', 'gespeichert'],
+            ['parked', 'zur Prüfung'],
+            ['skipped', 'aussortiert'],
+            ['duplicate', 'schon vorhanden'],
+            ['error', 'mit Fehler'],
+        ];
+
+        const parts = labels
+            .filter(([status]) => this.counts[status])
+            .map(([status, label]) => `${this.counts[status]} ${label}`);
+
+        this.summaryTarget.textContent = parts.join(' · ');
+        this.summaryTarget.classList.toggle('d-none', parts.length === 0);
+    }
+
     addResult(name, status, message) {
+        this.counts = this.counts || {};
+        this.counts[status] = (this.counts[status] || 0) + 1;
+
         if (!this.hasResultsTarget) {
             return;
         }

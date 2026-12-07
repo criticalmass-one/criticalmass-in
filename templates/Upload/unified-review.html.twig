@@ -143,6 +143,10 @@
                                 <dl class="row mb-2 small">
                                     <dt class="col-4">Tour:</dt>
                                     <dd class="col-8"><a href="{{ object_path(candidate.ride) }}">{{ candidate.ride.title }}</a></dd>
+                                    {% if replacesStrava[candidate.id] ?? false %}
+                                        <dt class="col-4">Ersetzt:</dt>
+                                        <dd class="col-8"><i class="fab fa-strava text-muted me-1"></i>Strava-Track</dd>
+                                    {% endif %}
                                     <dt class="col-4">Distanz:</dt>
                                     <dd class="col-8">{{ (candidate.distance / 1000)|round(2) }}&nbsp;km</dd>
                                     <dt class="col-4">Start:</dt>

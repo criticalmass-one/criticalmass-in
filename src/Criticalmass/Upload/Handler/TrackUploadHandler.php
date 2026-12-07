@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Upload\Handler;
 
+use App\Criticalmass\MassTrackImport\ExistingTracks\ExistingTrackFinder;
 use App\Criticalmass\MassTrackImport\Matching\MatchResult;
 use App\Criticalmass\MassTrackImport\Matching\TrackRideMatcher;
 use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\UploadedTrackCandidateFactory;
@@ -27,6 +28,7 @@ class TrackUploadHandler
         private readonly TrackRideMatcher $matcher,
         private readonly FilesystemOperator $trackFilesystem,
         private readonly ManagerRegistry $registry,
+        private readonly ExistingTrackFinder $existingTrackFinder,
     ) {
     }
 
@@ -53,11 +55,23 @@ class TrackUploadHandler
             return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_SKIPPED, 'Keine Tour in der Nähe.');
         }
 
+        $best = $result->best();
+        $replacesStrava = false;
+
+        if ($result->isMatched() && null !== $best) {
+            $existing = $this->existingTrackFinder->find($user, $best->ride);
+
+            if ($existing->hasOwnFile()) {
+                return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_DUPLICATE, sprintf('Zu „%s“ hast du schon einen Track.', $best->ride->getTitle()));
+            }
+
+            $replacesStrava = $existing->hasStravaTrack();
+        }
+
         $storagePath = sprintf('%s/%s.gpx', self::CANDIDATE_DIRECTORY, $fileHash);
         $this->trackFilesystem->write($storagePath, $parsed->getGpxXml());
         $candidate->setTrackFilename($storagePath);
 
-        $best = $result->best();
         $candidate->setRide($result->isMatched() ? $best?->ride : null);
 
         $manager = $this->registry->getManager();
@@ -65,7 +79,10 @@ class TrackUploadHandler
         $manager->flush();
 
         if ($result->isMatched() && null !== $best) {
-            return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_MATCHED, sprintf('Der Tour „%s“ zugeordnet.', $best->ride->getTitle()));
+            return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_MATCHED, sprintf(
+                $replacesStrava ? 'Der Tour „%s“ zugeordnet, ersetzt deinen Strava-Track.' : 'Der Tour „%s“ zugeordnet.',
+                $best->ride->getTitle(),
+            ));
         }
 
         return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_PARKED, null !== $best
