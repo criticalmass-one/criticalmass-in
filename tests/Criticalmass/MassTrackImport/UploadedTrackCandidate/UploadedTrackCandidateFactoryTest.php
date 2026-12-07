@@ -85,6 +85,8 @@ class UploadedTrackCandidateFactoryTest extends TestCase
             $this->factory()->createFromUpload($file, 'route.gpx', $this->createMock(User::class));
         } finally {
             @unlink($file);
+        }
+    }
 
     public function testReadsAGzippedFitFileWithItsSport(): void
     {
