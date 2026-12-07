@@ -11,7 +11,7 @@ use App\Entity\TrackImportCandidate;
 use App\Event\Track\TrackUploadedEvent;
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemOperator;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Converts a confirmed upload candidate into a Track. The candidate's stored file is
