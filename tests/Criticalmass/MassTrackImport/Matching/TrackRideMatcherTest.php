@@ -39,9 +39,11 @@ class TrackRideMatcherTest extends TestCase
         $result = $this->matcher()->match($points, 'Abendradfahrt');
 
         self::assertSame(MatchResult::MATCHED, $result->status);
-        self::assertSame($ride, $result->best()?->ride);
-        self::assertLessThan(50, $result->best()?->meetingPointDistance);
-        self::assertGreaterThan(10, $result->best()?->kilometersAfterMeetingPoint);
+        $best = $result->best();
+        self::assertNotNull($best);
+        self::assertSame($ride, $best->ride);
+        self::assertLessThan(50, $best->meetingPointDistance);
+        self::assertGreaterThan(10, $best->kilometersAfterMeetingPoint);
     }
 
     public function testSomeonePassingTheMeetingPointWithoutRidingAlongIsNotMatched(): void
@@ -99,8 +101,10 @@ class TrackRideMatcherTest extends TestCase
         $result = $this->matcher()->match($points);
 
         self::assertSame(MatchResult::MATCHED, $result->status);
-        self::assertSame($ride, $result->best()?->ride);
-        self::assertGreaterThan(5, $result->best()?->sharedRouteKilometers);
+        $best = $result->best();
+        self::assertNotNull($best);
+        self::assertSame($ride, $best->ride);
+        self::assertGreaterThan(5, $best->sharedRouteKilometers);
     }
 
     public function testATrackFarFromAnyRideIsDiscarded(): void
@@ -134,8 +138,10 @@ class TrackRideMatcherTest extends TestCase
         $result = $this->matcher()->match($points);
 
         self::assertSame(MatchResult::REVIEW, $result->status);
-        self::assertSame($ride, $result->best()?->ride);
-        self::assertTrue($result->best()?->cityCenterFallback);
+        $best = $result->best();
+        self::assertNotNull($best);
+        self::assertSame($ride, $best->ride);
+        self::assertTrue($best->cityCenterFallback);
     }
 
     public function testARideAcrossMidnightUtcIsMatched(): void
