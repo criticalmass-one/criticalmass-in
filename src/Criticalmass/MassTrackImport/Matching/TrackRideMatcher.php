@@ -14,9 +14,16 @@ use App\Entity\Ride;
  */
 class TrackRideMatcher
 {
-    /** Startfenster um die Abfahrtszeit: früh da sein und spät losfahren ist normal. */
+    /**
+     * Startfenster um die eingetragene Zeit. Eingetragen ist meist die Treffzeit; losgefahren
+     * wird oft eine halbe Stunde später, und viele starten die Aufzeichnung erst dann
+     * (Auswertung an den Prod-Tracks: typisch 30–45 Minuten nach der eingetragenen Zeit).
+     */
     private const int WINDOW_BEFORE_SECONDS = 45 * 60;
-    private const int WINDOW_AFTER_SECONDS = 30 * 60;
+    private const int WINDOW_AFTER_SECONDS = 75 * 60;
+
+    /** Wer so nah am Treffpunkt war, hat ihn erreicht — es zählt der erste solche Punkt, nicht der nächste. */
+    private const float REACHED_METERS = 150.0;
 
     /** So lange und so weit muss der Track ab dem Treffpunkt noch laufen, um als mitgefahren zu gelten. */
     private const int MIN_MINUTES_AFTER = 20;
@@ -123,6 +130,9 @@ class TrackRideMatcher
 
         $bestIndex = null;
         $bestDistance = null;
+        $reachedIndex = null;
+        $reachedDistance = null;
+        $leftAfterReaching = false;
 
         foreach ($points as $index => $point) {
             if ($point->timestamp < $start - self::WINDOW_BEFORE_SECONDS) {
@@ -139,6 +149,21 @@ class TrackRideMatcher
                 $bestDistance = $distance;
                 $bestIndex = $index;
             }
+
+            // Der nächste Punkt des ersten Aufenthalts am Treffpunkt.
+            if ($distance <= self::REACHED_METERS && !$leftAfterReaching && (null === $reachedDistance || $distance < $reachedDistance)) {
+                $reachedIndex = $index;
+                $reachedDistance = $distance;
+            } elseif ($distance > self::REACHED_METERS && null !== $reachedIndex) {
+                $leftAfterReaching = true;
+            }
+        }
+
+        // Kommt die Tour am Ende zum Treffpunkt zurück, läge der nächste Punkt dort —
+        // gemessen wird aber ab dem ersten Erreichen.
+        if (null !== $reachedIndex) {
+            $bestIndex = $reachedIndex;
+            $bestDistance = $reachedDistance;
         }
 
         $lastIndex = count($points) - 1;

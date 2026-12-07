@@ -46,6 +46,22 @@ class TrackRideMatcherTest extends TestCase
         self::assertGreaterThan(10, $best->kilometersAfterMeetingPoint);
     }
 
+    public function testARecordingStartedAtTheMeetingPointAtDepartureIsMatched(): void
+    {
+        $ride = $this->ride(self::RIDE_START, self::MEETING_POINT);
+
+        // Eingetragen ist die Treffzeit; die Aufzeichnung beginnt 40 Minuten später mit der Abfahrt.
+        $points = $this->path([self::MEETING_POINT, ...self::ROUTE, self::MEETING_POINT], self::RIDE_START + 40 * 60);
+
+        $result = $this->matcher()->match($points);
+
+        self::assertSame(MatchResult::MATCHED, $result->status);
+        $best = $result->best();
+        self::assertNotNull($best);
+        self::assertSame($ride, $best->ride);
+        self::assertSame(0, $best->meetingPointIndex);
+    }
+
     public function testSomeonePassingTheMeetingPointWithoutRidingAlongIsNotMatched(): void
     {
         $this->ride(self::RIDE_START, self::MEETING_POINT);

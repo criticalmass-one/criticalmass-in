@@ -20,6 +20,9 @@ use App\Entity\User;
  */
 class UploadedTrackCandidateFactory
 {
+    /** 01.01.2000 UTC; alles davor ist keine echte Aufzeichnung. */
+    private const int EARLIEST_RECORDING = 946684800;
+
     private const MINIMUM_POINTS = 2;
 
     public function __construct(
@@ -63,6 +66,11 @@ class UploadedTrackCandidateFactory
 
         $firstPoint = $points[0];
         $lastPoint = $points[count($points) - 1];
+
+        // Gezeichnete oder ohne Zeit exportierte Strecken tragen Zeiten ab dem 01.01.1970.
+        if ($firstPoint->timestamp < self::EARLIEST_RECORDING) {
+            throw new \RuntimeException('Die Datei enthält keine echte Aufzeichnungszeit und lässt sich keiner Tour zuordnen — lade sie direkt bei der Tour hoch.');
+        }
 
         $hash = sha1_file($filePath);
 

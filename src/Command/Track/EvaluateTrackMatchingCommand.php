@@ -69,6 +69,8 @@ class EvaluateTrackMatchingCommand extends Command
         $byGroup = [];
         $legacyTotals = [];
         $wrong = [];
+        /** @var array<string, list<int>> $idsByOutcome */
+        $idsByOutcome = [];
 
         foreach ($ids as $position => $id) {
             $track = $manager->find(Track::class, $id);
@@ -97,6 +99,8 @@ class EvaluateTrackMatchingCommand extends Command
                 $points = [];
             }
 
+            $idsByOutcome[$outcome][] = (int) $track->getId();
+
             foreach (['gesamt', 'Quelle ' . $source, 'Jahr ' . $year] as $group) {
                 $byGroup[$group][$outcome] = ($byGroup[$group][$outcome] ?? 0) + 1;
             }
@@ -113,6 +117,7 @@ class EvaluateTrackMatchingCommand extends Command
 
             if ($verbose && null !== $result) {
                 $io->writeln(sprintf('Track %d (Tour %d): %s', $track->getId(), $rideId, $result->status));
+                $io->writeln('  ' . $this->describeApproach($track, $points));
 
                 foreach ($result->matches as $match) {
                     $io->writeln(sprintf(
@@ -169,7 +174,55 @@ class EvaluateTrackMatchingCommand extends Command
             $io->table(['Track', 'richtige Tour', 'gewählte Tour', 'Wert', 'Treffpunkt m', 'gemeinsam km'], $wrong);
         }
 
+        foreach ([self::REVIEW_OTHER, self::DISCARDED, self::UNREADABLE] as $outcome) {
+            if ([] !== ($idsByOutcome[$outcome] ?? [])) {
+                $io->section($outcome);
+                $io->writeln(implode(' ', $idsByOutcome[$outcome]));
+            }
+        }
+
         return Command::SUCCESS;
+    }
+
+    /**
+     * Wann und wie nah kam der Track dem Treffpunkt der Tour, an der er hängt?
+     *
+     * @param list<\App\Criticalmass\MassTrackImport\Matching\TrackPoint> $points
+     */
+    private function describeApproach(Track $track, array $points): string
+    {
+        $ride = $track->getRide();
+        $latitude = $ride?->getLatitude() ?? $ride?->getCity()?->getLatitude();
+        $longitude = $ride?->getLongitude() ?? $ride?->getCity()?->getLongitude();
+
+        if (null === $ride || null === $latitude || null === $longitude || [] === $points) {
+            return 'eigene Tour ohne Ort';
+        }
+
+        $closest = null;
+        $closestDistance = PHP_FLOAT_MAX;
+
+        foreach ($points as $point) {
+            $distance = TrackRideMatcher::meters($point->latitude, $point->longitude, (float) $latitude, (float) $longitude);
+
+            if ($distance < $closestDistance) {
+                $closestDistance = $distance;
+                $closest = $point;
+            }
+        }
+
+        $start = $ride->getDateTime()?->getTimestamp() ?? 0;
+
+        return sprintf(
+            'eigene Tour %s UTC%s; Track %s–%s UTC; am nächsten %d m um %s UTC (%+d min zur Abfahrt)',
+            gmdate('d.m.Y H:i', $start),
+            null === $ride->getLatitude() ? ' (Stadtmitte)' : '',
+            gmdate('d.m. H:i', $points[0]->timestamp),
+            gmdate('H:i', $points[count($points) - 1]->timestamp),
+            (int) $closestDistance,
+            gmdate('H:i', (int) $closest?->timestamp),
+            (int) round(((int) $closest?->timestamp - $start) / 60),
+        );
     }
 
     /**
