@@ -46,7 +46,7 @@ final class CollectorTest extends TestCase
     public function threadCollectorBuildsOneItemPerThreadKeyedByFirstPostTime(): void
     {
         $user = new User();
-        $post = (new Post())->setUser($user)->setMessage('Hello')->setDateTime(new \DateTime('2024-05-31 19:00:00'));
+        $post = (new Post())->setUser($user)->setText('Hello')->setDateTime(new \DateTime('2024-05-31 19:00:00'));
         $thread = (new Thread())->setTitle('Meeting point')->setFirstPost($post);
 
         $collector = new ThreadCollector($this->registry(Thread::class, ThreadRepository::class, 'findForTimelineThreadCollector', [$thread]));
