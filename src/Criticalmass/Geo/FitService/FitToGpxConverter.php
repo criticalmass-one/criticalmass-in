@@ -3,6 +3,7 @@
 namespace App\Criticalmass\Geo\FitService;
 
 use adriangibbons\phpFITFileAnalysis;
+use App\Criticalmass\Geo\GpxService\TrackPointSensors;
 use phpGPX\Models\GpxFile;
 use phpGPX\Models\Metadata;
 use phpGPX\Models\Point;
@@ -37,6 +38,12 @@ class FitToGpxConverter implements FitToGpxConverterInterface
         $latitudes = $records['position_lat'] ?? [];
         $longitudes = $records['position_long'] ?? [];
         $altitudes = $records['enhanced_altitude'] ?? ($records['altitude'] ?? []);
+        // Messwerte der Sensoren; die Bibliothek rechnet Tempo in km/h um, GPX erwartet m/s.
+        $speeds = $records['enhanced_speed'] ?? ($records['speed'] ?? []);
+        $heartRates = $records['heart_rate'] ?? [];
+        $cadences = $records['cadence'] ?? [];
+        $temperatures = $records['temperature'] ?? [];
+        $powers = $records['power'] ?? [];
 
         $points = [];
 
@@ -54,6 +61,15 @@ class FitToGpxConverter implements FitToGpxConverterInterface
             // in UTC (unabhängig von der Server-Zeitzone), damit die minutengenaue
             // Ride-Auto-Zuordnung (DateTimeVoter) korrekt matcht.
             $point->time = new \DateTime('@' . (int) $timestamp);
+
+            TrackPointSensors::apply(
+                $point,
+                heartRate: self::value($heartRates, $timestamp),
+                cadence: self::value($cadences, $timestamp),
+                temperature: self::value($temperatures, $timestamp),
+                speedMetersPerSecond: null !== ($speed = self::value($speeds, $timestamp)) ? $speed / 3.6 : null,
+                power: self::value($powers, $timestamp),
+            );
 
             $points[] = $point;
         }
@@ -82,6 +98,16 @@ class FitToGpxConverter implements FitToGpxConverterInterface
         $gpxFile->tracks[] = $gpxTrack;
 
         return $gpxFile;
+    }
+
+    /**
+     * @param array<int|string, mixed> $values
+     */
+    private static function value(array $values, int|string $timestamp): ?float
+    {
+        $value = $values[$timestamp] ?? null;
+
+        return is_numeric($value) ? (float) $value : null;
     }
 
     public function convertFileToXmlString(string $fitFilePath): string

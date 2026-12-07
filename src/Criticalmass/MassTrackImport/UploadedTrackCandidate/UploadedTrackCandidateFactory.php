@@ -8,6 +8,7 @@ use App\Criticalmass\Geo\Coord\Coord;
 use App\Criticalmass\Geo\FitService\FitToGpxConverterInterface;
 use App\Criticalmass\Geo\GeoUtil\GeoUtil;
 use App\Criticalmass\Geo\GpxService\GpxServiceInterface;
+use App\Criticalmass\Geo\GpxService\TrackPointSensors;
 use App\Criticalmass\Geo\TcxService\TcxToGpxConverter;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
@@ -62,6 +63,8 @@ class UploadedTrackCandidateFactory
                 @unlink($readPath);
             }
         }
+
+        TrackPointSensors::normalize($gpxFile);
 
         if (count($gpxFile->tracks) === 0) {
             throw new \RuntimeException('Die Datei enthält keinen Track.');
