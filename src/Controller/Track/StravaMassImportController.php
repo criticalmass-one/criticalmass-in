@@ -2,6 +2,7 @@
 
 namespace App\Controller\Track;
 
+use Flagception\Bundle\FlagceptionBundle\Attribute\Feature;
 use App\Controller\AbstractController;
 use App\Criticalmass\MassTrackImport\MassTrackImporterInterface;
 use App\Criticalmass\Router\ObjectRouterInterface;
@@ -23,6 +24,11 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
+/**
+ * Abgeschaltet seit 12/2026: Stravas API-Bedingungen verbieten, importierte Aktivitäten
+ * dauerhaft zu speichern und anderen zu zeigen. Tracks kommen als Datei über /upload.
+ */
+#[Feature('strava_track_upload')]
 class StravaMassImportController extends AbstractController
 {
     public function __construct(private readonly string $stravaClientId, private readonly string $stravaSecret)

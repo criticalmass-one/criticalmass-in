@@ -7,7 +7,7 @@ flagception:
         frontpage_advertisment:
             default: false
         strava_track_upload:
-            default: true
+            default: false
         oembed:
             default: true
         # Statusbeitraege auf der Stadtseite. Bleibt aus, bis Beitraege gemeldet
