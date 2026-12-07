@@ -68,6 +68,14 @@ class FitToGpxConverter implements FitToGpxConverterInterface
         $gpxTrack = new GpxTrack();
         $gpxTrack->segments[] = $segment;
 
+        // Sportart aus der Session, etwa „Cycling“ oder „Running“ — die Zuordnung sortiert Läufe aus.
+        try {
+            $sport = $fit->sport();
+            $gpxTrack->type = is_string($sport) && '' !== $sport ? $sport : null;
+        } catch (\Throwable) {
+            $gpxTrack->type = null;
+        }
+
         $gpxFile = new GpxFile();
         $gpxFile->metadata = new Metadata();
         $gpxFile->metadata->time = clone $points[0]->time;

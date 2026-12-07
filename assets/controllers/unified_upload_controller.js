@@ -7,7 +7,7 @@ import German from '@uppy/locales/lib/de_DE.js';
 import '@uppy/core/dist/style.min.css';
 import '@uppy/dashboard/dist/style.min.css';
 
-const ACCEPTED_FILE_TYPES = ['.gpx', '.fit', '.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif'];
+const ACCEPTED_FILE_TYPES = ['.gpx', '.fit', '.tcx', '.gz', '.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif'];
 
 /**
  * Unified upload via Uppy. GPX/FIT tracks and image files are dropped together and
