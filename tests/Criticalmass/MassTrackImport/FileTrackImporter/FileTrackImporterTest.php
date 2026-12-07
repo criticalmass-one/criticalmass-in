@@ -2,13 +2,16 @@
 
 namespace Tests\Criticalmass\MassTrackImport\FileTrackImporter;
 
+use App\Criticalmass\MassTrackImport\ExistingTracks\ExistingTrackFinder;
 use App\Criticalmass\MassTrackImport\FileTrackImporter\FileTrackImporter;
 use App\Criticalmass\UploadFaker\UploadFakerInterface;
 use App\Entity\Ride;
 use App\Entity\Track;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
+use App\Event\Track\TrackHiddenEvent;
 use App\Event\Track\TrackUploadedEvent;
+use App\Repository\TrackRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use League\Flysystem\FilesystemOperator;
@@ -63,6 +66,37 @@ class FileTrackImporterTest extends TestCase
         self::assertSame(Track::TRACK_SOURCE_FIT, $track->getSource());
     }
 
+    public function testAStravaTrackOfTheSameRideIsHiddenNotDeleted(): void
+    {
+        $candidate = $this->candidate('ride.fit', 'candidates/ghi.gpx');
+
+        $stravaTrack = (new Track())->setStravaActivityId(12345678901);
+        $legacyFileTrack = (new Track())->setStravaActivityId(0);
+
+        $filesystem = $this->createMock(FilesystemOperator::class);
+        $filesystem->method('fileExists')->willReturn(true);
+        $filesystem->method('read')->willReturn('<gpx/>');
+
+        $manager = $this->createMock(ObjectManager::class);
+        $manager->expects(self::once())->method('remove')->with($candidate);
+
+        $dispatched = [];
+        $dispatcher = $this->createMock(EventDispatcherInterface::class);
+        $dispatcher->method('dispatch')->willReturnCallback(static function (object $event, string $name) use (&$dispatched): object {
+            $dispatched[] = $name;
+
+            return $event;
+        });
+
+        $this->importer($manager, $this->createMock(UploadFakerInterface::class), $dispatcher, $filesystem, [$stravaTrack, $legacyFileTrack])
+            ->importCandidate($candidate);
+
+        self::assertFalse($stravaTrack->getEnabled());
+        self::assertFalse($stravaTrack->getDeleted());
+        self::assertTrue($legacyFileTrack->getEnabled(), 'Strava-ID 0 ist kein Strava-Track.');
+        self::assertSame([TrackUploadedEvent::NAME, TrackHiddenEvent::NAME], $dispatched);
+    }
+
     public function testCandidateWithoutRideThrows(): void
     {
         $candidate = (new TrackImportCandidate())->setTrackFilename('candidates/x.gpx');
@@ -97,15 +131,22 @@ class FileTrackImporterTest extends TestCase
         return $dispatcher;
     }
 
+    /**
+     * @param list<Track> $existingTracks
+     */
     private function importer(
         ObjectManager $manager,
         UploadFakerInterface $uploadFaker,
         EventDispatcherInterface $dispatcher,
         FilesystemOperator $filesystem,
+        array $existingTracks = [],
     ): FileTrackImporter {
         $registry = $this->createMock(ManagerRegistry::class);
         $registry->method('getManager')->willReturn($manager);
 
-        return new FileTrackImporter($registry, $uploadFaker, $dispatcher, $filesystem);
+        $trackRepository = $this->createMock(TrackRepository::class);
+        $trackRepository->method('findVisibleByUserAndRide')->willReturn($existingTracks);
+
+        return new FileTrackImporter($registry, $uploadFaker, $dispatcher, $filesystem, new ExistingTrackFinder($trackRepository));
     }
 }

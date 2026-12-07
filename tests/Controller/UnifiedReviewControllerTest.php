@@ -6,6 +6,7 @@ use App\Criticalmass\Geo\Coord\Coord;
 use App\Entity\Photo;
 use App\Entity\PhotoImportCandidate;
 use App\Entity\Ride;
+use App\Entity\Track;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
@@ -166,6 +167,41 @@ class UnifiedReviewControllerTest extends AbstractControllerTestCase
         $this->em()->clear();
         $reloaded = $this->em()->getRepository(TrackImportCandidate::class)->find($candidate->getId());
         $this->assertNull($reloaded->getRide(), 'A track must not be reassigned to a ride on another day');
+    }
+
+    public function testAMatchedTrackShowsThatItReplacesTheStravaTrack(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::USER_EMAIL);
+
+        $user = $this->user();
+        $ride = $this->anyRide();
+        $em = $this->em();
+
+        $stravaTrack = (new Track())->setUser($user)->setUsername('testuser')->setRide($ride)
+            ->setSource(Track::TRACK_SOURCE_STRAVA)->setStravaActivityId(98765432101);
+        $em->persist($stravaTrack);
+
+        $candidate = $this->createParkedTrack($user, clone $ride->getDateTime());
+        $candidate->setRide($ride);
+        $em->flush();
+
+        try {
+            $crawler = $client->request('GET', self::REVIEW_URL);
+
+            $this->assertEquals(200, $client->getResponse()->getStatusCode());
+            $this->assertStringContainsString('Strava-Track', $crawler->filter('dl')->text());
+        } finally {
+            $em = $this->em();
+            $em->find(Track::class, $stravaTrack->getId())?->setEnabled(false);
+            $leftover = $em->find(TrackImportCandidate::class, $candidate->getId());
+
+            if (null !== $leftover) {
+                $em->remove($leftover);
+            }
+
+            $em->flush();
+        }
     }
 
     private function reviewToken(KernelBrowser $client): string

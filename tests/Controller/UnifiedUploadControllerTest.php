@@ -4,6 +4,7 @@ namespace Tests\Controller;
 
 use App\Entity\PhotoImportCandidate;
 use App\Entity\Ride;
+use App\Entity\Track;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -113,6 +114,37 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
             $this->assertSame($ride->getId(), $candidate->getRide()?->getId());
         } finally {
             @unlink($gpxFile);
+        }
+    }
+
+    public function testATrackForARideWithOwnTrackIsADuplicate(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $token = $this->uploadToken($client);
+        $ride = $this->rideWithMeetingPoint();
+
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $user = $em->getRepository(User::class)->findOneBy(['email' => 'testuser@criticalmass.in']);
+        $existing = (new Track())->setUser($user)->setUsername('testuser')->setRide($ride)->setSource(Track::TRACK_SOURCE_GPX);
+        $em->persist($existing);
+        $em->flush();
+
+        $before = $this->countTrackCandidates('testuser@criticalmass.in');
+        $gpxFile = $this->generateRideGpxFile($ride);
+
+        try {
+            $client->request('POST', self::UPLOAD_URL, ['_token' => $token], ['file' => $this->uploadedFile($gpxFile, 'application/gpx+xml')]);
+
+            $payload = json_decode((string) $client->getResponse()->getContent(), true);
+            $this->assertEquals('duplicate', $payload['status'], $payload['message'] ?? '');
+            $this->assertSame($before, $this->countTrackCandidates('testuser@criticalmass.in'));
+        } finally {
+            @unlink($gpxFile);
+            $existing = $em->find(Track::class, $existing->getId());
+            $existing?->setEnabled(false);
+            $em->flush();
         }
     }
 
@@ -247,6 +279,9 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
         return $tmpFile;
     }
 
+    /**
+     * Die jüngste vergangene Tour mit Treffpunkt, zu der testuser noch keinen sichtbaren Track hat.
+     */
     private function rideWithMeetingPoint(): Ride
     {
         $em = static::getContainer()->get('doctrine')->getManager();
@@ -255,6 +290,8 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
             ->select('r')
             ->from(Ride::class, 'r')
             ->where('r.latitude IS NOT NULL')
+            ->andWhere('NOT EXISTS (SELECT t.id FROM ' . Track::class . ' t JOIN t.user u WHERE t.ride = r AND u.email = :email AND t.enabled = true AND t.deleted = false)')
+            ->setParameter('email', 'testuser@criticalmass.in')
             ->andWhere('r.longitude IS NOT NULL')
             ->andWhere('r.enabled = true')
             ->andWhere('r.dateTime < :now')

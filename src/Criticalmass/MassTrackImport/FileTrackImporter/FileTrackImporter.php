@@ -2,7 +2,9 @@
 
 namespace App\Criticalmass\MassTrackImport\FileTrackImporter;
 
+use App\Criticalmass\MassTrackImport\ExistingTracks\ExistingTrackFinder;
 use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\TrackFileFormat;
+use App\Event\Track\TrackHiddenEvent;
 use App\Criticalmass\UploadFaker\UploadFakerInterface;
 use App\Entity\Track;
 use App\Entity\TrackImportCandidate;
@@ -23,6 +25,7 @@ class FileTrackImporter implements FileTrackImporterInterface
         private readonly UploadFakerInterface $uploadFaker,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly FilesystemOperator $trackFilesystem,
+        private readonly ExistingTrackFinder $existingTrackFinder,
     ) {
     }
 
@@ -41,6 +44,7 @@ class FileTrackImporter implements FileTrackImporterInterface
         }
 
         $user = $candidate->getUser();
+        $replacedStravaTracks = $this->existingTrackFinder->find($user, $ride)->stravaTracks;
 
         $track = new Track();
         $track
@@ -56,6 +60,15 @@ class FileTrackImporter implements FileTrackImporterInterface
         $manager->flush();
 
         $this->eventDispatcher->dispatch(new TrackUploadedEvent($track), TrackUploadedEvent::NAME);
+
+        // Dieselbe Fahrt aus der eigenen Datei ersetzt den über die Strava-API importierten
+        // Track. Der alte wird nur ausgeblendet, nie gelöscht.
+        foreach ($replacedStravaTracks as $stravaTrack) {
+            $stravaTrack->setEnabled(false);
+            $manager->flush();
+
+            $this->eventDispatcher->dispatch(new TrackHiddenEvent($stravaTrack), TrackHiddenEvent::NAME);
+        }
 
         // The candidate has been consumed — drop it and its stored file.
         $this->trackFilesystem->delete($storagePath);
