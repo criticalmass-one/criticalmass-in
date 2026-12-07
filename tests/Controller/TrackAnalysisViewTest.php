@@ -103,8 +103,15 @@ class TrackAnalysisViewTest extends AbstractControllerTestCase
         $gpxFile->tracks[] = $gpxTrack;
 
         $filename = sprintf('analysis-test-%s.gpx', bin2hex(random_bytes(6)));
-        $path = sprintf('%s/%s', static::getContainer()->getParameter('upload_destination.track'), $filename);
-        file_put_contents($path, $gpxFile->toXML()->saveXML());
+        $directory = (string) static::getContainer()->getParameter('upload_destination.track');
+
+        // In der CI gibt es das Upload-Verzeichnis nicht.
+        if (!is_dir($directory)) {
+            mkdir($directory, 0775, true);
+        }
+
+        $path = sprintf('%s/%s', $directory, $filename);
+        self::assertNotFalse(file_put_contents($path, $gpxFile->toXML()->saveXML()));
 
         $em = $this->em();
         $owner = $em->getRepository(User::class)->findOneBy(['email' => self::OWNER]);
