@@ -4,6 +4,7 @@ namespace App\Criticalmass\Upload\Handler;
 
 use App\Criticalmass\MassTrackImport\ExistingTracks\ExistingTrackFinder;
 use App\Criticalmass\MassTrackImport\Matching\MatchResult;
+use App\Criticalmass\MassTrackImport\Matching\RideMatch;
 use App\Criticalmass\MassTrackImport\Matching\TrackRideMatcher;
 use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\UploadedTrackCandidateFactory;
 use App\Criticalmass\Upload\UploadResult;
@@ -73,6 +74,16 @@ class TrackUploadHandler
         $candidate->setTrackFilename($storagePath);
 
         $candidate->setRide($result->isMatched() ? $best?->ride : null);
+        $candidate->setMatchInfo(array_map(static fn (RideMatch $match): array => [
+            'ride' => (int) $match->ride->getId(),
+            'score' => round($match->score, 2),
+            'distance' => null !== $match->meetingPointDistance ? (int) round($match->meetingPointDistance) : null,
+            'timestamp' => $match->meetingPointTimestamp,
+            'kilometers' => $match->kilometersAfterMeetingPoint,
+            'minutes' => $match->minutesAfterMeetingPoint,
+            'shared' => $match->sharedRouteKilometers,
+            'cityCenter' => $match->cityCenterFallback,
+        ], $result->matches));
 
         $manager = $this->registry->getManager();
         $manager->persist($candidate);
