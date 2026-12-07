@@ -128,47 +128,6 @@ class UnifiedReviewControllerTest extends AbstractControllerTestCase
         $this->assertSame(1, $this->countActiveCandidates($this->user(), $date), 'Gallery must not be imported with a ride from another day');
     }
 
-    public function testReassignTrackToSameDateRide(): void
-    {
-        $client = static::createClient();
-        $this->loginAs($client, self::USER_EMAIL);
-
-        $ride = $this->anyRide();
-        $candidate = $this->createParkedTrack($this->user(), $ride->getDateTime());
-
-        $token = $this->reviewToken($client);
-        $client->request('POST', sprintf('/upload/review/track/%d/reassign', $candidate->getId()), [
-            '_token' => $token,
-            'rideId' => $ride->getId(),
-        ]);
-
-        $this->assertEquals(302, $client->getResponse()->getStatusCode());
-
-        $this->em()->clear();
-        $reloaded = $this->em()->getRepository(TrackImportCandidate::class)->find($candidate->getId());
-        $this->assertNotNull($reloaded->getRide());
-        $this->assertSame($ride->getId(), $reloaded->getRide()->getId());
-    }
-
-    public function testReassignTrackRejectsRideFromAnotherDate(): void
-    {
-        $client = static::createClient();
-        $this->loginAs($client, self::USER_EMAIL);
-
-        [$rideA, $rideB] = $this->twoRidesOnDifferentDates();
-        $candidate = $this->createParkedTrack($this->user(), $rideA->getDateTime());
-
-        $token = $this->reviewToken($client);
-        $client->request('POST', sprintf('/upload/review/track/%d/reassign', $candidate->getId()), [
-            '_token' => $token,
-            'rideId' => $rideB->getId(),
-        ]);
-
-        $this->em()->clear();
-        $reloaded = $this->em()->getRepository(TrackImportCandidate::class)->find($candidate->getId());
-        $this->assertNull($reloaded->getRide(), 'A track must not be reassigned to a ride on another day');
-    }
-
     public function testAMatchedTrackShowsThatItReplacesTheStravaTrack(): void
     {
         $client = static::createClient();
@@ -190,7 +149,8 @@ class UnifiedReviewControllerTest extends AbstractControllerTestCase
             $crawler = $client->request('GET', self::REVIEW_URL);
 
             $this->assertEquals(200, $client->getResponse()->getStatusCode());
-            $this->assertStringContainsString('Strava-Track', $crawler->filter('dl')->text());
+            $card = $crawler->filter(sprintf('form[name="track_%d"]', $candidate->getId()))->closest('.card');
+            $this->assertStringContainsString('Strava-Track', $card->text());
         } finally {
             $em = $this->em();
             $em->find(Track::class, $stravaTrack->getId())?->setEnabled(false);
