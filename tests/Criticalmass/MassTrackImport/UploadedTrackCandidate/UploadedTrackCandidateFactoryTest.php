@@ -2,6 +2,7 @@
 
 namespace Tests\Criticalmass\MassTrackImport\UploadedTrackCandidate;
 
+use App\Criticalmass\Geo\TcxService\TcxToGpxConverter;
 use App\Criticalmass\MassTrackImport\Matching\GpxTrackReader;
 use App\Criticalmass\Geo\FitService\FitToGpxConverter;
 use App\Criticalmass\Geo\GpxService\GpxService;
@@ -21,6 +22,7 @@ class UploadedTrackCandidateFactoryTest extends TestCase
             new GpxService($this->createMock(ParameterBagInterface::class)),
             new FitToGpxConverter(),
             new GpxTrackReader(),
+            new TcxToGpxConverter(),
         );
     }
 
@@ -83,6 +85,20 @@ class UploadedTrackCandidateFactoryTest extends TestCase
             $this->factory()->createFromUpload($file, 'route.gpx', $this->createMock(User::class));
         } finally {
             @unlink($file);
+
+    public function testReadsAGzippedFitFileWithItsSport(): void
+    {
+        $packed = tempnam(sys_get_temp_dir(), 'fit_gz_');
+        file_put_contents($packed, gzencode((string) file_get_contents(self::FIT_FIXTURE)));
+
+        try {
+            $parsed = $this->factory()->createFromUpload($packed, '1234567.fit.gz', $this->createMock(User::class));
+
+            self::assertSame('1234567.fit.gz', $parsed->getCandidate()->getOriginalName());
+            self::assertNotEmpty($parsed->getPoints());
+            self::assertSame('Cycling', $parsed->getSport());
+        } finally {
+            @unlink($packed);
         }
     }
 

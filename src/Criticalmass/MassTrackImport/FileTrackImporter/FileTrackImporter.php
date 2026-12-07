@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\MassTrackImport\FileTrackImporter;
 
+use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\TrackFileFormat;
 use App\Criticalmass\UploadFaker\UploadFakerInterface;
 use App\Entity\Track;
 use App\Entity\TrackImportCandidate;
@@ -66,8 +67,6 @@ class FileTrackImporter implements FileTrackImporterInterface
 
     private function resolveSource(TrackImportCandidate $candidate): string
     {
-        $originalName = strtolower((string) $candidate->getOriginalName());
-
-        return str_ends_with($originalName, '.fit') ? Track::TRACK_SOURCE_FIT : Track::TRACK_SOURCE_GPX;
+        return 'fit' === TrackFileFormat::detect((string) $candidate->getOriginalName()) ? Track::TRACK_SOURCE_FIT : Track::TRACK_SOURCE_GPX;
     }
 }
