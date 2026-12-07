@@ -78,7 +78,7 @@ class EvaluateTrackMatchingCommand extends Command
             }
 
             $rideId = $track->getRide()->getId();
-            $source = null !== $track->getStravaActivityId() ? 'strava' : (string) $track->getSource();
+            $source = (int) $track->getStravaActivityId() > 0 ? 'strava' : (string) $track->getSource();
             $year = $track->getRide()->getDateTime()?->format('Y') ?? '?';
 
             try {
