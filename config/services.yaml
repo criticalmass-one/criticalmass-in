@@ -42,6 +42,8 @@ parameters:
     # Staging für hochgeladene, noch nicht bestätigte Fotos — bewusst AUSSERHALB
     # public/ (kein Web-Root, #1395), wird bei Bestätigung/Verwerfen geleert.
     upload_destination.photo_candidate: '%kernel.project_dir%/var/photo-candidates'
+    # Gelöschte Fotos, nur für Administratoren sichtbar; Aufbau wie public/ (photos/, media/cache/<filter>/).
+    photo.hidden_directory: '%kernel.project_dir%/var/photos-hidden'
     assets_version: '%env(ASSETS_VERSION)%'
     friendlycaptcha_api_key: '%env(FRIENDLYCAPTCHA_API_KEY)%'
     friendlycaptcha_site_key: '%env(FRIENDLYCAPTCHA_SITE_KEY)%'
@@ -62,6 +64,7 @@ services:
             $uploadDestinationPhoto: '%upload_destination.photo%'
             $uploadDestinationTrack: '%upload_destination.track%'
             $uploadDestinationUserPhoto: '%upload_destination.user_photo%'
+            $hiddenPhotoDirectory: '%photo.hidden_directory%'
             $trackFilesystem: '@oneup_flysystem.flysystem_track_track_filesystem'
             $photoCandidateFilesystem: '@oneup_flysystem.flysystem_photo_candidate_filesystem'
             $stravaClientId: '%strava.client_id%'
