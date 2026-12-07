@@ -378,6 +378,28 @@ class PhotoRepository extends ServiceEntityRepository
      * als eigener Proxy-Abruf nach. Der Hauptslug muss ausdruecklich mit,
      * sonst laedt das EAGER-Mapping ihn in einer weiteren Abfrage.
      */
+    /**
+     * Deaktivierte und gelöschte Fotos für die Admin-Übersicht, neueste Änderung zuerst.
+     *
+     * @param ?string $status 'deaktiviert', 'geloescht' oder null für beide
+     */
+    public function buildQueryHiddenPhotos(?string $status): QueryBuilder
+    {
+        $builder = $this->createQueryBuilder('p')
+            ->addSelect('r', 'c', 'u')
+            ->leftJoin('p.ride', 'r')
+            ->leftJoin('p.city', 'c')
+            ->leftJoin('p.user', 'u')
+            ->orderBy('p.updatedAt', 'DESC')
+            ->addOrderBy('p.id', 'DESC');
+
+        return match ($status) {
+            'deaktiviert' => $builder->where('p.enabled = false')->andWhere('p.deleted = false'),
+            'geloescht' => $builder->where('p.deleted = true'),
+            default => $builder->where('p.enabled = false OR p.deleted = true'),
+        };
+    }
+
     public function findOneForShow(int|string $id): ?Photo
     {
         return $this->createQueryBuilder('p')

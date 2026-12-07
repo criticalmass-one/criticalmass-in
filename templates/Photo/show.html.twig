@@ -43,6 +43,7 @@
         <div class="alert alert-danger" role="alert">
             {% if photo.deleted %}Dieses Foto wurde gelöscht.{% else %}Dieses Foto ist deaktiviert.{% endif %}
             Nur Administratoren sehen es.
+            <a href="{{ path('caldera_criticalmass_moderation_hidden_photos') }}" class="alert-link ms-1">Alle ausgeblendeten Fotos</a>
         </div>
     {% endif %}
 
