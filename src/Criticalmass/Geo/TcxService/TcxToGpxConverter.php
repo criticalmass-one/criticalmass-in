@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Geo\TcxService;
 
+use App\Criticalmass\Geo\GpxService\TrackPointSensors;
 use phpGPX\Models\GpxFile;
 use phpGPX\Models\Metadata;
 use phpGPX\Models\Point;
@@ -74,6 +75,14 @@ class TcxToGpxConverter
             $point->elevation = '' !== $altitude ? (float) $altitude : null;
             $point->time = $dateTime->setTimezone(new \DateTimeZone('UTC'));
 
+            TrackPointSensors::apply(
+                $point,
+                heartRate: $this->number($xpath, 'tcx:HeartRateBpm/tcx:Value', $trackpoint),
+                cadence: $this->number($xpath, 'tcx:Cadence', $trackpoint),
+                speedMetersPerSecond: $this->number($xpath, 'tcx:Extensions/*/*[local-name()="Speed"]', $trackpoint),
+                power: $this->number($xpath, 'tcx:Extensions/*/*[local-name()="Watts"]', $trackpoint),
+            );
+
             $points[] = $point;
         }
 
@@ -99,5 +108,12 @@ class TcxToGpxConverter
         $gpxFile->tracks[] = $gpxTrack;
 
         return $gpxFile;
+    }
+
+    private function number(\DOMXPath $xpath, string $expression, \DOMNode $context): ?float
+    {
+        $value = trim((string) $xpath->evaluate(sprintf('string(%s)', $expression), $context));
+
+        return is_numeric($value) ? (float) $value : null;
     }
 }
