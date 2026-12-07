@@ -74,7 +74,7 @@ final class RideValueResolverTest extends TestCase
     {
         $ride = new Ride();
         $this->rideRepository->method('find')->willReturn($ride);
-        $this->rideRepository->expects(self::never())->method('findCityRideByDate');
+        $this->rideRepository->expects(self::never())->method('findOneByCitySlugAndDay');
 
         $request = Request::create('/?rideId=7&citySlug=hamburg&rideIdentifier=2024-05-31');
 
@@ -86,8 +86,8 @@ final class RideValueResolverTest extends TestCase
     {
         $ride = new Ride();
         $this->rideRepository->expects(self::once())
-            ->method('findCityRideByDate')
-            ->with($this->city, self::callback(fn (\DateTimeInterface $d): bool => '2024-05-31' === $d->format('Y-m-d')))
+            ->method('findOneByCitySlugAndDay')
+            ->with('hamburg', self::callback(fn (\DateTimeInterface $d): bool => '2024-05-31' === $d->format('Y-m-d')))
             ->willReturn($ride);
 
         $request = Request::create('/hamburg/2024-05-31');
@@ -101,11 +101,10 @@ final class RideValueResolverTest extends TestCase
     public function resolvesMonthIdentifierViaFirstRideOfMonth(): void
     {
         $first = new Ride();
-        $second = new Ride();
         $this->rideRepository->expects(self::once())
-            ->method('findByCityAndMonth')
-            ->with($this->city, self::callback(fn (\DateTimeInterface $d): bool => '2024-05-01' === $d->format('Y-m-d')))
-            ->willReturn([$first, $second]);
+            ->method('findFirstByCitySlugAndMonth')
+            ->with('hamburg', self::callback(fn (\DateTimeInterface $d): bool => '2024-05-01' === $d->format('Y-m-d')))
+            ->willReturn($first);
 
         $request = Request::create('/?citySlug=hamburg&rideIdentifier=2024-05');
 
@@ -116,7 +115,7 @@ final class RideValueResolverTest extends TestCase
     public function trailingDashIsStrippedFromIdentifier(): void
     {
         $ride = new Ride();
-        $this->rideRepository->method('findCityRideByDate')->willReturn($ride);
+        $this->rideRepository->method('findOneByCitySlugAndDay')->willReturn($ride);
 
         $request = Request::create('/?citySlug=hamburg&rideIdentifier=2024-05-31-');
 
@@ -128,8 +127,8 @@ final class RideValueResolverTest extends TestCase
     {
         $ride = new Ride();
         $this->rideRepository->expects(self::once())
-            ->method('findOneByCityAndSlug')
-            ->with($this->city, 'kidical-mass')
+            ->method('findOneByCitySlugAndSlug')
+            ->with('hamburg', 'kidical-mass')
             ->willReturn($ride);
 
         $request = Request::create('/?citySlug=hamburg&rideIdentifier=kidical-mass');

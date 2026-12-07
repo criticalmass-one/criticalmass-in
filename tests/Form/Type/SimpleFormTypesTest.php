@@ -35,16 +35,16 @@ final class SimpleFormTypesTest extends TypeTestCase
     }
 
     #[Test]
-    public function postMessageIsOptional(): void
+    public function postTextIsOptional(): void
     {
         $form = $this->factory->create(PostType::class);
 
-        self::assertFalse($form->get('message')->isRequired());
+        self::assertFalse($form->get('text')->isRequired());
 
-        $form->submit(['message' => '']);
+        $form->submit(['text' => '']);
 
         self::assertTrue($form->isSynchronized());
-        self::assertNull($form->getData()['message']);
+        self::assertNull($form->getData()['text']);
     }
 
     #[Test]
@@ -89,13 +89,13 @@ final class SimpleFormTypesTest extends TypeTestCase
     {
         $form = $this->factory->create(TrackRangeType::class);
 
-        foreach (['startPoint', 'endPoint', 'points', 'polyline', 'reducedPolyline'] as $field) {
+        foreach (['startPoint', 'endPoint', 'points'] as $field) {
             self::assertInstanceOf(HiddenType::class, $form->get($field)->getConfig()->getType()->getInnerType(), $field);
         }
 
-        $form->submit(['startPoint' => '10', 'endPoint' => '200', 'points' => '250', 'polyline' => 'abc', 'reducedPolyline' => 'ab']);
+        $form->submit(['startPoint' => '10', 'endPoint' => '200', 'points' => '250']);
 
-        self::assertSame(['startPoint' => '10', 'endPoint' => '200', 'points' => '250', 'polyline' => 'abc', 'reducedPolyline' => 'ab'], $form->getData());
+        self::assertSame(['startPoint' => '10', 'endPoint' => '200', 'points' => '250'], $form->getData());
     }
 
     #[Test]
