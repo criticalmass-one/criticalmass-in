@@ -2,6 +2,7 @@
 
 namespace Tests\Criticalmass\MassTrackImport\UploadedTrackCandidate;
 
+use App\Criticalmass\MassTrackImport\Matching\GpxTrackReader;
 use App\Criticalmass\Geo\FitService\FitToGpxConverter;
 use App\Criticalmass\Geo\GpxService\GpxService;
 use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\UploadedTrackCandidateFactory;
@@ -19,6 +20,7 @@ class UploadedTrackCandidateFactoryTest extends TestCase
         return new UploadedTrackCandidateFactory(
             new GpxService($this->createMock(ParameterBagInterface::class)),
             new FitToGpxConverter(),
+            new GpxTrackReader(),
         );
     }
 

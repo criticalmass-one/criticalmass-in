@@ -84,6 +84,11 @@ class EvaluateTrackMatchingCommand extends Command
             try {
                 $gpxFile = $this->gpxService->loadFromTrack($track);
                 $points = $this->reader->points($gpxFile);
+
+                if (count($points) < 2) {
+                    throw new \RuntimeException('Keine Punkte mit Zeit und Lage.');
+                }
+
                 $result = $this->matcher->match($points, $this->reader->name($gpxFile), $this->reader->sport($gpxFile), [(int) $track->getId()]);
                 $outcome = $this->outcome($result, (int) $rideId);
             } catch (\Throwable) {
@@ -181,6 +186,7 @@ class EvaluateTrackMatchingCommand extends Command
             ->andWhere('t.deleted = false')
             ->andWhere('t.ride IS NOT NULL')
             ->andWhere('t.trackFilename IS NOT NULL')
+            ->andWhere("t.trackFilename <> ''")
             ->orderBy('t.id', 'ASC');
 
         if ([] !== $only) {
