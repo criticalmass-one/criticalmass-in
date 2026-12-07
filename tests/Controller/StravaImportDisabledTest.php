@@ -17,7 +17,7 @@ class StravaImportDisabledTest extends AbstractControllerTestCase
         /** @var ManagerRegistry $doctrine */
         $doctrine = static::getContainer()->get('doctrine');
 
-        $ride = $doctrine->getRepository(Ride::class)->findOneBy([], ['id' => 'ASC']);
+        $ride = $doctrine->getRepository(Ride::class)->findBy([], ['id' => 'ASC'], 1)[0] ?? null;
 
         self::assertInstanceOf(Ride::class, $ride);
 
