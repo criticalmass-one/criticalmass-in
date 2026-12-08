@@ -49,7 +49,7 @@ Encore
     .configureBabelPresetEnv((config) => {
         config.useBuiltIns = 'usage';
         config.corejs = 3;
-        config.targets = { esmodules: true };
+        config.targets = 'defaults';
     })
 
     // enables Sass/SCSS support
@@ -67,8 +67,9 @@ Encore
     // requires WebpackEncoreBundle 1.4 or higher
     //.enableIntegrityHashes(Encore.isProduction())
 
-    // uncomment if you're having problems with a jQuery plugin
-    .autoProvidejQuery()
+    // Kein autoProvidejQuery(): Bootstrap 5 fragt nach einem globalen jQuery
+    // und zog es so auf jede Seite (~90 KB). DataTables und bootstrap-slider
+    // importieren jQuery selbst und laden es nur, wo sie gebraucht werden.
 ;
 
 module.exports = Encore.getWebpackConfig();

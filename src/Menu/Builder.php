@@ -42,6 +42,9 @@ class Builder extends AbstractBuilder
         $menu['Städte']
             ->addChild('Kalender', ['route' => 'caldera_criticalmass_calendar']);
 
+        $menu['Städte']
+            ->addChild('Übersichtskarte', ['route' => 'caldera_criticalmass_ride_map']);
+
         $menu->addChild('Statistik', ['uri' => '#'])
             ->setExtra('dropdown', true);
 
@@ -95,6 +98,7 @@ class Builder extends AbstractBuilder
 
             if ($this->getUser()?->hasRole('ROLE_ADMIN')) {
                 $menu['Benutzerkonto']->addChild('Gemeldete Beiträge', ['route' => 'caldera_criticalmass_moderation_reports']);
+                $menu['Benutzerkonto']->addChild('Ausgeblendete Fotos', ['route' => 'caldera_criticalmass_moderation_hidden_photos']);
             }
 
             $menu['Benutzerkonto']->addChild('divider2', ['attributes' => ['class' => 'dropdown-divider-wrapper']]);

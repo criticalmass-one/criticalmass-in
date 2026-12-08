@@ -11,7 +11,7 @@ use App\Event\Photo\PhotoUploadedEvent;
 use DirectoryIterator;
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\Filesystem;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 class PhotoUploader implements PhotoUploaderInterface
