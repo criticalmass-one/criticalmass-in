@@ -15,10 +15,20 @@ class RideRepositoryTest extends KernelTestCase
 {
     private ?EntityManagerInterface $entityManager = null;
 
+    private RideRepository $rideRepository;
+
     protected function setUp(): void
     {
         $kernel = self::bootKernel();
         $this->entityManager = $kernel->getContainer()->get('doctrine')->getManager();
+
+        $rideRepository = $this->entityManager->getRepository(Ride::class);
+
+        if (!$rideRepository instanceof RideRepository) {
+            self::fail(sprintf('Expected %s, got %s', RideRepository::class, get_debug_type($rideRepository)));
+        }
+
+        $this->rideRepository = $rideRepository;
     }
 
     public function testFindFrontpageRidesExcludesInactiveCityRides(): void
@@ -65,13 +75,37 @@ class RideRepositoryTest extends KernelTestCase
         [$city, $lastPastRide] = $this->getCityWithLastPastRide();
 
         // two hours after the start the ride still counts as current
+        $mockedNow = (clone $lastPastRide->getDateTime())->modify('+2 hours');
         ClockMock::register(RideRepository::class);
-        ClockMock::withClockMock((clone $lastPastRide->getDateTime())->modify('+2 hours')->format('U'));
+        ClockMock::withClockMock((int) $mockedNow->format('U'));
 
-        $currentRide = $this->entityManager->getRepository(Ride::class)->findCurrentRideForCity($city);
+        $currentRide = $this->rideRepository->findCurrentRideForCity($city);
 
         $this->assertNotNull($currentRide);
-        $this->assertEquals($lastPastRide->getId(), $currentRide->getId());
+
+        // Mehrere Hamburger Fahrten koennen auf denselben Zeitpunkt fallen; die
+        // Methode entscheidet dann nach der kleineren ID. Erwartet wird also die
+        // frueheste Fahrt im Karenzfenster, bei Gleichstand die kleinste ID.
+        $threshold = (clone $mockedNow)->modify(sprintf('-%d hours', RideRepository::CURRENT_RIDE_GRACE_HOURS));
+        $expectedRide = null;
+
+        foreach ($this->rideRepository->findRidesForCity($city) as $ride) {
+            if ($ride->getDateTime() < $threshold) {
+                continue;
+            }
+
+            if (null === $expectedRide
+                || $ride->getDateTime() < $expectedRide->getDateTime()
+                || ($ride->getDateTime() == $expectedRide->getDateTime() && $ride->getId() < $expectedRide->getId())
+            ) {
+                $expectedRide = $ride;
+            }
+        }
+
+        $this->assertNotNull($expectedRide);
+        // die gefundene Tour hat zum gestellten Zeitpunkt schon begonnen
+        $this->assertLessThanOrEqual($mockedNow, $currentRide->getDateTime());
+        $this->assertEquals($expectedRide->getId(), $currentRide->getId());
     }
 
     #[Group('time-sensitive')]
@@ -82,19 +116,18 @@ class RideRepositoryTest extends KernelTestCase
         // one minute past the grace period the ride is not current anymore
         ClockMock::register(RideRepository::class);
         ClockMock::withClockMock(
-            (clone $lastPastRide->getDateTime())
+            (int) (clone $lastPastRide->getDateTime())
                 ->modify(sprintf('+%d hours +1 minute', RideRepository::CURRENT_RIDE_GRACE_HOURS))
                 ->format('U')
         );
 
-        $currentRide = $this->entityManager->getRepository(Ride::class)->findCurrentRideForCity($city);
+        $currentRide = $this->rideRepository->findCurrentRideForCity($city);
 
-        if ($currentRide) {
-            $this->assertNotEquals($lastPastRide->getId(), $currentRide->getId());
-            $this->assertGreaterThan($lastPastRide->getDateTime(), $currentRide->getDateTime());
-        } else {
-            $this->assertNull($currentRide);
-        }
+        // entweder gar keine aktuelle Tour mehr oder eine spaetere
+        $this->assertTrue(
+            null === $currentRide || $currentRide->getDateTime() > $lastPastRide->getDateTime(),
+            'A ride that started more than the grace period ago must not be current anymore'
+        );
     }
 
     /** @return array{City, Ride} */
@@ -106,7 +139,7 @@ class RideRepositoryTest extends KernelTestCase
         $lastPastRide = null;
         $now = new \DateTime();
 
-        foreach ($this->entityManager->getRepository(Ride::class)->findRidesForCity($city, 'DESC') as $ride) {
+        foreach ($this->rideRepository->findRidesForCity($city, 'DESC') as $ride) {
             if ($ride->getDateTime() < $now) {
                 $lastPastRide = $ride;
                 break;

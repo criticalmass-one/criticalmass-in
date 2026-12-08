@@ -23,10 +23,22 @@ class RideRepository extends ServiceEntityRepository
         parent::__construct($registry, Ride::class);
     }
 
+    /**
+     * Fruehester Startzeitpunkt, ab dem eine Tour noch als "aktuell" gilt:
+     * jetzt minus CURRENT_RIDE_GRACE_HOURS. Gilt fuer findCurrentRideForCity()
+     * und findCurrentRidesIndexedByCityId() gleichermassen.
+     *
+     * Unqualifiziertes time(), damit ClockMock die Uhr in Tests stellen kann.
+     */
+    private function getCurrentRideThreshold(): \DateTime
+    {
+        return (new \DateTime('@' . time()))
+            ->modify(sprintf('-%d hours', self::CURRENT_RIDE_GRACE_HOURS));
+    }
+
     public function findCurrentRideForCity(City $city, bool $cycleMandatory = false, bool $slugsAllowed = true): ?Ride
     {
-        $dateTime = \DateTime::createFromFormat('U', (string)time()) // this will allow to mock the clock in functional tests
-            ->modify(sprintf('-%d hours', self::CURRENT_RIDE_GRACE_HOURS));
+        $dateTime = $this->getCurrentRideThreshold();
 
         $builder = $this->createQueryBuilder('r');
 
@@ -534,7 +546,7 @@ class RideRepository extends ServiceEntityRepository
      */
     public function findCurrentRidesIndexedByCityId(): array
     {
-        $dateTime = \DateTime::createFromFormat('U', (string)time()); // this will allow to mock the clock in functional tests
+        $dateTime = $this->getCurrentRideThreshold();
 
         $builder = $this->createQueryBuilder('r');
 

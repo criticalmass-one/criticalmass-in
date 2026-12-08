@@ -42,8 +42,7 @@ vendor/bin/phpunit --filter testMethodName                  # Single test method
 **Time-dependent tests:** `phpunit.dist.xml` wires Symfony's `SymfonyExtension` with
 `clock-mock-namespaces=App`, so unqualified `time()` calls inside `App\…` are mockable.
 That is why e.g. `RideRepository` builds "now" via
-`\DateTime::createFromFormat('U', (string)time())` — do not "simplify" this to
-`new \DateTime()`. Test pattern (see `tests/Repository/RideRepositoryTest.php`):
+`new \DateTime('@' . time())` — do not "simplify" this to `new \DateTime()`. Test pattern (see `tests/Repository/RideRepositoryTest.php`):
 tag the test `#[Group('time-sensitive')]`, then `ClockMock::register(TheClass::class)` +
 `ClockMock::withClockMock($timestamp)`; reset with `ClockMock::withClockMock(false)` in
 `tearDown()`. Fixtures compute ride dates **relative to load time**
@@ -53,8 +52,10 @@ to it.
 
 **"Current ride" semantics:** `RideRepository::findCurrentRideForCity()` returns the next
 ride with `dateTime >= now − CURRENT_RIDE_GRACE_HOURS` (4 h), i.e. a ride that already
-started stays "current" during the grace period — on the city page, city list,
-`/api/{citySlug}/current` and the MCP `GetCurrentRideTool`.
+started stays "current" during the grace period — on the city page (old and v2),
+`/api/{citySlug}/current` and the MCP `GetCurrentRideTool`. The city list uses
+`findCurrentRidesIndexedByCityId()`, which shares the same threshold via
+`getCurrentRideThreshold()` — keep both in sync.
 
 ### Database Migrations
 
