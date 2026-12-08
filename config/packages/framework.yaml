@@ -36,6 +36,11 @@ framework:
         cookie_secure: auto
         cookie_httponly: true
         cookie_samesite: lax
+        # Bewusst KEINE gc_*-Werte: Auf server2 raeumt ein Cron (03:17, crontab
+        # criticalmass_one) die Sitzungsdateien nach sieben Tagen ab, PHP selbst
+        # laeuft mit session.gc_probability = 0. Ein GC im Request wuerde ein
+        # Verzeichnis mit mehreren Hunderttausend Dateien bei jedem hundertsten
+        # Aufruf durchsuchen und dem Cron doppelt Konkurrenz machen.
     fragments:
         path: /_fragment
     http_method_override: true
@@ -44,6 +49,14 @@ framework:
         json_manifest_path: '%kernel.project_dir%/public/build/manifest.json'
     router:
         strict_requirements: ~
+
+when@prod:
+    framework:
+        session:
+            # Produktion laeuft ausschliesslich ueber HTTPS. `auto` haengt an
+            # Request::isSecure() und liefert hinter einem TLS-terminierenden
+            # Proxy ohne passende TRUSTED_PROXIES ein Cookie ohne Secure-Flag.
+            cookie_secure: true
 
 when@test:
     framework:

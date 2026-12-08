@@ -29,6 +29,8 @@
     <env name="SHELL_VERBOSITY" value="-1"/>
     <env name="FRIENDLYCAPTCHA_API_KEY" value="placeholder"/>
     <env name="FRIENDLYCAPTCHA_SITE_KEY" value="placeholder"/>
+    <!-- Dienst-Token fuer schreibende /api-Zugriffe (AbstractApiControllerTestCase::SERVICE_TOKEN). -->
+    <env name="CRITICALMASS_API_TOKEN" value="test-service-token"/>
         <!-- ###+ league/oauth2-server-bundle ### -->
         <env name="OAUTH_PRIVATE_KEY" value="%kernel.project_dir%/config/jwt/private.pem"/>
         <env name="OAUTH_PUBLIC_KEY" value="%kernel.project_dir%/config/jwt/public.pem"/>

@@ -15,6 +15,7 @@ class SocialNetworkDeleteTest extends AbstractApiControllerTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->loginAsApiUser();
         $this->entityManager->getConnection()->beginTransaction();
     }
 
