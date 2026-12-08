@@ -39,6 +39,14 @@
 
 {% block content %}
 <div class="container">
+    {% if hidden|default(false) %}
+        <div class="alert alert-danger" role="alert">
+            {% if photo.deleted %}Dieses Foto wurde gelöscht.{% else %}Dieses Foto ist deaktiviert.{% endif %}
+            Nur Administratoren sehen es.
+            <a href="{{ path('caldera_criticalmass_moderation_hidden_photos') }}" class="alert-link ms-1">Alle ausgeblendeten Fotos</a>
+        </div>
+    {% endif %}
+
     {{ block('navigation') }}
 
     <div class="row mb-4">
@@ -86,6 +94,9 @@
                     <img id="photo" class="img-fluid w-100"
                          src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_blurred') }}"/>
                 </div>
+            {% elseif hidden|default(false) %}
+                <img id="photo" class="img-fluid"
+                     src="{{ path('caldera_criticalmass_photo_hidden_image', { id: photo.id }) }}"/>
             {% else %}
                 <img id="photo" class="img-fluid"
                      src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_standard') }}"/>

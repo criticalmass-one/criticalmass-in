@@ -13,6 +13,27 @@ class RegionRepository extends ServiceEntityRepository
         parent::__construct($registry, Region::class);
     }
 
+    /**
+     * Wie findOneBySlug(), laedt aber die Elternkette bis zur Welt mit, die der
+     * Brotkrumenpfad und der RegionRouter sonst Stufe fuer Stufe nachladen.
+     * Einige Slugs sind doppelt vergeben; ORDER BY r.id trifft dieselbe Region wie
+     * bisher findOneBySlug() (dort ohne Sortierung, faktisch die kleinste id).
+     */
+    public function findOneBySlugWithParents(string $slug): ?Region
+    {
+        return $this->createQueryBuilder('r')
+            ->addSelect('p1', 'p2', 'p3')
+            ->leftJoin('r.parent', 'p1')
+            ->leftJoin('p1.parent', 'p2')
+            ->leftJoin('p2.parent', 'p3')
+            ->where('r.slug = :slug')
+            ->setParameter('slug', $slug)
+            ->orderBy('r.id', 'ASC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
     public function findByParentRegion(Region $region): array
     {
         $builder = $this->createQueryBuilder('r');

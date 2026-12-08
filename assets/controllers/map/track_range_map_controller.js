@@ -2,6 +2,9 @@ import BaseMapController from './base_map_controller';
 import L from 'leaflet';
 import polylineEncoded from 'polyline-encoded';
 
+// jQuery ausdruecklich importieren: bootstrap-slider haengt sich per AMD an
+// genau diese Instanz. Global ist es nicht mehr (kein autoProvidejQuery).
+import $ from 'jquery';
 import 'bootstrap-slider/dist/bootstrap-slider.min';
 import 'bootstrap-slider/dist/css/bootstrap-slider.min.css';
 
@@ -58,7 +61,6 @@ export default class extends BaseMapController {
         const startInput = document.getElementById('track_range_startPoint');
         const endInput = document.getElementById('track_range_endPoint');
         const pointsInput = document.getElementById('track_range_points');
-        const reducedInput = document.getElementById('track_range_reducedPolyline');
 
         if (!pointsInput) {
             console.warn('[track-range] #track_range_points nicht gefunden');
@@ -69,8 +71,7 @@ export default class extends BaseMapController {
         const endPoint = parseInt(endInput?.value ?? '0', 10);
         const points = parseInt(pointsInput.value, 10);
 
-        const $ = window.$ || window.jQuery;
-        if (!$ || !$.fn.slider) {
+        if (!$.fn.slider) {
             console.warn('[track-range] bootstrap-slider nicht verfügbar');
             return;
         }
@@ -107,13 +108,7 @@ export default class extends BaseMapController {
 
             this.trackLayer.setLatLngs(newLatLngs);
 
-            const encoded = this.encodeLatLngs(newLatLngs);
-
-            if (reducedInput) {
-                reducedInput.value = encoded;
-            }
-
-            this.dispatchPolylineUpdate(encoded);
+            this.dispatchPolylineUpdate(this.encodeLatLngs(newLatLngs));
         });
     }
 
