@@ -12,7 +12,7 @@ use App\Entity\RideEstimate;
 use App\Form\Type\RideEstimateEditType;
 use App\Form\Type\RideEstimateType;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -97,17 +97,22 @@ class RideEstimateController extends AbstractController
 
     #[IsGranted('edit', 'rideEstimate')]
     #[Route(
-        '/{citySlug}/{rideIdentifier}/editestimate/{id}',
+        '/{citySlug}/{rideIdentifier}/editestimate/{estimateId}',
         name: 'caldera_criticalmass_ride_editestimate',
+        requirements: ['estimateId' => '\d+'],
         priority: 60
     )]
     public function editAction(
         Request $request,
-        #[MapEntity(mapping: ['id' => 'id'])] RideEstimate $rideEstimate,
+        #[MapEntity(id: 'estimateId')] RideEstimate $rideEstimate,
         Ride $ride,
         EventDispatcherInterface $eventDispatcher,
         ObjectRouterInterface $objectRouter,
     ): Response {
+        if ($rideEstimate->getRide()?->getId() !== $ride->getId()) {
+            throw $this->createNotFoundException();
+        }
+
         $form = $this->createForm(RideEstimateEditType::class, $rideEstimate);
 
         $form->handleRequest($request);
@@ -129,27 +134,33 @@ class RideEstimateController extends AbstractController
 
     #[IsGranted('delete', 'rideEstimate')]
     #[Route(
-        '/{citySlug}/{rideIdentifier}/deleteestimate/{id}',
+        '/{citySlug}/{rideIdentifier}/deleteestimate/{estimateId}',
         name: 'caldera_criticalmass_ride_deleteestimate',
+        requirements: ['estimateId' => '\d+'],
         methods: ['POST'],
         priority: 60
     )]
     public function deleteAction(
         Request $request,
-        #[MapEntity(mapping: ['id' => 'id'])] RideEstimate $rideEstimate,
+        #[MapEntity(id: 'estimateId')] RideEstimate $rideEstimate,
         Ride $ride,
         EventDispatcherInterface $eventDispatcher,
         ObjectRouterInterface $objectRouter,
     ): Response {
+        if ($rideEstimate->getRide()?->getId() !== $ride->getId()) {
+            throw $this->createNotFoundException();
+        }
+
         if (!$this->isCsrfTokenValid('rideestimate_delete_' . $rideEstimate->getId(), $request->request->get('_token'))) {
             return $this->redirect($objectRouter->generate($ride));
         }
 
-        $eventDispatcher->dispatch(new RideEstimateDeletedEvent($rideEstimate), RideEstimateDeletedEvent::NAME);
-
         $manager = $this->managerRegistry->getManager();
         $manager->remove($rideEstimate);
         $manager->flush();
+
+        // Erst nach dem Flush neu rechnen, sonst zaehlt die geloeschte Schaetzung noch mit
+        $eventDispatcher->dispatch(new RideEstimateDeletedEvent($rideEstimate), RideEstimateDeletedEvent::NAME);
 
         return $this->redirect($objectRouter->generate($ride));
     }

@@ -5,10 +5,13 @@
 {% set next_photo = next_entity(photo) %}
 
 {% block breadcrumb %}
-    {{ breadcrumb.item('Städteliste', path('caldera_criticalmass_city_list')) }}
     {{ breadcrumb.item(city.city, object_path(city)) }}
-    {{ breadcrumb.item(ride.title, object_path(ride)) }}
-    {{ breadcrumb.item('Fotos', object_path(ride, 'caldera_criticalmass_photo_ride_list')) }}
+    {# 139 Fotos haengen an keiner Tour; der Controller weiss das laengst und
+       reicht dann null herein. Ohne Tour entfaellt der Zweig einfach. #}
+    {% if ride %}
+        {{ breadcrumb.item(ride.title, object_path(ride)) }}
+        {{ breadcrumb.item('Fotos', object_path(ride, 'caldera_criticalmass_photo_ride_list')) }}
+    {% endif %}
     {{ breadcrumb.active('Foto ' ~ photo.id ~ ' aus ' ~ city.city) }}
 {% endblock %}
 
@@ -36,11 +39,21 @@
 
 {% block content %}
 <div class="container">
+    {% if hidden|default(false) %}
+        <div class="alert alert-danger" role="alert">
+            {% if photo.deleted %}Dieses Foto wurde gelöscht.{% else %}Dieses Foto ist deaktiviert.{% endif %}
+            Nur Administratoren sehen es.
+            <a href="{{ path('caldera_criticalmass_moderation_hidden_photos') }}" class="alert-link ms-1">Alle ausgeblendeten Fotos</a>
+        </div>
+    {% endif %}
+
     {{ block('navigation') }}
 
     <div class="row mb-4">
         <div class="col-12">
-            {% if not app.user and photo.user.blurGalleries %}
+            {# Auch der Hochladende kann fehlen. Ohne ihn gibt es niemanden,
+               der das Verschleiern eingestellt haben koennte. #}
+            {% if not app.user and photo.user and photo.user.blurGalleries %}
                 <div class="position-relative">
                     <div class="position-absolute w-100 h-100 d-flex align-items-center justify-content-center" style="z-index: 100; top: 0; left: 0;">
                         <div class="col-md-6 offset-md-3">
@@ -81,6 +94,9 @@
                     <img id="photo" class="img-fluid w-100"
                          src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_blurred') }}"/>
                 </div>
+            {% elseif hidden|default(false) %}
+                <img id="photo" class="img-fluid"
+                     src="{{ path('caldera_criticalmass_photo_hidden_image', { id: photo.id }) }}"/>
             {% else %}
                 <img id="photo" class="img-fluid"
                      src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_standard') }}"/>

@@ -3,6 +3,7 @@
 namespace App\Controller\Track;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\TrackAnalysis\TrackAnalysisProvider;
 use App\Entity\Track;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\HttpFoundation\Response;
@@ -14,19 +15,22 @@ class TrackController extends AbstractController
     #[IsGranted('view', 'track')]
     #[Route(
         '/track/view/{id}',
+        requirements: ['id' => '\d+'],
         name: 'caldera_criticalmass_track_view',
         priority: 150
     )]
-    public function viewAction(Track $track): Response
+    public function viewAction(Track $track, TrackAnalysisProvider $analysisProvider): Response
     {
         return $this->render('Track/view.html.twig', [
             'track' => $track,
+            'analysis' => $analysisProvider->analyze($track),
         ]);
     }
 
     #[IsGranted('approve', 'track')]
     #[Route(
         '/track/{id}/approve',
+        requirements: ['id' => '\d+'],
         name: 'caldera_criticalmass_track_approve',
         priority: 150
     )]

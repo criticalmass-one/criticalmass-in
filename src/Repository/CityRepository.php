@@ -6,6 +6,7 @@ use App\Entity\City;
 use App\Entity\Region;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\Query\ResultSetMappingBuilder;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 class CityRepository extends ServiceEntityRepository
@@ -110,6 +111,52 @@ class CityRepository extends ServiceEntityRepository
         return (int) $query->getSingleScalarResult();
     }
 
+    /**
+     * Zaehlt die aktiven Staedte je Regionskette (Region, Eltern-, Grosselternregion)
+     * in einer einzigen Abfrage. Ersetzt den COUNT je Unterregion auf den Regionsseiten.
+     *
+     * @return list<array{region1Id: int, region2Id: int|null, region3Id: int|null, cityCount: int|string}>
+     */
+    public function countEnabledCitiesByRegionChain(): array
+    {
+        return $this->createQueryBuilder('c')
+            ->select('r1.id AS region1Id', 'r2.id AS region2Id', 'r3.id AS region3Id', 'COUNT(c.id) AS cityCount')
+            ->join('c.region', 'r1')
+            ->leftJoin('r1.parent', 'r2')
+            ->leftJoin('r2.parent', 'r3')
+            ->where('c.enabled = :enabled')
+            ->setParameter('enabled', true)
+            ->groupBy('r1.id')
+            ->addGroupBy('r2.id')
+            ->addGroupBy('r3.id')
+            ->getQuery()
+            ->getArrayResult();
+    }
+
+    /**
+     * Initialisiert City::$slugs fuer alle uebergebenen Staedte mit einer Abfrage,
+     * statt beim Serialisieren eine Abfrage je Stadt auszuloesen.
+     *
+     * @param array<City> $cities
+     */
+    public function prefetchSlugs(array $cities): void
+    {
+        if ([] === $cities) {
+            return;
+        }
+
+        // Ergebnis wird verworfen: der Hydrator fuellt die noch leeren Collections
+        // der bereits verwalteten Staedte. s.id entspricht der bisherigen Reihenfolge.
+        $this->createQueryBuilder('c')
+            ->select('c', 's')
+            ->leftJoin('c.slugs', 's')
+            ->where('c IN (:cities)')
+            ->setParameter('cities', $cities)
+            ->orderBy('s.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function findChildrenCitiesOfRegion(Region $region): array
     {
         $builder = $this->createQueryBuilder('city');
@@ -142,6 +189,26 @@ class CityRepository extends ServiceEntityRepository
         return $this->findCities();
     }
 
+    /**
+     * Wie findEnabledCities(), laedt aber den Haupt-Slug gleich mit — die
+     * Staedteliste braucht ihn fuer jede Zeile.
+     *
+     * @return list<City>
+     */
+    public function findEnabledCitiesWithMainSlug(): array
+    {
+        $builder = $this->createQueryBuilder('c');
+
+        $builder
+            ->select('c', 's')
+            ->leftJoin('c.mainSlug', 's')
+            ->where($builder->expr()->eq('c.enabled', ':enabled'))
+            ->orderBy('c.city', 'ASC')
+            ->setParameter('enabled', true);
+
+        return $builder->getQuery()->getResult();
+    }
+
     public function findCities(): array
     {
         $builder = $this->createQueryBuilder('c');
@@ -157,7 +224,51 @@ class CityRepository extends ServiceEntityRepository
         return $query->getResult();
     }
 
-    public const ACTIVITY_SCORE_THRESHOLD = 0.15;
+    /**
+     * Cities scoring below this are treated as inactive and disappear from
+     * public lists and the frontpage; a NULL score stays visible.
+     *
+     * 0.01 originally hid only cities without any signal. In practice that
+     * kept cities whose whole activity was a single social media post in six
+     * months (score 0.03) on the frontpage. 0.10 requires roughly one post a
+     * month, or a little real activity on criticalmass.in (one participation
+     * alone scores 0.06). Measured 2026-10-29: of 136 cities with upcoming
+     * rides above 0.01, 97 stay visible.
+     */
+    public const ACTIVITY_SCORE_THRESHOLD = 0.1;
+
+    /**
+     * So lange gilt eine neu angelegte Stadt nie als inaktiv — genau das
+     * Messfenster des Scores, siehe City::isInactive().
+     */
+    public const ACTIVITY_GRACE_PERIOD = '-6 months';
+
+    public static function activityGraceStart(\DateTimeInterface $now): \DateTimeImmutable
+    {
+        return \DateTimeImmutable::createFromInterface($now)->modify(self::ACTIVITY_GRACE_PERIOD);
+    }
+
+    /**
+     * Schraenkt eine Abfrage auf Staedte ein, die nicht als inaktiv gelten:
+     * Score ab dem Schwellwert, noch kein Score, oder juenger als die
+     * Karenzzeit. Gleiche Regel wie City::isInactive() — beide zusammen aendern.
+     */
+    public static function addActiveCityCondition(QueryBuilder $builder, string $alias): QueryBuilder
+    {
+        // time() statt new DateTime(), damit ClockMock in Tests greift.
+        $now = (new \DateTimeImmutable())->setTimestamp(time());
+
+        return $builder
+            ->andWhere(
+                $builder->expr()->orX(
+                    $builder->expr()->gte($alias . '.activityScore', ':activityThreshold'),
+                    $builder->expr()->isNull($alias . '.activityScore'),
+                    $builder->expr()->gt($alias . '.createdAt', ':activityGraceStart')
+                )
+            )
+            ->setParameter('activityThreshold', self::ACTIVITY_SCORE_THRESHOLD)
+            ->setParameter('activityGraceStart', \DateTime::createFromImmutable(self::activityGraceStart($now)));
+    }
 
     /** @return list<City> */
     public function findActiveCities(): array
@@ -167,15 +278,10 @@ class CityRepository extends ServiceEntityRepository
         $builder
             ->select('c')
             ->where($builder->expr()->eq('c.enabled', ':enabled'))
-            ->andWhere(
-                $builder->expr()->orX(
-                    $builder->expr()->gte('c.activityScore', ':threshold'),
-                    $builder->expr()->isNull('c.activityScore')
-                )
-            )
             ->orderBy('c.city', 'ASC')
-            ->setParameter('enabled', true)
-            ->setParameter('threshold', self::ACTIVITY_SCORE_THRESHOLD);
+            ->setParameter('enabled', true);
+
+        self::addActiveCityCondition($builder, 'c');
 
         $query = $builder->getQuery();
 
@@ -199,6 +305,30 @@ class CityRepository extends ServiceEntityRepository
         return $query->getResult();
     }
 
+    /**
+     * Wie findCitiesWithBoard(), aber mit letztem Thema, dessen letztem Beitrag und Autor
+     * fuer die Forenuebersicht; sonst kostet jede Stadt drei einzelne Abfragen.
+     *
+     * @return list<City>
+     */
+    public function findCitiesWithBoardForOverview(): array
+    {
+        $builder = $this->createQueryBuilder('c');
+
+        $builder
+            ->select('c', 'lt', 'lp', 'u')
+            ->leftJoin('c.lastThread', 'lt')
+            ->leftJoin('lt.lastPost', 'lp')
+            ->leftJoin('lp.user', 'u')
+            ->where($builder->expr()->eq('c.enabled', ':enabled'))
+            ->setParameter('enabled', true)
+            ->andWhere($builder->expr()->eq('c.enableBoard', ':enableBoard'))
+            ->setParameter('enableBoard', true)
+            ->orderBy('c.city', 'ASC');
+
+        return $builder->getQuery()->getResult();
+    }
+
     public function findForTimelineCityEditCollector(
         ?\DateTime $startDateTime = null,
         ?\DateTime $endDateTime = null,
@@ -208,6 +338,9 @@ class CityRepository extends ServiceEntityRepository
 
         $builder
             ->select('c')
+            // Benutzer gleich mitladen, das Timeline-Item zeigt Name und Profilbild
+            ->leftJoin('c.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->isNotNull('c.updatedAt'))
             ->andWhere($builder->expr()->isNotNull('c.user'))
             ->addOrderBy('c.updatedAt', 'DESC');
@@ -242,6 +375,8 @@ class CityRepository extends ServiceEntityRepository
 
         $builder
             ->select('c')
+            ->leftJoin('c.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->isNull('c.updatedAt'))
             ->andWhere($builder->expr()->isNotNull('c.user'))
             ->addOrderBy('c.createdAt', 'DESC');
@@ -284,16 +419,28 @@ class CityRepository extends ServiceEntityRepository
         return $query->getResult();
     }
 
+    /**
+     * Die Staedteliste im Footer, auf jeder Seite.
+     *
+     * Ohne Einwohnerzahl gehoert eine Stadt nicht hierher: PostgreSQL sortiert
+     * NULL bei DESC nach vorn (MySQL nach hinten). Seit dem Umzug standen im
+     * Footer deshalb Nice, Goiânia, Bratislava — 455 Staedte haben keine Zahl.
+     */
     public function findPopularCities(int $limit = 10): array
     {
         $builder = $this->createQueryBuilder('c');
 
+        // mainSlug per Fetch-Join, sonst laedt Doctrine den EAGER-Slug in einer zweiten Abfrage nach
         $builder
-            ->select('c')
+            ->select('c', 'ms')
+            ->leftJoin('c.mainSlug', 'ms')
             ->where($builder->expr()->eq('c.enabled', ':enabled'))
+            ->andWhere($builder->expr()->gt('c.cityPopulation', 0))
             ->orderBy('c.cityPopulation', 'DESC')
             ->setParameter('enabled', true)
             ->setMaxResults($limit);
+
+        self::addActiveCityCondition($builder, 'c');
 
         $query = $builder->getQuery();
 
@@ -311,19 +458,28 @@ class CityRepository extends ServiceEntityRepository
         $rsm = new ResultSetMappingBuilder($em);
         $rsm->addRootEntityFromClassMetadata(City::class, 'c');
 
+        // ST_DWithin statt einer von Hand geschriebenen Haversine-Formel: Die
+        // Bedingung kann den GiST-Index auf coordinates nutzen, die Formel
+        // konnte das nicht — sie musste jede Zeile anfassen und durchrechnen.
+        //
+        // Ueber geography gerechnet, also auf dem WGS84-Ellipsoid und in Metern;
+        // die alte Formel nahm eine Kugel mit 6371 km Radius an. Die Ergebnisse
+        // weichen dadurch um Bruchteile eines Prozents ab — zugunsten der neuen.
         $sql = <<<SQL
 SELECT c.*
 FROM city c
-WHERE c.enabled = 1
+WHERE c.enabled = true
   AND c.id != :id
-  AND (6371 * acos(
-           cos(radians(:lat)) * cos(radians(c.latitude)) * cos(radians(c.longitude) - radians(:lon)) +
-           sin(radians(:lat)) * sin(radians(c.latitude))
-       )) <= :distance
-ORDER BY (6371 * acos(
-             cos(radians(:lat)) * cos(radians(c.latitude)) * cos(radians(c.longitude) - radians(:lon)) +
-             sin(radians(:lat)) * sin(radians(c.latitude))
-         )) ASC
+  AND c.coordinates IS NOT NULL
+  AND ST_DWithin(
+        c.coordinates::geography,
+        ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography,
+        :meter
+      )
+ORDER BY ST_Distance(
+        c.coordinates::geography,
+        ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography
+      ) ASC
 LIMIT :size
 SQL;
 
@@ -331,7 +487,8 @@ SQL;
         $query->setParameter('lat', $city->getLatitude());
         $query->setParameter('lon', $city->getLongitude());
         $query->setParameter('id', $city->getId());
-        $query->setParameter('distance', $distance);
+        // Die Methode nimmt Kilometer entgegen, ST_DWithin ueber geography Meter.
+        $query->setParameter('meter', $distance * 1000);
         $query->setParameter('size', $size, \Doctrine\DBAL\ParameterType::INTEGER);
 
         return $query->getResult();
@@ -347,12 +504,15 @@ SQL;
         $qb->setParameter('enabled', true);
 
         if ($query !== '') {
+            // Beide Seiten kleingeschrieben vergleichen: MySQL vergleicht mit der
+            // vorgegebenen Kollation ohnehin schreibungsblind, PostgreSQL dagegen
+            // nicht. Ohne LOWER() faende eine Suche nach "hamburg" dort nichts.
             $likeExpr = $expr->orX(
-                $expr->like('c.title', ':q'),
-                $expr->like('c.description', ':q'),
+                $expr->like('LOWER(c.title)', ':q'),
+                $expr->like('LOWER(c.description)', ':q'),
             );
             $conditions[] = $likeExpr;
-            $qb->setParameter('q', '%' . $query . '%');
+            $qb->setParameter('q', '%' . mb_strtolower($query) . '%');
         }
 
         $qb->where(call_user_func_array([$expr, 'andX'], $conditions))

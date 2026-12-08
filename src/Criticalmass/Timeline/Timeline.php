@@ -2,7 +2,8 @@
 
 namespace App\Criticalmass\Timeline;
 
-use App\Criticalmass\Timeline\Collector\AbstractTimelineCollector;
+use App\Criticalmass\Timeline\Collector\RidePhotoCollector;
+use App\Criticalmass\Timeline\Collector\SocialNetworkFeedItemCollector;
 use App\Criticalmass\Timeline\Collector\TimelineCollectorInterface;
 use App\Criticalmass\Timeline\Item\ItemInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -28,7 +29,7 @@ class Timeline implements TimelineInterface
     ) {
     }
 
-    public function addCollector(AbstractTimelineCollector $collector): TimelineInterface
+    public function addCollector(TimelineCollectorInterface $collector): TimelineInterface
     {
         if ($this->checkFeatureStatusForCollector($collector)) {
             array_push($this->collectorList, $collector);
@@ -54,8 +55,14 @@ class Timeline implements TimelineInterface
 
     protected function process(): Timeline
     {
-        /** @var AbstractTimelineCollector $collector */
+        $archiveOnly = $this->isArchiveRange();
+
+        /** @var TimelineCollectorInterface $collector */
         foreach ($this->collectorList as $collector) {
+            if ($archiveOnly && !$this->collectorMayReachRecentItems($collector)) {
+                continue;
+            }
+
             $collector->setDateRange($this->startDateTime, $this->endDateTime);
 
             $collector->execute();
@@ -70,6 +77,36 @@ class Timeline implements TimelineInterface
         $this->createContent();
 
         return $this;
+    }
+
+    /**
+     * paginate() verwirft alles, was aelter als drei Monate ist. Endet der Zeitraum
+     * davor, bleibt von den meisten Sammlern nichts uebrig, ihre Abfragen sparen wir.
+     * Ein Tag Puffer, weil die Filter ein DateTime ohne Zeitzone gegen UTC-Spalten
+     * vergleichen und Eintraege so einige Stunden hinter endDateTime liegen koennen.
+     */
+    protected function isArchiveRange(): bool
+    {
+        if (null === $this->endDateTime) {
+            return false;
+        }
+
+        $archiveCutoff = (new \DateTime())
+            ->sub(new \DateInterval('P3M'))
+            ->sub(new \DateInterval('P1D'));
+
+        return $this->endDateTime < $archiveCutoff;
+    }
+
+    /**
+     * Nur diese Sammler datieren ihre Eintraege nach einem anderen Feld als dem,
+     * nach dem sie filtern (Fotos: Filter EXIF-Datum, Datum Upload; Feeds: externe
+     * API), und koennen deshalb auch in alten Monaten aktuelle Eintraege liefern.
+     */
+    protected function collectorMayReachRecentItems(TimelineCollectorInterface $collector): bool
+    {
+        return $collector instanceof RidePhotoCollector
+            || $collector instanceof SocialNetworkFeedItemCollector;
     }
 
     protected function paginate(): Timeline

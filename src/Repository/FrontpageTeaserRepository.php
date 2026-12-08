@@ -19,7 +19,11 @@ class FrontpageTeaserRepository extends ServiceEntityRepository
         $builder = $this->createQueryBuilder('ft');
 
         $builder
+            // Knoepfe gleich mitladen, das Karussell liest sie sonst je Teaser einzeln
+            ->leftJoin('ft.buttons', 'b')
+            ->addSelect('b')
             ->orderBy('ft.position')
+            ->addOrderBy('b.position', 'ASC')
             ->andWhere(
                 $builder->expr()->orX(
                     $builder->expr()->andX(

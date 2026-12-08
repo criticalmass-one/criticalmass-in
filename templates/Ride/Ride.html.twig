@@ -39,8 +39,15 @@
                     style="min-height: 300px;"
                     data-map--ride-map-city-slug-value="{{ ride.city.mainSlugString }}"
                     data-map--ride-map-ride-identifier-value="{{ ride.slug|default(ride.dateTime|date('Y-m-d')) }}"
-                    data-map--ride-map-latitude-value="{{ ride.latitude }}"
-                    data-map--ride-map-longitude-value="{{ ride.longitude }}"
+                    {% if ride.latitude and ride.longitude %}
+                        data-map--ride-map-latitude-value="{{ ride.latitude }}"
+                        data-map--ride-map-longitude-value="{{ ride.longitude }}"
+                        data-map--ride-map-has-location-value="true"
+                    {% else %}
+                        data-map--ride-map-latitude-value="{{ ride.city.latitude }}"
+                        data-map--ride-map-longitude-value="{{ ride.city.longitude }}"
+                        data-map--ride-map-has-location-value="false"
+                    {% endif %}
                 ></div>
                 <button type="button" class="btn btn-light btn-sm position-absolute top-0 end-0 m-2 shadow" style="z-index: 1000;" data-action="map-expand#toggle" title="Karte vergrößern">
                     <i class="far fa-expand" data-map-expand-target="icon"></i>
@@ -221,7 +228,7 @@
                 <button class="nav-link" id="minimass-tab" data-bs-toggle="tab" data-bs-target="#minimass" type="button" role="tab" aria-controls="minimass" aria-selected="false">
                     <i class="far fa-map-marker me-1"></i>
                     Mini-Masses
-                    <span class="badge bg-secondary ms-1">{{ ride.getSubrides|length }}</span>
+                    <span class="badge bg-secondary ms-1">{{ subrides|length }}</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
@@ -236,7 +243,7 @@
                     <button class="nav-link" id="estimates-tab" data-bs-toggle="tab" data-bs-target="#estimates" type="button" role="tab" aria-controls="estimates" aria-selected="false">
                         <i class="far fa-users me-1"></i>
                         Schätzungen
-                        <span class="badge bg-secondary ms-1">{{ ride.estimates|filter(e => e.estimatedParticipants is not null)|length }}</span>
+                        <span class="badge bg-secondary ms-1">{{ estimates|length }}</span>
                     </button>
                 </li>
                 {% if feature('photos') %}
@@ -244,7 +251,7 @@
                         <a class="nav-link" href="{{ object_path(ride, 'caldera_criticalmass_photo_ride_list') }}">
                             <i class="far fa-images me-1"></i>
                             Galerie
-                            <span class="badge bg-secondary ms-1">{{ photos|length }}</span>
+                            <span class="badge bg-secondary ms-1">{{ photoCount }}</span>
                         </a>
                     </li>
                 {% endif %}
@@ -262,12 +269,12 @@
     <div class="card-body">
         <div class="tab-content">
             {{ render(controller('App\\Controller\\Ride\\RideTabsController::renderDetailsTabAction', { 'ride': ride } )) }}
-            {{ render(controller('App\\Controller\\Ride\\RideTabsController::renderSubridesTabAction', { 'ride': ride } )) }}
+            {{ render(controller('App\\Controller\\Ride\\RideTabsController::renderSubridesTabAction', { 'ride': ride, 'subrides': subrides } )) }}
             {{ render(controller('App\\Controller\\Ride\\RideTabsController::renderPostsTabAction', { 'ride': ride } )) }}
 
             {% if pastRide and ride.enabled %}
-                {{ render(controller('App\\Controller\\Ride\\RideTabsController::renderEstimatesTabAction', { 'ride': ride } )) }}
-                {{ render(controller('App\\Controller\\Ride\\RideTabsController::renderTracksTabAction', { 'ride': ride } )) }}
+                {{ render(controller('App\\Controller\\Ride\\RideTabsController::renderEstimatesTabAction', { 'ride': ride, 'estimates': estimates } )) }}
+                {{ render(controller('App\\Controller\\Ride\\RideTabsController::renderTracksTabAction', { 'ride': ride, 'tracks': tracks } )) }}
             {% endif %}
         </div>
     </div>

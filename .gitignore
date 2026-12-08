@@ -54,9 +54,14 @@ public/users/
 /.env
 /.env.test
 /.env.local
+/.env.*.local
 /public/bundles/
 /var/
 /vendor/
+# Seit Symfony 7.3 beim cache:clear auto-generiert (IDE-Autocomplete), Build-Artefakt
+/config/reference.php
+# Seit Symfony 8.2 ebenso auto-generiert (JSON-Schema der Konfiguration)
+/config/schema.json
 ###< symfony/framework-bundle ###
 docker
 ###> symfony/phpunit-bridge ###
@@ -80,12 +85,6 @@ docker
 ###< liip/imagine-bundle ###
 
 .yarnrc.yml
-
-
-###> phpstan/phpstan ###
-phpstan.neon
-###< phpstan/phpstan ###
-
 ###> phpunit ###
 .phpunit.cache/
 ###< phpunit ###
@@ -95,5 +94,10 @@ phpstan.neon
 ###< claude-code ###
 
 ###> jwt ###
-config/jwt/
+config/jwt/*
+!config/jwt/test
 ###< jwt ###
+
+###> league/oauth2-server-bundle ###
+/config/jwt/*.pem
+###< league/oauth2-server-bundle ###
