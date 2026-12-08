@@ -28,7 +28,10 @@ class PhotoController extends AbstractController
         #[MapEntity(expr: 'repository.findOneForShow(id)')]
         Photo $photo
     ): Response {
-        if (!$photo->isEnabled() || $photo->isDeleted()) {
+        // Gelöschte und deaktivierte Fotos sehen nur Administratoren, mit Hinweis.
+        $hidden = !$photo->isEnabled() || $photo->isDeleted();
+
+        if ($hidden && !$this->isGranted('ROLE_ADMIN')) {
             throw $this->createAccessDeniedException();
         }
 
@@ -45,14 +48,24 @@ class PhotoController extends AbstractController
             $track = $trackRepository->findByUserAndRide($ride, $photo->getUser());
         }
 
-        $this->setSeoMetaDetails($seoPage, $photo);
+        if (!$hidden) {
+            $this->setSeoMetaDetails($seoPage, $photo);
+        }
 
-        return $this->render('Photo/show.html.twig', [
+        $response = $this->render('Photo/show.html.twig', [
             'photo' => $photo,
             'city' => $city,
             'ride' => $ride,
             'track' => $track,
+            'hidden' => $hidden,
         ]);
+
+        if ($hidden) {
+            $response->setPrivate();
+            $response->headers->set('X-Robots-Tag', 'noindex');
+        }
+
+        return $response;
     }
 
     #[Route('/{citySlug}/{rideIdentifier}/ajaxphotoview', name: 'caldera_criticalmass_photo_ajaxview', priority: 170)]
