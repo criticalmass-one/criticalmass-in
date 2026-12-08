@@ -18,6 +18,18 @@ security:
             provider:   users
             oauth2:     true
 
+        # Die eigenen Hintergrunddienste (activity, weather-fetcher,
+        # ride-generator) schreiben ohne Sitzung auf /api und weisen sich mit
+        # X-Criticalmass-Token aus. Der RequestMatcher greift nur bei
+        # schreibenden /api-Anfragen MIT dieser Kopfzeile; ein falsches Token
+        # endet in 401. Muss VOR `main` (pattern .*) stehen.
+        api_service:
+            request_matcher: App\Security\ServiceToken\ServiceTokenRequestMatcher
+            stateless: true
+            provider: users
+            custom_authenticators:
+                - App\Security\ServiceToken\ServiceTokenAuthenticator
+
         main:
             login_link:
                 check_route: login_check
@@ -58,12 +70,17 @@ security:
                 oauth_user_provider:
                     service: App\Security\UserProvider\UserProvider
 
-        api:
-            pattern:    ^/api
-            stateless:  true
-            security: false
+        # Einen Block `api: { pattern: ^/api, security: false }` gab es hier bis
+        # 12/2026. Er stand hinter `main` (pattern .*) und griff nie — /api lief
+        # immer ueber `main`. Der Schutz haengt an den access_control-Regeln.
 
     access_control:
+        # API: Lesen bleibt oeffentlich (Apps, Partnerdienste). Schreiben nur
+        # angemeldet oder als eigener Dienst mit X-Criticalmass-Token
+        # (Firewall api_service). Die erste passende Regel gewinnt.
+        - { path: ^/api, methods: [GET, HEAD, OPTIONS], role: PUBLIC_ACCESS }
+        - { path: ^/api, allow_if: "is_granted('ROLE_USER') or is_granted('ROLE_API_SERVICE')" }
+
         # URL of FOSUserBundle which need to be available to anonymous users
         - { path: ^/login$, role: PUBLIC_ACCESS }
         - { path: ^/register, role: PUBLIC_ACCESS }
