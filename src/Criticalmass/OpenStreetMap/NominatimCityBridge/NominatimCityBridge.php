@@ -26,7 +26,8 @@ class NominatimCityBridge extends AbstractNominatimCityBridge
      *   leer, unterbleibt die Anfrage.
      *
      *   Der Zwischenspeicher merkt sich auch die leeren Antworten. Derselbe
-     *   unsinnige Pfad fragt sonst jedes Mal neu nach.
+     *   unsinnige Pfad fragt sonst jedes Mal neu nach. Abgelehnte oder
+     *   gescheiterte Anfragen merkt er sich dagegen nicht.
      *
      *   Und scheitert es doch -- 429, Zeitueberschreitung, Wartung --, gibt
      *   es null statt einer Ausnahme. Die Vorlage kennt diesen Fall laengst
@@ -49,20 +50,29 @@ class NominatimCityBridge extends AbstractNominatimCityBridge
         // Zeichen nicht enthalten, die PSR-6 verbietet.
         $schluessel = 'nominatim_city_' . hash('xxh128', $citySlug);
 
-        $gemerkt = $this->cache->get($schluessel, function () use ($citySlug): array|false {
-            $antwort = $this->beiNominatimFragen($citySlug);
-
-            // false statt null: Der Zwischenspeicher unterscheidet "nichts
-            // gefunden" sonst nicht von "noch nicht gefragt" und liefe fuer
-            // jeden unbekannten Pfad ins Leere.
-            return $antwort ?? false;
-        });
+        try {
+            $gemerkt = $this->cache->get($schluessel, function () use ($citySlug): array|false {
+                // false statt null: Der Zwischenspeicher unterscheidet "nichts
+                // gefunden" sonst nicht von "noch nicht gefragt" und liefe fuer
+                // jeden unbekannten Pfad ins Leere.
+                return $this->beiNominatimFragen($citySlug) ?? false;
+            });
+        } catch (NominatimUnavailableException) {
+            // Abgelehnt oder gescheitert: nichts merken. Sonst gaelte eine
+            // echte Stadt nach einem einzigen 429 eine Woche lang als
+            // unbekannt.
+            return null;
+        }
 
         return false === $gemerkt ? null : $gemerkt;
     }
 
     /**
+     * Liefert null nur, wenn Nominatim wirklich nichts gefunden hat.
+     *
      * @return array<string, mixed>|null
+     *
+     * @throws NominatimUnavailableException wenn nicht gefragt oder keine Antwort kam
      */
     private function beiNominatimFragen(string $citySlug): ?array
     {
@@ -71,7 +81,7 @@ class NominatimCityBridge extends AbstractNominatimCityBridge
                 'stadt' => $citySlug,
             ]);
 
-            return null;
+            throw new NominatimUnavailableException('Nominatim-Kontingent erschoepft.');
         }
 
         try {
@@ -96,7 +106,7 @@ class NominatimCityBridge extends AbstractNominatimCityBridge
                 'grund' => $ausnahme->getMessage(),
             ]);
 
-            return null;
+            throw new NominatimUnavailableException('Nominatim hat nicht geantwortet.', 0, $ausnahme);
         }
 
         $erster = array_shift($result);

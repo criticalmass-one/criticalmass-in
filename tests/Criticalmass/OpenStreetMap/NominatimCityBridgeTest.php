@@ -32,7 +32,7 @@ use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
  */
 class NominatimCityBridgeTest extends TestCase
 {
-    private function bruecke(MockHttpClient $client, int $kontingent = 60): NominatimCityBridge
+    private function bruecke(MockHttpClient $client, int $kontingent = 60, ?ArrayAdapter $cache = null, ?RateLimiterFactory $limiter = null): NominatimCityBridge
     {
         $region = new Region();
         $region->setName('Hamburg');
@@ -93,8 +93,8 @@ class NominatimCityBridgeTest extends TestCase
             $doctrine,
             $factory,
             $client,
-            new ArrayAdapter(),
-            new RateLimiterFactory(
+            $cache ?? new ArrayAdapter(),
+            $limiter ?? new RateLimiterFactory(
                 ['id' => 'nominatim', 'policy' => 'token_bucket', 'limit' => $kontingent, 'rate' => ['interval' => '1 second', 'amount' => 1]],
                 new InMemoryStorage()
             ),
@@ -176,6 +176,58 @@ class NominatimCityBridgeTest extends TestCase
         self::assertNull($bruecke->lookupCity('work-here'));
 
         self::assertSame(1, $client->getRequestsCount());
+    }
+
+    /**
+     * Eine Abfuhr ist keine Antwort: Nach einem 429 muss dieselbe Stadt beim
+     * naechsten Mal wieder gefragt werden, statt eine Woche lang als
+     * unbekannt zu gelten.
+     */
+    public function testARefusalIsNotRemembered(): void
+    {
+        $client = new MockHttpClient([new MockResponse('', ['http_code' => 429]), $this->treffer()]);
+        $bruecke = $this->bruecke($client);
+
+        self::assertNull($bruecke->lookupCity('hamburg'));
+        self::assertInstanceOf(City::class, $bruecke->lookupCity('hamburg'));
+
+        self::assertSame(2, $client->getRequestsCount());
+    }
+
+    public function testATransportFailureIsNotRemembered(): void
+    {
+        $client = new MockHttpClient([
+            new MockResponse(['', ''], ['error' => 'Connection timed out']),
+            $this->treffer(),
+        ]);
+        $bruecke = $this->bruecke($client);
+
+        self::assertNull($bruecke->lookupCity('hamburg'));
+        self::assertInstanceOf(City::class, $bruecke->lookupCity('hamburg'));
+    }
+
+    /**
+     * Ist das eigene Kontingent leer, wurde gar nicht gefragt -- auch das
+     * darf nicht als "keine Stadt" haengen bleiben.
+     */
+    public function testAnExhaustedBudgetIsNotRemembered(): void
+    {
+        $client = new MockHttpClient([$this->treffer(), $this->treffer()]);
+        $cache = new ArrayAdapter();
+        $limiter = new RateLimiterFactory(
+            ['id' => 'nominatim', 'policy' => 'token_bucket', 'limit' => 1, 'rate' => ['interval' => '1 hour', 'amount' => 1]],
+            new InMemoryStorage()
+        );
+
+        $bruecke = $this->bruecke($client, cache: $cache, limiter: $limiter);
+        self::assertInstanceOf(City::class, $bruecke->lookupCity('bremen'));
+        self::assertNull($bruecke->lookupCity('hamburg'), 'Kontingent erschoepft, nicht gefragt.');
+
+        // Mit frischem Kontingent, aber demselben Zwischenspeicher: Hamburg
+        // muss wieder gefragt werden.
+        $bruecke = $this->bruecke($client, cache: $cache);
+        self::assertInstanceOf(City::class, $bruecke->lookupCity('hamburg'));
+        self::assertSame(2, $client->getRequestsCount());
     }
 
     /**
