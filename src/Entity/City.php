@@ -42,7 +42,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[DataQuery\Sortable]
     protected ?int $id = null;
 
-    #[ORM\ManyToOne(targetEntity: 'User', inversedBy: 'cities')]
+    #[ORM\ManyToOne(targetEntity: 'User')]
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id')]
     #[Ignore]
     protected ?User $user = null;
@@ -56,7 +56,9 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     protected ?Region $region = null;
 
     #[Routing\RouteParameter(name: 'citySlug')]
-    #[ORM\ManyToOne(targetEntity: 'CitySlug', inversedBy: 'city')]
+    // EAGER: Jede Stadt-URL braucht den Slug. Lazy lud Doctrine ihn je Stadt
+    // einzeln (Startseite 130 Abfragen, Suche 743); EAGER sammelt sie in einer.
+    #[ORM\ManyToOne(targetEntity: 'CitySlug', inversedBy: 'city', fetch: 'EAGER')]
     #[ORM\JoinColumn(name: 'main_slug_id', referencedColumnName: 'id')]
     #[Groups(['ride-list', 'ride-details'])]
     protected ?CitySlug $mainSlug = null;
@@ -200,7 +202,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[Ignore]
     protected int $colorBlue = 0;
 
-    #[ORM\ManyToOne(targetEntity: 'Thread', inversedBy: 'cities')]
+    #[ORM\ManyToOne(targetEntity: 'Thread')]
     #[ORM\JoinColumn(name: 'lastthread_id', referencedColumnName: 'id')]
     #[Ignore]
     protected ?Thread $lastThread = null;

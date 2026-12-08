@@ -2,8 +2,8 @@
 
 namespace App\ValueResolver;
 
-use App\Entity\CitySlug;
 use App\Entity\Ride;
+use App\Repository\RideRepository;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Controller\ValueResolverInterface;
 use Symfony\Component\HttpKernel\ControllerMetadata\ArgumentMetadata;
@@ -72,33 +72,27 @@ class RideValueResolver implements ValueResolverInterface
 
         preg_match('/^([0-9]{4})\-([0-9]{1,2})(?:\-?)([0-9]{1,2})?$/', $rideIdentifier, $matches);
 
-        $citySlug = $this->registry->getRepository(CitySlug::class)->findOneBy(['slug' => $citySlug]);
-
-        if (!$citySlug) {
-            return null;
-        }
-
-        $city = $citySlug->getCity();
-
-        if (!$city) {
-            return null;
-        }
-
+        // Slug und Tour in einer Abfrage aufloesen statt erst den CitySlug und dann die Tour zu laden
+        /** @var RideRepository $rideRepository */
         $rideRepository = $this->registry->getRepository(Ride::class);
 
         if (count($matches) === 0) {
-            return $rideRepository->findOneByCityAndSlug($city, $rideIdentifier);
+            return $rideRepository->findOneByCitySlugAndSlug($citySlug, $rideIdentifier);
         }
 
         $rideDateTime = $this->guessDateTime($rideIdentifier);
 
+        // Ungueltiges Datum: frueher lief das bei unbekannter Stadt auf null (404), daher hier ebenso
+        if (!$rideDateTime instanceof \DateTime) {
+            return null;
+        }
+
         if (count($matches) === 3) {
-            $rides = $rideRepository->findByCityAndMonth($city, $rideDateTime);
-            return array_shift($rides);
+            return $rideRepository->findFirstByCitySlugAndMonth($citySlug, $rideDateTime);
         }
 
         if (count($matches) === 4) {
-            return $rideRepository->findCityRideByDate($city, $rideDateTime);
+            return $rideRepository->findOneByCitySlugAndDay($citySlug, $rideDateTime);
         }
 
         return null;

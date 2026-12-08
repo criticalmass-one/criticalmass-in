@@ -21,6 +21,9 @@ class PrefetchController extends AbstractController
     ): Response {
         $result = [];
 
+        // Staedte zuerst laden: Dann zeigen die Touren auf bereits geladene
+        // Staedte, statt jede ihre Stadt einzeln nachzuladen (~260 Abfragen).
+        $cities = $cityRepository->findEnabledCities();
         $rides = $rideRepository->findCurrentRides();
 
         /** @var Ride $ride */
@@ -37,8 +40,6 @@ class PrefetchController extends AbstractController
                 ]
             ];
         }
-
-        $cities = $cityRepository->findEnabledCities();
 
         /** @var City $city */
         foreach ($cities as $city) {

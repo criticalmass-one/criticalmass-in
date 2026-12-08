@@ -1,4 +1,19 @@
 {% extends 'Template/StandardTemplate.html.twig' %}
+{%- macro tile(icon, color, label, value) -%}
+    <div class="col-6 col-md-3 col-lg-2">
+        <div class="d-flex align-items-center">
+            <div class="bg-{{ color }} bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center me-2"
+                 style="width: 36px; height: 36px; min-width: 36px;">
+                <i class="far fa-{{ icon }} text-{{ color }}"></i>
+            </div>
+            <div>
+                <small class="text-muted d-block">{{ label }}</small>
+                <strong>{{ value|raw }}</strong>
+            </div>
+        </div>
+    </div>
+{%- endmacro -%}
+
 {% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
 
 {% block title %}Deine Tracks{% endblock %}
@@ -152,6 +167,71 @@
                 </div>
             </div>
         </div>
+
+        {% if analysis %}
+            {% import _self as analysis_macros %}
+            <div class="row mb-4">
+                <div class="col-md-12">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-body">
+                            <h2 class="h5 mb-3">Analyse</h2>
+                            <div class="row g-3">
+                                {{ analysis_macros.tile('stopwatch', 'info', 'Bewegungszeit', human_duration(analysis.movingSeconds)) }}
+                                {% if analysis.averageSpeedKmh %}
+                                    {{ analysis_macros.tile('tachometer-alt', 'primary', 'Ø Tempo', analysis.averageSpeedKmh|number_format(1, ',', '.') ~ '&nbsp;km/h') }}
+                                {% endif %}
+                                {% if analysis.maxSpeedKmh %}
+                                    {{ analysis_macros.tile('tachometer-alt-fast', 'primary', 'Höchsttempo', analysis.maxSpeedKmh|number_format(1, ',', '.') ~ '&nbsp;km/h') }}
+                                {% endif %}
+                                {% if analysis.elevationGain is not null %}
+                                    {{ analysis_macros.tile('mountain', 'success', 'Anstieg', analysis.elevationGain|number_format(0, ',', '.') ~ '&nbsp;m') }}
+                                {% endif %}
+                                {% if analysis.heartRate %}
+                                    {{ analysis_macros.tile('heartbeat', 'danger', 'Herzfrequenz', 'Ø ' ~ analysis.heartRate.average|number_format(0) ~ ' / max. ' ~ analysis.heartRate.max|number_format(0) ~ '&nbsp;bpm') }}
+                                {% endif %}
+                                {% if analysis.cadence %}
+                                    {{ analysis_macros.tile('sync-alt', 'secondary', 'Trittfrequenz', 'Ø ' ~ analysis.cadence.average|number_format(0) ~ '&nbsp;U/min') }}
+                                {% endif %}
+                                {% if analysis.power %}
+                                    {{ analysis_macros.tile('bolt', 'warning', 'Leistung', 'Ø ' ~ analysis.power.average|number_format(0) ~ ' / max. ' ~ analysis.power.max|number_format(0) ~ '&nbsp;W') }}
+                                {% endif %}
+                                {% if analysis.temperature %}
+                                    {{ analysis_macros.tile('thermometer-half', 'secondary', 'Temperatur', analysis.temperature.min|number_format(0) ~ '–' ~ analysis.temperature.max|number_format(0) ~ '&nbsp;°C') }}
+                                {% endif %}
+                            </div>
+
+                            {% if analysis.series.distance is defined %}
+                                <div class="mt-4"
+                                     data-controller="track-analysis"
+                                     data-track-analysis-series-value="{{ analysis.series|json_encode }}"></div>
+                            {% endif %}
+
+                            {% if analysis.bestEfforts is not empty %}
+                                <h3 class="h6 mt-4">Bestzeiten</h3>
+                                <table class="table table-sm mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Distanz</th>
+                                            <th>Zeit</th>
+                                            <th>Tempo</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for effort in analysis.bestEfforts %}
+                                            <tr>
+                                                <td>{{ effort.kilometers }}&nbsp;km</td>
+                                                <td>{% if effort.seconds >= 3600 %}{{ '%d:%02d:%02d'|format(effort.seconds // 3600, effort.seconds % 3600 // 60, effort.seconds % 60) }}{% else %}{{ '%d:%02d'|format(effort.seconds // 60, effort.seconds % 60) }}{% endif %}</td>
+                                                <td>{{ effort.speedKmh|number_format(1, ',', '.') }}&nbsp;km/h</td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
 
         {% set previous_track = previous_entity(track) %}
         {% set next_track = next_entity(track) %}

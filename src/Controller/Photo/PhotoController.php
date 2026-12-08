@@ -10,6 +10,7 @@ use App\Entity\Track;
 use App\Repository\PhotoRepository;
 use App\Repository\TrackRepository;
 use Flagception\Bundle\FlagceptionBundle\Attribute\Feature;
+use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -23,9 +24,14 @@ class PhotoController extends AbstractController
         SeoPageInterface $seoPage,
         TrackRepository $trackRepository,
         ExifWrapperInterface $exifWrapper,
+        // Stadt, Tour und Person gleich mitladen, die Seite braucht alle drei.
+        #[MapEntity(expr: 'repository.findOneForShow(id)')]
         Photo $photo
     ): Response {
-        if (!$photo->isEnabled() || $photo->isDeleted()) {
+        // Gelöschte und deaktivierte Fotos sehen nur Administratoren, mit Hinweis.
+        $hidden = !$photo->isEnabled() || $photo->isDeleted();
+
+        if ($hidden && !$this->isGranted('ROLE_ADMIN')) {
             throw $this->createAccessDeniedException();
         }
 
@@ -42,14 +48,24 @@ class PhotoController extends AbstractController
             $track = $trackRepository->findByUserAndRide($ride, $photo->getUser());
         }
 
-        $this->setSeoMetaDetails($seoPage, $photo);
+        if (!$hidden) {
+            $this->setSeoMetaDetails($seoPage, $photo);
+        }
 
-        return $this->render('Photo/show.html.twig', [
+        $response = $this->render('Photo/show.html.twig', [
             'photo' => $photo,
             'city' => $city,
             'ride' => $ride,
             'track' => $track,
+            'hidden' => $hidden,
         ]);
+
+        if ($hidden) {
+            $response->setPrivate();
+            $response->headers->set('X-Robots-Tag', 'noindex');
+        }
+
+        return $response;
     }
 
     #[Route('/{citySlug}/{rideIdentifier}/ajaxphotoview', name: 'caldera_criticalmass_photo_ajaxview', priority: 170)]
