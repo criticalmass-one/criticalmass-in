@@ -3,6 +3,7 @@
 namespace Tests\Repository;
 
 use App\Entity\Participation;
+use App\Entity\Ride;
 use App\Entity\User;
 use App\Repository\ParticipationRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -34,10 +35,28 @@ class ParticipationBooleanPortabilityTest extends KernelTestCase
 {
     private EntityManagerInterface $entityManager;
 
+    private ?Participation $eigeneTeilnahme = null;
+
     protected function setUp(): void
     {
         self::bootKernel();
         $this->entityManager = static::getContainer()->get('doctrine')->getManager();
+    }
+
+    protected function tearDown(): void
+    {
+        if (null !== $this->eigeneTeilnahme) {
+            $teilnahme = $this->entityManager->find(Participation::class, $this->eigeneTeilnahme->getId());
+
+            if (null !== $teilnahme) {
+                $this->entityManager->remove($teilnahme);
+                $this->entityManager->flush();
+            }
+
+            $this->eigeneTeilnahme = null;
+        }
+
+        parent::tearDown();
     }
 
     private function repository(): ParticipationRepository
@@ -49,17 +68,33 @@ class ParticipationBooleanPortabilityTest extends KernelTestCase
     }
 
     /**
-     * Irgendein Konto, das ueberhaupt schon einmal teilgenommen hat -- an einem
-     * Konto ohne Teilnahmen liefe die Abfrage zwar auch, aber der Vergleich
-     * stuende dann in einem Zweig, den die Datenbank womoeglich wegoptimiert.
+     * Ein Konto mit mindestens einer Teilnahme -- an einem Konto ohne
+     * Teilnahmen liefe die Abfrage zwar auch, aber der Vergleich stuende dann
+     * in einem Zweig, den die Datenbank womoeglich wegoptimiert.
+     *
+     * Die Fixtures legen keine Teilnahme an. Damit der Test nicht davon lebt,
+     * dass ein frueher laufender Test eine hinterlassen hat, legt er seine
+     * eigene an und raeumt sie in tearDown() wieder ab.
      */
     private function teilnehmendesKonto(): User
     {
-        $teilnahme = $this->entityManager->getRepository(Participation::class)->findOneBy([]);
-        self::assertInstanceOf(Participation::class, $teilnahme, 'Die Fixtures kennen keine Teilnahme.');
+        $konto = $this->entityManager->getRepository(User::class)->findOneBy([], ['id' => 'ASC']);
+        self::assertInstanceOf(User::class, $konto, 'Die Fixtures kennen kein Konto.');
 
-        $konto = $teilnahme->getUser();
-        self::assertInstanceOf(User::class, $konto);
+        $tour = $this->entityManager->getRepository(Ride::class)->findOneBy([], ['id' => 'ASC']);
+        self::assertInstanceOf(Ride::class, $tour, 'Die Fixtures kennen keine Tour.');
+
+        $teilnahme = (new Participation())
+            ->setUser($konto)
+            ->setRide($tour)
+            ->setGoingYes(true)
+            ->setGoingMaybe(false)
+            ->setGoingNo(false);
+
+        $this->entityManager->persist($teilnahme);
+        $this->entityManager->flush();
+
+        $this->eigeneTeilnahme = $teilnahme;
 
         return $konto;
     }
