@@ -77,7 +77,7 @@ class CityController extends AbstractController
         ?City $city = null
     ): Response {
         if (!$city) {
-            $citySlug = $request->get('citySlug');
+            $citySlug = $request->attributes->get('citySlug');
 
             if (!$citySlug || str_contains($citySlug, '.')) {
                 throw $this->createNotFoundException('City not found');
@@ -112,7 +112,6 @@ class CityController extends AbstractController
             'nearCities' => $cityRepository->findNearCities($city),
             'locations' => $locationRepository->findLocationsByCity($city),
             'photos' => $photoRepository->findSomePhotos(8, $city),
-            'rides' => $rideRepository->findRidesForCity($city, 'DESC', 6, onlyEnabled: true),
             'socialNetworkProfiles' => $socialNetworkProfileRepository->findByCity($city),
             'statusPosts' => $featureManager->isActive('status_posts') ? $postRepository->findStatusPostsForCity($city) : null,
         ]);
