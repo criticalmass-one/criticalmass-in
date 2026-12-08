@@ -31,18 +31,6 @@ parameters:
 			path: src/Command/Cycles/ListCyclesCommand.php
 
 		-
-			message: '#^Call to sprintf contains 0 placeholders, 1 value given\.$#'
-			identifier: argument.sprintf
-			count: 1
-			path: src/Command/Cycles/ListCyclesCommand.php
-
-		-
-			message: '#^Negated boolean expression is always false\.$#'
-			identifier: booleanNot.alwaysFalse
-			count: 1
-			path: src/Command/Cycles/ListCyclesCommand.php
-
-		-
 			message: '#^Variable \$citySlug in PHPDoc tag @var does not match assigned variable \$citySlugString\.$#'
 			identifier: varTag.differentVariable
 			count: 1
@@ -55,20 +43,8 @@ parameters:
 			path: src/Command/DuplicateRides/ListDuplicateRidesCommand.php
 
 		-
-			message: '#^Call to sprintf contains 0 placeholders, 1 value given\.$#'
-			identifier: argument.sprintf
-			count: 1
-			path: src/Command/DuplicateRides/ListDuplicateRidesCommand.php
-
-		-
 			message: '#^Method App\\Command\\DuplicateRides\\ListDuplicateRidesCommand\:\:handleDuplicates\(\) has parameter \$duplicateRides with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
-			count: 1
-			path: src/Command/DuplicateRides/ListDuplicateRidesCommand.php
-
-		-
-			message: '#^Negated boolean expression is always false\.$#'
-			identifier: booleanNot.alwaysFalse
 			count: 1
 			path: src/Command/DuplicateRides/ListDuplicateRidesCommand.php
 
@@ -259,12 +235,6 @@ parameters:
 			path: src/Command/Statistic/ImportRideEstimatesCommand.php
 
 		-
-			message: '#^Variable \$track in PHPDoc tag @var does not exist\.$#'
-			identifier: varTag.variableNotFound
-			count: 1
-			path: src/Command/Track/OptimizeTracksCommand.php
-
-		-
 			message: '#^Method App\\Controller\\Api\\BaseController\:\:createErrors\(\) has parameter \$errorMessages with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
@@ -355,18 +325,6 @@ parameters:
 			path: src/Controller/BoardController.php
 
 		-
-			message: '#^Parameter \#1 \$user of method App\\Entity\\Post\:\:setUser\(\) expects App\\Entity\\User\|null, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Controller/BoardController.php
-
-		-
-			message: '#^Call to an undefined method App\\Repository\\SocialNetworkProfileRepository\:\:findByCity\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/Controller/City/CityController.php
-
-		-
 			message: '#^Call to an undefined method App\\Repository\\RegionRepository\:\:findOneBySlug\(\)\.$#'
 			identifier: method.notFound
 			count: 1
@@ -451,12 +409,6 @@ parameters:
 			path: src/Controller/Photo/LegacyPhotoUploadController.php
 
 		-
-			message: '#^Right side of && is always true\.$#'
-			identifier: booleanAnd.rightAlwaysTrue
-			count: 1
-			path: src/Controller/Photo/PhotoController.php
-
-		-
 			message: '#^Left side of && is always true\.$#'
 			identifier: booleanAnd.leftAlwaysTrue
 			count: 1
@@ -467,12 +419,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: src/Controller/Photo/PhotoGalleryController.php
-
-		-
-			message: '#^Call to an undefined method App\\Entity\\Photo\:\:getEnabled\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/Controller/Photo/PhotoManagementController.php
 
 		-
 			message: '#^Parameter \#1 \$user of method App\\Repository\\PhotoRepository\:\:buildQueryPhotosByUserAndRide\(\) expects App\\Entity\\User, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
@@ -525,18 +471,6 @@ parameters:
 		-
 			message: '#^Parameter \#1 \$routeable of method App\\Criticalmass\\Router\\ObjectRouterInterface\:\:generate\(\) expects App\\EntityInterface\\RouteableInterface, App\\EntityInterface\\PostableInterface given\.$#'
 			identifier: argument.type
-			count: 1
-			path: src/Controller/PostController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method App\\Entity\\Post\:\:setUser\(\) expects App\\Entity\\User\|null, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Controller/PostController.php
-
-		-
-			message: '#^Variable \$board in PHPDoc tag @var does not exist\.$#'
-			identifier: varTag.variableNotFound
 			count: 1
 			path: src/Controller/PostController.php
 
@@ -601,12 +535,6 @@ parameters:
 			path: src/Controller/Profile/ProfilePhotoController.php
 
 		-
-			message: '#^Call to an undefined method App\\Repository\\RegionRepository\:\:findOneBySlug\(\)\.$#'
-			identifier: method.notFound
-			count: 3
-			path: src/Controller/RegionController.php
-
-		-
 			message: '#^Call to an undefined method App\\Criticalmass\\Ical\\RideIcalGeneratorInterface\:\:getSerializedContent\(\)\.$#'
 			identifier: method.notFound
 			count: 1
@@ -657,12 +585,6 @@ parameters:
 		-
 			message: '#^Call to an undefined method App\\Repository\\SocialNetworkProfileRepository\:\:findByRide\(\)\.$#'
 			identifier: method.notFound
-			count: 1
-			path: src/Controller/Ride/RideTabsController.php
-
-		-
-			message: '#^Left side of && is always true\.$#'
-			identifier: booleanAnd.leftAlwaysTrue
 			count: 1
 			path: src/Controller/Ride/RideTabsController.php
 
@@ -785,54 +707,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: src/Controller/Track/StravaController.php
-
-		-
-			message: '#^Call to an undefined method Doctrine\\Persistence\\ObjectRepository\<App\\Entity\\TrackImportCandidate\>\:\:findCandidatesForUser\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/Controller/Track/StravaMassImportController.php
-
-		-
-			message: '#^Call to an undefined method Doctrine\\Persistence\\ObjectRepository\<App\\Entity\\TrackImportCandidate\>\:\:findOneByActivityId\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/Controller/Track/StravaMassImportController.php
-
-		-
-			message: '#^Call to method getAccessToken\(\) on an unknown class Strava\\API\\OAuth\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Controller/Track/StravaMassImportController.php
-
-		-
-			message: '#^Call to method getAuthorizationUrl\(\) on an unknown class Strava\\API\\OAuth\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Controller/Track/StravaMassImportController.php
-
-		-
-			message: '#^Instantiated class Strava\\API\\OAuth not found\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Controller/Track/StravaMassImportController.php
-
-		-
-			message: '#^Method App\\Controller\\Track\\StravaMassImportController\:\:initOauth\(\) has invalid return type Strava\\API\\OAuth\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Controller/Track/StravaMassImportController.php
-
-		-
-			message: '#^Parameter \#1 \$user of method App\\Criticalmass\\Strava\\Importer\\TrackImporterInterface\:\:setUser\(\) expects App\\Entity\\User, Symfony\\Component\\Security\\Core\\User\\UserInterface given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Controller/Track/StravaMassImportController.php
-
-		-
-			message: '#^Parameter \#2 \$default of method Symfony\\Component\\HttpFoundation\\ParameterBag\:\:getInt\(\) expects int, string given\.$#'
-			identifier: argument.type
-			count: 2
-			path: src/Controller/Track/StravaMassImportController.php
 
 		-
 			message: '#^Call to an undefined method App\\Controller\\Track\\TrackDownloadController\:\:get\(\)\.$#'
@@ -1129,66 +1003,6 @@ parameters:
 			path: src/Criticalmass/Imagine/DataLoader/RemoteStreamLoader.php
 
 		-
-			message: '#^Call to method getAthleteActivities\(\) on an unknown class Strava\\API\\Client\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/MassTrackImport/ActivityLoader/ActivityLoader.php
-
-		-
-			message: '#^Instantiated class Strava\\API\\Client not found\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/MassTrackImport/ActivityLoader/ActivityLoader.php
-
-		-
-			message: '#^Instantiated class Strava\\API\\Service\\REST not found\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/MassTrackImport/ActivityLoader/ActivityLoader.php
-
-		-
-			message: '#^Method App\\Criticalmass\\MassTrackImport\\ActivityLoader\\ActivityLoader\:\:load\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Criticalmass/MassTrackImport/ActivityLoader/ActivityLoader.php
-
-		-
-			message: '#^Property App\\Criticalmass\\MassTrackImport\\ActivityLoader\\ActivityLoader\:\:\$client has unknown class Strava\\API\\Client as its type\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/MassTrackImport/ActivityLoader/ActivityLoader.php
-
-		-
-			message: '#^Method App\\Criticalmass\\MassTrackImport\\ActivityLoader\\ActivityLoaderInterface\:\:load\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Criticalmass/MassTrackImport/ActivityLoader/ActivityLoaderInterface.php
-
-		-
-			message: '#^Method App\\Criticalmass\\MassTrackImport\\Converter\\StravaActivityConverter\:\:convert\(\) has parameter \$content with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Criticalmass/MassTrackImport/Converter/StravaActivityConverter.php
-
-		-
-			message: '#^Method App\\Criticalmass\\MassTrackImport\\MassTrackImporter\:\:execute\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Criticalmass/MassTrackImport/MassTrackImporter.php
-
-		-
-			message: '#^Method App\\Criticalmass\\MassTrackImport\\MassTrackImporter\:\:getUser\(\) should return App\\Entity\\User but returns Symfony\\Component\\Security\\Core\\User\\UserInterface\|null\.$#'
-			identifier: return.type
-			count: 1
-			path: src/Criticalmass/MassTrackImport/MassTrackImporter.php
-
-		-
-			message: '#^Method App\\Criticalmass\\MassTrackImport\\MassTrackImporterInterface\:\:execute\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Criticalmass/MassTrackImport/MassTrackImporterInterface.php
-
-		-
 			message: '#^Method App\\Criticalmass\\MassTrackImport\\TrackDecider\\RideResult\:\:getVoterResults\(\) return type has no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
@@ -1217,18 +1031,6 @@ parameters:
 			identifier: missingType.iterableValue
 			count: 1
 			path: src/Criticalmass/MassTrackImport/TrackDecider/TrackDecider.php
-
-		-
-			message: '#^If condition is always true\.$#'
-			identifier: if.alwaysTrue
-			count: 1
-			path: src/Criticalmass/MassTrackImport/Voter/DateTimeVoter.php
-
-		-
-			message: '#^Unreachable statement \- code above always terminates\.$#'
-			identifier: deadCode.unreachable
-			count: 1
-			path: src/Criticalmass/MassTrackImport/Voter/DateTimeVoter.php
 
 		-
 			message: '#^Call to an undefined method Doctrine\\Persistence\\ObjectRepository\<App\\Entity\\Region\>\:\:findOneByName\(\)\.$#'
@@ -1633,30 +1435,6 @@ parameters:
 			path: src/Criticalmass/Router/ObjectRouterInterface.php
 
 		-
-			message: '#^Instanceof between ReflectionAttribute\<object\> and App\\Criticalmass\\Router\\Attribute\\DefaultParameter will always evaluate to false\.$#'
-			identifier: instanceof.alwaysFalse
-			count: 1
-			path: src/Criticalmass/Router/ParameterResolver/ClassParameterResolver.php
-
-		-
-			message: '#^Call to an undefined method App\\Criticalmass\\Router\\Attribute\\AttributeInterface\:\:getArguments\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/Criticalmass/Router/ParameterResolver/PropertyParameterResolver.php
-
-		-
-			message: '#^Call to an undefined method App\\Criticalmass\\Router\\Attribute\\AttributeInterface\:\:getDateFormat\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/Criticalmass/Router/ParameterResolver/PropertyParameterResolver.php
-
-		-
-			message: '#^Call to an undefined method App\\Criticalmass\\Router\\Attribute\\AttributeInterface\:\:getName\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/Criticalmass/Router/ParameterResolver/PropertyParameterResolver.php
-
-		-
 			message: '#^Property App\\Criticalmass\\SocialNetwork\\EntityNetworkDetector\\EntityNetworkDetector\:\:\$networkList type has no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
@@ -1679,12 +1457,6 @@ parameters:
 			identifier: missingType.iterableValue
 			count: 1
 			path: src/Criticalmass/SocialNetwork/FeedsApi/Dto/Profile.php
-
-		-
-			message: '#^Call to an undefined method App\\Repository\\SocialNetworkProfileRepository\:\:findByCity\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/Criticalmass/SocialNetwork/FeedsApi/FeedItemProvider.php
 
 		-
 			message: '#^Method App\\Criticalmass\\SocialNetwork\\FeedsApi\\FeedsApiClient\:\:request\(\) has parameter \$body with no value type specified in iterable type array\.$#'
@@ -1873,94 +1645,10 @@ parameters:
 			path: src/Criticalmass/TextParser/CriticalParser.php
 
 		-
-			message: '#^Readonly property App\\Criticalmass\\TextParser\\CriticalParser\:\:\$converter is already assigned\.$#'
-			identifier: assign.readOnlyProperty
-			count: 1
-			path: src/Criticalmass/TextParser/CriticalParser.php
-
-		-
 			message: '#^Readonly property App\\Criticalmass\\TextParser\\CriticalParser\:\:\$converter is assigned outside of the constructor\.$#'
 			identifier: property.readOnlyAssignNotInConstructor
 			count: 1
 			path: src/Criticalmass/TextParser/CriticalParser.php
-
-		-
-			message: '#^Call to method getContent\(\) on an unknown class League\\CommonMark\\Inline\\Element\\Text\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/TextParser/EmbedExtension/EmbedProcessor.php
-
-		-
-			message: '#^Call to method getUrl\(\) on an unknown class League\\CommonMark\\Inline\\Element\\Link\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/TextParser/EmbedExtension/EmbedProcessor.php
-
-		-
-			message: '#^Call to method parent\(\) on an unknown class League\\CommonMark\\Inline\\Element\\Text\.$#'
-			identifier: class.notFound
-			count: 4
-			path: src/Criticalmass/TextParser/EmbedExtension/EmbedProcessor.php
-
-		-
-			message: '#^Call to method replaceWith\(\) on an unknown class League\\CommonMark\\Inline\\Element\\Link\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/TextParser/EmbedExtension/EmbedProcessor.php
-
-		-
-			message: '#^Class League\\CommonMark\\Inline\\Element\\Link not found\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/TextParser/EmbedExtension/EmbedProcessor.php
-
-		-
-			message: '#^Class League\\CommonMark\\Inline\\Element\\Text not found\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/TextParser/EmbedExtension/EmbedProcessor.php
-
-		-
-			message: '#^Method App\\Criticalmass\\TextParser\\EmbedExtension\\EmbedProcessor\:\:__invoke\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/Criticalmass/TextParser/EmbedExtension/EmbedProcessor.php
-
-		-
-			message: '#^Call to method getUrl\(\) on an unknown class League\\CommonMark\\Inline\\Element\\Link\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/TextParser/Embedder/Embedder.php
-
-		-
-			message: '#^Instantiated class League\\CommonMark\\Inline\\Element\\HtmlInline not found\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/TextParser/Embedder/Embedder.php
-
-		-
-			message: '#^Method App\\Criticalmass\\TextParser\\Embedder\\Embedder\:\:processEmbedInLink\(\) has invalid return type League\\CommonMark\\Inline\\Element\\HtmlInline\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/TextParser/Embedder/Embedder.php
-
-		-
-			message: '#^Parameter \$link of method App\\Criticalmass\\TextParser\\Embedder\\Embedder\:\:processEmbedInLink\(\) has invalid type League\\CommonMark\\Inline\\Element\\Link\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/TextParser/Embedder/Embedder.php
-
-		-
-			message: '#^Method App\\Criticalmass\\TextParser\\Embedder\\EmbedderInterface\:\:processEmbedInLink\(\) has invalid return type League\\CommonMark\\Inline\\Element\\HtmlInline\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/TextParser/Embedder/EmbedderInterface.php
-
-		-
-			message: '#^Parameter \$link of method App\\Criticalmass\\TextParser\\Embedder\\EmbedderInterface\:\:processEmbedInLink\(\) has invalid type League\\CommonMark\\Inline\\Element\\Link\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/Criticalmass/TextParser/Embedder/EmbedderInterface.php
 
 		-
 			message: '#^Method App\\Criticalmass\\Timeline\\Collector\\AbstractTimelineCollector\:\:convertGroupedEntities\(\) has parameter \$groupedEntities with no value type specified in iterable type array\.$#'
@@ -2013,12 +1701,6 @@ parameters:
 		-
 			message: '#^Call to an undefined method App\\Criticalmass\\Timeline\\Item\\AbstractItem\:\:setCityName\(\)\.$#'
 			identifier: method.notFound
-			count: 1
-			path: src/Criticalmass/Timeline/Collector/CityCreatedCollector.php
-
-		-
-			message: '#^If condition is always true\.$#'
-			identifier: if.alwaysTrue
 			count: 1
 			path: src/Criticalmass/Timeline/Collector/CityCreatedCollector.php
 
@@ -2353,42 +2035,6 @@ parameters:
 			path: src/Criticalmass/Util/ClassUtil.php
 
 		-
-			message: '#^Call to an undefined method App\\DBAL\\Type\\UTCDateTimeType\:\:getName\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/DBAL/Type/UTCDateTimeType.php
-
-		-
-			message: '#^Call to an undefined static method Doctrine\\DBAL\\Types\\ConversionException\:\:conversionFailedFormat\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/DBAL/Type/UTCDateTimeType.php
-
-		-
-			message: '#^Call to an undefined method App\\DBAL\\Type\\UTCDateType\:\:getName\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/DBAL/Type/UTCDateType.php
-
-		-
-			message: '#^Call to an undefined static method Doctrine\\DBAL\\Types\\ConversionException\:\:conversionFailedFormat\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/DBAL/Type/UTCDateType.php
-
-		-
-			message: '#^Call to an undefined method App\\DBAL\\Type\\UTCTimeType\:\:getName\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/DBAL/Type/UTCTimeType.php
-
-		-
-			message: '#^Call to an undefined static method Doctrine\\DBAL\\Types\\ConversionException\:\:conversionFailedFormat\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/DBAL/Type/UTCTimeType.php
-
-		-
 			message: '#^Call to an undefined method App\\EntityInterface\\BoardInterface\:\:setLatitude\(\)\.$#'
 			identifier: method.notFound
 			count: 1
@@ -2441,12 +2087,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: src/Entity/BlockedCity.php
-
-		-
-			message: '#^Access to an undefined property App\\Entity\\Board\:\:\$dateTime\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Entity/Board.php
 
 		-
 			message: '#^Method App\\Entity\\City\:\:getColor\(\) return type has no value type specified in iterable type array\.$#'
@@ -2527,6 +2167,12 @@ parameters:
 			path: src/Entity/City.php
 
 		-
+			message: '#^Property App\\Entity\\City\:\:\$postNumber \(int\) on left side of \?\? is not nullable\.$#'
+			identifier: nullCoalesce.property
+			count: 2
+			path: src/Entity/City.php
+
+		-
 			message: '#^Property App\\Entity\\City\:\:\$posts with generic interface Doctrine\\Common\\Collections\\Collection does not specify its types\: TKey, T$#'
 			identifier: missingType.generics
 			count: 1
@@ -2547,6 +2193,12 @@ parameters:
 		-
 			message: '#^Property App\\Entity\\City\:\:\$socialNetworkProfiles with generic interface Doctrine\\Common\\Collections\\Collection does not specify its types\: TKey, T$#'
 			identifier: missingType.generics
+			count: 1
+			path: src/Entity/City.php
+
+		-
+			message: '#^Property App\\Entity\\City\:\:\$threadNumber \(int\) on left side of \?\? is not nullable\.$#'
+			identifier: nullCoalesce.property
 			count: 1
 			path: src/Entity/City.php
 
@@ -3541,32 +3193,8 @@ parameters:
 			path: src/Repository/PhotoRepository.php
 
 		-
-			message: '#^Method App\\Repository\\PhotoRepository\:\:findRidesForGallery\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Repository/PhotoRepository.php
-
-		-
-			message: '#^Method App\\Repository\\PhotoRepository\:\:findRidesWithPhotoCounter\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/Repository/PhotoRepository.php
-
-		-
-			message: '#^Method App\\Repository\\PhotoRepository\:\:findRidesWithPhotoCounterByUser\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Repository/PhotoRepository.php
-
-		-
 			message: '#^Method App\\Repository\\PhotoRepository\:\:findSomePhotos\(\) return type has no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
-			count: 1
-			path: src/Repository/PhotoRepository.php
-
-		-
-			message: '#^Variable \$photo in PHPDoc tag @var does not match any variable in the foreach loop\: \$result, \$row$#'
-			identifier: varTag.differentVariable
 			count: 1
 			path: src/Repository/PhotoRepository.php
 
@@ -3991,18 +3619,6 @@ parameters:
 			path: src/Security/Authorization/Voter/AbstractVoter.php
 
 		-
-			message: '#^Method App\\Security\\Authorization\\Voter\\AbstractVoter\:\:supports\(\) has parameter \$attribute with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/Security/Authorization/Voter/AbstractVoter.php
-
-		-
-			message: '#^Call to function method_exists\(\) with HWI\\Bundle\\OAuthBundle\\OAuth\\Response\\UserResponseInterface and ''getUserIdentifier'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/Security/UserProvider/UserProvider.php
-
-		-
 			message: '#^Class App\\Security\\UserProvider\\UserProvider implements generic interface Symfony\\Component\\Security\\Core\\User\\UserProviderInterface but does not specify its types\: TUser$#'
 			identifier: missingType.generics
 			count: 1
@@ -4057,40 +3673,10 @@ parameters:
 			path: src/Twig/Extension/RouterTwigExtension.php
 
 		-
-			message: '#^Access to an undefined property App\\Twig\\Extension\\SeoTwigExtension\:\:\$encoding\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Twig/Extension/SeoTwigExtension.php
-
-		-
-			message: '#^Method App\\Twig\\Extension\\SeoTwigExtension\:\:normalize\(\) has parameter \$string with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/Twig/Extension/SeoTwigExtension.php
-
-		-
 			message: '#^Method App\\Twig\\Extension\\SiteTwigExtension\:\:daysSince\(\) has parameter \$dateTimeString with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
 			path: src/Twig/Extension/SiteTwigExtension.php
-
-		-
-			message: '#^Method App\\Twig\\Extension\\SiteTwigExtension\:\:instanceof\(\) has parameter \$instance with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/Twig/Extension/SiteTwigExtension.php
-
-		-
-			message: '#^Method App\\Twig\\Extension\\SiteTwigExtension\:\:instanceof\(\) has parameter \$var with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/Twig/Extension/SiteTwigExtension.php
-
-		-
-			message: '#^Method App\\Twig\\Extension\\SocialNetworkTwigExtension\:\:networkIcon\(\) has parameter \$param with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/Twig/Extension/SocialNetworkTwigExtension.php
 
 		-
 			message: '#^Property App\\Validator\\Constraint\\ExecutorDateTime\:\:\$message has no type specified\.$#'
@@ -4163,24 +3749,6 @@ parameters:
 			identifier: missingType.iterableValue
 			count: 1
 			path: src/ValueResolver/RegionValueResolver.php
-
-		-
-			message: '#^Call to an undefined method Doctrine\\Persistence\\ObjectRepository\<App\\Entity\\Ride\>\:\:findByCityAndMonth\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/ValueResolver/RideValueResolver.php
-
-		-
-			message: '#^Call to an undefined method Doctrine\\Persistence\\ObjectRepository\<App\\Entity\\Ride\>\:\:findCityRideByDate\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/ValueResolver/RideValueResolver.php
-
-		-
-			message: '#^Call to an undefined method Doctrine\\Persistence\\ObjectRepository\<App\\Entity\\Ride\>\:\:findOneByCityAndSlug\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/ValueResolver/RideValueResolver.php
 
 		-
 			message: '#^Method App\\ValueResolver\\RideValueResolver\:\:resolve\(\) return type has no value type specified in iterable type iterable\.$#'
@@ -4681,34 +4249,10 @@ parameters:
 			path: tests/Controller/LoginControllerTest.php
 
 		-
-			message: '#^Call to method PHPUnit\\Framework\\Assert\:\:assertNotNull\(\) with App\\Entity\\User and ''Photo should be…'' will always evaluate to true\.$#'
-			identifier: method.alreadyNarrowedType
-			count: 1
-			path: tests/Controller/PhotoUploadControllerTest.php
-
-		-
 			message: '#^Call to method PHPUnit\\Framework\\Assert\:\:assertNotNull\(\) with int will always evaluate to true\.$#'
 			identifier: method.alreadyNarrowedType
 			count: 1
 			path: tests/Controller/RideControllerTest.php
-
-		-
-			message: '#^Method Tests\\Criticalmass\\MassTrackImport\\Converter\\StravaActivityConverterTest\:\:activityTypeProvider\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: tests/Criticalmass/MassTrackImport/Converter/StravaActivityConverterTest.php
-
-		-
-			message: '#^Call to method PHPUnit\\Framework\\Assert\:\:assertIsArray\(\) with array will always evaluate to true\.$#'
-			identifier: method.alreadyNarrowedType
-			count: 3
-			path: tests/Criticalmass/MassTrackImport/MassTrackImporterTest.php
-
-		-
-			message: '#^Method Tests\\Criticalmass\\MassTrackImport\\MassTrackImporterTest\:\:createStravaActivity\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: tests/Criticalmass/MassTrackImport/MassTrackImporterTest.php
 
 		-
 			message: '#^Method Tests\\Geo\\Entity\\PositionTest\:\:testAccuracy\(\) has no return type specified\.$#'
@@ -4789,12 +4333,6 @@ parameters:
 			path: tests/IcalGenerator/RideIcalGeneratorTest.php
 
 		-
-			message: '#^Method Tests\\Message\\ImportTrackCandidateMessageTest\:\:activityTypeProvider\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: tests/Message/ImportTrackCandidateMessageTest.php
-
-		-
 			message: '#^Call to method PHPUnit\\Framework\\Assert\:\:assertIsArray\(\) with array will always evaluate to true\.$#'
 			identifier: method.alreadyNarrowedType
 			count: 1
@@ -4819,6 +4357,18 @@ parameters:
 			path: tests/Repository/RideRepositoryTest.php
 
 		-
+			message: '#^Call to method App\\Criticalmass\\RideNamer\\RideNamerList\:\:getRideNamerByFqcn\(\) on a separate line has no effect\.$#'
+			identifier: method.resultUnused
+			count: 1
+			path: tests/RideNamer/RideNamerListTest.php
+
+		-
+			message: '#^Call to static method PHPUnit\\Framework\\Assert\:\:assertSame\(\) with ''11111111\-2222\-3333…'' and ''11111111\-2222\-3333…'' will always evaluate to true\.$#'
+			identifier: staticMethod.alreadyNarrowedType
+			count: 1
+			path: tests/Security/Webauthn/UserEntityRepositoryTest.php
+
+		-
 			message: '#^Method Tests\\SocialNetwork\\FeedsApi\\Dto\\FeedItemTest\:\:createSampleApiResponse\(\) return type has no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
@@ -4833,19 +4383,19 @@ parameters:
 		-
 			message: '#^Method PHPUnit\\Framework\\MockObject\\Builder\\InvocationMocker\:\:with\(\) invoked with named argument \$limit, but it''s not allowed because of @no\-named\-arguments\.$#'
 			identifier: argument.named
-			count: 2
+			count: 3
 			path: tests/SocialNetwork/FeedsApi/FeedItemProviderTest.php
 
 		-
 			message: '#^Method PHPUnit\\Framework\\MockObject\\Builder\\InvocationMocker\:\:with\(\) invoked with named argument \$since, but it''s not allowed because of @no\-named\-arguments\.$#'
 			identifier: argument.named
-			count: 2
+			count: 3
 			path: tests/SocialNetwork/FeedsApi/FeedItemProviderTest.php
 
 		-
 			message: '#^Method PHPUnit\\Framework\\MockObject\\Builder\\InvocationMocker\:\:with\(\) invoked with named argument \$until, but it''s not allowed because of @no\-named\-arguments\.$#'
 			identifier: argument.named
-			count: 2
+			count: 3
 			path: tests/SocialNetwork/FeedsApi/FeedItemProviderTest.php
 
 		-
@@ -4906,12 +4456,6 @@ parameters:
 			message: '#^Call to method PHPUnit\\Framework\\Assert\:\:assertIsArray\(\) with array\<Twig\\TwigFunction\> will always evaluate to true\.$#'
 			identifier: method.alreadyNarrowedType
 			count: 1
-			path: tests/Twig/ColorTwigExtensionTest.php
-
-		-
-			message: '#^Call to method PHPUnit\\Framework\\Assert\:\:assertIsArray\(\) with array\<Twig\\TwigFunction\> will always evaluate to true\.$#'
-			identifier: method.alreadyNarrowedType
-			count: 1
 			path: tests/Twig/DateTimeTwigExtensionTest.php
 
 		-
@@ -4926,20 +4470,3 @@ parameters:
 			count: 1
 			path: tests/Twig/VelocityExtensionTest.php
 
-		-
-			message: '#^Call to method boot\(\) on an unknown class Oneup\\FlysystemBundle\\Tests\\App\\AppKernel\.$#'
-			identifier: class.notFound
-			count: 1
-			path: tests/symfony-container.php
-
-		-
-			message: '#^Call to method getContainer\(\) on an unknown class Oneup\\FlysystemBundle\\Tests\\App\\AppKernel\.$#'
-			identifier: class.notFound
-			count: 1
-			path: tests/symfony-container.php
-
-		-
-			message: '#^Instantiated class Oneup\\FlysystemBundle\\Tests\\App\\AppKernel not found\.$#'
-			identifier: class.notFound
-			count: 1
-			path: tests/symfony-container.php

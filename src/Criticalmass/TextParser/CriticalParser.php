@@ -2,26 +2,20 @@
 
 namespace App\Criticalmass\TextParser;
 
-use App\Criticalmass\TextParser\Embedder\EmbedderInterface;
-use App\Criticalmass\TextParser\EmbedExtension\EmbedExtension;
 use App\Criticalmass\TextParser\TextCache\TextCacheInterface;
-use Flagception\Manager\FeatureManagerInterface;
-use League\CommonMark\CommonMarkConverter;
 use League\CommonMark\ConverterInterface;
 use League\CommonMark\Environment\Environment;
 use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
 use League\CommonMark\Extension\Autolink\AutolinkExtension;
+use League\CommonMark\MarkdownConverter;
 
 class CriticalParser implements TextParserInterface
 {
     private readonly ConverterInterface $converter;
 
     public function __construct(
-        private readonly FeatureManagerInterface $featureManager,
-        private readonly EmbedderInterface $embedder,
         private readonly TextCacheInterface $textCache
-    )
-    {
+    ) {
         $this->configure();
     }
 
@@ -37,11 +31,7 @@ class CriticalParser implements TextParserInterface
         $environment->addExtension(new CommonMarkCoreExtension());
         $environment->addExtension(new AutolinkExtension());
 
-        if ($this->featureManager->isActive('oembed')) {
-            $environment->addExtension(new EmbedExtension($this->embedder));
-        }
-
-        $this->converter = new CommonMarkConverter($config);
+        $this->converter = new MarkdownConverter($environment);
     }
 
     public function parse(string $text): string
@@ -51,11 +41,15 @@ class CriticalParser implements TextParserInterface
             return is_string($cached) ? $cached : $cached->getContent();
         }
 
-        $parsed = $this->converter->convert($text);
-        $content = $parsed->getContent();
+        $content = $this->parseWithoutCache($text);
 
         $this->textCache->set($text, $content);
 
         return $content;
+    }
+
+    public function parseWithoutCache(string $text): string
+    {
+        return $this->converter->convert($text)->getContent();
     }
 }

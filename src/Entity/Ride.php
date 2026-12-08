@@ -20,10 +20,12 @@ use App\Validator\Constraint as CriticalAssert;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
+use Jsor\Doctrine\PostGIS\Types\PostGISType;
 use MalteHuebner\DataQueryBundle\Attribute\EntityAttribute as DataQuery;
 use Symfony\Component\HttpFoundation\File\File;
-use Symfony\Component\Serializer\Annotation\Groups;
-use Symfony\Component\Serializer\Annotation\Ignore;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\Ignore;
+use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Validator\Constraints as Assert;
 use Vich\UploaderBundle\Mapping\Attribute as Vich;
 
@@ -35,6 +37,7 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
 #[ORM\Index(fields: ['dateTime'], name: 'ride_date_time_index')]
 #[ORM\Index(fields: ['createdAt'], name: 'ride_created_at_index')]
 #[ORM\Index(fields: ['updatedAt'], name: 'ride_updated_at_index')]
+#[ORM\Index(fields: ['coordinates'], name: 'ride_coordinates_gist', flags: ['spatial'])]
 class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterface, AuditableInterface, PostableInterface, SocialNetworkProfileAble, OrderedEntityInterface, CoordinateInterface
 {
     #[DataQuery\Sortable]
@@ -44,7 +47,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Groups(['ride-list', 'ride-details'])]
     protected ?int $id = null;
 
-    #[ORM\ManyToOne(targetEntity: 'User', inversedBy: 'rides', fetch: 'LAZY')]
+    #[ORM\ManyToOne(targetEntity: 'User', fetch: 'LAZY')]
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id')]
     #[Ignore]
     protected ?User $user = null;
@@ -119,6 +122,18 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?float $longitude = 0.0;
+    /**
+     * Dieselbe Stelle noch einmal, diesmal als Geometrie.
+     *
+     * Gefuehrt wird sie aus latitude und longitude, nicht umgekehrt: Die beiden
+     * Spalten haengen an der API-Ausgabe und an Abfragen, die erst mit #1141 auf
+     * PostGIS umgestellt werden. Der Gewinn liegt schon jetzt beim raeumlichen
+     * Index.
+     */
+    #[ORM\Column(type: PostGISType::GEOMETRY, nullable: true, options: ['geometry_type' => 'POINT', 'srid' => 4326])]
+    #[Ignore]
+    protected ?string $coordinates = null;
+
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
@@ -138,12 +153,13 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?float $estimatedDuration = null;
 
-    #[ORM\OneToMany(targetEntity: 'Post', mappedBy: 'ride', fetch: 'LAZY')]
+    // EXTRA_LAZY: der Zaehler auf der Tourseite braucht nur ein COUNT statt aller Beitraege
+    #[ORM\OneToMany(targetEntity: 'Post', mappedBy: 'ride', fetch: 'EXTRA_LAZY')]
     #[Groups(['extended-ride-list', 'ride-details'])]
     protected Collection $posts;
 
     #[ORM\OneToMany(targetEntity: 'Photo', mappedBy: 'ride', fetch: 'LAZY')]
-    #[Groups(['extended-ride-list', 'ride-details'])]
+    #[Ignore]
     protected Collection $photos;
 
     #[ORM\OneToMany(targetEntity: 'SocialNetworkProfile', mappedBy: 'ride', cascade: ['persist', 'remove'])]
@@ -188,7 +204,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     protected ?bool $restrictedPhotoAccess = false;
 
     #[ORM\OneToMany(targetEntity: 'Weather', mappedBy: 'ride', fetch: 'LAZY')]
-    #[ORM\OrderBy(['creationDateTime' => 'DESC'])]
+    #[ORM\OrderBy(['creationDateTime' => \SortDirection::Descending])]
     #[Ignore]
     protected Collection $weathers;
 
@@ -315,6 +331,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function setLatitude(?float $latitude = null): CoordinateInterface
     {
         $this->latitude = $latitude;
+        $this->punktNachfuehren();
 
         return $this;
     }
@@ -327,6 +344,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function setLongitude(?float $longitude = null): CoordinateInterface
     {
         $this->longitude = $longitude;
+        $this->punktNachfuehren();
 
         return $this;
     }
@@ -334,6 +352,32 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function getLongitude(): ?float
     {
         return $this->longitude;
+    }
+
+    public function getCoordinates(): ?string
+    {
+        return $this->coordinates;
+    }
+
+    /**
+     * Haelt die Geometrie an den beiden Fliesskommaspalten nach.
+     *
+     * In WKT steht die Laenge vor der Breite — anders herum als in jeder
+     * Beschriftung dieser Anwendung, und eine beliebte Fehlerquelle.
+     *
+     * Null und exakt 0 gelten als "keine Angabe": Der Punkt 0,0 liegt im Golf
+     * von Guinea, und der Bestand nutzt ihn seit jeher als Platzhalter.
+     */
+    private function punktNachfuehren(): void
+    {
+        if (null === $this->latitude || null === $this->longitude
+            || 0.0 === $this->latitude || 0.0 === $this->longitude) {
+            $this->coordinates = null;
+
+            return;
+        }
+
+        $this->coordinates = sprintf('SRID=4326;POINT(%.8F %.8F)', $this->longitude, $this->latitude);
     }
 
     public function setCoord(Coord $coord): Ride
@@ -566,6 +610,21 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
         return $this->photos;
     }
 
+    /**
+     * Was die API unter `photos` ausgibt: nur aktive, nicht geloeschte Fotos.
+     * Die Collection selbst traegt keine Gruppe mehr (#1585).
+     *
+     * @return list<Photo>
+     */
+    #[SerializedName('photos')]
+    #[Groups(['extended-ride-list', 'ride-details'])]
+    public function getVisiblePhotos(): array
+    {
+        return $this->photos
+            ->filter(fn (Photo $photo): bool => $photo->isEnabled() && !$photo->isDeleted())
+            ->getValues();
+    }
+
     public function addSubride(Subride $subride): Ride
     {
         $this->subrides->add($subride);
@@ -590,7 +649,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
         $totalMinutes = $this->estimatedDuration * 60.0;
 
         $hours = floor($totalMinutes / 60.0);
-        $minutes = $totalMinutes % 60.0;
+        $minutes = ((int) $totalMinutes) % 60;
 
         return new \DateInterval('PT' . $hours . 'H' . $minutes . 'M');
     }
