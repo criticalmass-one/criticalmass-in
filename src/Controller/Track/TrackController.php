@@ -3,6 +3,7 @@
 namespace App\Controller\Track;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\TrackAnalysis\TrackAnalysisProvider;
 use App\Entity\Track;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\HttpFoundation\Request;
@@ -19,10 +20,11 @@ class TrackController extends AbstractController
         name: 'caldera_criticalmass_track_view',
         priority: 150
     )]
-    public function viewAction(Track $track): Response
+    public function viewAction(Track $track, TrackAnalysisProvider $analysisProvider): Response
     {
         return $this->render('Track/view.html.twig', [
             'track' => $track,
+            'analysis' => $analysisProvider->analyze($track),
         ]);
     }
 

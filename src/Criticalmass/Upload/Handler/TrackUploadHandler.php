@@ -2,8 +2,10 @@
 
 namespace App\Criticalmass\Upload\Handler;
 
-use App\Criticalmass\MassTrackImport\ProposalPersister\ProposalPersisterInterface;
-use App\Criticalmass\MassTrackImport\TrackDecider\TrackDeciderInterface;
+use App\Criticalmass\MassTrackImport\ExistingTracks\ExistingTrackFinder;
+use App\Criticalmass\MassTrackImport\Matching\MatchResult;
+use App\Criticalmass\MassTrackImport\Matching\RideMatch;
+use App\Criticalmass\MassTrackImport\Matching\TrackRideMatcher;
 use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\UploadedTrackCandidateFactory;
 use App\Criticalmass\Upload\UploadResult;
 use App\Entity\TrackImportCandidate;
@@ -12,11 +14,11 @@ use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemOperator;
 
 /**
- * Stages a single uploaded GPX/FIT file: parse it into a candidate, store the
- * normalised GPX, then either match it to a ride or park it for manual review.
+ * Stages a single uploaded GPX/FIT file: parse it, ask TrackRideMatcher which ride it
+ * belongs to, then store it as a matched candidate, park it for review, or drop it.
  *
- * This is the orchestration the bulk track upload used to perform inline; it now
- * lives behind a handler so the unified upload dispatcher can reuse it unchanged.
+ * Files without any ride nearby (or of another sport) are not stored at all: a full
+ * export of someone's activities would otherwise bury the review page in commutes.
  */
 class TrackUploadHandler
 {
@@ -24,10 +26,10 @@ class TrackUploadHandler
 
     public function __construct(
         private readonly UploadedTrackCandidateFactory $candidateFactory,
-        private readonly TrackDeciderInterface $trackDecider,
-        private readonly ProposalPersisterInterface $proposalPersister,
+        private readonly TrackRideMatcher $matcher,
         private readonly FilesystemOperator $trackFilesystem,
         private readonly ManagerRegistry $registry,
+        private readonly ExistingTrackFinder $existingTrackFinder,
     ) {
     }
 
@@ -37,7 +39,6 @@ class TrackUploadHandler
     public function handle(string $filePath, string $originalName, User $user): UploadResult
     {
         $parsed = $this->candidateFactory->createFromUpload($filePath, $originalName, $user);
-
         $candidate = $parsed->getCandidate();
         $fileHash = (string) $candidate->getFileHash();
 
@@ -45,27 +46,59 @@ class TrackUploadHandler
             return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_DUPLICATE, 'Diese Datei hast du bereits hochgeladen.');
         }
 
+        $result = $this->matcher->match($parsed->getPoints(), $candidate->getName(), $parsed->getSport());
+
+        if (MatchResult::NOT_CYCLING === $result->status) {
+            return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_SKIPPED, sprintf('Keine Radfahrt (%s).', $parsed->getSport()));
+        }
+
+        if (MatchResult::NO_RIDE_NEARBY === $result->status) {
+            return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_SKIPPED, 'Keine Tour in der Nähe.');
+        }
+
+        $best = $result->best();
+        $replacesStrava = false;
+
+        if ($result->isMatched() && null !== $best) {
+            $existing = $this->existingTrackFinder->find($user, $best->ride);
+
+            if ($existing->hasOwnFile()) {
+                return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_DUPLICATE, sprintf('Zu „%s“ hast du schon einen Track.', $best->ride->getTitle()));
+            }
+
+            $replacesStrava = $existing->hasStravaTrack();
+        }
+
         $storagePath = sprintf('%s/%s.gpx', self::CANDIDATE_DIRECTORY, $fileHash);
         $this->trackFilesystem->write($storagePath, $parsed->getGpxXml());
         $candidate->setTrackFilename($storagePath);
 
-        $rideResult = $this->trackDecider->decide($candidate);
-
-        if ($rideResult !== null) {
-            $this->proposalPersister->persist($rideResult);
-
-            return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_MATCHED, sprintf('Der Tour „%s“ zugeordnet.', $rideResult->getRide()->getTitle()));
-        }
-
-        // No confident ride match → park the candidate without a ride for manual review.
-        // (The decider may have pre-set a below-threshold ride, so reset it explicitly.)
-        $candidate->setRide(null);
+        $candidate->setRide($result->isMatched() ? $best?->ride : null);
+        $candidate->setMatchInfo(array_map(static fn (RideMatch $match): array => [
+            'ride' => (int) $match->ride->getId(),
+            'score' => round($match->score, 2),
+            'distance' => null !== $match->meetingPointDistance ? (int) round($match->meetingPointDistance) : null,
+            'timestamp' => $match->meetingPointTimestamp,
+            'kilometers' => $match->kilometersAfterMeetingPoint,
+            'minutes' => $match->minutesAfterMeetingPoint,
+            'shared' => $match->sharedRouteKilometers,
+            'cityCenter' => $match->cityCenterFallback,
+        ], $result->matches));
 
         $manager = $this->registry->getManager();
         $manager->persist($candidate);
         $manager->flush();
 
-        return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_PARKED, 'Keine passende Tour gefunden — die Datei wurde zur manuellen Prüfung gespeichert.');
+        if ($result->isMatched() && null !== $best) {
+            return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_MATCHED, sprintf(
+                $replacesStrava ? 'Der Tour „%s“ zugeordnet, ersetzt deinen Strava-Track.' : 'Der Tour „%s“ zugeordnet.',
+                $best->ride->getTitle(),
+            ));
+        }
+
+        return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_PARKED, null !== $best
+            ? sprintf('Zur Prüfung, vermutlich „%s“.', $best->ride->getTitle())
+            : 'Zur Prüfung, keine Tour eindeutig.');
     }
 
     private function candidateAlreadyExists(User $user, string $fileHash): bool

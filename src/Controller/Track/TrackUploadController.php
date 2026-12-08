@@ -5,7 +5,7 @@ namespace App\Controller\Track;
 use App\Criticalmass\Geo\FitService\FitToGpxConverterInterface;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Event\Track\TrackUploadedEvent;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormInterface;
 use App\Criticalmass\UploadValidator\TrackValidator;
 use App\Criticalmass\UploadValidator\UploadValidatorException\TrackValidatorException\TrackValidatorException;

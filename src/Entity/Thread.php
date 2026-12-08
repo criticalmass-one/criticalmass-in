@@ -18,12 +18,12 @@ class Thread implements RouteableInterface, PostableInterface
     protected ?int $id = null;
 
     #[Routing\RouteParameter(name: 'boardSlug')]
-    #[ORM\ManyToOne(targetEntity: 'Board', inversedBy: 'threads')]
+    #[ORM\ManyToOne(targetEntity: 'Board')]
     #[ORM\JoinColumn(name: 'board_id', referencedColumnName: 'id')]
     protected ?Board $board = null;
 
     #[Routing\RouteParameter(name: 'citySlug')]
-    #[ORM\ManyToOne(targetEntity: 'City', inversedBy: 'threads')]
+    #[ORM\ManyToOne(targetEntity: 'City')]
     #[ORM\JoinColumn(name: 'city_id', referencedColumnName: 'id')]
     protected ?City $city = null;
 
