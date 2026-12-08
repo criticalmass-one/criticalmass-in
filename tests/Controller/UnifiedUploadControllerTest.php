@@ -3,6 +3,8 @@
 namespace Tests\Controller;
 
 use App\Entity\PhotoImportCandidate;
+use App\Entity\Ride;
+use App\Entity\Track;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -69,12 +71,13 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
         $this->assertStringContainsString('upload_max_filesize', $payload['message']);
     }
 
-    public function testGpxWithoutMatchingRideGetsParked(): void
+    public function testGpxFarFromAnyRideIsSkipped(): void
     {
         $client = static::createClient();
         $this->loginAs($client, 'testuser@criticalmass.in');
 
         $token = $this->uploadToken($client);
+        $before = $this->countTrackCandidates('testuser@criticalmass.in');
         $gpxFile = $this->generateGpxFile();
 
         try {
@@ -83,14 +86,65 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
             $this->assertEquals(200, $client->getResponse()->getStatusCode());
 
             $payload = json_decode((string) $client->getResponse()->getContent(), true);
-            $this->assertEquals('parked', $payload['status']);
+            $this->assertEquals('skipped', $payload['status']);
             $this->assertEquals('track', $payload['kind']);
+            $this->assertSame($before, $this->countTrackCandidates('testuser@criticalmass.in'));
+        } finally {
+            @unlink($gpxFile);
+        }
+    }
+
+    public function testGpxThroughTheMeetingPointAtStartTimeIsMatched(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $token = $this->uploadToken($client);
+        $ride = $this->rideWithMeetingPoint();
+        $gpxFile = $this->generateRideGpxFile($ride);
+
+        try {
+            $client->request('POST', self::UPLOAD_URL, ['_token' => $token], ['file' => $this->uploadedFile($gpxFile, 'application/gpx+xml')]);
+
+            $payload = json_decode((string) $client->getResponse()->getContent(), true);
+            $this->assertEquals('matched', $payload['status'], $payload['message'] ?? '');
 
             $candidate = $this->findTrackCandidate('testuser@criticalmass.in');
             $this->assertNotNull($candidate);
-            $this->assertNull($candidate->getRide());
+            $this->assertSame($ride->getId(), $candidate->getRide()?->getId());
         } finally {
             @unlink($gpxFile);
+        }
+    }
+
+    public function testATrackForARideWithOwnTrackIsADuplicate(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $token = $this->uploadToken($client);
+        $ride = $this->rideWithMeetingPoint();
+
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $user = $em->getRepository(User::class)->findOneBy(['email' => 'testuser@criticalmass.in']);
+        $existing = (new Track())->setUser($user)->setUsername('testuser')->setRide($ride)->setSource(Track::TRACK_SOURCE_GPX);
+        $em->persist($existing);
+        $em->flush();
+
+        $before = $this->countTrackCandidates('testuser@criticalmass.in');
+        $gpxFile = $this->generateRideGpxFile($ride);
+
+        try {
+            $client->request('POST', self::UPLOAD_URL, ['_token' => $token], ['file' => $this->uploadedFile($gpxFile, 'application/gpx+xml')]);
+
+            $payload = json_decode((string) $client->getResponse()->getContent(), true);
+            $this->assertEquals('duplicate', $payload['status'], $payload['message'] ?? '');
+            $this->assertSame($before, $this->countTrackCandidates('testuser@criticalmass.in'));
+        } finally {
+            @unlink($gpxFile);
+            $existing = $em->find(Track::class, $existing->getId());
+            $existing?->setEnabled(false);
+            $em->flush();
         }
     }
 
@@ -100,7 +154,7 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
         $this->loginAs($client, 'testuser@criticalmass.in');
 
         $token = $this->uploadToken($client);
-        $gpxFile = $this->generateGpxFile('2002-02-02T19:00:00Z');
+        $gpxFile = $this->generateRideGpxFile($this->rideWithMeetingPoint());
 
         try {
             $client->request('POST', self::UPLOAD_URL, ['_token' => $token], ['file' => $this->uploadedFile($gpxFile, 'application/gpx+xml')]);
@@ -194,7 +248,7 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
     }
 
     /**
-     * Small circular GPX track at a date without a ride fixture (so it gets parked).
+     * Small circular GPX track at a date without a ride fixture (so it gets skipped).
      * A unique marker keeps the file hash distinct per run for the dedup check.
      */
     private function generateGpxFile(string $startTime = '2001-01-01T19:00:00Z', float $lat = 41.40, float $lon = 2.17): string
@@ -223,6 +277,81 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
         file_put_contents($tmpFile, $gpx);
 
         return $tmpFile;
+    }
+
+    /**
+     * Die jüngste vergangene Tour mit Treffpunkt, zu der testuser noch keinen sichtbaren Track hat.
+     */
+    private function rideWithMeetingPoint(): Ride
+    {
+        $em = static::getContainer()->get('doctrine')->getManager();
+
+        $ride = $em->createQueryBuilder()
+            ->select('r')
+            ->from(Ride::class, 'r')
+            ->where('r.latitude IS NOT NULL')
+            ->andWhere('NOT EXISTS (SELECT t.id FROM ' . Track::class . ' t JOIN t.user u WHERE t.ride = r AND u.email = :email AND t.enabled = true AND t.deleted = false)')
+            ->setParameter('email', 'testuser@criticalmass.in')
+            ->andWhere('r.longitude IS NOT NULL')
+            ->andWhere('r.enabled = true')
+            ->andWhere('r.dateTime < :now')
+            ->setParameter('now', new \DateTime())
+            ->orderBy('r.dateTime', 'DESC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        $this->assertInstanceOf(Ride::class, $ride);
+
+        return $ride;
+    }
+
+    /**
+     * Anfahrt aus 2 km, ab zehn Minuten vor der Abfahrt am Treffpunkt, dann 30 Minuten mitfahren.
+     * Ein Punkt pro Minute; ein Marker im creator-Attribut macht den Hash je Lauf eindeutig.
+     */
+    private function generateRideGpxFile(Ride $ride): string
+    {
+        $latitude = (float) $ride->getLatitude();
+        $longitude = (float) $ride->getLongitude();
+        $start = $ride->getDateTime()->getTimestamp();
+
+        $points = [];
+
+        for ($minute = -20; $minute <= -10; ++$minute) {
+            $fraction = ($minute + 20) / 10;
+            $points[] = [$latitude - 0.018 * (1 - $fraction), $longitude, $start + $minute * 60];
+        }
+
+        for ($minute = -9; $minute <= 2; ++$minute) {
+            $points[] = [$latitude, $longitude, $start + $minute * 60];
+        }
+
+        for ($minute = 3; $minute <= 33; ++$minute) {
+            $points[] = [$latitude + 0.0018 * ($minute - 2), $longitude + 0.001 * ($minute - 2), $start + $minute * 60];
+        }
+
+        $gpx = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
+        $gpx .= sprintf('<gpx version="1.1" creator="test-%s"><trk><name>Abendradfahrt</name><trkseg>' . "\n", uniqid('run', true));
+
+        foreach ($points as [$pointLatitude, $pointLongitude, $timestamp]) {
+            $gpx .= sprintf('<trkpt lat="%.6f" lon="%.6f"><time>%s</time></trkpt>' . "\n", $pointLatitude, $pointLongitude, gmdate('Y-m-d\\TH:i:s\\Z', $timestamp));
+        }
+
+        $gpx .= '</trkseg></trk></gpx>';
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'unified_gpx_') . '.gpx';
+        file_put_contents($tmpFile, $gpx);
+
+        return $tmpFile;
+    }
+
+    private function countTrackCandidates(string $email): int
+    {
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $user = $em->getRepository(User::class)->findOneBy(['email' => $email]);
+
+        return $em->getRepository(TrackImportCandidate::class)->count(['user' => $user]);
     }
 
     private function generateJpegFile(): string

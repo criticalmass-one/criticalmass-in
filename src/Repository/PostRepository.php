@@ -19,6 +19,39 @@ class PostRepository extends ServiceEntityRepository
         parent::__construct($registry, Post::class);
     }
 
+    /**
+     * Freigegebene Beitraege zu Stadt, Tour oder Foto, neueste zuerst, wie
+     * findBy() sie liefert, aber mit der Person gleich dabei: Jeder Beitrag
+     * zeigt Avatar und Namen, sonst kaeme jede Person einzeln nach.
+     *
+     * @return list<Post>
+     */
+    public function findEnabledForList(?int $cityId = null, ?int $rideId = null, ?int $photoId = null): array
+    {
+        $builder = $this->createQueryBuilder('po')
+            ->leftJoin('po.user', 'u')
+            ->addSelect('u')
+            ->where('po.enabled = :enabled')
+            ->setParameter('enabled', true);
+
+        if ($cityId) {
+            $builder->andWhere('po.city = :city')->setParameter('city', $cityId);
+        }
+
+        if ($rideId) {
+            $builder->andWhere('po.ride = :ride')->setParameter('ride', $rideId);
+        }
+
+        if ($photoId) {
+            $builder->andWhere('po.photo = :photo')->setParameter('photo', $photoId);
+        }
+
+        return $builder
+            ->orderBy('po.dateTime', 'DESC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function getPostsForRide(Ride $ride): array
     {
         $builder = $this->createQueryBuilder('p');
@@ -88,6 +121,8 @@ class PostRepository extends ServiceEntityRepository
         $builder = $this->createQueryBuilder('p')
             ->join('p.city', 'c')
             ->addSelect('c')
+            ->leftJoin('p.user', 'u')
+            ->addSelect('u')
             ->where('p.kind = :kind')
             ->andWhere('p.enabled = true')
             ->andWhere('c.enabled = true')
@@ -247,7 +282,10 @@ class PostRepository extends ServiceEntityRepository
         $builder = $this->createQueryBuilder('p');
 
         $builder
-            ->select('p')
+            // Jeder Beitrag zeigt Avatar, Name und Rang seines Autors; ohne Fetch-Join
+            // kostet jeder weitere Autor eine eigene Abfrage.
+            ->select('p', 'u')
+            ->leftJoin('p.user', 'u')
             ->where($builder->expr()->eq('p.thread', ':thread'))
             ->setParameter('thread', $thread)
             ->andWhere($builder->expr()->eq('p.enabled', ':enabled'))
@@ -302,7 +340,15 @@ class PostRepository extends ServiceEntityRepository
 
         $builder
             ->select('p')
+            // Thread mit Stadt bzw. Forum fuer object_path(thread), dazu der Verfasser
             ->join('p.thread', 'thread')
+            ->addSelect('thread')
+            ->leftJoin('thread.city', 'tc')
+            ->addSelect('tc')
+            ->leftJoin('thread.board', 'tb')
+            ->addSelect('tb')
+            ->leftJoin('p.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->isNotNull('p.thread'))
@@ -342,6 +388,13 @@ class PostRepository extends ServiceEntityRepository
 
         $builder
             ->select('p')
+            // Tour samt Stadt (Titel, object_path) und Verfasser liest jedes Timeline-Item
+            ->join('p.ride', 'r')
+            ->addSelect('r')
+            ->leftJoin('r.city', 'rc')
+            ->addSelect('rc')
+            ->leftJoin('p.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->isNotNull('p.ride'));
@@ -380,7 +433,15 @@ class PostRepository extends ServiceEntityRepository
 
         $builder
             ->select('p')
+            // Foto, dessen Tour samt Stadt und den Verfasser braucht das Gruppieren und das Item
             ->join('p.photo', 'p2')
+            ->addSelect('p2')
+            ->leftJoin('p2.ride', 'pr')
+            ->addSelect('pr')
+            ->leftJoin('pr.city', 'prc')
+            ->addSelect('prc')
+            ->leftJoin('p.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('p2.deleted', ':deleted'))
