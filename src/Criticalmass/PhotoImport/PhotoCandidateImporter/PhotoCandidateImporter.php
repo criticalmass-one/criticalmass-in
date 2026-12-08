@@ -10,7 +10,7 @@ use App\Event\Photo\PhotoUploadedEvent;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use League\Flysystem\FilesystemOperator;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Converts a confirmed gallery of photo candidates into Photos. Each candidate's
