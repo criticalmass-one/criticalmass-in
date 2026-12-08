@@ -92,7 +92,7 @@
             {% endif %}
         </dl>
 
-        {% if is_granted('ROLE_PHOTO_DOWNLOAD') %}
+        {% if is_granted('ROLE_PHOTO_DOWNLOAD') and photo.enabled and not photo.deleted %}
             <a href="{{ path('caldera_criticalmass_photo_download', { id: photo.id }) }}" class="btn btn-primary btn-sm">
                 <i class="far fa-download me-1"></i> Foto herunterladen
             </a>
