@@ -28,8 +28,6 @@ class ServiceParametersTest extends KernelTestCase
             'mailer_port',
             'strava.token',
             'photo_tsv.access_key',
-            'request_listener.http_port',
-            'request_listener.https_port',
         ] as $name) {
             yield $name => [$name];
         }
@@ -63,5 +61,19 @@ class ServiceParametersTest extends KernelTestCase
         self::bootKernel();
 
         $this->assertTrue(static::getContainer()->hasParameter($name));
+    }
+
+    /**
+     * request_listener.http_port/https_port setzt das FrameworkBundle selbst
+     * (framework.router.http_port/https_port). Der eigene Eintrag in
+     * services.yaml wiederholte nur dessen Standardwerte.
+     */
+    public function testRequestListenerPortsKommenAusDemFrameworkBundle(): void
+    {
+        self::bootKernel();
+        $container = static::getContainer();
+
+        $this->assertSame(80, $container->getParameter('request_listener.http_port'));
+        $this->assertSame(443, $container->getParameter('request_listener.https_port'));
     }
 }
