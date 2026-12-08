@@ -24,11 +24,11 @@ class RegionController extends AbstractController
         $region = null;
 
         if ($slug1 && $slug2 && $slug3) {
-            $region = $regionRepository->findOneBySlug($slug3);
+            $region = $regionRepository->findOneBySlugWithParents($slug3);
         } elseif ($slug1 && $slug2) {
-            $region = $regionRepository->findOneBySlug($slug2);
+            $region = $regionRepository->findOneBySlugWithParents($slug2);
         } elseif ($slug1) {
-            $region = $regionRepository->findOneBySlug($slug1);
+            $region = $regionRepository->findOneBySlugWithParents($slug1);
         } else {
             $region = $regionRepository->find(1);
         }
@@ -38,13 +38,34 @@ class RegionController extends AbstractController
         }
 
         $cities = $cityRepository->findCitiesOfRegion($region);
-        $allCities = $cityRepository->findChildrenCitiesOfRegion($region);
         $regions = $regionRepository->findByParentRegion($region);
 
         $cityCounter = [];
 
         foreach ($regions as $region2) {
-            $cityCounter[$region2->getId()] = $cityRepository->countChildrenCitiesOfRegion($region2);
+            $cityCounter[$region2->getId()] = 0;
+        }
+
+        // Eine gruppierte Abfrage statt eines COUNT je Unterregion: jede Zeile nennt
+        // die Regionskette einer Stadtgruppe und zaehlt fuer jede Region darin.
+        $hasChildrenCities = false;
+
+        foreach ($cityRepository->countEnabledCitiesByRegionChain() as $row) {
+            foreach ([$row['region1Id'], $row['region2Id'], $row['region3Id']] as $chainRegionId) {
+                if (null === $chainRegionId) {
+                    continue;
+                }
+
+                $chainRegionId = (int) $chainRegionId;
+
+                if (array_key_exists($chainRegionId, $cityCounter)) {
+                    $cityCounter[$chainRegionId] += (int) $row['cityCount'];
+                }
+
+                if ($chainRegionId === $region->getId()) {
+                    $hasChildrenCities = true;
+                }
+            }
         }
 
         return $this->render('Region/index.html.twig', [
@@ -52,7 +73,7 @@ class RegionController extends AbstractController
             'regions' => $regions,
             'cities' => $cities,
             'cityCounter' => $cityCounter,
-            'allCities' => $allCities,
+            'hasChildrenCities' => $hasChildrenCities,
         ]);
     }
 }

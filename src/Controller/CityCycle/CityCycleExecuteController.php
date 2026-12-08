@@ -7,8 +7,6 @@ use App\Entity\CityCycle;
 use App\Entity\Ride;
 use App\Form\Type\ExecuteCityCycleType;
 use App\Model\RideGenerator\CycleExecutable;
-use Carbon\Carbon;
-use Carbon\CarbonInterval;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
 use Symfony\Component\HttpFoundation\Request;
@@ -32,21 +30,20 @@ class CityCycleExecuteController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
-    #[Route('/{citySlug}/cycles/{id}/execute', name: 'caldera_criticalmass_citycycle_execute', priority: 80)]
+    #[Route('/{citySlug}/cycles/{id}/execute', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_citycycle_execute', priority: 80)]
     public function executeAction(
         Request $request,
         CityCycle $cityCycle,
         SerializerInterface $serializer
     ): Response {
-        $dateTime = new Carbon();
-        $sixMonthInterval = new CarbonInterval('P6M');
+        $now = new \DateTime();
 
         $executeable = new CycleExecutable();
         $executeable
             ->setCityCycle($cityCycle)
             ->setCitySlug($cityCycle->getCity()->getMainSlug()->getSlug())
-            ->setFromDate($dateTime->startOfMonth())
-            ->setUntilDate((clone $dateTime)->add($sixMonthInterval)->endOfMonth());
+            ->setFromDate((clone $now)->modify('first day of this month')->setTime(0, 0))
+            ->setUntilDate((clone $now)->modify('+6 months')->modify('last day of this month')->setTime(23, 59, 59));
 
         $form = $this->createForm(ExecuteCityCycleType::class, $executeable);
         $form->add('submit', SubmitType::class);
@@ -71,7 +68,7 @@ class CityCycleExecuteController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
-    #[Route('/{citySlug}/cycles/{id}/execute-persist', name: 'caldera_criticalmass_citycycle_execute_persist', priority: 80)]
+    #[Route('/{citySlug}/cycles/{id}/execute-persist', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_citycycle_execute_persist', priority: 80)]
     public function executePersistAction(
         Request $request,
         CityCycle $cityCycle,

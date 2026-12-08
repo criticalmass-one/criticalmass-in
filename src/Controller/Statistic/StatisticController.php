@@ -7,8 +7,8 @@ use App\Criticalmass\SeoPage\SeoPageInterface;
 use App\Entity\City;
 use App\Entity\Region;
 use App\Entity\Ride;
-use App\Repository\RegionRepository;
 use App\Repository\RideRepository;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -45,10 +45,11 @@ class StatisticController extends AbstractController
     public function overviewAction(
         SeoPageInterface $seoPage,
         RideRepository $rideRepository,
-        RegionRepository $regionRepository
+        EntityManagerInterface $entityManager
     ): Response {
+        // Nur die id wird gebraucht: eine Referenz spart das Laden der Region
         /** @var Region $region */
-        $region = $regionRepository->find(3);
+        $region = $entityManager->getReference(Region::class, 3);
 
         $endDateTime = new \DateTime();
         $twoYearInterval = new \DateInterval('P2Y');
