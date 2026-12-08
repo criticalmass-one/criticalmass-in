@@ -2,23 +2,36 @@
 
 namespace App\Criticalmass\Timeline\Item;
 
-use App\Entity\SocialNetworkFeedItem;
+use App\Criticalmass\SocialNetwork\FeedsApi\Dto\FeedItem;
 
 class SocialNetworkFeedItemItem extends AbstractItem
 {
-    protected ?SocialNetworkFeedItem $socialNetworkFeedItem = null;
+    protected ?FeedItem $feedItem = null;
 
-    public function getSocialNetworkFeedItem(): SocialNetworkFeedItem
+    public function getFeedItem(): ?FeedItem
     {
-        return $this->socialNetworkFeedItem;
+        return $this->feedItem;
     }
 
-    public function setSocialNetworkFeedItem(SocialNetworkFeedItem $socialNetworkFeedItem): SocialNetworkFeedItemItem
+    public function setFeedItem(FeedItem $feedItem): self
     {
-        $this->socialNetworkFeedItem = $socialNetworkFeedItem;
+        $this->feedItem = $feedItem;
 
-        $this->tabName = $socialNetworkFeedItem->getSocialNetworkProfile()->getNetwork();
-        
+        $dateTime = \DateTime::createFromInterface($feedItem->getDateTime());
+        $this->setDateTime($dateTime);
+
+        return $this;
+    }
+
+    /**
+     * The timeline groups its items into one tab per tab name, so a feed item
+     * has to carry the identifier of the network it was posted on. Without a
+     * known network it joins the general news tab.
+     */
+    public function setNetwork(?string $network): self
+    {
+        $this->tabName = $network ?? 'standard';
+
         return $this;
     }
 }

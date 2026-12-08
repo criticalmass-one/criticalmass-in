@@ -23,6 +23,13 @@ class RideEstimateRepository extends ServiceEntityRepository
 
         $builder
             ->select('e')
+            // Tour samt Stadt und Benutzer liest jedes Timeline-Item
+            ->leftJoin('e.ride', 'r')
+            ->addSelect('r')
+            ->leftJoin('r.city', 'c')
+            ->addSelect('c')
+            ->leftJoin('e.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->isNull('e.track'))
             ->andWhere($builder->expr()->isNull('e.estimatedDistance'))
             ->andWhere($builder->expr()->isNull('e.estimatedDuration'))
@@ -52,6 +59,23 @@ class RideEstimateRepository extends ServiceEntityRepository
         $result = $query->getResult();
 
         return $result;
+    }
+
+    /** @return list<RideEstimate> */
+    public function findEstimatesByRide(Ride $ride): array
+    {
+        $builder = $this->createQueryBuilder('e');
+
+        // user gleich mitladen, die Schaetzungsliste zeigt den Benutzernamen; LEFT, weil anonyme Schaetzungen keinen haben
+        $builder
+            ->select('e', 'u')
+            ->leftJoin('e.user', 'u')
+            ->where($builder->expr()->eq('e.ride', ':ride'))
+            ->andWhere($builder->expr()->isNotNull('e.estimatedParticipants'))
+            ->setParameter('ride', $ride)
+            ->addOrderBy('e.createdAt', 'DESC');
+
+        return $builder->getQuery()->getResult();
     }
 
     public function findByRideAndParticipants(Ride $ride, int $estimatedParticipants): ?RideEstimate

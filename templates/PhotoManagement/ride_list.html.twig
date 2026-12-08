@@ -4,7 +4,6 @@
 {% block title %}Deine Fotos{% endblock %}
 
 {% block breadcrumb %}
-    {{ breadcrumb.item('Städteliste', path('caldera_criticalmass_city_list')) }}
     {{ breadcrumb.item(ride.city.city, object_path(ride.city)) }}
     {{ breadcrumb.item(ride.title, object_path(ride)) }}
     {{ breadcrumb.active('Fotos') }}
@@ -62,7 +61,7 @@
                         <div class="col-xs-6 col-sm-4 col-md-3 col-lg-3">
                             <div class="photo-thumb margin-bottom-medium text-center">
                                 <a href="{{ object_path(photo) }}">
-                                    <img src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}"/>
+                                    <img loading="lazy" src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}"/>
                                 </a>
                             </div>
                         </div>

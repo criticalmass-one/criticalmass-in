@@ -4,7 +4,6 @@ namespace App\Twig\Extension;
 
 use App\Criticalmass\SocialNetwork\Network\NetworkInterface;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
-use App\Entity\SocialNetworkFeedItem;
 use App\Entity\SocialNetworkProfile;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFilter;
@@ -22,7 +21,6 @@ class SocialNetworkTwigExtension extends AbstractExtension
     public function getFunctions(): array
     {
         return [
-            new TwigFunction('network_icon', [$this, 'networkIcon']),
             new TwigFunction('getNetwork', [$this, 'getNetwork'], ['is_safe' => ['html']]),
         ];
     }
@@ -54,24 +52,6 @@ class SocialNetworkTwigExtension extends AbstractExtension
         }
 
        return $text;
-    }
-
-    public function networkIcon($param): string
-    {
-        if ($param instanceof SocialNetworkFeedItem) {
-            $networkIdentifier = $param->getSocialNetworkProfile()->getNetwork();
-        } elseif ($param instanceof SocialNetworkProfile) {
-            $networkIdentifier = $param->getNetwork();
-        } elseif (is_string($param)) {
-            $networkIdentifier = $param;
-        } else {
-            throw new \InvalidArgumentException('Parameter must be instance of SocialNetworkFeedItem or SocialNetworkProfile or a string identifying the network.');
-        }
-
-        /** @var NetworkInterface $network */
-        $network = $this->networkManager->getNetworkList()[$networkIdentifier];
-
-        return $network->getIcon();
     }
 
     public function getNetwork(string $identifier): ?NetworkInterface

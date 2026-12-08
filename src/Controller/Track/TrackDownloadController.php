@@ -13,7 +13,7 @@ use Vich\UploaderBundle\Templating\Helper\UploaderHelper;
 class TrackDownloadController extends AbstractController
 {
     #[IsGranted('edit', 'track')]
-    #[Route('/track/download/{id}', name: 'caldera_criticalmass_track_download', priority: 270)]
+    #[Route('/track/download/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_track_download', priority: 270)]
     public function downloadAction(Track $track, UploaderHelper $uploaderHelper): Response
     {
         /** @var Filesystem $filesystem */
@@ -39,7 +39,7 @@ class TrackDownloadController extends AbstractController
             $track->getRide()->getDateTime()->format('Y-m-d')
         );
 
-        return sprintf('%s.gpx', $filename);
+        return str_replace(["\r", "\n"], ' ', sprintf('%s.gpx', $filename));
     }
 
     protected function getTrackFilename(Track $track, UploaderHelper $uploaderHelper): string

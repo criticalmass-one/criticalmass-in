@@ -6,13 +6,24 @@ import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import polylineEncoded from 'polyline-encoded';
 
+// Erst holen, wenn wirklich eine Karte im Dokument steht. Ohne diese Zeile
+// landet die gesamte Kartenmaschine im Startbuendel und wird auf JEDER Seite
+// geladen — auch im Impressum und in der Datenschutzerklaerung, wo keine
+// Karte steht. Es geht dabei nicht um ein paar Kilobyte: base_map_controller
+// zieht MapLibre GL samt Leaflet herein, zusammen ueber fuenf Megabyte, die
+// der Browser entpacken und auswerten muss, bevor irgendetwas bedienbar ist.
+//
+// Die Schreibweise ist vorgegeben: Der lazy-controller-loader erkennt genau
+// diesen einzeiligen Kommentar und lehnt jede andere Form ab.
+/* stimulusFetch: 'lazy' */
 export default class extends BaseMapController {
     static values = {
         ...BaseMapController.values,
         citySlug: String,
         rideIdentifier: String,
         latitude: Number,
-        longitude: Number
+        longitude: Number,
+        hasLocation: { type: Boolean, default: true }
     };
 
     async connect() {
@@ -26,10 +37,12 @@ export default class extends BaseMapController {
 
         this.map.setView(
             [this.latitudeValue, this.longitudeValue],
-            14
+            this.hasLocationValue ? 14 : 12
         );
 
-        this.addLocationMarker();
+        if (this.hasLocationValue) {
+            this.addLocationMarker();
+        }
 
         const trackLayer = await this.loadTracks();
         this.loadPhotos();
