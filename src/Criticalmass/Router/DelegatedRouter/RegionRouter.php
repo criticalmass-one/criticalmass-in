@@ -8,6 +8,9 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 class RegionRouter extends AbstractDelegatedRouter
 {
+    /** Deepest level that has a route (caldera_criticalmass_region_world_region_1 … _3). */
+    private const int MAX_DEPTH = 3;
+
     protected static function getEntityFqcn(): string
     {
         return Region::class;
@@ -26,6 +29,11 @@ class RegionRouter extends AbstractDelegatedRouter
         while ($current->getParent() !== null) {
             array_unshift($slugs, $current->getSlug());
             $current = $current->getParent();
+
+            // No route exists below level 3; stopping here also guards against cyclic parents.
+            if (count($slugs) > self::MAX_DEPTH) {
+                return '';
+            }
         }
 
         $depth = count($slugs);
