@@ -4,12 +4,23 @@ namespace App\Mcp\Tool;
 
 use App\Entity\City;
 use App\OAuth2\OAuthScope;
+use App\Repository\CityRepository;
+use App\Serializer\CriticalSerializerInterface;
+use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
 
 /**
  * Read-Tool: spiegelt GET /api/city (gefilterte Städte-Liste).
  */
 final class CityListTool extends AbstractDataQueryTool
 {
+    public function __construct(
+        DataQueryManagerInterface $dataQueryManager,
+        CriticalSerializerInterface $serializer,
+        private readonly CityRepository $cityRepository,
+    ) {
+        parent::__construct($dataQueryManager, $serializer);
+    }
+
     public function name(): string
     {
         return 'list_cities';
@@ -42,6 +53,12 @@ final class CityListTool extends AbstractDataQueryTool
     protected function entityClass(): string
     {
         return City::class;
+    }
+
+    protected function afterQuery(array $result): void
+    {
+        /** @var array<City> $result */
+        $this->cityRepository->prefetchSlugs($result);
     }
 
     protected function groups(array $arguments): array

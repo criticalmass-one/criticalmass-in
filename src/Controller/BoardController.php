@@ -19,7 +19,6 @@ use App\Entity\Thread;
 use App\Entity\User;
 use App\EntityInterface\BoardInterface;
 use App\Form\Type\ThreadType;
-use Malenki\Slug;
 use Knp\Component\Pager\PaginatorInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -30,6 +29,8 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\String\Slugger\SluggerInterface;
 
 class BoardController extends AbstractController
 {
@@ -38,6 +39,13 @@ class BoardController extends AbstractController
     public const RESULTS_PER_PAGE = 20;
     public const MINIMUM_SEARCH_LENGTH = 3;
 
+    public function __construct(
+        ManagerRegistry $managerRegistry,
+        private readonly SluggerInterface $slugger,
+    ) {
+        parent::__construct($managerRegistry);
+    }
+
     #[Route('/boards/overview', name: 'caldera_criticalmass_board_overview', priority: 240)]
     public function overviewAction(
         CityRepository $cityRepository,
@@ -45,8 +53,8 @@ class BoardController extends AbstractController
     ): Response
     {
         return $this->render('Board/overview.html.twig', [
-            'boards' => $boardRepository->findEnabledBoards(),
-            'cities' => $cityRepository->findCitiesWithBoard(),
+            'boards' => $boardRepository->findEnabledBoardsForOverview(),
+            'cities' => $cityRepository->findCitiesWithBoardForOverview(),
         ]);
     }
 
@@ -340,7 +348,7 @@ class BoardController extends AbstractController
      */
     protected function uniqueThreadSlug(string $title, Thread $thread, ThreadRepository $threadRepository): string
     {
-        $base = (new Slug($title))->render();
+        $base = $this->slugger->slug($title)->lower()->toString();
         $slug = $base;
         $suffix = 1;
 
@@ -394,7 +402,6 @@ class BoardController extends AbstractController
             $thread = new Thread();
             $post = new Post();
 
-            $slug = new Slug($data['title']);
 
             /* Okay, this is _really_ ugly */
             if ($board instanceof City) {
@@ -406,7 +413,7 @@ class BoardController extends AbstractController
             $thread->setTitle($data['title']);
             $thread->setFirstPost($post);
             $thread->setLastPost($post);
-            $thread->setSlug($slug->render());
+            $thread->setSlug($this->slugger->slug($data['title'])->lower()->toString());
 
             $board->setLastThread($thread);
             $board->incPostNumber();

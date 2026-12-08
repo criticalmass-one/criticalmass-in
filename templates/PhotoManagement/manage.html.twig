@@ -33,7 +33,7 @@
             {% for photo in pagination %}
                 <div class="col-md-3">
                     <div class="card border-0 shadow-sm">
-                        <img class="card-img-top img-fluid{% if not photo.enabled %} opacity-50{% endif %}"
+                        <img loading="lazy" class="card-img-top img-fluid{% if not photo.enabled %} opacity-50{% endif %}"
                              src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}"/>
 
                         <div class="card-body py-2">

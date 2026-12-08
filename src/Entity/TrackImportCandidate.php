@@ -77,6 +77,14 @@ class TrackImportCandidate
     #[ORM\Column(type: 'boolean')]
     protected bool $rejected = false;
 
+    /**
+     * Warum der Zuordner welche Tour vorschlug, beste zuerst; für die Prüfseite.
+     *
+     * @var list<array{ride: int, score: float, distance: ?int, timestamp: ?int, kilometers: float, minutes: int, shared: float, cityCenter: bool}>|null
+     */
+    #[ORM\Column(type: 'json', nullable: true)]
+    protected ?array $matchInfo = null;
+
     public function __construct()
     {
         $this->createdAt = new \DateTime();
@@ -343,6 +351,24 @@ class TrackImportCandidate
     public function setOriginalName(?string $originalName): TrackImportCandidate
     {
         $this->originalName = $originalName;
+
+        return $this;
+    }
+
+    /**
+     * @return list<array{ride: int, score: float, distance: ?int, timestamp: ?int, kilometers: float, minutes: int, shared: float, cityCenter: bool}>
+     */
+    public function getMatchInfo(): array
+    {
+        return $this->matchInfo ?? [];
+    }
+
+    /**
+     * @param list<array{ride: int, score: float, distance: ?int, timestamp: ?int, kilometers: float, minutes: int, shared: float, cityCenter: bool}>|null $matchInfo
+     */
+    public function setMatchInfo(?array $matchInfo): self
+    {
+        $this->matchInfo = $matchInfo;
 
         return $this;
     }

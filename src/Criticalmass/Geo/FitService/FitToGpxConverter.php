@@ -3,6 +3,7 @@
 namespace App\Criticalmass\Geo\FitService;
 
 use adriangibbons\phpFITFileAnalysis;
+use App\Criticalmass\Geo\GpxService\TrackPointSensors;
 use phpGPX\Models\GpxFile;
 use phpGPX\Models\Metadata;
 use phpGPX\Models\Point;
@@ -37,6 +38,12 @@ class FitToGpxConverter implements FitToGpxConverterInterface
         $latitudes = $records['position_lat'] ?? [];
         $longitudes = $records['position_long'] ?? [];
         $altitudes = $records['enhanced_altitude'] ?? ($records['altitude'] ?? []);
+        // Messwerte der Sensoren; die Bibliothek rechnet Tempo in km/h um, GPX erwartet m/s.
+        $speeds = $records['enhanced_speed'] ?? ($records['speed'] ?? []);
+        $heartRates = $records['heart_rate'] ?? [];
+        $cadences = $records['cadence'] ?? [];
+        $temperatures = $records['temperature'] ?? [];
+        $powers = $records['power'] ?? [];
 
         $points = [];
 
@@ -55,6 +62,15 @@ class FitToGpxConverter implements FitToGpxConverterInterface
             // Ride-Auto-Zuordnung (DateTimeVoter) korrekt matcht.
             $point->time = new \DateTime('@' . (int) $timestamp);
 
+            TrackPointSensors::apply(
+                $point,
+                heartRate: self::value($heartRates, $timestamp),
+                cadence: self::value($cadences, $timestamp),
+                temperature: self::value($temperatures, $timestamp),
+                speedMetersPerSecond: null !== ($speed = self::value($speeds, $timestamp)) ? $speed / 3.6 : null,
+                power: self::value($powers, $timestamp),
+            );
+
             $points[] = $point;
         }
 
@@ -68,12 +84,30 @@ class FitToGpxConverter implements FitToGpxConverterInterface
         $gpxTrack = new GpxTrack();
         $gpxTrack->segments[] = $segment;
 
+        // Sportart aus der Session, etwa „Cycling“ oder „Running“ — die Zuordnung sortiert Läufe aus.
+        try {
+            $sport = $fit->sport();
+            $gpxTrack->type = is_string($sport) && '' !== $sport ? $sport : null;
+        } catch (\Throwable) {
+            $gpxTrack->type = null;
+        }
+
         $gpxFile = new GpxFile();
         $gpxFile->metadata = new Metadata();
         $gpxFile->metadata->time = clone $points[0]->time;
         $gpxFile->tracks[] = $gpxTrack;
 
         return $gpxFile;
+    }
+
+    /**
+     * @param array<int|string, mixed> $values
+     */
+    private static function value(array $values, int|string $timestamp): ?float
+    {
+        $value = $values[$timestamp] ?? null;
+
+        return is_numeric($value) ? (float) $value : null;
     }
 
     public function convertFileToXmlString(string $fitFilePath): string
