@@ -163,16 +163,7 @@
         ]
     },
     "phpstan/phpstan": {
-        "version": "1.11",
-        "recipe": {
-            "repo": "github.com/symfony/recipes-contrib",
-            "branch": "main",
-            "version": "1.0",
-            "ref": "5e490cc197fb6bb1ae22e5abbc531ddc633b6767"
-        },
-        "files": [
-            "phpstan.dist.neon"
-        ]
+        "version": "2.4.0"
     },
     "phpunit/phpunit": {
         "version": "11.5",
@@ -191,45 +182,6 @@
     },
     "presta/sitemap-bundle": {
         "version": "v3.3.0"
-    },
-    "sonata-project/block-bundle": {
-        "version": "5.1",
-        "recipe": {
-            "repo": "github.com/symfony/recipes-contrib",
-            "branch": "main",
-            "version": "4.11",
-            "ref": "b4edd2a1e6ac1827202f336cac2771cb529de542"
-        },
-        "files": [
-            "config/packages/sonata_block.yaml"
-        ]
-    },
-    "sonata-project/exporter": {
-        "version": "2.13",
-        "recipe": {
-            "repo": "github.com/symfony/recipes-contrib",
-            "branch": "main",
-            "version": "2.4",
-            "ref": "93d6df022ef1dc24bdfa8667ddd560bbde89a7cc"
-        }
-    },
-    "sonata-project/form-extensions": {
-        "version": "2.4",
-        "recipe": {
-            "repo": "github.com/symfony/recipes-contrib",
-            "branch": "main",
-            "version": "1.4",
-            "ref": "9c8a1e8ce2b1f215015ed16652c4ed18eb5867fd"
-        },
-        "files": [
-            "config/packages/sonata_form.yaml"
-        ]
-    },
-    "sonata-project/intl-bundle": {
-        "version": "2.14.1"
-    },
-    "sonata-project/seo-bundle": {
-        "version": "2.13.0"
     },
     "symfony/apache-pack": {
         "version": "1.0",
@@ -301,18 +253,6 @@
             "src/Kernel.php"
         ]
     },
-    "symfony/lock": {
-        "version": "7.2",
-        "recipe": {
-            "repo": "github.com/symfony/recipes",
-            "branch": "main",
-            "version": "5.2",
-            "ref": "8e937ff2b4735d110af1770f242c1107fdab4c8e"
-        },
-        "files": [
-            "config/packages/lock.yaml"
-        ]
-    },
     "symfony/mailer": {
         "version": "8.1",
         "recipe": {
@@ -333,18 +273,6 @@
             "version": "1.0",
             "ref": "fadbfe33303a76e25cb63401050439aa9b1a9c7f"
         }
-    },
-    "symfony/messenger": {
-        "version": "8.1",
-        "recipe": {
-            "repo": "github.com/symfony/recipes",
-            "branch": "main",
-            "version": "6.0",
-            "ref": "d8936e2e2230637ef97e5eecc0eea074eecae58b"
-        },
-        "files": [
-            "config/packages/messenger.yaml"
-        ]
     },
     "symfony/monolog-bundle": {
         "version": "4.1",
@@ -418,6 +346,18 @@
             "config/routes/security.yaml"
         ]
     },
+    "symfony/security-csrf": {
+        "version": "8.2",
+        "recipe": {
+            "repo": "github.com/symfony/recipes",
+            "branch": "main",
+            "version": "8.2",
+            "ref": "939ab3e95126f02c1d7a481abf72c40f810ea1cb"
+        },
+        "files": [
+            "config/packages/csrf_protection.yaml"
+        ]
+    },
     "symfony/stimulus-bundle": {
         "version": "2.36",
         "recipe": {
@@ -485,8 +425,8 @@
         "recipe": {
             "repo": "github.com/symfony/recipes",
             "branch": "main",
-            "version": "8.1",
-            "ref": "6bdd46f712bbed33a27130b6e055391cb1ab73d9"
+            "version": "8.2",
+            "ref": "8379003b884b943fdf0ff66b0378231b0e51f893"
         },
         "files": [
             "config/packages/web_profiler.yaml",
