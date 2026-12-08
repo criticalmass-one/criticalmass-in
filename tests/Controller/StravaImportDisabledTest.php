@@ -41,13 +41,16 @@ class StravaImportDisabledTest extends AbstractControllerTestCase
 
     public function testTheMassImportRoutesAreGone(): void
     {
-        $client = static::createClient();
-        $this->loginAs($client, 'testuser@criticalmass.in');
+        self::bootKernel();
 
-        foreach (['/trackimport/stravaauth', '/trackimport/stravalist', '/trackimport/stravamassimport'] as $path) {
-            $client->request('GET', $path);
+        $routes = static::getContainer()->get('router')->getRouteCollection();
 
-            self::assertResponseStatusCodeSame(404, $path);
+        // Die Pfade /trackimport/… fallen jetzt auf /{citySlug}/{rideIdentifier}; geprüft
+        // wird daher, dass kein Import-Controller mehr dahinter hängt.
+        foreach ($routes as $name => $route) {
+            $controller = $route->getDefault('_controller');
+            self::assertStringNotContainsString('MassImport', is_string($controller) ? $controller : (string) json_encode($controller), $name);
+            self::assertFalse(str_starts_with($route->getPath(), '/trackimport/'), $name);
         }
     }
 
