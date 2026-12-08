@@ -9,9 +9,9 @@ use App\EntityInterface\SocialNetworkProfileAble;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
-use Symfony\Component\Serializer\Annotation\Groups;
-use Symfony\Component\Serializer\Annotation\Ignore;
-use Symfony\Component\Serializer\Annotation\SerializedName;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\Ignore;
+use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Table(name: 'subride')]
@@ -104,7 +104,7 @@ class Subride implements AuditableInterface, SocialNetworkProfileAble, Routeable
         return $this->title;
     }
 
-    public function setDescription(string $description): Subride
+    public function setDescription(?string $description = null): Subride
     {
         $this->description = $description;
 

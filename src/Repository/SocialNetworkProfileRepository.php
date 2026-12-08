@@ -8,7 +8,9 @@ use App\Entity\SocialNetworkProfile;
 use App\EntityInterface\SocialNetworkProfileAble;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
+use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
+use MalteHuebner\DataQueryBundle\PaginatedResult\PaginatedResult;
 
 class SocialNetworkProfileRepository extends ServiceEntityRepository
 {
@@ -71,6 +73,68 @@ class SocialNetworkProfileRepository extends ServiceEntityRepository
         return $builder->getQuery()->getResult();
     }
 
+    /**
+     * @param array<string> $entityClassNames
+     */
+    public function findPaginatedByProperties(int $page, int $size, ?string $networkIdentifier = null, ?bool $autoFetch = null, ?City $city = null, array $entityClassNames = []): PaginatedResult
+    {
+        $builder = $this->createQueryBuilder('snp');
+
+        $builder
+            ->where($builder->expr()->eq('snp.enabled', ':enabled'))
+            ->setParameter('enabled', true);
+
+        if ($networkIdentifier) {
+            $builder
+                ->andWhere($builder->expr()->eq('snp.network', ':network'))
+                ->setParameter('network', $networkIdentifier);
+        }
+
+        if ($autoFetch) {
+            $builder
+                ->andWhere($builder->expr()->eq('snp.autoFetch', ':autoFetch'))
+                ->setParameter('autoFetch', $autoFetch);
+        }
+
+        if ($city) {
+            $builder
+                ->andWhere($builder->expr()->eq('snp.city', ':city'))
+                ->setParameter('city', $city);
+        }
+
+        $allowedEntityFields = ['city', 'ride', 'subride', 'user'];
+
+        foreach ($entityClassNames as $entityClassName) {
+            if (!in_array($entityClassName, $allowedEntityFields, true)) {
+                continue;
+            }
+
+            $builder->andWhere($builder->expr()->isNotNull(sprintf('snp.%s', $entityClassName)));
+        }
+
+        $builder->orderBy('snp.createdAt');
+
+        $builder
+            ->setFirstResult($page * $size)
+            ->setMaxResults($size);
+
+        $paginator = new Paginator($builder->getQuery());
+        $totalItems = count($paginator);
+
+        return new PaginatedResult(iterator_to_array($paginator), $page, $size, $totalItems);
+    }
+
+    /**
+     * Ausdruecklich statt ueber __call(), damit Tests die Methode ohne das mit
+     * PHPUnit 12 entfallende MockBuilder::addMethods() doubeln koennen.
+     *
+     * @return array<SocialNetworkProfile>
+     */
+    public function findByCity(City $city): array
+    {
+        return $this->findByProfileable($city);
+    }
+
     public function findByProfileable(SocialNetworkProfileAble $profileAble): array
     {
         $reflection = new \ReflectionClass($profileAble);
@@ -100,6 +164,68 @@ class SocialNetworkProfileRepository extends ServiceEntityRepository
         }
 
         return $queryBuilder->getQuery()->getResult();
+    }
+
+    /**
+     * Every city that has at least one profile registered with the Feeds API —
+     * the set worth warming a cache for.
+     *
+     * @return list<City>
+     */
+    public function findCitiesWithFeedsProfiles(): array
+    {
+        $builder = $this->getEntityManager()->createQueryBuilder();
+
+        // City is the root here rather than the profile: selecting a joined
+        // alias without its root is a semantical error in DQL, and an EXISTS
+        // gives us each city once without a GROUP BY over all of its columns.
+        $subQuery = $this->createQueryBuilder('snp')
+            ->select('1')
+            ->where('snp.city = c')
+            ->andWhere($builder->expr()->isNotNull('snp.feedsProfileId'))
+            ->andWhere($builder->expr()->eq('snp.enabled', ':enabled'))
+            ->getDQL();
+
+        return $builder
+            ->select('c')
+            ->from(City::class, 'c')
+            ->where($builder->expr()->exists($subQuery))
+            ->setParameter('enabled', true)
+            ->orderBy('c.city', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Maps feeds profile ids to the network identifier they were registered
+     * under, so feed items coming back from the Feeds API (which only carries
+     * the profile id) can be attributed to a network again.
+     *
+     * @param list<int> $feedsProfileIds
+     * @return array<int, string>
+     */
+    public function findNetworkIdentifiersByFeedsProfileIds(array $feedsProfileIds): array
+    {
+        if (!$feedsProfileIds) {
+            return [];
+        }
+
+        $builder = $this->createQueryBuilder('snp');
+
+        $rows = $builder
+            ->select('snp.feedsProfileId', 'snp.network')
+            ->where($builder->expr()->in('snp.feedsProfileId', ':feedsProfileIds'))
+            ->setParameter('feedsProfileIds', $feedsProfileIds)
+            ->getQuery()
+            ->getArrayResult();
+
+        $networkIdentifiers = [];
+
+        foreach ($rows as $row) {
+            $networkIdentifiers[(int) $row['feedsProfileId']] = $row['network'];
+        }
+
+        return $networkIdentifiers;
     }
 
     /**

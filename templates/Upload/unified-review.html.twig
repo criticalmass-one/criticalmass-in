@@ -1,0 +1,200 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% block title %}Hochgeladenes prüfen{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item('Hochladen', path('caldera_criticalmass_unified_upload')) }}
+    {{ breadcrumb.active('Prüfen') }}
+{% endblock %}
+
+{% macro ride_options(rides, selectedRide) %}
+    {% for ride in rides %}
+        <option value="{{ ride.id }}"{% if selectedRide and ride.id == selectedRide.id %} selected{% endif %}>
+            {{ ride.city.city }} — {{ ride.title }} ({{ ride.dateTime|date('H:i') }} Uhr)
+        </option>
+    {% endfor %}
+{% endmacro %}
+
+{% macro track_card(item, form) %}
+    {% set candidate = item.candidate %}
+    {% set shown = item.preselectedRide %}
+    {% set suggestion = item.suggestionFor(shown) %}
+    <div class="col-md-4">
+        <div class="card h-100 border-0 shadow-sm">
+            <div class="card-body">
+                <h6 class="card-title text-truncate" title="{{ candidate.originalName }}">
+                    <i class="far fa-file text-muted me-1"></i>{{ candidate.name ?: candidate.originalName }}
+                </h6>
+
+                <div class="mb-3 rounded overflow-hidden"
+                     data-controller="map--polyline-preview-map"
+                     data-map--polyline-preview-map-polyline-value="{{ candidate.polyline }}"
+                     {% if item.meetingPoint %}data-map--polyline-preview-map-marker-value="{{ item.meetingPoint|json_encode }}"{% endif %}
+                     style="height: 150px;"></div>
+
+                <dl class="row mb-2 small">
+                    <dt class="col-5">Start</dt>
+                    <dd class="col-7">{{ candidate.startDateTime|date('d.m.Y H:i') }}&nbsp;Uhr</dd>
+                    <dt class="col-5">Distanz</dt>
+                    <dd class="col-7">{{ (candidate.distance / 1000)|number_format(1, ',', '.') }}&nbsp;km</dd>
+                    {% if suggestion %}
+                        {% if suggestion.meetingPointDistance is not null and suggestion.meetingPointTime %}
+                            <dt class="col-5">{{ suggestion.cityCenter ? 'Stadtmitte' : 'Treffpunkt' }}</dt>
+                            <dd class="col-7">{{ suggestion.meetingPointDistance }}&nbsp;m, {{ suggestion.meetingPointTime|date('H:i') }}&nbsp;Uhr</dd>
+                            <dt class="col-5">Danach</dt>
+                            <dd class="col-7">{{ suggestion.kilometersAfter|number_format(1, ',', '.') }}&nbsp;km</dd>
+                        {% endif %}
+                        {% if suggestion.sharedKilometers > 0 %}
+                            <dt class="col-5">Gemeinsame Strecke</dt>
+                            <dd class="col-7">{{ suggestion.sharedKilometers|number_format(1, ',', '.') }}&nbsp;km</dd>
+                        {% endif %}
+                    {% endif %}
+                    {% if item.replacesStrava %}
+                        <dt class="col-5">Ersetzt</dt>
+                        <dd class="col-7"><i class="fab fa-strava text-muted me-1"></i>Strava-Track</dd>
+                    {% endif %}
+                </dl>
+
+                {{ form_start(form) }}
+                    {% if form.ride is defined %}
+                        {{ form_row(form.ride) }}
+                    {% else %}
+                        <p class="text-muted small">Keine Tour in diesem Zeitraum.</p>
+                    {% endif %}
+                    <div class="d-flex gap-2">
+                        {% if form.confirm is defined %}{{ form_widget(form.confirm) }}{% endif %}
+                        {{ form_widget(form.reject) }}
+                    </div>
+                {{ form_end(form) }}
+            </div>
+        </div>
+    </div>
+{% endmacro %}
+
+{% block content %}
+    <div class="container">
+        {% include 'Flash/_flash.html.twig' %}
+
+        <div class="row">
+            <div class="col-md-12">
+                <h1><i class="far fa-clipboard-check text-muted me-2"></i>Hochgeladenes prüfen</h1>
+            </div>
+        </div>
+
+        {# ============================ PHOTO GALLERIES ============================ #}
+        <div class="row mt-4">
+            <div class="col-md-12">
+                <h3>
+                    <i class="far fa-images text-success me-2"></i>Foto-Galerien
+                    <span class="badge bg-secondary">{{ photoGalleries|length }}</span>
+                </h3>
+            </div>
+        </div>
+
+        {% if photoGalleries|length %}
+            <div class="row g-4 mt-1">
+                {% for gallery in photoGalleries %}
+                    <div class="col-md-6">
+                        <div class="card h-100 border-0 shadow-sm">
+                            <div class="card-body">
+                                <h5 class="card-title">
+                                    <i class="far fa-calendar me-1 text-muted"></i>
+                                    {% if gallery.isDated %}{{ gallery.date|date('d.m.Y') }}{% else %}Ohne Datum{% endif %}
+                                    <span class="badge bg-secondary">{{ gallery.count }} Foto{{ gallery.count != 1 ? 's' : '' }}</span>
+                                </h5>
+
+                                <div class="d-flex flex-wrap gap-2 mb-3">
+                                    {% for candidate in gallery.candidates|slice(0, 8) %}
+                                        <img src="{{ path('caldera_criticalmass_unified_review_photo_preview', {'id': candidate.id}) }}"
+                                             alt="{{ candidate.originalName }}" loading="lazy"
+                                             class="rounded" style="width: 72px; height: 72px; object-fit: cover;"/>
+                                    {% endfor %}
+                                    {% if gallery.count > 8 %}
+                                        <span class="d-inline-flex align-items-center justify-content-center rounded bg-light text-muted"
+                                              style="width: 72px; height: 72px;">+{{ gallery.count - 8 }}</span>
+                                    {% endif %}
+                                </div>
+
+                                {% if gallery.canBeAssigned %}
+                                    <form method="post" class="row g-2 align-items-end"
+                                          action="{{ path('caldera_criticalmass_unified_review_photos_confirm', {'galleryKey': gallery.key}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('unified_review') }}"/>
+                                        <div class="col-8">
+                                            <label class="form-label small mb-1">Tour</label>
+                                            <select name="rideId" class="form-select form-select-sm">
+                                                {{ _self.ride_options(gallery.sameDateRides, gallery.suggestedRide) }}
+                                            </select>
+                                        </div>
+                                        <div class="col-4 d-grid">
+                                            <button type="submit" class="btn btn-success btn-sm">
+                                                <i class="far fa-check me-1"></i>Zuordnen
+                                            </button>
+                                        </div>
+                                    </form>
+                                {% else %}
+                                    <p class="text-muted small mb-0">
+                                        Keine passende Tour an diesem Tag — du kannst die Galerie nur verwerfen.
+                                    </p>
+                                {% endif %}
+                            </div>
+
+                            <div class="card-footer bg-white border-0">
+                                <form method="post" class="d-grid"
+                                      action="{{ path('caldera_criticalmass_unified_review_photos_reject', {'galleryKey': gallery.key}) }}">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('unified_review') }}"/>
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                                        <i class="far fa-trash me-1"></i>Galerie verwerfen
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="text-muted">Keine Foto-Galerien zum Prüfen.</p>
+        {% endif %}
+
+        <hr class="my-5"/>
+
+        {# ============================ TRACKS ============================ #}
+        <div class="row">
+            <div class="col-md-12 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h3 class="mb-0">
+                    <i class="far fa-route text-success me-2"></i>Tracks
+                    <span class="badge bg-secondary">{{ matchedTrackCount + unresolvedTrackCount }}</span>
+                </h3>
+
+                {% if bulkForm %}
+                    {{ form_start(bulkForm, {'attr': {'class': 'd-flex gap-2'}}) }}
+                        {% if matchedTrackCount %}{{ form_widget(bulkForm.confirmAll) }}{% else %}{% do bulkForm.confirmAll.setRendered() %}{% endif %}
+                        {% if unresolvedTrackCount %}{{ form_widget(bulkForm.rejectUnresolved) }}{% else %}{% do bulkForm.rejectUnresolved.setRendered() %}{% endif %}
+                    {{ form_end(bulkForm) }}
+                {% endif %}
+            </div>
+        </div>
+
+        {% for section in [
+            {'title': 'Zugeordnet', 'icon': 'fa-link', 'count': matchedTrackCount, 'months': matchedTracks},
+            {'title': 'Ungeklärt', 'icon': 'fa-question', 'count': unresolvedTrackCount, 'months': unresolvedTracks},
+        ] %}
+            <h4 class="mt-4">
+                <i class="far {{ section.icon }} text-muted me-2"></i>{{ section.title }}
+                <span class="badge bg-secondary">{{ section.count }}</span>
+            </h4>
+
+            {% for month, items in section.months %}
+                <h5 class="mt-3 text-muted">{{ (month ~ '-01')|format_datetime(pattern='MMMM yyyy') }}</h5>
+
+                <div class="row g-4">
+                    {% for item in items %}
+                        {{ _self.track_card(item, trackForms[item.candidate.id]) }}
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="text-muted">Keine.</p>
+            {% endfor %}
+        {% endfor %}
+    </div>
+{% endblock %}
