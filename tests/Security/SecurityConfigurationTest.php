@@ -1,0 +1,75 @@
+<?php declare(strict_types=1);
+
+namespace Tests\Security;
+
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Yaml\Yaml;
+
+/**
+ * Sicherheitsrelevante Einstellungen, die sich in der Testumgebung nicht
+ * ausfuehren lassen (prod, Composer, .env.dist) — hier wenigstens festgehalten,
+ * damit sie nicht still verschwinden.
+ */
+final class SecurityConfigurationTest extends TestCase
+{
+    private const PROJECT_DIR = __DIR__ . '/../..';
+
+    /** @return array<string, mixed> */
+    private function yaml(string $file): array
+    {
+        return Yaml::parseFile(self::PROJECT_DIR . '/' . $file, Yaml::PARSE_CUSTOM_TAGS);
+    }
+
+    public function testSessionCookieIsSecureInProd(): void
+    {
+        $config = $this->yaml('config/packages/framework.yaml');
+
+        self::assertTrue($config['when@prod']['framework']['session']['cookie_secure'] ?? null);
+        self::assertTrue($config['framework']['session']['cookie_httponly']);
+        self::assertSame('lax', $config['framework']['session']['cookie_samesite']);
+    }
+
+    public function testSessionGarbageCollectionIsLeftToTheServerCron(): void
+    {
+        $session = $this->yaml('config/packages/framework.yaml')['framework']['session'];
+
+        self::assertArrayNotHasKey('gc_probability', $session);
+        self::assertArrayNotHasKey('gc_divisor', $session);
+    }
+
+    public function testNoFirewallSwitchesSecurityOffForTheApi(): void
+    {
+        $firewalls = $this->yaml('config/packages/security.yaml')['security']['firewalls'];
+
+        foreach ($firewalls as $name => $firewall) {
+            if (false === ($firewall['security'] ?? true)) {
+                self::assertStringNotContainsString('api', (string) ($firewall['pattern'] ?? ''), sprintf('Firewall "%s"', $name));
+            }
+        }
+    }
+
+    public function testServiceFirewallStandsBeforeMain(): void
+    {
+        $names = array_keys($this->yaml('config/packages/security.yaml')['security']['firewalls']);
+
+        self::assertLessThan(array_search('main', $names, true), array_search('api_service', $names, true));
+    }
+
+    public function testApiWritesNeedLoginOrServiceToken(): void
+    {
+        $rules = $this->yaml('config/packages/security.yaml')['security']['access_control'];
+
+        self::assertSame(['path' => '^/api', 'methods' => ['GET', 'HEAD', 'OPTIONS'], 'role' => 'PUBLIC_ACCESS'], $rules[0]);
+        self::assertSame('^/api', $rules[1]['path']);
+        self::assertArrayNotHasKey('methods', $rules[1]);
+        self::assertStringContainsString("is_granted('ROLE_USER')", $rules[1]['allow_if']);
+        self::assertStringContainsString("is_granted('ROLE_API_SERVICE')", $rules[1]['allow_if']);
+    }
+
+    public function testLoginIsThrottled(): void
+    {
+        $main = $this->yaml('config/packages/security.yaml')['security']['firewalls']['main'];
+
+        self::assertSame(5, $main['login_throttling']['max_attempts']);
+    }
+}
