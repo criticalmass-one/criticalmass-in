@@ -3,6 +3,10 @@
 namespace App\Controller\Upload;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\MassTrackImport\FileTrackImporter\FileTrackImporterInterface;
+use App\Criticalmass\MassTrackImport\Review\TrackCandidateRemover;
+use App\Criticalmass\MassTrackImport\Review\TrackReviewAssembler;
+use App\Criticalmass\MassTrackImport\Review\TrackReviewItem;
 use App\Criticalmass\PhotoImport\PhotoCandidateImporter\PhotoCandidateImporterInterface;
 use App\Criticalmass\PhotoImport\Review\CandidatePreviewThumbnailer;
 use App\Criticalmass\PhotoImport\Review\UploadReviewAssembler;
@@ -10,11 +14,16 @@ use App\Entity\PhotoImportCandidate;
 use App\Entity\Ride;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
+use App\Form\Type\TrackCandidateReviewType;
+use App\Form\Type\TrackReviewBulkType;
 use App\Repository\PhotoImportCandidateRepository;
 use App\Repository\TrackImportCandidateRepository;
 use League\Flysystem\FilesystemOperator;
 use Psr\Log\LoggerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
+use Symfony\Component\Form\ClickableInterface;
+use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -27,31 +36,143 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * Unified review of everything a user has uploaded: parked/matched tracks and photo
  * galleries. Photos are confirmed, reassigned or rejected per whole gallery (never per
  * single photo); reassignment — for tracks and galleries alike — is restricted to rides
- * on the same date. Track confirm/reject reuse the existing BulkTrackReviewController.
+ * on the same date. Tracks are reviewed per file through TrackCandidateReviewType: any ride
+ * in the file's time window can be chosen; the old BulkTrackReviewController routes remain.
  */
 class UnifiedReviewController extends AbstractController
 {
     #[IsGranted('ROLE_USER')]
     #[Route('/upload/review', name: 'caldera_criticalmass_unified_review', methods: ['GET'], priority: 310)]
-    public function listAction(UploadReviewAssembler $assembler, #[CurrentUser] User $user): Response
-    {
-        /** @var TrackImportCandidateRepository $trackRepository */
-        $trackRepository = $this->managerRegistry->getRepository(TrackImportCandidate::class);
+    public function listAction(
+        UploadReviewAssembler $assembler,
+        TrackReviewAssembler $trackReviewAssembler,
+        FormFactoryInterface $formFactory,
+        #[CurrentUser] User $user,
+    ): Response {
+        $items = $trackReviewAssembler->items($user);
 
-        $matchedTracks = $trackRepository->findMatchedUploadCandidatesForUser($user);
-        $parkedTracks = $trackRepository->findParkedUploadCandidatesForUser($user);
-
-        $trackReassignOptions = [];
-        foreach ([...$matchedTracks, ...$parkedTracks] as $candidate) {
-            $trackReassignOptions[$candidate->getId()] = $assembler->ridesOnDate($candidate->getStartDateTime());
+        $trackForms = [];
+        foreach ($items as $item) {
+            $trackForms[$item->candidate->getId()] = $this->trackForm($formFactory, $item)->createView();
         }
 
+        $matched = array_values(array_filter($items, static fn (TrackReviewItem $item): bool => $item->isMatched()));
+        $unresolved = array_values(array_filter($items, static fn (TrackReviewItem $item): bool => !$item->isMatched()));
+
         return $this->render('Upload/unified-review.html.twig', [
-            'matchedTracks' => $matchedTracks,
-            'parkedTracks' => $parkedTracks,
-            'trackReassignOptions' => $trackReassignOptions,
+            'matchedTracks' => $trackReviewAssembler->byMonth($matched),
+            'unresolvedTracks' => $trackReviewAssembler->byMonth($unresolved),
+            'matchedTrackCount' => count($matched),
+            'unresolvedTrackCount' => count($unresolved),
+            'trackForms' => $trackForms,
+            'bulkForm' => [] !== $items ? $this->bulkForm($formFactory)->createView() : null,
             'photoGalleries' => $assembler->photoGalleries($user),
         ]);
+    }
+
+    #[IsGranted('ROLE_USER')]
+    #[Route('/upload/review/track/{id}', name: 'caldera_criticalmass_unified_review_track', requirements: ['id' => '\d+'], methods: ['POST'], priority: 310)]
+    public function trackAction(
+        Request $request,
+        #[MapEntity(id: 'id')] TrackImportCandidate $candidate,
+        TrackReviewAssembler $trackReviewAssembler,
+        TrackCandidateRemover $remover,
+        FileTrackImporterInterface $fileTrackImporter,
+        FormFactoryInterface $formFactory,
+        LoggerInterface $logger,
+        #[CurrentUser] User $user,
+    ): Response {
+        $this->assertTrackOwnership($candidate, $user);
+
+        $form = $this->trackForm($formFactory, $trackReviewAssembler->item($candidate, $user));
+        $form->handleRequest($request);
+
+        if (!$form->isSubmitted() || !$form->isValid()) {
+            $this->addFlash('danger', 'Bitte wähle eine Tour aus der Liste.');
+
+            return $this->redirectToRoute('caldera_criticalmass_unified_review');
+        }
+
+        if ($this->clicked($form, 'reject')) {
+            $remover->remove($candidate);
+            $this->addFlash('info', sprintf('„%s“ wurde verworfen.', $candidate->getOriginalName()));
+
+            return $this->redirectToRoute('caldera_criticalmass_unified_review');
+        }
+
+        $ride = $form->get('ride')->getData();
+
+        if (!$ride instanceof Ride) {
+            return $this->redirectToRoute('caldera_criticalmass_unified_review');
+        }
+
+        $candidate->setRide($ride);
+
+        try {
+            $fileTrackImporter->importCandidate($candidate);
+            $this->addFlash('success', sprintf('Track für „%s“ übernommen.', $ride->getTitle()));
+        } catch (\RuntimeException $exception) {
+            $logger->error('Track review confirm failed', ['candidate' => $candidate->getId(), 'exception' => $exception]);
+            $this->addFlash('danger', sprintf('Track für „%s“ konnte nicht übernommen werden.', $ride->getTitle()));
+        }
+
+        return $this->redirectToRoute('caldera_criticalmass_unified_review');
+    }
+
+    #[IsGranted('ROLE_USER')]
+    #[Route('/upload/review/tracks', name: 'caldera_criticalmass_unified_review_tracks', methods: ['POST'], priority: 310)]
+    public function tracksBulkAction(
+        Request $request,
+        TrackCandidateRemover $remover,
+        FileTrackImporterInterface $fileTrackImporter,
+        FormFactoryInterface $formFactory,
+        LoggerInterface $logger,
+        #[CurrentUser] User $user,
+    ): Response {
+        $form = $this->bulkForm($formFactory);
+        $form->handleRequest($request);
+
+        if (!$form->isSubmitted() || !$form->isValid()) {
+            throw new AccessDeniedHttpException('Invalid CSRF token.');
+        }
+
+        /** @var TrackImportCandidateRepository $repository */
+        $repository = $this->managerRegistry->getRepository(TrackImportCandidate::class);
+
+        if ($this->clicked($form, 'rejectUnresolved')) {
+            $candidates = $repository->findParkedUploadCandidatesForUser($user);
+
+            foreach ($candidates as $candidate) {
+                $remover->remove($candidate, false);
+            }
+
+            $this->managerRegistry->getManager()->flush();
+            $this->addFlash('info', sprintf('%d ungeklärte Datei(en) verworfen.', count($candidates)));
+
+            return $this->redirectToRoute('caldera_criticalmass_unified_review');
+        }
+
+        $imported = 0;
+        $failed = 0;
+
+        foreach ($repository->findMatchedUploadCandidatesForUser($user) as $candidate) {
+            try {
+                $fileTrackImporter->importCandidate($candidate);
+                ++$imported;
+            } catch (\RuntimeException $exception) {
+                // Eine kaputte Datei darf den Rest nicht aufhalten.
+                $logger->error('Track review confirm-all failed for candidate', ['candidate' => $candidate->getId(), 'exception' => $exception]);
+                ++$failed;
+            }
+        }
+
+        $this->addFlash('success', sprintf('%d Track(s) übernommen.', $imported));
+
+        if ($failed > 0) {
+            $this->addFlash('warning', sprintf('%d Datei(en) konnten nicht übernommen werden und bleiben zur Prüfung.', $failed));
+        }
+
+        return $this->redirectToRoute('caldera_criticalmass_unified_review');
     }
 
     #[IsGranted('ROLE_USER')]
@@ -118,33 +239,6 @@ class UnifiedReviewController extends AbstractController
         $manager->flush();
 
         $this->addFlash('info', sprintf('%d Foto(s) wurden verworfen.', count($candidates)));
-
-        return $this->redirectToRoute('caldera_criticalmass_unified_review');
-    }
-
-    #[IsGranted('ROLE_USER')]
-    #[Route('/upload/review/track/{id}/reassign', name: 'caldera_criticalmass_unified_review_track_reassign', requirements: ['id' => '\d+'], methods: ['POST'], priority: 310)]
-    public function reassignTrackAction(
-        Request $request,
-        #[MapEntity(id: 'id')] TrackImportCandidate $candidate,
-        UploadReviewAssembler $assembler,
-        #[CurrentUser] User $user,
-    ): Response {
-        $this->assertCsrf($request, 'unified_review');
-        $this->assertTrackOwnership($candidate, $user);
-
-        $ride = $this->resolveRide($request);
-
-        if ($ride === null || !$this->isRideOnDate($ride, $assembler->ridesOnDate($candidate->getStartDateTime()))) {
-            $this->addFlash('danger', 'Bitte wähle eine Tour vom selben Tag aus.');
-
-            return $this->redirectToRoute('caldera_criticalmass_unified_review');
-        }
-
-        $candidate->setRide($ride);
-        $this->managerRegistry->getManager()->flush();
-
-        $this->addFlash('success', sprintf('Track der Tour „%s“ zugeordnet.', $ride->getTitle()));
 
         return $this->redirectToRoute('caldera_criticalmass_unified_review');
     }
@@ -220,6 +314,34 @@ class UnifiedReviewController extends AbstractController
         if (!$this->isCsrfTokenValid($tokenId, (string) $request->request->get('_token'))) {
             throw new AccessDeniedHttpException('Invalid CSRF token.');
         }
+    }
+
+    private function trackForm(FormFactoryInterface $formFactory, TrackReviewItem $item): FormInterface
+    {
+        $id = (int) $item->candidate->getId();
+
+        return $formFactory->createNamed('track_' . $id, TrackCandidateReviewType::class, ['ride' => $item->preselectedRide()], [
+            'rides' => $item->rideChoices,
+            'action' => $this->generateUrl('caldera_criticalmass_unified_review_track', ['id' => $id]),
+        ]);
+    }
+
+    private function bulkForm(FormFactoryInterface $formFactory): FormInterface
+    {
+        return $formFactory->createNamed('track_review_bulk', TrackReviewBulkType::class, null, [
+            'action' => $this->generateUrl('caldera_criticalmass_unified_review_tracks'),
+        ]);
+    }
+
+    private function clicked(FormInterface $form, string $button): bool
+    {
+        if (!$form->has($button)) {
+            return false;
+        }
+
+        $child = $form->get($button);
+
+        return $child instanceof ClickableInterface && $child->isClicked();
     }
 
     private function assertTrackOwnership(TrackImportCandidate $candidate, User $user): void
