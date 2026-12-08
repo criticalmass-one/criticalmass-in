@@ -43,6 +43,25 @@ class TrackRepository extends ServiceEntityRepository
         return $result;
     }
 
+    /**
+     * Alle sichtbaren Tracks eines Nutzers zu einer Tour.
+     *
+     * @return list<Track>
+     */
+    public function findVisibleByUserAndRide(User $user, Ride $ride): array
+    {
+        return $this->createQueryBuilder('t')
+            ->where('t.ride = :ride')
+            ->andWhere('t.user = :user')
+            ->andWhere('t.enabled = true')
+            ->andWhere('t.deleted = false')
+            ->setParameter('ride', $ride)
+            ->setParameter('user', $user)
+            ->orderBy('t.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function findByUserAndRide(Ride $ride, User $user): ?Track
     {
         $builder = $this->createQueryBuilder('t');
