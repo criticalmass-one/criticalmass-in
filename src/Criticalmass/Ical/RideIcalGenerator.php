@@ -41,14 +41,14 @@ class RideIcalGenerator implements RideIcalGeneratorInterface
 
     protected function addRideEvent(Ride $ride): void
     {
-        $vevent = $this->calendar->add('VEVENT');
+        $properties = [];
 
         if ($ride->getTitle()) {
-            $vevent->add('SUMMARY', $ride->getTitle());
+            $properties['SUMMARY'] = $ride->getTitle();
         }
 
         if ($ride->getDescription()) {
-            $vevent->add('DESCRIPTION', $ride->getDescription());
+            $properties['DESCRIPTION'] = $ride->getDescription();
         }
 
         if ($ride->getDateTime()) {
@@ -61,23 +61,26 @@ class RideIcalGenerator implements RideIcalGeneratorInterface
             $endDateTime = clone $ride->getDateTime();
             $endDateTime->setTimezone($timezone)->add($durationInterval);
 
-            $vevent->add('DTSTART', $startDateTime);
-            $vevent->add('DTEND', $endDateTime);
+            $properties['DTSTART'] = $startDateTime;
+            $properties['DTEND'] = $endDateTime;
         }
 
         if ($ride->getLocation()) {
-            $vevent->add('LOCATION', $ride->getLocation());
+            $properties['LOCATION'] = $ride->getLocation();
         }
 
         if ($ride->getLatitude() && $ride->getLongitude()) {
-            $vevent->add('GEO', sprintf('%f;%f', $ride->getLatitude(), $ride->getLongitude()));
+            $properties['GEO'] = sprintf('%f;%f', $ride->getLatitude(), $ride->getLongitude());
         }
 
+        // without a stable UID sabre's random default UID stays in place
         if ($uid = $this->generateUid($ride)) {
-            $vevent->UID = $uid;
+            $properties['UID'] = $uid;
         }
 
-        $vevent->add('URL', $this->objectRouter->generate($ride, null, [], Router::ABSOLUTE_URL));
+        $properties['URL'] = $this->objectRouter->generate($ride, null, [], Router::ABSOLUTE_URL);
+
+        $this->calendar->add($this->calendar->createComponent('VEVENT', $properties));
     }
 
     protected function retrieveTimezone(Ride $ride): \DateTimeZone

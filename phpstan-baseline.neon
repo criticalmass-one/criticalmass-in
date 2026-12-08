@@ -535,12 +535,6 @@ parameters:
 			path: src/Controller/Profile/ProfilePhotoController.php
 
 		-
-			message: '#^Call to an undefined method App\\Criticalmass\\Ical\\RideIcalGeneratorInterface\:\:getSerializedContent\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/Controller/Ride/CalendarController.php
-
-		-
 			message: '#^Left side of && is always true\.$#'
 			identifier: booleanAnd.leftAlwaysTrue
 			count: 1
@@ -863,18 +857,6 @@ parameters:
 			identifier: missingType.iterableValue
 			count: 1
 			path: src/Criticalmass/Geo/Coordinate/CoordinateInterface.php
-
-		-
-			message: '#^Access to an undefined property Sabre\\VObject\\Component\\VCalendar\:\:\$VEVENT\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Criticalmass/Ical/RideIcalGenerator.php
-
-		-
-			message: '#^Cannot access property \$UID on array\<string, DateTime\|string\>\.$#'
-			identifier: property.nonObject
-			count: 1
-			path: src/Criticalmass/Ical/RideIcalGenerator.php
 
 		-
 			message: '#^Call to an undefined method ReflectionType\:\:getName\(\)\.$#'

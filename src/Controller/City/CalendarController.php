@@ -11,13 +11,17 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class CalendarController extends AbstractController
 {
+    private const string FEED_HISTORY = 'P3M';
+
     #[Route('/{citySlug}/ical', name: 'caldera_criticalmass_city_ical', priority: 100)]
     public function icalAction(
         RideIcalGeneratorInterface $rideIcalGenerator,
         RideRepository $rideRepository,
         City $city
     ): Response {
-        $rides = $rideRepository->findRidesForCity($city);
+        $since = (new \DateTimeImmutable('@' . time()))->sub(new \DateInterval(self::FEED_HISTORY));
+
+        $rides = $rideRepository->findRidesForCityIcalFeed($city, $since);
 
         $content = $rideIcalGenerator
             ->generateForRides($rides)
@@ -25,7 +29,7 @@ class CalendarController extends AbstractController
 
         $response = new Response($content);
 
-        $filename = sprintf('%s.ics', $city->getCity());
+        $filename = sprintf('%s.ics', str_replace(["\r", "\n", '"'], ' ', (string) $city->getCity()));
 
         $response->headers->set('Cache-Control', 'private');
         $response->headers->set('Content-type', 'text/calendar');

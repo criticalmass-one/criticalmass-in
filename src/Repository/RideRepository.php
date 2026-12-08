@@ -79,6 +79,30 @@ class RideRepository extends ServiceEntityRepository
         return $result;
     }
 
+    /**
+     * Enabled rides of a city for the subscribable iCal feed: everything from
+     * $since on, oldest first. Disabled (cancelled) rides are left out, so they
+     * disappear from subscribed calendars.
+     *
+     * @return Ride[]
+     */
+    public function findRidesForCityIcalFeed(City $city, \DateTimeInterface $since): array
+    {
+        $builder = $this->createQueryBuilder('ride');
+
+        $builder
+            ->select('ride')
+            ->where($builder->expr()->eq('ride.city', ':city'))
+            ->andWhere($builder->expr()->eq('ride.enabled', ':enabled'))
+            ->andWhere($builder->expr()->gte('ride.dateTime', ':since'))
+            ->setParameter('city', $city)
+            ->setParameter('enabled', true)
+            ->setParameter('since', $since)
+            ->addOrderBy('ride.dateTime', 'ASC');
+
+        return $builder->getQuery()->getResult();
+    }
+
     public function findRecentRides(
         $year = null,
         $month = null,
