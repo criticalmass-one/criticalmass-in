@@ -201,10 +201,12 @@ class RideRepository extends ServiceEntityRepository
     {
         $builder = $this->createQueryBuilder('r');
 
+        // Stadt und Hauptslug gleich mitladen, damit getCity() und object_path() keine Abfrage mehr ausloesen
         $builder
-            ->select('r')
+            ->select('r', 'c', 'ms')
             ->join('r.city', 'c')
             ->join('c.slugs', 'cs')
+            ->leftJoin('c.mainSlug', 'ms')
             ->where($builder->expr()->eq('cs.slug', ':citySlug'))
             ->andWhere($builder->expr()->eq('r.slug', ':rideSlug'))
             ->setParameter('citySlug', $citySlug)
@@ -214,6 +216,53 @@ class RideRepository extends ServiceEntityRepository
         $query = $builder->getQuery();
 
         return $query->getOneOrNullResult();
+    }
+
+    /**
+     * Wie findCityRideByDate(), loest die Stadt aber direkt ueber den Slug auf (eine Abfrage statt zwei).
+     */
+    public function findOneByCitySlugAndDay(string $citySlug, \DateTime $dateTime): ?Ride
+    {
+        $builder = $this->createQueryBuilder('r');
+
+        $builder
+            ->select('r', 'c', 'ms')
+            ->join('r.city', 'c')
+            ->join('c.slugs', 'cs')
+            ->leftJoin('c.mainSlug', 'ms')
+            ->where($builder->expr()->eq('cs.slug', ':citySlug'))
+            ->andWhere($builder->expr()->gt('r.dateTime', ':fromDateTime'))
+            ->andWhere($builder->expr()->lt('r.dateTime', ':untilDateTime'))
+            ->setParameter('citySlug', $citySlug)
+            ->setParameter('fromDateTime', DateTimeUtil::getDayStartDateTime($dateTime))
+            ->setParameter('untilDateTime', DateTimeUtil::getDayEndDateTime($dateTime))
+            ->setMaxResults(1);
+
+        return $builder->getQuery()->getOneOrNullResult();
+    }
+
+    /**
+     * Erste Tour des Monats wie array_shift(findByCityAndMonth()), Stadt direkt ueber den Slug.
+     */
+    public function findFirstByCitySlugAndMonth(string $citySlug, \DateTime $monthDateTime): ?Ride
+    {
+        $builder = $this->createQueryBuilder('r');
+
+        $builder
+            ->select('r', 'c', 'ms')
+            ->join('r.city', 'c')
+            ->join('c.slugs', 'cs')
+            ->leftJoin('c.mainSlug', 'ms')
+            ->where($builder->expr()->eq('cs.slug', ':citySlug'))
+            ->andWhere($builder->expr()->gte('r.dateTime', ':startDateTime'))
+            ->andWhere($builder->expr()->lte('r.dateTime', ':endDateTime'))
+            ->addOrderBy('r.dateTime', 'ASC')
+            ->setParameter('citySlug', $citySlug)
+            ->setParameter('startDateTime', DateTimeUtil::getMonthStartDateTime($monthDateTime))
+            ->setParameter('endDateTime', DateTimeUtil::getMonthEndDateTime($monthDateTime))
+            ->setMaxResults(1);
+
+        return $builder->getQuery()->getOneOrNullResult();
     }
 
     public function findFrontpageRides(): array
@@ -233,18 +282,13 @@ class RideRepository extends ServiceEntityRepository
             ->where($builder->expr()->lte('r.dateTime', ':startDateTime'))
             ->andWhere($builder->expr()->gte('r.dateTime', ':endDateTime'))
             ->andWhere($builder->expr()->eq('city.enabled', ':enabled'))
-            ->andWhere(
-                $builder->expr()->orX(
-                    $builder->expr()->gte('city.activityScore', ':threshold'),
-                    $builder->expr()->isNull('city.activityScore')
-                )
-            )
             ->addOrderBy('r.dateTime', 'ASC')
             ->addOrderBy('r.city', 'ASC')
             ->setParameter('startDateTime', $startDateTime)
             ->setParameter('endDateTime', $endDateTime)
-            ->setParameter('enabled', true)
-            ->setParameter('threshold', CityRepository::ACTIVITY_SCORE_THRESHOLD);
+            ->setParameter('enabled', true);
+
+        CityRepository::addActiveCityCondition($builder, 'city');
 
         $query = $builder->getQuery();
 
@@ -304,6 +348,34 @@ class RideRepository extends ServiceEntityRepository
         $query = $builder->getQuery();
 
         return $query->getResult();
+    }
+
+    /**
+     * Touren fuer die Übersichtskarte: alles in einem Zeitfenster, samt Stadt und
+     * Haupt-Slug in einer Abfrage.
+     *
+     * Deaktivierte Touren kommen bewusst mit — die Karte zeigt sie als
+     * abgesagt, wie der Kalender. Deaktivierte Staedte dagegen nicht.
+     *
+     * @return list<Ride>
+     */
+    public function findForMapBetween(\DateTimeInterface $from, \DateTimeInterface $until): array
+    {
+        $builder = $this->createQueryBuilder('ride');
+
+        $builder
+            ->select('ride', 'city', 'mainSlug')
+            ->join('ride.city', 'city')
+            ->leftJoin('city.mainSlug', 'mainSlug')
+            ->where($builder->expr()->eq('city.enabled', ':enabled'))
+            ->andWhere($builder->expr()->gte('ride.dateTime', ':from'))
+            ->andWhere($builder->expr()->lt('ride.dateTime', ':until'))
+            ->addOrderBy('ride.dateTime', 'ASC')
+            ->setParameter('enabled', true)
+            ->setParameter('from', $from)
+            ->setParameter('until', $until);
+
+        return $builder->getQuery()->getResult();
     }
 
     public function findRidesByDateTimeMonth(\DateTime $dateTime): array
@@ -449,6 +521,60 @@ class RideRepository extends ServiceEntityRepository
         return $result;
     }
 
+    /**
+     * Naechste Tour je Stadt fuer alle Staedte in einer Abfrage, nach denselben
+     * Regeln wie findCurrentRideForCity() (frueheste zuerst, bei Gleichstand die
+     * kleinere ID). Fuer die Staedteliste, die sonst je Stadt einzeln fragt.
+     *
+     * @return array<int, Ride> nach City-ID
+     */
+    public function findCurrentRidesIndexedByCityId(): array
+    {
+        $dateTime = \DateTime::createFromFormat('U', (string)time()); // this will allow to mock the clock in functional tests
+
+        $builder = $this->createQueryBuilder('r');
+
+        $builder
+            ->select('r')
+            ->where($builder->expr()->gte('r.dateTime', ':dateTime'))
+            ->addOrderBy('r.dateTime', 'ASC')
+            ->addOrderBy('r.id', 'ASC')
+            ->setParameter('dateTime', $dateTime);
+
+        $result = [];
+
+        foreach ($builder->getQuery()->getResult() as $ride) {
+            $cityId = $ride->getCity()?->getId();
+
+            if (null !== $cityId && !isset($result[$cityId])) {
+                $result[$cityId] = $ride;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array<int, int> Anzahl der Touren nach City-ID
+     */
+    public function countRidesIndexedByCityId(): array
+    {
+        $builder = $this->createQueryBuilder('r');
+
+        $builder
+            ->select('IDENTITY(r.city) AS cityId', 'COUNT(r.id) AS rideCount')
+            ->where($builder->expr()->isNotNull('r.city'))
+            ->groupBy('r.city');
+
+        $result = [];
+
+        foreach ($builder->getQuery()->getArrayResult() as $row) {
+            $result[(int) $row['cityId']] = (int) $row['rideCount'];
+        }
+
+        return $result;
+    }
+
     public function countRidesByCity(City $city): int
     {
         $builder = $this->createQueryBuilder('r');
@@ -541,8 +667,10 @@ class RideRepository extends ServiceEntityRepository
     ): array {
         $builder = $this->createQueryBuilder('ride');
 
+        // Die Stadt gleich mitladen: Kalender und Karte brauchen sie fuer jede
+        // Tour, sonst laedt Doctrine jede Stadt einzeln nach.
         $builder
-            ->select('ride')
+            ->select('ride', 'city')
             ->join('ride.city', 'city')
             ->where($builder->expr()->eq('city.enabled', ':enabled'))
             ->setParameter('enabled', true);
@@ -589,6 +717,46 @@ class RideRepository extends ServiceEntityRepository
         return $query->getResult();
     }
 
+    /**
+     * Laedt fuer /api/ride?extended=true Stadt (samt slugs), Zyklus und Beitraege
+     * aller Touren gesammelt, statt sie beim Serialisieren je Tour einzeln zu holen.
+     *
+     * tracks, subrides, photos und socialNetworkProfiles bleiben bewusst lazy: ohne
+     * #[OrderBy] liefert PostgreSQL sie in physischer Reihenfolge (ctid), die bei
+     * einem Teil der Touren nicht der id-Reihenfolge entspricht. Ein Vorabladen
+     * wuerde die Reihenfolge im JSON veraendern.
+     *
+     * @param array<Ride> $rides
+     */
+    public function prefetchExtendedListAssociations(array $rides): void
+    {
+        if ([] === $rides) {
+            return;
+        }
+
+        // Ergebnisse werden verworfen: der Hydrator initialisiert Proxys und
+        // Collections der bereits verwalteten Touren.
+        $this->createQueryBuilder('r')
+            ->select('r', 'c', 'cs', 'cy')
+            ->leftJoin('r.city', 'c')
+            ->leftJoin('c.slugs', 'cs')
+            ->leftJoin('r.cycle', 'cy')
+            ->where('r IN (:rides)')
+            ->setParameter('rides', $rides)
+            ->orderBy('cs.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        $this->createQueryBuilder('r')
+            ->select('r', 'p')
+            ->leftJoin('r.posts', 'p')
+            ->where('r IN (:rides)')
+            ->setParameter('rides', $rides)
+            ->orderBy('p.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function findRidesInRegionInInterval(
         Region $region,
         ?\DateTime $startDateTime = null,
@@ -630,6 +798,11 @@ class RideRepository extends ServiceEntityRepository
 
         $builder
             ->select('r')
+            // Stadt fuer object_path(ride), Benutzer fuer Name und Profilbild im Item
+            ->leftJoin('r.city', 'c')
+            ->addSelect('c')
+            ->leftJoin('r.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->isNotNull('r.updatedAt'));
 
         if ($startDateTime) {

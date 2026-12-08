@@ -23,13 +23,13 @@
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
                             <a href="{{ object_path(post.photo) }}#post-{{ post.id }}">
-                                <img src="{{ vich_uploader_asset(post.photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}" class="img-fluid rounded" alt="" />
+                                <img loading="lazy" src="{{ vich_uploader_asset(post.photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}" class="img-fluid rounded" alt="" />
                             </a>
                         </div>
 
                         <div class="col-md-8">
                             <p class="mb-0">
-                                {{ post.message|markdown }}
+                                {{ post.text|markdown }}
                             </p>
                         </div>
                     </div>

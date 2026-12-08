@@ -42,6 +42,8 @@ parameters:
     # Staging für hochgeladene, noch nicht bestätigte Fotos — bewusst AUSSERHALB
     # public/ (kein Web-Root, #1395), wird bei Bestätigung/Verwerfen geleert.
     upload_destination.photo_candidate: '%kernel.project_dir%/var/photo-candidates'
+    # Gelöschte Fotos, nur für Administratoren sichtbar; Aufbau wie public/ (photos/, media/cache/<filter>/).
+    photo.hidden_directory: '%kernel.project_dir%/var/photos-hidden'
     assets_version: '%env(ASSETS_VERSION)%'
     friendlycaptcha_api_key: '%env(FRIENDLYCAPTCHA_API_KEY)%'
     friendlycaptcha_site_key: '%env(FRIENDLYCAPTCHA_SITE_KEY)%'
@@ -62,6 +64,7 @@ services:
             $uploadDestinationPhoto: '%upload_destination.photo%'
             $uploadDestinationTrack: '%upload_destination.track%'
             $uploadDestinationUserPhoto: '%upload_destination.user_photo%'
+            $hiddenPhotoDirectory: '%photo.hidden_directory%'
             $trackFilesystem: '@oneup_flysystem.flysystem_track_track_filesystem'
             $photoCandidateFilesystem: '@oneup_flysystem.flysystem_photo_candidate_filesystem'
             $stravaClientId: '%strava.client_id%'
@@ -87,8 +90,31 @@ services:
 
     Symfony\Component\Routing\RouteCollection: ~
 
-    Sonata\SeoBundle\Seo\SeoPageInterface:
-        alias: sonata.seo.page.default
+    # Defaults for the <head> of every page; controllers override per page via SeoPageInterface.
+    App\Criticalmass\SeoPage\PageMetadata:
+        arguments:
+            $title: criticalmass.in
+            $metas:
+                name:
+                    keywords: 'Critical Mass, Fotos, Tracks, Live-Tracking'
+                    description: 'criticalmass.in sammelt Fotos und Tourdaten über die Critical Mass'
+                    robots: 'index, follow'
+                property:
+                    'fb:app_id': '216780188685195'
+                    'og:type': Website
+                    'og:title': 'criticalmass.in — Critical Mass, Touren, Photos und mehr'
+                    'og:site_name': criticalmass.in
+                    'og:description': 'criticalmass.in sammelt Fotos und Tourdaten über die Critical Mass'
+                    'og:locale': de_DE
+                http-equiv:
+                    'Content-Type': 'text/html; charset=utf-8'
+                charset:
+                    UTF-8: ''
+            $htmlAttributes:
+                xmlns: http://www.w3.org/1999/xhtml
+                'xmlns:og': http://opengraphprotocol.org/schema/
+                'xmlns:fb': http://www.facebook.com/2008/fbml
+            $headAttributes: []
 
     App\Criticalmass\Image\ExifWrapper\ExifWrapper:
         arguments:
@@ -174,3 +200,28 @@ services:
 
     Sabre\VObject\Component\VCalendar: ~
 
+
+    # Bis Symfony 7.4 in config/services.xml und config/services/imagine.xml.
+    # Symfony 8 kann XML-Konfiguration nicht mehr laden.
+    App\Menu\Builder:
+        arguments:
+            - '@knp_menu.factory'
+            - '@security.token_storage'
+            - '@Flagception\Manager\FeatureManagerInterface'
+        tags:
+            - { name: knp_menu.menu_builder, method: mainMenu, alias: main_menu }
+
+    salavert.twig.time_ago:
+        class: Salavert\Twig\Extension\TimeAgoExtension
+        arguments: ['@translator']
+        tags: ['twig.extension']
+
+    caldera.criticalmass.image.filter.blur:
+        class: App\Criticalmass\Image\Filter\BlurFilter
+        tags:
+            - { name: liip_imagine.filter.loader, loader: blur_filter }
+
+    caldera.criticalmass.image.filter.fast_blur:
+        class: App\Criticalmass\Image\Filter\FastBlurFilter
+        tags:
+            - { name: liip_imagine.filter.loader, loader: fast_blur_filter }

@@ -2,9 +2,10 @@
 
 namespace App\Controller;
 
+use App\Criticalmass\Forum\ContentWithdrawal;
 use App\Criticalmass\Forum\ForumNotifier;
-use App\Criticalmass\Forum\ForumStatistics;
 use App\Criticalmass\Router\ObjectRouterInterface;
+use App\Criticalmass\Router\PostUrlGenerator;
 use App\Criticalmass\TextParser\TextParserInterface;
 use App\Entity\Photo;
 use App\EntityInterface\PostableInterface;
@@ -19,10 +20,14 @@ use App\Entity\Ride;
 use App\Entity\Thread;
 use App\Entity\User;
 use App\EntityInterface\BoardInterface;
+use App\Enum\PostKindEnum;
 use App\Form\Type\PostType;
+use Flagception\Manager\FeatureManagerInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
@@ -32,7 +37,9 @@ class PostController extends AbstractController
     public function __construct(
         ManagerRegistry $managerRegistry,
         private readonly ForumNotifier $forumNotifier,
-        private readonly ForumSubscriptionRepository $subscriptionRepository
+        private readonly ForumSubscriptionRepository $subscriptionRepository,
+        private readonly FeatureManagerInterface $featureManager,
+        #[Target] private readonly RateLimiterFactoryInterface $statusPostLimiter
     ) {
         parent::__construct($managerRegistry);
     }
@@ -58,6 +65,10 @@ class PostController extends AbstractController
     #[Route('/post/write/city/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_timeline_post_write_city', priority: 120)]
     public function writeCityAction(Request $request, City $city, ObjectRouterInterface $objectRouter): Response
     {
+        if (!$this->featureManager->isActive('status_posts')) {
+            throw $this->createNotFoundException();
+        }
+
         return $this->writeAction($request, $city, $objectRouter);
     }
 
@@ -101,7 +112,8 @@ class PostController extends AbstractController
     protected function addGetAction(Request $request, FormInterface $form, Post $post, PostableInterface $postable, ObjectRouterInterface $objectRouter): Response
     {
         return $this->render('Post/write.html.twig', [
-            'form' => $form->createView()
+            'form' => $form->createView(),
+            'post' => $post,
         ]);
     }
 
@@ -117,9 +129,17 @@ class PostController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             $em = $this->managerRegistry->getManager();
+            $postableUrl = $objectRouter->generate($postable);
 
             /** @var User $author */
             $author = $this->getUser();
+
+            if (PostKindEnum::STATUS === $post->getKind()
+                && !$this->statusPostLimiter->create((string) $author->getId())->consume()->isAccepted()) {
+                $this->addFlash('danger', 'Du hast in der letzten Stunde schon einige Beiträge geschrieben. Bitte versuche es später noch einmal.');
+
+                return $this->redirect($postableUrl);
+            }
 
             $post->setUser($author);
             $em->persist($post);
@@ -150,7 +170,11 @@ class PostController extends AbstractController
                 $this->forumNotifier->notifyAboutPost($post);
             }
 
-            return $this->redirect($objectRouter->generate($postable));
+            if ($postable instanceof City) {
+                return $this->redirect(sprintf('%s#post-%d', $postableUrl, $post->getId()));
+            }
+
+            return $this->redirect($postableUrl);
         }
 
         return $this->render('Post/write_failed.html.twig', [
@@ -181,8 +205,7 @@ class PostController extends AbstractController
     #[Route('/post/edit/{postId}', requirements: ['postId' => '\d+'], name: 'caldera_criticalmass_post_edit', priority: 120)]
     public function editAction(
         Request $request,
-        ObjectRouterInterface $objectRouter,
-        PostRepository $postRepository,
+        PostUrlGenerator $postUrlGenerator,
         #[MapEntity(mapping: ['postId' => 'id'])] Post $post
     ): Response {
         $this->denyAccessUnlessGranted('edit', $post);
@@ -202,7 +225,7 @@ class PostController extends AbstractController
 
             $this->addFlash('success', 'Dein Beitrag wurde geändert.');
 
-            return $this->redirect($this->generatePostUrl($post, $objectRouter, $postRepository));
+            return $this->redirect($postUrlGenerator->generate($post));
         }
 
         return $this->render('Post/edit.html.twig', [
@@ -215,9 +238,8 @@ class PostController extends AbstractController
     #[Route('/post/disable/{postId}', requirements: ['postId' => '\d+'], name: 'caldera_criticalmass_post_disable', methods: ['POST'], priority: 120)]
     public function disableAction(
         Request $request,
-        ObjectRouterInterface $objectRouter,
-        ForumStatistics $forumStatistics,
-        PostRepository $postRepository,
+        ContentWithdrawal $contentWithdrawal,
+        PostUrlGenerator $postUrlGenerator,
         #[MapEntity(mapping: ['postId' => 'id'])] Post $post
     ): Response {
         $this->denyAccessUnlessGranted('delete', $post);
@@ -226,53 +248,15 @@ class PostController extends AbstractController
             throw $this->createAccessDeniedException('Ungültiges Formular-Token.');
         }
 
-        // Zurueck-Knopf und Doppelklick wuerden die Zaehler ein zweites Mal senken.
-        if (!$post->getEnabled()) {
-            return $this->redirect($this->generatePostUrl($post, $objectRouter, $postRepository));
-        }
-
-        $thread = $post->getThread();
-        $board = $thread?->getCity() ?? $thread?->getBoard();
-
-        $forumStatistics->disablePost($post, $board instanceof BoardInterface ? $board : null);
-
-        $post->setEnabled(false);
-
-        if (null !== $post->getThread()) {
-            $post->getUser()?->decForumPostCount();
+        if (!$contentWithdrawal->withdrawPost($post)) {
+            return $this->redirect($postUrlGenerator->generate($post));
         }
 
         $this->managerRegistry->getManager()->flush();
 
         $this->addFlash('success', 'Dein Beitrag wurde zurückgezogen.');
 
-        return $this->redirect($this->generatePostUrl($post, $objectRouter, $postRepository));
-    }
-
-    /**
-     * Ein Beitrag hängt immer an genau einem Gegenstand — Thema, Tour, Stadt oder Foto.
-     * Nach dem Bearbeiten landet man wieder dort, beim Beitrag selbst. In langen Themen
-     * liegt er womöglich nicht auf der ersten Seite, deshalb reist die Seitenzahl mit.
-     */
-    protected function generatePostUrl(Post $post, ObjectRouterInterface $objectRouter, ?PostRepository $postRepository = null): string
-    {
-        $postable = $post->getThread() ?? $post->getRide() ?? $post->getCity() ?? $post->getPhoto();
-
-        if (null === $postable) {
-            return $this->generateUrl('caldera_criticalmass_board_overview');
-        }
-
-        $url = $objectRouter->generate($postable);
-
-        if ($postable instanceof Thread && null !== $postRepository) {
-            $page = (int) ceil($postRepository->findPositionInThread($post) / BoardController::POSTS_PER_PAGE);
-
-            if ($page > 1) {
-                $url .= (str_contains($url, '?') ? '&' : '?') . 'page=' . $page;
-            }
-        }
-
-        return sprintf('%s#post-%d', $url, $post->getId());
+        return $this->redirect($postUrlGenerator->generate($post));
     }
 
     public function listAction(
@@ -281,21 +265,7 @@ class PostController extends AbstractController
         ?int $rideId = null,
         ?int $photoId = null
     ): Response {
-        $criteria = ['enabled' => true];
-
-        if ($cityId) {
-            $criteria['city'] = $cityId;
-        }
-
-        if ($rideId) {
-            $criteria['ride'] = $rideId;
-        }
-
-        if ($photoId) {
-            $criteria['photo'] = $photoId;
-        }
-
-        $posts = $postRepository->findBy($criteria, ['dateTime' => 'DESC']);
+        $posts = $postRepository->findEnabledForList($cityId, $rideId, $photoId);
 
         return $this->render('Post/list.html.twig', ['posts' => $posts]);
     }
@@ -333,6 +303,12 @@ class PostController extends AbstractController
         $setMethodName = sprintf('set%s', $shortname);
 
         $post->$setMethodName($postable);
+
+        // Was an einer Stadt haengt, ist ein Statusbeitrag: Kommentare zur Stadt
+        // selbst gab es nur einmal, 2014, und keine Oberflaeche dafuer.
+        if ($postable instanceof City) {
+            $post->setKind(PostKindEnum::STATUS);
+        }
 
         return $post;
     }
