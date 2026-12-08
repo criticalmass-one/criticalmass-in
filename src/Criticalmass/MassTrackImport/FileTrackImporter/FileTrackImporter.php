@@ -2,13 +2,16 @@
 
 namespace App\Criticalmass\MassTrackImport\FileTrackImporter;
 
+use App\Criticalmass\MassTrackImport\ExistingTracks\ExistingTrackFinder;
+use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\TrackFileFormat;
+use App\Event\Track\TrackHiddenEvent;
 use App\Criticalmass\UploadFaker\UploadFakerInterface;
 use App\Entity\Track;
 use App\Entity\TrackImportCandidate;
 use App\Event\Track\TrackUploadedEvent;
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemOperator;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Converts a confirmed upload candidate into a Track. The candidate's stored file is
@@ -22,6 +25,7 @@ class FileTrackImporter implements FileTrackImporterInterface
         private readonly UploadFakerInterface $uploadFaker,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly FilesystemOperator $trackFilesystem,
+        private readonly ExistingTrackFinder $existingTrackFinder,
     ) {
     }
 
@@ -40,6 +44,7 @@ class FileTrackImporter implements FileTrackImporterInterface
         }
 
         $user = $candidate->getUser();
+        $replacedStravaTracks = $this->existingTrackFinder->find($user, $ride)->stravaTracks;
 
         $track = new Track();
         $track
@@ -56,6 +61,15 @@ class FileTrackImporter implements FileTrackImporterInterface
 
         $this->eventDispatcher->dispatch(new TrackUploadedEvent($track), TrackUploadedEvent::NAME);
 
+        // Dieselbe Fahrt aus der eigenen Datei ersetzt den über die Strava-API importierten
+        // Track. Der alte wird nur ausgeblendet, nie gelöscht.
+        foreach ($replacedStravaTracks as $stravaTrack) {
+            $stravaTrack->setEnabled(false);
+            $manager->flush();
+
+            $this->eventDispatcher->dispatch(new TrackHiddenEvent($stravaTrack), TrackHiddenEvent::NAME);
+        }
+
         // The candidate has been consumed — drop it and its stored file.
         $this->trackFilesystem->delete($storagePath);
         $manager->remove($candidate);
@@ -66,8 +80,6 @@ class FileTrackImporter implements FileTrackImporterInterface
 
     private function resolveSource(TrackImportCandidate $candidate): string
     {
-        $originalName = strtolower((string) $candidate->getOriginalName());
-
-        return str_ends_with($originalName, '.fit') ? Track::TRACK_SOURCE_FIT : Track::TRACK_SOURCE_GPX;
+        return 'fit' === TrackFileFormat::detect((string) $candidate->getOriginalName()) ? Track::TRACK_SOURCE_FIT : Track::TRACK_SOURCE_GPX;
     }
 }

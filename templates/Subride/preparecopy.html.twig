@@ -58,10 +58,13 @@
                     <a href="{{ object_path(newRide) }}" class="btn btn-secondary">
                         Abbrechen
                     </a>
-                    <a href="{{ object_path(oldRide, 'caldera_criticalmass_subride_copy', { newDate: newRide.dateTime|date('Y-m-d') }) }}"
-                       class="btn btn-success">
-                        Kopieren</a>
+                    <button type="submit" form="subride-copy-form" class="btn btn-success">
+                        Kopieren</button>
                 </div>
+                {# Das Formular steht neben der Knopfgruppe: .btn-group gestaltet nur direkte .btn-Kinder. #}
+                <form id="subride-copy-form" method="post" action="{{ object_path(oldRide, 'caldera_criticalmass_subride_copy', { newDate: newRide.dateTime|date('Y-m-d') }) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('subride_copy_' ~ oldRide.id) }}">
+                </form>
             </div>
         </div>
         {% endif %}

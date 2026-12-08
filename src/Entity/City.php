@@ -12,15 +12,16 @@ use App\EntityInterface\PhotoInterface;
 use App\EntityInterface\PostableInterface;
 use App\EntityInterface\RouteableInterface;
 use App\EntityInterface\SocialNetworkProfileAble;
+use App\Repository\CityRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Jsor\Doctrine\PostGIS\Types\PostGISType;
 use MalteHuebner\DataQueryBundle\Attribute\EntityAttribute as DataQuery;
 use Symfony\Component\HttpFoundation\File\File;
-use Symfony\Component\Serializer\Annotation\Groups;
-use Symfony\Component\Serializer\Annotation\Ignore;
-use Symfony\Component\Serializer\Annotation\SerializedName;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\Ignore;
+use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Validator\Constraints as Assert;
 use Vich\UploaderBundle\Mapping\Attribute as Vich;
 
@@ -41,7 +42,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[DataQuery\Sortable]
     protected ?int $id = null;
 
-    #[ORM\ManyToOne(targetEntity: 'User', inversedBy: 'cities')]
+    #[ORM\ManyToOne(targetEntity: 'User')]
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id')]
     #[Ignore]
     protected ?User $user = null;
@@ -55,7 +56,9 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     protected ?Region $region = null;
 
     #[Routing\RouteParameter(name: 'citySlug')]
-    #[ORM\ManyToOne(targetEntity: 'CitySlug', inversedBy: 'city')]
+    // EAGER: Jede Stadt-URL braucht den Slug. Lazy lud Doctrine ihn je Stadt
+    // einzeln (Startseite 130 Abfragen, Suche 743); EAGER sammelt sie in einer.
+    #[ORM\ManyToOne(targetEntity: 'CitySlug', inversedBy: 'city', fetch: 'EAGER')]
     #[ORM\JoinColumn(name: 'main_slug_id', referencedColumnName: 'id')]
     #[Groups(['ride-list', 'ride-details'])]
     protected ?CitySlug $mainSlug = null;
@@ -199,7 +202,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[Ignore]
     protected int $colorBlue = 0;
 
-    #[ORM\ManyToOne(targetEntity: 'Thread', inversedBy: 'cities')]
+    #[ORM\ManyToOne(targetEntity: 'Thread')]
     #[ORM\JoinColumn(name: 'lastthread_id', referencedColumnName: 'id')]
     #[Ignore]
     protected ?Thread $lastThread = null;
@@ -886,5 +889,35 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
         $this->activityScore = $activityScore;
 
         return $this;
+    }
+
+    /**
+     * Ob die Stadt als eingeschlafen gilt und deshalb nicht mehr beworben wird.
+     *
+     * Der Score misst nur, was auf criticalmass.in ankommt — Teilnahmen, Fotos,
+     * Tracks, Feed-Eintraege der letzten sechs Monate. Eine frisch angelegte
+     * Stadt hat davon zwangslaeufig nichts: Die zehn indonesischen Staedte vom
+     * September 2026 standen zwei Tage nach dem Anlegen alle auf 0, obwohl sie
+     * nachweislich fahren. Deshalb gilt eine Stadt erst als inaktiv, wenn sie
+     * aelter ist als das Messfenster.
+     *
+     * Gleiche Regel wie CityRepository::addActiveCityCondition() — beide
+     * zusammen aendern.
+     */
+    #[Ignore]
+    public function isInactive(?\DateTimeInterface $now = null): bool
+    {
+        if (null === $this->activityScore || $this->activityScore >= CityRepository::ACTIVITY_SCORE_THRESHOLD) {
+            return false;
+        }
+
+        if (null === $this->createdAt) {
+            return true;
+        }
+
+        // time() statt new DateTime(), damit ClockMock in Tests greift.
+        $now ??= (new \DateTimeImmutable())->setTimestamp(time());
+
+        return $this->createdAt <= CityRepository::activityGraceStart($now);
     }
 }
