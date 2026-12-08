@@ -6,6 +6,7 @@ use App\Entity\City;
 use App\Entity\Region;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\Query\ResultSetMappingBuilder;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 class CityRepository extends ServiceEntityRepository
@@ -110,6 +111,52 @@ class CityRepository extends ServiceEntityRepository
         return (int) $query->getSingleScalarResult();
     }
 
+    /**
+     * Zaehlt die aktiven Staedte je Regionskette (Region, Eltern-, Grosselternregion)
+     * in einer einzigen Abfrage. Ersetzt den COUNT je Unterregion auf den Regionsseiten.
+     *
+     * @return list<array{region1Id: int, region2Id: int|null, region3Id: int|null, cityCount: int|string}>
+     */
+    public function countEnabledCitiesByRegionChain(): array
+    {
+        return $this->createQueryBuilder('c')
+            ->select('r1.id AS region1Id', 'r2.id AS region2Id', 'r3.id AS region3Id', 'COUNT(c.id) AS cityCount')
+            ->join('c.region', 'r1')
+            ->leftJoin('r1.parent', 'r2')
+            ->leftJoin('r2.parent', 'r3')
+            ->where('c.enabled = :enabled')
+            ->setParameter('enabled', true)
+            ->groupBy('r1.id')
+            ->addGroupBy('r2.id')
+            ->addGroupBy('r3.id')
+            ->getQuery()
+            ->getArrayResult();
+    }
+
+    /**
+     * Initialisiert City::$slugs fuer alle uebergebenen Staedte mit einer Abfrage,
+     * statt beim Serialisieren eine Abfrage je Stadt auszuloesen.
+     *
+     * @param array<City> $cities
+     */
+    public function prefetchSlugs(array $cities): void
+    {
+        if ([] === $cities) {
+            return;
+        }
+
+        // Ergebnis wird verworfen: der Hydrator fuellt die noch leeren Collections
+        // der bereits verwalteten Staedte. s.id entspricht der bisherigen Reihenfolge.
+        $this->createQueryBuilder('c')
+            ->select('c', 's')
+            ->leftJoin('c.slugs', 's')
+            ->where('c IN (:cities)')
+            ->setParameter('cities', $cities)
+            ->orderBy('s.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function findChildrenCitiesOfRegion(Region $region): array
     {
         $builder = $this->createQueryBuilder('city');
@@ -142,6 +189,26 @@ class CityRepository extends ServiceEntityRepository
         return $this->findCities();
     }
 
+    /**
+     * Wie findEnabledCities(), laedt aber den Haupt-Slug gleich mit — die
+     * Staedteliste braucht ihn fuer jede Zeile.
+     *
+     * @return list<City>
+     */
+    public function findEnabledCitiesWithMainSlug(): array
+    {
+        $builder = $this->createQueryBuilder('c');
+
+        $builder
+            ->select('c', 's')
+            ->leftJoin('c.mainSlug', 's')
+            ->where($builder->expr()->eq('c.enabled', ':enabled'))
+            ->orderBy('c.city', 'ASC')
+            ->setParameter('enabled', true);
+
+        return $builder->getQuery()->getResult();
+    }
+
     public function findCities(): array
     {
         $builder = $this->createQueryBuilder('c');
@@ -161,16 +228,47 @@ class CityRepository extends ServiceEntityRepository
      * Cities scoring below this are treated as inactive and disappear from
      * public lists and the frontpage; a NULL score stays visible.
      *
-     * Set just above zero on purpose. A measured run over all 739 cities
-     * (2026-08-18) produced 695 cities with a score of exactly 0.0 -- no ride
-     * participations, photos, tracks or feed items within six months -- while
-     * the lowest non-zero score was 0.0441. Anything in between therefore hides
-     * exactly the cities with no signal at all, which is what "inactive" is
-     * meant to mean, and leaves the cutoff insensitive to small data shifts.
-     * A higher threshold would also make visibility depend on the social_feed
-     * signal, which is worth up to 0.15 on its own.
+     * 0.01 originally hid only cities without any signal. In practice that
+     * kept cities whose whole activity was a single social media post in six
+     * months (score 0.03) on the frontpage. 0.10 requires roughly one post a
+     * month, or a little real activity on criticalmass.in (one participation
+     * alone scores 0.06). Measured 2026-10-29: of 136 cities with upcoming
+     * rides above 0.01, 97 stay visible.
      */
-    public const ACTIVITY_SCORE_THRESHOLD = 0.01;
+    public const ACTIVITY_SCORE_THRESHOLD = 0.1;
+
+    /**
+     * So lange gilt eine neu angelegte Stadt nie als inaktiv — genau das
+     * Messfenster des Scores, siehe City::isInactive().
+     */
+    public const ACTIVITY_GRACE_PERIOD = '-6 months';
+
+    public static function activityGraceStart(\DateTimeInterface $now): \DateTimeImmutable
+    {
+        return \DateTimeImmutable::createFromInterface($now)->modify(self::ACTIVITY_GRACE_PERIOD);
+    }
+
+    /**
+     * Schraenkt eine Abfrage auf Staedte ein, die nicht als inaktiv gelten:
+     * Score ab dem Schwellwert, noch kein Score, oder juenger als die
+     * Karenzzeit. Gleiche Regel wie City::isInactive() — beide zusammen aendern.
+     */
+    public static function addActiveCityCondition(QueryBuilder $builder, string $alias): QueryBuilder
+    {
+        // time() statt new DateTime(), damit ClockMock in Tests greift.
+        $now = (new \DateTimeImmutable())->setTimestamp(time());
+
+        return $builder
+            ->andWhere(
+                $builder->expr()->orX(
+                    $builder->expr()->gte($alias . '.activityScore', ':activityThreshold'),
+                    $builder->expr()->isNull($alias . '.activityScore'),
+                    $builder->expr()->gt($alias . '.createdAt', ':activityGraceStart')
+                )
+            )
+            ->setParameter('activityThreshold', self::ACTIVITY_SCORE_THRESHOLD)
+            ->setParameter('activityGraceStart', \DateTime::createFromImmutable(self::activityGraceStart($now)));
+    }
 
     /** @return list<City> */
     public function findActiveCities(): array
@@ -180,15 +278,10 @@ class CityRepository extends ServiceEntityRepository
         $builder
             ->select('c')
             ->where($builder->expr()->eq('c.enabled', ':enabled'))
-            ->andWhere(
-                $builder->expr()->orX(
-                    $builder->expr()->gte('c.activityScore', ':threshold'),
-                    $builder->expr()->isNull('c.activityScore')
-                )
-            )
             ->orderBy('c.city', 'ASC')
-            ->setParameter('enabled', true)
-            ->setParameter('threshold', self::ACTIVITY_SCORE_THRESHOLD);
+            ->setParameter('enabled', true);
+
+        self::addActiveCityCondition($builder, 'c');
 
         $query = $builder->getQuery();
 
@@ -212,6 +305,30 @@ class CityRepository extends ServiceEntityRepository
         return $query->getResult();
     }
 
+    /**
+     * Wie findCitiesWithBoard(), aber mit letztem Thema, dessen letztem Beitrag und Autor
+     * fuer die Forenuebersicht; sonst kostet jede Stadt drei einzelne Abfragen.
+     *
+     * @return list<City>
+     */
+    public function findCitiesWithBoardForOverview(): array
+    {
+        $builder = $this->createQueryBuilder('c');
+
+        $builder
+            ->select('c', 'lt', 'lp', 'u')
+            ->leftJoin('c.lastThread', 'lt')
+            ->leftJoin('lt.lastPost', 'lp')
+            ->leftJoin('lp.user', 'u')
+            ->where($builder->expr()->eq('c.enabled', ':enabled'))
+            ->setParameter('enabled', true)
+            ->andWhere($builder->expr()->eq('c.enableBoard', ':enableBoard'))
+            ->setParameter('enableBoard', true)
+            ->orderBy('c.city', 'ASC');
+
+        return $builder->getQuery()->getResult();
+    }
+
     public function findForTimelineCityEditCollector(
         ?\DateTime $startDateTime = null,
         ?\DateTime $endDateTime = null,
@@ -221,6 +338,9 @@ class CityRepository extends ServiceEntityRepository
 
         $builder
             ->select('c')
+            // Benutzer gleich mitladen, das Timeline-Item zeigt Name und Profilbild
+            ->leftJoin('c.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->isNotNull('c.updatedAt'))
             ->andWhere($builder->expr()->isNotNull('c.user'))
             ->addOrderBy('c.updatedAt', 'DESC');
@@ -255,6 +375,8 @@ class CityRepository extends ServiceEntityRepository
 
         $builder
             ->select('c')
+            ->leftJoin('c.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->isNull('c.updatedAt'))
             ->andWhere($builder->expr()->isNotNull('c.user'))
             ->addOrderBy('c.createdAt', 'DESC');
@@ -297,16 +419,28 @@ class CityRepository extends ServiceEntityRepository
         return $query->getResult();
     }
 
+    /**
+     * Die Staedteliste im Footer, auf jeder Seite.
+     *
+     * Ohne Einwohnerzahl gehoert eine Stadt nicht hierher: PostgreSQL sortiert
+     * NULL bei DESC nach vorn (MySQL nach hinten). Seit dem Umzug standen im
+     * Footer deshalb Nice, Goiânia, Bratislava — 455 Staedte haben keine Zahl.
+     */
     public function findPopularCities(int $limit = 10): array
     {
         $builder = $this->createQueryBuilder('c');
 
+        // mainSlug per Fetch-Join, sonst laedt Doctrine den EAGER-Slug in einer zweiten Abfrage nach
         $builder
-            ->select('c')
+            ->select('c', 'ms')
+            ->leftJoin('c.mainSlug', 'ms')
             ->where($builder->expr()->eq('c.enabled', ':enabled'))
+            ->andWhere($builder->expr()->gt('c.cityPopulation', 0))
             ->orderBy('c.cityPopulation', 'DESC')
             ->setParameter('enabled', true)
             ->setMaxResults($limit);
+
+        self::addActiveCityCondition($builder, 'c');
 
         $query = $builder->getQuery();
 

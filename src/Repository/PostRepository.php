@@ -7,6 +7,7 @@ use App\Entity\Post;
 use App\Entity\Ride;
 use App\Entity\Thread;
 use App\Entity\User;
+use App\Enum\PostKindEnum;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\Query;
 use Doctrine\Persistence\ManagerRegistry;
@@ -16,6 +17,39 @@ class PostRepository extends ServiceEntityRepository
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Post::class);
+    }
+
+    /**
+     * Freigegebene Beitraege zu Stadt, Tour oder Foto, neueste zuerst, wie
+     * findBy() sie liefert, aber mit der Person gleich dabei: Jeder Beitrag
+     * zeigt Avatar und Namen, sonst kaeme jede Person einzeln nach.
+     *
+     * @return list<Post>
+     */
+    public function findEnabledForList(?int $cityId = null, ?int $rideId = null, ?int $photoId = null): array
+    {
+        $builder = $this->createQueryBuilder('po')
+            ->leftJoin('po.user', 'u')
+            ->addSelect('u')
+            ->where('po.enabled = :enabled')
+            ->setParameter('enabled', true);
+
+        if ($cityId) {
+            $builder->andWhere('po.city = :city')->setParameter('city', $cityId);
+        }
+
+        if ($rideId) {
+            $builder->andWhere('po.ride = :ride')->setParameter('ride', $rideId);
+        }
+
+        if ($photoId) {
+            $builder->andWhere('po.photo = :photo')->setParameter('photo', $photoId);
+        }
+
+        return $builder
+            ->orderBy('po.dateTime', 'DESC')
+            ->getQuery()
+            ->getResult();
     }
 
     public function getPostsForRide(Ride $ride): array
@@ -50,6 +84,84 @@ class PostRepository extends ServiceEntityRepository
         $query = $builder->getQuery();
 
         return (int) $query->getSingleScalarResult();
+    }
+
+    /**
+     * Statusbeitraege aus allen aktiven Staedten, juengster zuerst — oder nur
+     * die eines Nutzers.
+     */
+    public function queryStatusPosts(?User $user = null): Query
+    {
+        $builder = $this->createQueryBuilder('p')
+            ->join('p.city', 'c')
+            ->addSelect('c')
+            ->where('p.kind = :kind')
+            ->andWhere('p.enabled = true')
+            ->andWhere('c.enabled = true')
+            ->setParameter('kind', PostKindEnum::STATUS)
+            ->orderBy('p.dateTime', 'DESC')
+            ->addOrderBy('p.id', 'DESC');
+
+        if (null !== $user) {
+            $builder
+                ->andWhere('p.user = :user')
+                ->setParameter('user', $user);
+        }
+
+        return $builder->getQuery();
+    }
+
+    /**
+     * @return Post[]
+     */
+    public function findForTimelineStatusPostCollector(
+        ?\DateTime $startDateTime = null,
+        ?\DateTime $endDateTime = null
+    ): array {
+        $builder = $this->createQueryBuilder('p')
+            ->join('p.city', 'c')
+            ->addSelect('c')
+            ->leftJoin('p.user', 'u')
+            ->addSelect('u')
+            ->where('p.kind = :kind')
+            ->andWhere('p.enabled = true')
+            ->andWhere('c.enabled = true')
+            ->setParameter('kind', PostKindEnum::STATUS)
+            ->orderBy('p.dateTime', 'DESC');
+
+        if ($startDateTime) {
+            $builder
+                ->andWhere('p.dateTime >= :startDateTime')
+                ->setParameter('startDateTime', $startDateTime);
+        }
+
+        if ($endDateTime) {
+            $builder
+                ->andWhere('p.dateTime <= :endDateTime')
+                ->setParameter('endDateTime', $endDateTime);
+        }
+
+        return $builder->getQuery()->getResult();
+    }
+
+    /**
+     * Die neuesten Statusbeitraege einer Stadt, juengster zuerst.
+     *
+     * @return Post[]
+     */
+    public function findStatusPostsForCity(City $city, int $limit = 10): array
+    {
+        return $this->createQueryBuilder('p')
+            ->where('p.city = :city')
+            ->andWhere('p.kind = :kind')
+            ->andWhere('p.enabled = true')
+            ->setParameter('city', $city)
+            ->setParameter('kind', PostKindEnum::STATUS)
+            ->orderBy('p.dateTime', 'DESC')
+            ->addOrderBy('p.id', 'DESC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
     }
 
     public function getPostsForCityRides(City $city): array
@@ -122,7 +234,7 @@ class PostRepository extends ServiceEntityRepository
             // MySQL schreibungsempfindlich, eine Suche nach "fahrrad" faende dort
             // kein "Fahrrad".
             ->andWhere($builder->expr()->orX(
-                $builder->expr()->like('LOWER(p.message)', ':term'),
+                $builder->expr()->like('LOWER(p.text)', ':term'),
                 $builder->expr()->like('LOWER(t.title)', ':term')
             ))
             // % und _ sind LIKE-Platzhalter: "100%" wuerde sonst jeden Beitrag treffen.
@@ -170,7 +282,10 @@ class PostRepository extends ServiceEntityRepository
         $builder = $this->createQueryBuilder('p');
 
         $builder
-            ->select('p')
+            // Jeder Beitrag zeigt Avatar, Name und Rang seines Autors; ohne Fetch-Join
+            // kostet jeder weitere Autor eine eigene Abfrage.
+            ->select('p', 'u')
+            ->leftJoin('p.user', 'u')
             ->where($builder->expr()->eq('p.thread', ':thread'))
             ->setParameter('thread', $thread)
             ->andWhere($builder->expr()->eq('p.enabled', ':enabled'))
@@ -225,7 +340,15 @@ class PostRepository extends ServiceEntityRepository
 
         $builder
             ->select('p')
+            // Thread mit Stadt bzw. Forum fuer object_path(thread), dazu der Verfasser
             ->join('p.thread', 'thread')
+            ->addSelect('thread')
+            ->leftJoin('thread.city', 'tc')
+            ->addSelect('tc')
+            ->leftJoin('thread.board', 'tb')
+            ->addSelect('tb')
+            ->leftJoin('p.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->isNotNull('p.thread'))
@@ -265,6 +388,13 @@ class PostRepository extends ServiceEntityRepository
 
         $builder
             ->select('p')
+            // Tour samt Stadt (Titel, object_path) und Verfasser liest jedes Timeline-Item
+            ->join('p.ride', 'r')
+            ->addSelect('r')
+            ->leftJoin('r.city', 'rc')
+            ->addSelect('rc')
+            ->leftJoin('p.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->isNotNull('p.ride'));
@@ -303,7 +433,15 @@ class PostRepository extends ServiceEntityRepository
 
         $builder
             ->select('p')
+            // Foto, dessen Tour samt Stadt und den Verfasser braucht das Gruppieren und das Item
             ->join('p.photo', 'p2')
+            ->addSelect('p2')
+            ->leftJoin('p2.ride', 'pr')
+            ->addSelect('pr')
+            ->leftJoin('pr.city', 'prc')
+            ->addSelect('prc')
+            ->leftJoin('p.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('p2.deleted', ':deleted'))

@@ -44,6 +44,7 @@ class PhotoGalleryController extends AbstractController
         return $this->render('PhotoGallery/gallery_list.html.twig', [
             'ride' => $ride,
             'pagination' => $pagination,
+            'postCounts' => $photoRepository->countPostsByPhotos($pagination->getItems()),
         ]);
     }
 

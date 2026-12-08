@@ -14,7 +14,7 @@ use App\Model\CreateEstimateModel;
 use App\Repository\RideEstimateRepository;
 use App\Serializer\CriticalSerializerInterface;
 use OpenApi\Attributes as OA;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;

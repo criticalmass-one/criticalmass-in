@@ -3,7 +3,7 @@
 
 {% macro avatar(user, size = 40) %}
     {% if user and user.imageName %}
-        <img class="rounded-circle" width="{{ size }}" height="{{ size }}"
+        <img loading="lazy" class="rounded-circle" width="{{ size }}" height="{{ size }}"
              src="{{ vich_uploader_asset(user, 'imageFile')|imagine_filter('user_profile_photo_small') }}"
              alt="{{ user.username }}"/>
     {% else %}
