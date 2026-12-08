@@ -86,6 +86,6 @@ final class ServiceTokenTest extends TestCase
         $response = (new ServiceTokenAuthenticator(new ServiceToken('s3cret')))
             ->onAuthenticationFailure($this->request('POST', '/api/x', 'falsch'), new AuthenticationException());
 
-        self::assertSame(Response::HTTP_UNAUTHORIZED, $response?->getStatusCode());
+        self::assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
     }
 }
