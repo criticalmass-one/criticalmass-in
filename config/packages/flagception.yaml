@@ -2,14 +2,8 @@ flagception:
     features:
         photos:
             default: true
-        art11:
-            default: false
-        frontpage_advertisment:
-            default: false
         strava_track_upload:
-            default: true
-        oembed:
-            default: true
+            default: false
         # Statusbeitraege auf der Stadtseite. Bleibt aus, bis Beitraege gemeldet
         # werden koennen; einschalten mit FEATURE_STATUS_POSTS=true in der .env.local.
         status_posts:

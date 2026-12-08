@@ -13,6 +13,7 @@ use App\Repository\BlockedCityRepository;
 use App\Repository\LocationRepository;
 use App\Repository\ParticipationRepository;
 use App\Repository\PhotoRepository;
+use App\Repository\RideEstimateRepository;
 use App\Repository\RideRepository;
 use App\Repository\SubrideRepository;
 use App\Repository\TrackRepository;
@@ -55,6 +56,7 @@ class RideController extends AbstractController
         WeatherRepository $weatherRepository,
         TrackRepository $trackRepository,
         PhotoRepository $photoRepository,
+        RideEstimateRepository $rideEstimateRepository,
         SeoPageInterface $seoPage,
         ?Ride $ride = null
     ): Response {
@@ -75,10 +77,12 @@ class RideController extends AbstractController
             ->setDescription('Informationen, Strecken und Fotos von der Critical Mass in ' . $ride->getCity()->getCity() . ($ride->getDateTime() ? ' am ' . $ride->getDateTime()->format('d.m.Y') : ''))
             ->setCanonicalForObject($ride);
 
+        $featuredPhoto = $ride->getFeaturedPhoto();
+
         if ($ride->getImageName()) {
             $seoPage->setPreviewPhoto($ride);
-        } elseif ($ride->getFeaturedPhoto()) {
-            $seoPage->setPreviewPhoto($ride->getFeaturedPhoto());
+        } elseif ($featuredPhoto && $featuredPhoto->isEnabled() && !$featuredPhoto->isDeleted()) {
+            $seoPage->setPreviewPhoto($featuredPhoto);
         }
 
         if ($ride->getSocialDescription()) {
@@ -109,13 +113,21 @@ class RideController extends AbstractController
             'action' => $objectRouter->generate($ride, 'caldera_criticalmass_ride_addestimate'),
         ]);
 
+        // Gleiche Bedingung wie "pastRide and ride.enabled" in Ride.html.twig: Nur dann zeigt die Seite
+        // die Zaehler und Reiter fuer Schaetzungen, Fotos und Tracks, sonst sparen wir uns die Abfragen.
+        $now = new \DateTime();
+        $showRideTabs = $now > $ride->getDateTime() && $ride->isEnabled();
+
         return $this->render('Ride/show.html.twig', [
             'city' => $ride->getCity(),
             'ride' => $ride,
-            'tracks' => $trackRepository->findTracksByRide($ride),
-            'photos' => $photoRepository->findPhotosByRide($ride),
+            // tracks, estimates und subrides werden an die Reiter-Fragmente weitergereicht,
+            // damit die Unteranfragen dieselben Abfragen nicht noch einmal ausfuehren
+            'tracks' => $showRideTabs ? $trackRepository->findTracksByRide($ride) : [],
+            'estimates' => $showRideTabs ? $rideEstimateRepository->findEstimatesByRide($ride) : [],
+            'photoCount' => $showRideTabs ? $photoRepository->countDisplayedPhotosByRide($ride) : 0,
             'subrides' => $subrideRepository->getSubridesForRide($ride),
-            'dateTime' => new \DateTime(),
+            'dateTime' => $now,
             'weatherForecast' => $weatherForecast,
             'participation' => $participation,
             'location' => $locationRepository->findLocationForRide($ride),

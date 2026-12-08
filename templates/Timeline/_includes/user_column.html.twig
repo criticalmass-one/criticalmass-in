@@ -1,7 +1,7 @@
 <div class="col-3 col-md-2 text-center">
     {% if item.user %}
         {% if item.user.imageName %}
-            <img class="rounded-circle img-fluid"
+            <img loading="lazy" class="rounded-circle img-fluid"
                  src="{{ vich_uploader_asset(item.user, 'imageFile')|imagine_filter('user_profile_photo_small') }}"
                  alt="{{ item.user.username }}" />
         {% endif %}

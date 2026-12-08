@@ -22,7 +22,13 @@
         {% if app.user.imageName %}
         <div class="row">
             <div class="col-md-6 col-md-offset-3 text-center">
-                <img class="img-responsive img-thumbnail" src="{{ vich_uploader_asset(app.user, 'imageFile')|imagine_filter('user_profile_photo_medium') }}"/>
+                {% if app.user.imageName %}
+                    <img class="img-responsive img-thumbnail" src="{{ vich_uploader_asset(app.user, 'imageFile')|imagine_filter('user_profile_photo_medium') }}"/>
+                {% else %}
+                    <div class="rounded-circle bg-secondary bg-opacity-25 d-inline-flex align-items-center justify-content-center" style="width: 128px; height: 128px;">
+                        <i class="far fa-user fa-3x text-secondary"></i>
+                    </div>
+                {% endif %}
             </div>
         </div>
         {% endif %}
