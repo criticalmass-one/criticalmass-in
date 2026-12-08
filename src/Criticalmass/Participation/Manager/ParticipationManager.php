@@ -7,7 +7,7 @@ use App\Entity\Ride;
 use App\Entity\User;
 use App\Event\Participation\ParticipationCreatedEvent;
 use Doctrine\Persistence\ManagerRegistry;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 
 class ParticipationManager implements ParticipationManagerInterface

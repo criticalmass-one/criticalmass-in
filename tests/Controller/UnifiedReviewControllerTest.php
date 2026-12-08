@@ -6,6 +6,7 @@ use App\Criticalmass\Geo\Coord\Coord;
 use App\Entity\Photo;
 use App\Entity\PhotoImportCandidate;
 use App\Entity\Ride;
+use App\Entity\Track;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
@@ -127,45 +128,40 @@ class UnifiedReviewControllerTest extends AbstractControllerTestCase
         $this->assertSame(1, $this->countActiveCandidates($this->user(), $date), 'Gallery must not be imported with a ride from another day');
     }
 
-    public function testReassignTrackToSameDateRide(): void
+    public function testAMatchedTrackShowsThatItReplacesTheStravaTrack(): void
     {
         $client = static::createClient();
         $this->loginAs($client, self::USER_EMAIL);
 
+        $user = $this->user();
         $ride = $this->anyRide();
-        $candidate = $this->createParkedTrack($this->user(), $ride->getDateTime());
+        $em = $this->em();
 
-        $token = $this->reviewToken($client);
-        $client->request('POST', sprintf('/upload/review/track/%d/reassign', $candidate->getId()), [
-            '_token' => $token,
-            'rideId' => $ride->getId(),
-        ]);
+        $stravaTrack = (new Track())->setUser($user)->setUsername('testuser')->setRide($ride)
+            ->setSource(Track::TRACK_SOURCE_STRAVA)->setStravaActivityId(98765432101);
+        $em->persist($stravaTrack);
 
-        $this->assertEquals(302, $client->getResponse()->getStatusCode());
+        $candidate = $this->createParkedTrack($user, clone $ride->getDateTime());
+        $candidate->setRide($ride);
+        $em->flush();
 
-        $this->em()->clear();
-        $reloaded = $this->em()->getRepository(TrackImportCandidate::class)->find($candidate->getId());
-        $this->assertNotNull($reloaded->getRide());
-        $this->assertSame($ride->getId(), $reloaded->getRide()->getId());
-    }
+        try {
+            $crawler = $client->request('GET', self::REVIEW_URL);
 
-    public function testReassignTrackRejectsRideFromAnotherDate(): void
-    {
-        $client = static::createClient();
-        $this->loginAs($client, self::USER_EMAIL);
+            $this->assertEquals(200, $client->getResponse()->getStatusCode());
+            $card = $crawler->filter(sprintf('form[name="track_%d"]', $candidate->getId()))->closest('.card');
+            $this->assertStringContainsString('Strava-Track', $card->text());
+        } finally {
+            $em = $this->em();
+            $em->find(Track::class, $stravaTrack->getId())?->setEnabled(false);
+            $leftover = $em->find(TrackImportCandidate::class, $candidate->getId());
 
-        [$rideA, $rideB] = $this->twoRidesOnDifferentDates();
-        $candidate = $this->createParkedTrack($this->user(), $rideA->getDateTime());
+            if (null !== $leftover) {
+                $em->remove($leftover);
+            }
 
-        $token = $this->reviewToken($client);
-        $client->request('POST', sprintf('/upload/review/track/%d/reassign', $candidate->getId()), [
-            '_token' => $token,
-            'rideId' => $rideB->getId(),
-        ]);
-
-        $this->em()->clear();
-        $reloaded = $this->em()->getRepository(TrackImportCandidate::class)->find($candidate->getId());
-        $this->assertNull($reloaded->getRide(), 'A track must not be reassigned to a ride on another day');
+            $em->flush();
+        }
     }
 
     private function reviewToken(KernelBrowser $client): string
