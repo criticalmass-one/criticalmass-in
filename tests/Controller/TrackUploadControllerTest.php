@@ -430,4 +430,131 @@ class TrackUploadControllerTest extends AbstractControllerTestCase
             @unlink($gpxFile2);
         }
     }
+
+    /**
+     * Legt eine Datei mit genau diesem Namen an — das Upload-Formular erkennt das
+     * Format am ursprünglichen Dateinamen.
+     */
+    private function writeNamedFile(string $content, string $name): string
+    {
+        $directory = sys_get_temp_dir() . '/track_upload_test_' . bin2hex(random_bytes(6));
+        mkdir($directory);
+
+        $path = $directory . '/' . $name;
+        file_put_contents($path, $content);
+
+        return $path;
+    }
+
+    private function removeNamedFile(string $path): void
+    {
+        @unlink($path);
+        @rmdir(dirname($path));
+    }
+
+    private function generateTcx(float $startLat, float $startLon, string $startTime, int $pointCount = 60): string
+    {
+        $dateTime = new \DateTime($startTime);
+        $trackpoints = '';
+
+        for ($i = 0; $i < $pointCount; $i++) {
+            $angle = 2 * M_PI * $i / $pointCount;
+
+            $trackpoints .= sprintf(
+                '<Trackpoint><Time>%s</Time><Position><LatitudeDegrees>%.6f</LatitudeDegrees><LongitudeDegrees>%.6f</LongitudeDegrees></Position></Trackpoint>',
+                $dateTime->format('Y-m-d\TH:i:s\Z'),
+                $startLat + sin($angle) * 0.01,
+                $startLon + cos($angle) * 0.01
+            );
+
+            $dateTime->modify('+2 minutes');
+        }
+
+        return '<?xml version="1.0" encoding="UTF-8"?><TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Biking"><Id>' . $startTime . '</Id><Lap StartTime="' . $startTime . '"><Track>'
+            . $trackpoints
+            . '</Track></Lap></Activity></Activities></TrainingCenterDatabase>';
+    }
+
+    /**
+     * @return array{\Symfony\Bundle\FrameworkBundle\KernelBrowser, Ride, int}
+     */
+    private function submitNamedFile(string $content, string $name, string $citySlug = 'hamburg'): array
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $ride = $this->getPastRideForCity($citySlug);
+        $this->assertNotNull($ride, 'Past ride fixture should exist');
+
+        $trackCountBefore = $this->countTracksForRide($ride->getId());
+        $path = $this->writeNamedFile($content, $name);
+
+        try {
+            $crawler = $client->request('GET', $this->buildRideUrl($ride) . '/addtrack');
+
+            $form = $crawler->selectButton('Track hochladen')->form();
+            $this->uploadFileToForm($form, $path);
+
+            $client->submit($form);
+        } finally {
+            $this->removeNamedFile($path);
+        }
+
+        return [$client, $ride, $trackCountBefore];
+    }
+
+    public function testTcxFileUploadCreatesTrack(): void
+    {
+        [$client, $ride, $trackCountBefore] = $this->submitNamedFile($this->generateTcx(53.55, 9.99, '2024-06-01T19:00:00Z'), 'ride.tcx');
+
+        $this->assertEquals(302, $client->getResponse()->getStatusCode(), 'A TCX upload should redirect just like a GPX upload');
+        $this->assertEquals($trackCountBefore + 1, $this->countTracksForRide($ride->getId()));
+
+        $uploadedTrack = $this->getNewestTrackForRide($ride->getId());
+
+        $this->assertEquals(Track::TRACK_SOURCE_GPX, $uploadedTrack->getSource());
+        $this->assertEquals(60, $uploadedTrack->getPoints());
+    }
+
+    public function testGzippedFitFileUploadCreatesTrackWithFitSource(): void
+    {
+        $fitContent = (string) file_get_contents(__DIR__ . '/../Criticalmass/Geo/FitService/fixtures/road-cycling.fit');
+
+        [$client, $ride, $trackCountBefore] = $this->submitNamedFile((string) gzencode($fitContent), '12345.fit.gz');
+
+        $this->assertEquals(302, $client->getResponse()->getStatusCode(), 'A gzipped FIT upload should redirect');
+        $this->assertEquals($trackCountBefore + 1, $this->countTracksForRide($ride->getId()));
+        $this->assertEquals(Track::TRACK_SOURCE_FIT, $this->getNewestTrackForRide($ride->getId())->getSource());
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function invalidFiles(): iterable
+    {
+        yield 'GPX ohne XML' => ['this is not a gpx file', 'ride.gpx', 'ungültige Datei'];
+        yield 'GPX mit zu wenigen Punkten' => ['<?xml version="1.0"?><gpx version="1.1"><trk><trkseg><trkpt lat="53.5" lon="10.0"><time>2024-06-01T19:00:00Z</time></trkpt></trkseg></trk></gpx>', 'ride.gpx', 'zu wenige Koordinaten'];
+        yield 'FIT kaputt' => ['this is clearly not a FIT file', 'ride.fit', 'FIT-Datei konnte nicht gelesen werden'];
+        yield 'TCX kaputt' => ['this is not xml', 'ride.tcx', 'TCX-Datei konnte nicht gelesen werden'];
+        yield 'GZ mit kaputtem FIT' => [(string) gzencode('not a fit file'), 'ride.fit.gz', 'FIT-Datei konnte nicht gelesen werden'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('invalidFiles')]
+    public function testInvalidFileIsRejectedWithMessage(string $content, string $name, string $expectedMessage): void
+    {
+        [$client, $ride, $trackCountBefore] = $this->submitNamedFile($content, $name);
+
+        $this->assertNotEquals(302, $client->getResponse()->getStatusCode(), 'An invalid file must not be accepted');
+        $this->assertEquals($trackCountBefore, $this->countTracksForRide($ride->getId()), 'No track should be stored for an invalid file');
+        $this->assertStringContainsString($expectedMessage, (string) $client->getResponse()->getContent());
+    }
+
+    public function testTcxWithTooFewPointsIsRejected(): void
+    {
+        [$client, $ride, $trackCountBefore] = $this->submitNamedFile($this->generateTcx(53.55, 9.99, '2024-06-01T19:00:00Z', 10), 'ride.tcx');
+
+        $this->assertNotEquals(302, $client->getResponse()->getStatusCode());
+        $this->assertEquals($trackCountBefore, $this->countTracksForRide($ride->getId()));
+        $this->assertStringContainsString('zu wenige Koordinaten', (string) $client->getResponse()->getContent());
+    }
 }
