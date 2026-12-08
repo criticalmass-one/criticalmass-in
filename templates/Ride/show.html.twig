@@ -4,7 +4,6 @@
 {% block title %}{{ ride.title }}{% endblock %}
 
 {% block breadcrumb %}
-    {{ breadcrumb.item('Städteliste', path('caldera_criticalmass_city_list')) }}
     {{ breadcrumb.item(city.city, object_path(city)) }}
     {{ breadcrumb.active(ride.title) }}
 {% endblock %}
@@ -16,6 +15,8 @@
         {{ include('Flash/_flash.html.twig') }}
 
         {% include('Ride/Includes/_registrationHint.html.twig') %}
+
+        {% include('Ride/Includes/_inactiveCityHint.html.twig') %}
 
         {% include('Ride/Ride.html.twig') with { 'ride': ride, 'tracks': tracks, 'participation': participation, 'location': location, 'weatherForecast': weatherForecast, 'estimateForm': estimateForm } %}
 

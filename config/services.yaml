@@ -7,12 +7,10 @@ parameters:
     locale: de
     secret: '%env(APP_SECRET)%'
     kernel.secret: '%env(APP_SECRET)%'
-    database_driver: pdo_mysql
-    database_host: 127.0.0.1
-    database_port: null
-    database_name: '%env(DATABASE_NAME)%'
-    database_user: '%env(DATABASE_USER)%'
-    database_password: '%env(DATABASE_PASSWORD)%'
+    # Die frueheren database_*-Parameter sind entfallen: Sie wurden nirgends
+    # gelesen, verlangten aber Umgebungsvariablen, die es nicht gibt, und
+    # nannten mit pdo_mysql eine Plattform, die so nicht mehr feststeht.
+    # Die Verbindung kommt allein aus DATABASE_URL.
     track.gap_width: 10
     strava.client_id: '%env(STRAVA_CLIENT_ID)%'
     strava.token: '%env(STRAVA_TOKEN)%'
@@ -22,7 +20,17 @@ parameters:
     facebook.default_token: '%env(FACEBOOK_DEFAULT_TOKEN)%'
     photo_tsv.access_key: '%env(PHOTO_TSV_ACCESS_KEY)%'
     timeline.ttl: 60
-    notification.mail.sender_address: malte@criticalmass.in
+
+    # Feed items are pulled from feeds.maltehuebner.dev and refreshed by
+    # criticalmass:social-network:warm-feeds-cache every 30 minutes. The TTL has
+    # to outlive a couple of missed cron runs, otherwise a visitor pays for the
+    # API call the cron was supposed to have made.
+    feeds.cache_ttl: 5400
+    # Womit sich die eigenen Hintergrundlaeufe (Aktivitaet, Wetter, Feeds) an
+    # der /api-Firewall als solche zu erkennen geben. Leer gelassen heisst:
+    # niemand ist vertrauenswuerdig, alle teilen sich das enge Kontingent.
+    api.own_service_token: '%env(string:default::CRITICALMASS_API_TOKEN)%'
+    notification.mail.sender_address: '%env(MAILER_SENDER)%'
     request_listener.http_port: 80
     request_listener.https_port: 443
     upload_destination.track: '%kernel.project_dir%/public/tracks'
@@ -31,6 +39,11 @@ parameters:
     upload_destination.ride_photo: '%kernel.project_dir%/public/rides'
     upload_destination.frontpage_teaser: '%kernel.project_dir%/public/teaser'
     upload_destination.user_photo: '%kernel.project_dir%/public/users'
+    # Staging für hochgeladene, noch nicht bestätigte Fotos — bewusst AUSSERHALB
+    # public/ (kein Web-Root, #1395), wird bei Bestätigung/Verwerfen geleert.
+    upload_destination.photo_candidate: '%kernel.project_dir%/var/photo-candidates'
+    # Gelöschte Fotos, nur für Administratoren sichtbar; Aufbau wie public/ (photos/, media/cache/<filter>/).
+    photo.hidden_directory: '%kernel.project_dir%/var/photos-hidden'
     assets_version: '%env(ASSETS_VERSION)%'
     friendlycaptcha_api_key: '%env(FRIENDLYCAPTCHA_API_KEY)%'
     friendlycaptcha_site_key: '%env(FRIENDLYCAPTCHA_SITE_KEY)%'
@@ -44,12 +57,16 @@ services:
             $rootDirectory: '%kernel.project_dir%'
             $webRootDir: '%kernel.project_dir%/../public'
             $gapWidth: '%track.gap_width%'
+            $eigenerDienstToken: '%api.own_service_token%'
             $facebookAppId: '%facebook.app_id%'
             $facebookAppSecret: '%facebook.app_secret%'
             $facebookDefaultToken: '%facebook.default_token%'
             $uploadDestinationPhoto: '%upload_destination.photo%'
             $uploadDestinationTrack: '%upload_destination.track%'
             $uploadDestinationUserPhoto: '%upload_destination.user_photo%'
+            $hiddenPhotoDirectory: '%photo.hidden_directory%'
+            $trackFilesystem: '@oneup_flysystem.flysystem_track_track_filesystem'
+            $photoCandidateFilesystem: '@oneup_flysystem.flysystem_photo_candidate_filesystem'
             $stravaClientId: '%strava.client_id%'
             $stravaSecret: '%strava.secret%'
             $cachedTimelineTtl: '%timeline.ttl%'
@@ -58,6 +75,9 @@ services:
             $instagramScraperProxyServerAddress: '%env(INSTAGRAM_SCRAPER_PROXY_ADDRESS)%'
             $instagramScraperProxyServerPort: '%env(INSTAGRAM_SCRAPER_PROXY_PORT)%'
             cachePrefix: 'media/cache'
+            $feedsApiUrl: '%env(FEEDS_API_URL)%'
+            $feedsApiToken: '%env(FEEDS_API_TOKEN)%'
+            $feedsCacheTtl: '%feeds.cache_ttl%'
 
     App\:
         resource: '../src/*'
@@ -70,8 +90,31 @@ services:
 
     Symfony\Component\Routing\RouteCollection: ~
 
-    Sonata\SeoBundle\Seo\SeoPageInterface:
-        alias: sonata.seo.page.default
+    # Defaults for the <head> of every page; controllers override per page via SeoPageInterface.
+    App\Criticalmass\SeoPage\PageMetadata:
+        arguments:
+            $title: criticalmass.in
+            $metas:
+                name:
+                    keywords: 'Critical Mass, Fotos, Tracks, Live-Tracking'
+                    description: 'criticalmass.in sammelt Fotos und Tourdaten über die Critical Mass'
+                    robots: 'index, follow'
+                property:
+                    'fb:app_id': '216780188685195'
+                    'og:type': Website
+                    'og:title': 'criticalmass.in — Critical Mass, Touren, Photos und mehr'
+                    'og:site_name': criticalmass.in
+                    'og:description': 'criticalmass.in sammelt Fotos und Tourdaten über die Critical Mass'
+                    'og:locale': de_DE
+                http-equiv:
+                    'Content-Type': 'text/html; charset=utf-8'
+                charset:
+                    UTF-8: ''
+            $htmlAttributes:
+                xmlns: http://www.w3.org/1999/xhtml
+                'xmlns:og': http://opengraphprotocol.org/schema/
+                'xmlns:fb': http://www.facebook.com/2008/fbml
+            $headAttributes: []
 
     App\Criticalmass\Image\ExifWrapper\ExifWrapper:
         arguments:
@@ -83,6 +126,9 @@ services:
 
     App\Criticalmass\Geo\GpxService\GpxServiceInterface:
         alias: App\Criticalmass\Geo\GpxService\GpxService
+
+    App\Criticalmass\Geo\FitService\FitToGpxConverterInterface:
+        alias: App\Criticalmass\Geo\FitService\FitToGpxConverter
 
     App\Criticalmass\ProfilePhotoGenerator\ProfilePhotoGenerator:
         arguments:
@@ -98,6 +144,18 @@ services:
 
     App\Criticalmass\Geocoding\ReverseGeocoderInterface:
         alias: App\Criticalmass\Geocoding\CachedReverseGeocoder
+
+    App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface:
+        alias: App\Criticalmass\SocialNetwork\FeedsApi\FeedsNetworkManager
+
+    App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClient:
+        lazy: true
+
+    App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface:
+        alias: App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClient
+
+    App\Criticalmass\SocialNetwork\FeedsApi\FeedItemProviderInterface:
+        alias: App\Criticalmass\SocialNetwork\FeedsApi\FeedItemProvider
 
     App\Criticalmass\Timeline\TimelineInterface:
         alias: App\Criticalmass\Timeline\CachedTimeline
@@ -141,3 +199,29 @@ services:
                 track_file: '@oneup_flysystem.flysystem_track_track_filesystem'
 
     Sabre\VObject\Component\VCalendar: ~
+
+
+    # Bis Symfony 7.4 in config/services.xml und config/services/imagine.xml.
+    # Symfony 8 kann XML-Konfiguration nicht mehr laden.
+    App\Menu\Builder:
+        arguments:
+            - '@knp_menu.factory'
+            - '@security.token_storage'
+            - '@Flagception\Manager\FeatureManagerInterface'
+        tags:
+            - { name: knp_menu.menu_builder, method: mainMenu, alias: main_menu }
+
+    salavert.twig.time_ago:
+        class: Salavert\Twig\Extension\TimeAgoExtension
+        arguments: ['@translator']
+        tags: ['twig.extension']
+
+    caldera.criticalmass.image.filter.blur:
+        class: App\Criticalmass\Image\Filter\BlurFilter
+        tags:
+            - { name: liip_imagine.filter.loader, loader: blur_filter }
+
+    caldera.criticalmass.image.filter.fast_blur:
+        class: App\Criticalmass\Image\Filter\FastBlurFilter
+        tags:
+            - { name: liip_imagine.filter.loader, loader: fast_blur_filter }
