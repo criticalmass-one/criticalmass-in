@@ -1,0 +1,67 @@
+<?php declare(strict_types=1);
+
+namespace Tests\DependencyInjection;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * Tote Parameter aus config/services.yaml (Rest von #1198).
+ *
+ * Die gestrichenen Eintraege las kein Dienst mehr; einige verlangten dafuer
+ * Umgebungsvariablen (STRAVA_TOKEN, PHOTO_TSV_ACCESS_KEY,
+ * INSTAGRAM_SCRAPER_PROXY_*), die nirgends gebraucht wurden. Der Test haelt
+ * fest, dass sie weg bleiben und dass die noch gelesenen Nachbarn — vor allem
+ * notification.mail.sender_address, das per #[Autowire] in LoginController,
+ * ForumNotifier und ModerationMailer steckt — erhalten sind.
+ */
+class ServiceParametersTest extends KernelTestCase
+{
+    /** @return iterable<string, array{string}> */
+    public static function gestrichenerParameter(): iterable
+    {
+        foreach ([
+            'mailer_transport',
+            'mailer_host',
+            'mailer_user',
+            'mailer_password',
+            'mailer_port',
+            'strava.token',
+            'photo_tsv.access_key',
+            'request_listener.http_port',
+            'request_listener.https_port',
+        ] as $name) {
+            yield $name => [$name];
+        }
+    }
+
+    #[DataProvider('gestrichenerParameter')]
+    public function testGestrichenerParameterFehlt(string $name): void
+    {
+        self::bootKernel();
+
+        $this->assertFalse(static::getContainer()->hasParameter($name));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function benoetigterParameter(): iterable
+    {
+        foreach ([
+            'notification.mail.sender_address',
+            'strava.client_id',
+            'strava.secret',
+            'timeline.ttl',
+            'feeds.cache_ttl',
+        ] as $name) {
+            yield $name => [$name];
+        }
+    }
+
+    #[DataProvider('benoetigterParameter')]
+    public function testBenoetigterParameterBleibt(string $name): void
+    {
+        self::bootKernel();
+
+        $this->assertTrue(static::getContainer()->hasParameter($name));
+    }
+}
