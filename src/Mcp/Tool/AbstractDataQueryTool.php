@@ -35,6 +35,16 @@ abstract class AbstractDataQueryTool implements McpToolInterface
      */
     abstract protected function groups(array $arguments): array;
 
+    /**
+     * Einstieg fuer Unterklassen, um Assoziationen des Ergebnisses gesammelt
+     * nachzuladen, bevor der Serializer sie einzeln anfasst.
+     *
+     * @param array<object> $result
+     */
+    protected function afterQuery(array $result): void
+    {
+    }
+
     public function call(array $arguments): string
     {
         $request = Request::create('/', 'GET', $this->toQueryParameters($arguments));
@@ -42,6 +52,7 @@ abstract class AbstractDataQueryTool implements McpToolInterface
         try {
             $parameterList = RequestToListConverter::convert($request);
             $result = $this->dataQueryManager->query($parameterList, $this->entityClass());
+            $this->afterQuery($result);
         } catch (\Throwable $exception) {
             throw new McpToolException(sprintf('Abfrage fehlgeschlagen: %s', $exception->getMessage()));
         }

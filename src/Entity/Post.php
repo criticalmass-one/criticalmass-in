@@ -7,9 +7,9 @@ use Doctrine\Common\Collections\Collection;
 use App\Enum\PostKindEnum;
 use Doctrine\ORM\Mapping as ORM;
 use MalteHuebner\DataQueryBundle\Attribute\EntityAttribute as DataQuery;
-use Symfony\Component\Serializer\Annotation\Groups;
-use Symfony\Component\Serializer\Annotation\Ignore;
-use Symfony\Component\Serializer\Annotation\SerializedName;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\Ignore;
+use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Table(name: 'post')]
@@ -33,7 +33,7 @@ class Post
     #[Ignore]
     protected Collection $children;
 
-    #[ORM\ManyToOne(targetEntity: 'User', inversedBy: 'posts')]
+    #[ORM\ManyToOne(targetEntity: 'User')]
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id')]
     #[Groups(['post-list'])]
     protected ?User $user = null;
@@ -50,7 +50,7 @@ class Post
     #[Ignore]
     protected ?City $city = null;
 
-    #[ORM\ManyToOne(targetEntity: 'Thread', inversedBy: 'posts')]
+    #[ORM\ManyToOne(targetEntity: 'Thread')]
     #[ORM\JoinColumn(name: 'thread_id', referencedColumnName: 'id')]
     #[Ignore]
     protected ?Thread $thread = null;

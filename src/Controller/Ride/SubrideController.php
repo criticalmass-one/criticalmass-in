@@ -153,31 +153,47 @@ class SubrideController extends AbstractController
     #[Route(
         '/{citySlug}/{rideIdentifier}/copysubrides/{newDate}',
         name: 'caldera_criticalmass_subride_copy',
+        methods: ['POST'],
         priority: 20
     )]
     public function copyAction(
-        Ride $oldRide,
+        Request $request,
+        Ride $ride,
         string $newDate,
         ObjectRouterInterface $objectRouter,
         RideRepository $rideRepository
     ): Response {
+        if (!$this->isCsrfTokenValid('subride_copy_' . $ride->getId(), (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+
         $newDateObj = \DateTime::createFromFormat('Y-m-d', $newDate);
 
         if (!$newDateObj) {
-            throw new \InvalidArgumentException('Invalid date format. Expected Y-m-d');
+            throw $this->createNotFoundException('Invalid date format. Expected Y-m-d');
         }
 
-        $ride = $rideRepository->findCityRideByDate($oldRide->getCity(), $newDateObj);
+        // Der RideValueResolver loest nur ein Argument namens $ride auf: Das ist die Tour, von der kopiert wird.
+        $newRide = $rideRepository->findCityRideByDate($ride->getCity(), $newDateObj);
+
+        if (!$newRide) {
+            throw $this->createNotFoundException('Ride not found');
+        }
+
+        // Kopieren wird nur angeboten, solange die Zieltour keine Mini-Masses hat; ein zweiter Aufruf kopiert nichts.
+        if ($newRide->getSubrides()->count() > 0) {
+            return $this->redirect($objectRouter->generate($newRide, 'caldera_criticalmass_ride_show'));
+        }
 
         $em = $this->managerRegistry->getManager();
 
         /** @var Subride $oldSubride */
-        foreach ($oldRide->getSubrides() as $oldSubride) {
+        foreach ($ride->getSubrides() as $oldSubride) {
             $newSubride = clone $oldSubride;
             $newSubride->setUser($this->getUser());
-            $newSubride->setRide($ride);
+            $newSubride->setRide($newRide);
 
-            $newSubrideDateTime = new \DateTime($this->localWallTime($ride)->format('Y-m-d') . ' ' . $oldSubride->getDateTime()->format('H:i:s'));
+            $newSubrideDateTime = new \DateTime($this->localWallTime($newRide)->format('Y-m-d') . ' ' . $oldSubride->getDateTime()->format('H:i:s'));
             $newSubride->setDateTime($newSubrideDateTime);
 
             $em->persist($newSubride);
@@ -185,7 +201,7 @@ class SubrideController extends AbstractController
 
         $em->flush();
 
-        return $this->redirect($objectRouter->generate($ride, 'caldera_criticalmass_ride_show'));
+        return $this->redirect($objectRouter->generate($newRide, 'caldera_criticalmass_ride_show'));
     }
 
     /**
