@@ -54,9 +54,10 @@ class PhotoManagementController extends AbstractController
     }
 
     #[IsGranted('edit', 'photo')]
-    #[Route('/managephotos/{id}/delete', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_delete', priority: 170)]
+    #[Route('/managephotos/{id}/delete', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_delete', methods: ['POST'], priority: 170)]
     public function deleteAction(Request $request, Photo $photo, ManagerRegistry $registry): Response
     {
+        $this->denyUnlessCsrfTokenValid($request, 'photo_delete_', $photo);
         $this->saveReferer($request);
 
         $photo->setDeleted(true);
@@ -89,9 +90,10 @@ class PhotoManagementController extends AbstractController
     }
 
     #[IsGranted('edit', 'photo')]
-    #[Route('/photo/{id}/toggle', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_toggle', priority: 170)]
+    #[Route('/photo/{id}/toggle', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_toggle', methods: ['POST'], priority: 170)]
     public function toggleAction(Request $request, Photo $photo, ManagerRegistry $registry): Response
     {
+        $this->denyUnlessCsrfTokenValid($request, 'photo_toggle_', $photo);
         $this->saveReferer($request);
 
         $photo->setEnabled(!$photo->isEnabled());
@@ -102,12 +104,17 @@ class PhotoManagementController extends AbstractController
     }
 
     #[IsGranted('edit', 'photo')]
-    #[Route('/photo/{id}/featured', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_featured', priority: 170)]
+    #[Route('/photo/{id}/featured', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_featured', methods: ['POST'], priority: 170)]
     public function featuredPhotoAction(Request $request, Photo $photo, ManagerRegistry $registry): Response
     {
+        $this->denyUnlessCsrfTokenValid($request, 'photo_featured_', $photo);
         $this->saveReferer($request);
 
-        $photo->getRide()->setFeaturedPhoto($photo);
+        $ride = $photo->getRide();
+
+        // Der Menuepunkt heisst beim aktuellen Hauptbild "Hauptbild lösen" —
+        // bisher setzte er es nur erneut.
+        $ride->setFeaturedPhoto($ride->getFeaturedPhoto() === $photo ? null : $photo);
 
         $registry->getManager()->flush();
 
@@ -186,14 +193,15 @@ class PhotoManagementController extends AbstractController
     }
 
     #[IsGranted('edit', 'photo')]
-    #[Route('/photo/{id}/rotate', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_rotate', priority: 170)]
+    #[Route('/photo/{id}/rotate', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_rotate', methods: ['POST'], priority: 170)]
     public function rotateAction(Request $request, Photo $photo, PhotoManipulatorInterface $photoManipulator): Response
     {
+        $this->denyUnlessCsrfTokenValid($request, 'photo_rotate_', $photo);
         $this->saveReferer($request);
 
-        // The template links pass ?direction=left|right; rotate right (clockwise)
+        // The template forms post direction=left|right; rotate right (clockwise)
         // is the default, rotate left (counter-clockwise) uses a negative angle.
-        $angle = $request->query->get('direction') === 'left' ? -90 : 90;
+        $angle = $request->request->get('direction') === 'left' ? -90 : 90;
 
         $photoManipulator
             ->open($photo)
@@ -253,6 +261,17 @@ class PhotoManagementController extends AbstractController
             ->save();
 
         return new Response($newFilename);
+    }
+
+    /**
+     * Foto-Aktionen laufen nur per POST mit CSRF-Token (`<intent><Foto-ID>`),
+     * damit ein eingebettetes Bild oder ein fremder Link sie nicht ausloest.
+     */
+    private function denyUnlessCsrfTokenValid(Request $request, string $intent, Photo $photo): void
+    {
+        if (!$this->isCsrfTokenValid($intent . $photo->getId(), (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
     }
 
     protected function saveReferer(Request $request): string
