@@ -8,7 +8,7 @@ use App\Controller\AbstractController;
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
 use App\Form\Type\RideEstimateType;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;

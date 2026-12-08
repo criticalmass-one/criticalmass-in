@@ -7,7 +7,7 @@ use App\Criticalmass\Geo\GpxService\GpxServiceInterface;
 use App\Entity\Track;
 use App\Event\Track\TrackTrimmedEvent;
 use App\Form\Type\TrackRangeType;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,7 +17,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class TrackRangeController extends AbstractController
 {
     #[IsGranted('edit', 'track')]
-    #[Route('/track/range/{id}', name: 'caldera_criticalmass_track_range', priority: 270)]
+    #[Route('/track/range/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_track_range', priority: 270)]
     public function rangeAction(
         Request $request,
         Track $track,

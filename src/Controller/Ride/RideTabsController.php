@@ -6,15 +6,14 @@ use App\Controller\AbstractController;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
-use App\Entity\Weather;
+use App\Entity\Subride;
+use App\Entity\Track;
 use App\Form\Type\RideDisableType;
-use App\Form\Type\RideEstimateType;
-use App\Repository\LocationRepository;
 use App\Repository\PhotoRepository;
+use App\Repository\RideEstimateRepository;
 use App\Repository\SocialNetworkProfileRepository;
 use App\Repository\SubrideRepository;
 use App\Repository\TrackRepository;
-use App\Repository\WeatherRepository;
 use Symfony\Component\HttpFoundation\Response;
 
 class RideTabsController extends AbstractController
@@ -32,11 +31,15 @@ class RideTabsController extends AbstractController
         ]);
     }
 
+    /**
+     * @param list<Track>|null $tracks bereits von RideController geladen, sonst wird hier abgefragt
+     */
     public function renderTracksTabAction(
         TrackRepository $trackRepository,
-        Ride $ride
+        Ride $ride,
+        ?array $tracks = null
     ): Response {
-        $tracks = $trackRepository->findTracksByRide($ride);
+        $tracks ??= $trackRepository->findTracksByRide($ride);
 
         return $this->render('RideTabs/TracksTab.html.twig', [
             'ride' => $ride,
@@ -52,11 +55,15 @@ class RideTabsController extends AbstractController
         ]);
     }
 
+    /**
+     * @param list<Subride>|null $subrides bereits von RideController geladen, sonst wird hier abgefragt
+     */
     public function renderSubridesTabAction(
         Ride $ride,
-        SubrideRepository $subrideRepository
+        SubrideRepository $subrideRepository,
+        ?array $subrides = null
     ): Response {
-        $subrides = $subrideRepository->getSubridesForRide($ride);
+        $subrides ??= $subrideRepository->getSubridesForRide($ride);
 
         return $this->render('RideTabs/SubridesTab.html.twig', [
             'ride' => $ride,
@@ -73,30 +80,29 @@ class RideTabsController extends AbstractController
         ]);
     }
 
+    /**
+     * @param list<RideEstimate>|null $estimates bereits von RideController geladen, sonst wird hier abgefragt
+     */
+    public function renderEstimatesTabAction(
+        RideEstimateRepository $rideEstimateRepository,
+        Ride $ride,
+        ?array $estimates = null
+    ): Response {
+        $estimates ??= $rideEstimateRepository->findEstimatesByRide($ride);
+
+        return $this->render('RideTabs/EstimatesTab.html.twig', [
+            'ride' => $ride,
+            'estimates' => $estimates,
+        ]);
+    }
+
     public function renderDetailsTabAction(
-        LocationRepository $locationRepository,
-        WeatherRepository $weatherRepository,
         SocialNetworkProfileRepository $socialNetworkProfileRepository,
         Ride $ride,
         ObjectRouterInterface $objectRouter
     ): Response {
-        /**
-         * @var Weather $weather
-         */
-        $weather = $weatherRepository->findCurrentWeatherForRide($ride);
-
-        if ($weather && $weather->getTemperatureEvening() !== null) {
-            $weatherForecast = round($weather->getTemperatureEvening()) . ' °C, ' . $weather->getWeatherDescription();
-        } else {
-            $weatherForecast = null;
-        }
-
-        $estimateForm = $this->createForm(RideEstimateType::class, new RideEstimate(), [
-            'action' => $objectRouter->generate($ride, 'caldera_criticalmass_ride_addestimate'),
-        ]);
-
-        $location = $locationRepository->findLocationForRide($ride);
-
+        // Wetter, Treffpunkt und Schaetzformular liest DetailsTab.html.twig nicht; RideController
+        // laedt sie fuer Ride.html.twig bereits selbst.
         $disableForm = $this
             ->createForm(RideDisableType::class, $ride, [
                 'action' => $objectRouter->generate($ride, 'caldera_criticalmass_ride_disable'),
@@ -106,9 +112,6 @@ class RideTabsController extends AbstractController
         return $this->render('RideTabs/DetailsTab.html.twig', [
             'ride' => $ride,
             'dateTime' => new \DateTime(),
-            'estimateForm' => $estimateForm->createView(),
-            'weatherForecast' => $weatherForecast,
-            'location' => $location,
             'socialNetworkProfiles' => $socialNetworkProfileRepository->findByRide($ride),
             'disableForm' => $disableForm
         ]);

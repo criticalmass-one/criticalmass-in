@@ -7,7 +7,7 @@ use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Event\Track\TrackTimeEvent;
 use App\Controller\AbstractController;
 use App\Entity\Track;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
 use Symfony\Component\Form\Extension\Core\Type\TimeType;
 use Symfony\Component\Form\FormInterface;
@@ -21,6 +21,7 @@ class TrackTimeController extends AbstractController
     #[IsGranted('edit', 'track')]
     #[Route(
         '/track/time/{id}',
+        requirements: ['id' => '\d+'],
         name: 'caldera_criticalmass_track_time',
         priority: 270
     )]
