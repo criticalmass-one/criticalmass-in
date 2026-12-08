@@ -68,6 +68,16 @@ class RideRepositoryDisabledRidesTest extends KernelTestCase
         $this->assertNotSame($disabledRide->getId(), $currentRide?->getId());
     }
 
+    public function testCurrentRidesIndexedByCityIdSkipDisabledRide(): void
+    {
+        $city = $this->getCity();
+        $disabledRide = $this->createDisabledRide($city);
+
+        $currentRides = $this->getRepository()->findCurrentRidesIndexedByCityId();
+
+        $this->assertNotSame($disabledRide->getId(), ($currentRides[$city->getId()] ?? null)?->getId());
+    }
+
     public function testRidesForCityHidesDisabledRideOnlyWhenAsked(): void
     {
         $city = $this->getCity();

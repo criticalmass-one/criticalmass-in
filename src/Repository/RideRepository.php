@@ -550,9 +550,12 @@ class RideRepository extends ServiceEntityRepository
         $builder
             ->select('r')
             ->where($builder->expr()->gte('r.dateTime', ':dateTime'))
+            // Wie findCurrentRideForCity(): abgesagte Touren nicht als naechsten Termin zeigen.
+            ->andWhere($builder->expr()->eq('r.enabled', ':enabled'))
             ->addOrderBy('r.dateTime', 'ASC')
             ->addOrderBy('r.id', 'ASC')
-            ->setParameter('dateTime', $dateTime);
+            ->setParameter('dateTime', $dateTime)
+            ->setParameter('enabled', true);
 
         $result = [];
 
