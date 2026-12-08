@@ -2,6 +2,8 @@
 
 namespace Tests\Criticalmass\MassTrackImport\UploadedTrackCandidate;
 
+use App\Criticalmass\Geo\TcxService\TcxToGpxConverter;
+use App\Criticalmass\MassTrackImport\Matching\GpxTrackReader;
 use App\Criticalmass\Geo\FitService\FitToGpxConverter;
 use App\Criticalmass\Geo\GpxService\GpxService;
 use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\UploadedTrackCandidateFactory;
@@ -19,6 +21,8 @@ class UploadedTrackCandidateFactoryTest extends TestCase
         return new UploadedTrackCandidateFactory(
             new GpxService($this->createMock(ParameterBagInterface::class)),
             new FitToGpxConverter(),
+            new GpxTrackReader(),
+            new TcxToGpxConverter(),
         );
     }
 
@@ -79,6 +83,43 @@ class UploadedTrackCandidateFactoryTest extends TestCase
         self::assertSame(3720, $candidate->getElapsedTime(), 'The candidate must span every <trk> element, not just the first one.');
         self::assertEqualsWithDelta(52.0, $candidate->getStartLatitude(), 0.01);
         self::assertEqualsWithDelta(52.502, $candidate->getEndLatitude(), 0.01, 'The last point of the last track ends the ride.');
+    }
+
+    public function testATrackWithoutRealRecordingTimeIsRejected(): void
+    {
+        $gpx = '<?xml version="1.0"?><gpx version="1.1" creator="test"><trk><trkseg>';
+
+        for ($i = 0; $i < 10; ++$i) {
+            $gpx .= sprintf('<trkpt lat="%.4f" lon="10.0"><time>1970-01-01T00:%02d:00Z</time></trkpt>', 53.5 + $i * 0.001, $i);
+        }
+
+        $file = tempnam(sys_get_temp_dir(), 'gpx_1970_');
+        file_put_contents($file, $gpx . '</trkseg></trk></gpx>');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('keine echte Aufzeichnungszeit');
+
+        try {
+            $this->factory()->createFromUpload($file, 'route.gpx', $this->createMock(User::class));
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testReadsAGzippedFitFileWithItsSport(): void
+    {
+        $packed = tempnam(sys_get_temp_dir(), 'fit_gz_');
+        file_put_contents($packed, gzencode((string) file_get_contents(self::FIT_FIXTURE)));
+
+        try {
+            $parsed = $this->factory()->createFromUpload($packed, '1234567.fit.gz', $this->createMock(User::class));
+
+            self::assertSame('1234567.fit.gz', $parsed->getCandidate()->getOriginalName());
+            self::assertNotEmpty($parsed->getPoints());
+            self::assertSame('Cycling', $parsed->getSport());
+        } finally {
+            @unlink($packed);
+        }
     }
 
     public function testUnsupportedFileTypeThrows(): void

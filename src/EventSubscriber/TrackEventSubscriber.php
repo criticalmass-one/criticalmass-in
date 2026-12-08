@@ -166,15 +166,20 @@ class TrackEventSubscriber implements EventSubscriberInterface
             $pointCounter += count($gpxTrack->getPoints());
             $gpxStats = $gpxTrack->stats;
 
+            if (null === $gpxStats) {
+                continue;
+            }
+
             if ($gpxStats->distance) {
                 $totalDistance += $gpxStats->distance;
             }
 
-            if (null === $startedAt || $gpxStats->startedAt < $startedAt) {
+            // Ein <trk> ohne Zeitstempel darf weder Start noch Ende verdrängen.
+            if (null !== $gpxStats->startedAt && (null === $startedAt || $gpxStats->startedAt < $startedAt)) {
                 $startedAt = $gpxStats->startedAt;
             }
 
-            if (null === $finishedAt || $gpxStats->finishedAt > $finishedAt) {
+            if (null !== $gpxStats->finishedAt && (null === $finishedAt || $gpxStats->finishedAt > $finishedAt)) {
                 $finishedAt = $gpxStats->finishedAt;
             }
         }
