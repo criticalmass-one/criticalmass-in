@@ -24,6 +24,13 @@ class RideEstimateRepository extends ServiceEntityRepository
 
         $builder
             ->select('e')
+            // Tour samt Stadt und Benutzer liest jedes Timeline-Item
+            ->leftJoin('e.ride', 'r')
+            ->addSelect('r')
+            ->leftJoin('r.city', 'c')
+            ->addSelect('c')
+            ->leftJoin('e.user', 'u')
+            ->addSelect('u')
             ->where($builder->expr()->isNull('e.track'))
             ->andWhere($builder->expr()->isNull('e.estimatedDistance'))
             ->andWhere($builder->expr()->isNull('e.estimatedDuration'))
@@ -55,9 +62,49 @@ class RideEstimateRepository extends ServiceEntityRepository
         return $result;
     }
 
-    public function findByUserAndRide(User $user, Ride $ride): ?RideEstimate
+    /** @return list<RideEstimate> */
+    public function findEstimatesByRide(Ride $ride): array
     {
-        return $this->findOneBy(['user' => $user, 'ride' => $ride]);
+        $builder = $this->createQueryBuilder('e');
+
+        // user gleich mitladen, die Schaetzungsliste zeigt den Benutzernamen; LEFT, weil anonyme Schaetzungen keinen haben
+        $builder
+            ->select('e', 'u')
+            ->leftJoin('e.user', 'u')
+            ->where($builder->expr()->eq('e.ride', ':ride'))
+            ->andWhere($builder->expr()->isNotNull('e.estimatedParticipants'))
+            ->setParameter('ride', $ride)
+            ->addOrderBy('e.createdAt', 'DESC');
+
+        return $builder->getQuery()->getResult();
+    }
+
+    /**
+     * Liefert die eigene Teilnehmerschaetzung eines Benutzers fuer eine Tour.
+     *
+     * Schaetzungen aus Tracks (track, estimatedDistance, estimatedDuration) gehoeren
+     * demselben Benutzer und derselben Tour, sind aber keine Teilnehmerschaetzung und
+     * duerfen hier nie getroffen werden. Bei Altbestand mit mehreren Zeilen gewinnt
+     * die juengste.
+     */
+    public function findParticipantEstimateByUserAndRide(User $user, Ride $ride): ?RideEstimate
+    {
+        $builder = $this->createQueryBuilder('e');
+
+        $builder
+            ->where($builder->expr()->eq('e.ride', ':ride'))
+            ->andWhere($builder->expr()->eq('e.user', ':user'))
+            ->andWhere($builder->expr()->isNull('e.track'))
+            ->andWhere($builder->expr()->isNull('e.estimatedDistance'))
+            ->andWhere($builder->expr()->isNull('e.estimatedDuration'))
+            ->andWhere($builder->expr()->isNotNull('e.estimatedParticipants'))
+            ->setParameter('ride', $ride)
+            ->setParameter('user', $user)
+            ->addOrderBy('e.createdAt', 'DESC')
+            ->addOrderBy('e.id', 'DESC')
+            ->setMaxResults(1);
+
+        return $builder->getQuery()->getOneOrNullResult();
     }
 
     public function findByRideAndParticipants(Ride $ride, int $estimatedParticipants): ?RideEstimate

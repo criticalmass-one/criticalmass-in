@@ -7,8 +7,6 @@ use App\Entity\CityCycle;
 use App\Entity\Ride;
 use App\Form\Type\ExecuteCityCycleType;
 use App\Model\RideGenerator\CycleExecutable;
-use Carbon\Carbon;
-use Carbon\CarbonInterval;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
 use Symfony\Component\HttpFoundation\Request;
@@ -32,36 +30,27 @@ class CityCycleExecuteController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
-    #[Route('/{citySlug}/cycles/{id}/execute', name: 'caldera_criticalmass_citycycle_execute', priority: 80)]
+    #[Route('/{citySlug}/cycles/{id}/execute', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_citycycle_execute', priority: 80)]
     public function executeAction(
         Request $request,
         CityCycle $cityCycle,
         SerializerInterface $serializer
     ): Response {
-        $dateTime = new Carbon();
-        $sixMonthInterval = new CarbonInterval('P6M');
+        $now = new \DateTime();
 
         $executeable = new CycleExecutable();
         $executeable
             ->setCityCycle($cityCycle)
-            ->setFromDate($dateTime->startOfMonth())
-            ->setUntilDate((clone $dateTime)->add($sixMonthInterval)->endOfMonth());
+            ->setCitySlug($cityCycle->getCity()->getMainSlug()->getSlug())
+            ->setFromDate((clone $now)->modify('first day of this month')->setTime(0, 0))
+            ->setUntilDate((clone $now)->modify('+6 months')->modify('last day of this month')->setTime(23, 59, 59));
 
         $form = $this->createForm(ExecuteCityCycleType::class, $executeable);
         $form->add('submit', SubmitType::class);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $json = $serializer->serialize($executeable, 'json');
-
-            $response = $this->httpClient->request('POST', $this->rideGeneratorBaseUrl . '/api/preview', [
-                'headers' => ['Content-Type' => 'application/json'],
-                'body' => $json,
-            ]);
-
-            $rideList = $serializer->deserialize($response->getContent(), Ride::class.'[]', 'json', [
-                'groups' => ['api-write'],
-            ]);
+            $rideList = $this->fetchRidePreview($executeable, $serializer);
 
             return $this->render('CityCycle/execute_preview.html.twig', [
                 'cityCycle' => $cityCycle,
@@ -79,7 +68,7 @@ class CityCycleExecuteController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
-    #[Route('/{citySlug}/cycles/{id}/execute-persist', name: 'caldera_criticalmass_citycycle_execute_persist', priority: 80)]
+    #[Route('/{citySlug}/cycles/{id}/execute-persist', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_citycycle_execute_persist', priority: 80)]
     public function executePersistAction(
         Request $request,
         CityCycle $cityCycle,
@@ -98,18 +87,10 @@ class CityCycleExecuteController extends AbstractController
             $executeable
                 ->setFromDate((new \DateTime())->setTimestamp($request->request->getInt('fromDate')))
                 ->setUntilDate((new \DateTime())->setTimestamp((int) $request->request->get('untilDate')))
-                ->setCityCycle($cityCycle);
+                ->setCityCycle($cityCycle)
+                ->setCitySlug($cityCycle->getCity()->getMainSlug()->getSlug());
 
-            $json = $serializer->serialize($executeable, 'json');
-
-            $response = $this->httpClient->request('POST', $this->rideGeneratorBaseUrl . '/api/preview', [
-                'headers' => ['Content-Type' => 'application/json'],
-                'body' => $json,
-            ]);
-
-            $rideList = $serializer->deserialize($response->getContent(), Ride::class.'[]', 'json', [
-                'groups' => ['api-write'],
-            ]);
+            $rideList = $this->fetchRidePreview($executeable, $serializer);
 
             $em = $registry->getManager();
 
@@ -141,6 +122,20 @@ class CityCycleExecuteController extends AbstractController
         return $this->redirectToRoute('caldera_criticalmass_citycycle_execute', [
             'citySlug' => $cityCycle->getCity()->getMainSlug()->getSlug(),
             'id' => $cityCycle->getId(),
+        ]);
+    }
+
+    private function fetchRidePreview(CycleExecutable $executeable, SerializerInterface $serializer): array
+    {
+        $json = $serializer->serialize($executeable, 'json');
+
+        $response = $this->httpClient->request('POST', $this->rideGeneratorBaseUrl . '/api/preview', [
+            'headers' => ['Content-Type' => 'application/json'],
+            'body' => $json,
+        ]);
+
+        return $serializer->deserialize($response->getContent(), Ride::class.'[]', 'json', [
+            'groups' => ['api-write'],
         ]);
     }
 }

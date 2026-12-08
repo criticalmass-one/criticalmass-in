@@ -4,7 +4,6 @@
 {% block title %}{{ city.title }}{% endblock %}
 
 {% block breadcrumb %}
-    {{ breadcrumb.item('Städteliste', path('caldera_criticalmass_city_list')) }}
     {{ breadcrumb.active(city.city) }}
 {% endblock %}
 
@@ -146,6 +145,15 @@
             </div>
         {% endif %}
 
+        {% if city.isInactive %}
+            <div class="alert alert-warning border-0 d-flex align-items-center mb-4" role="alert" id="inactive-city-hint">
+                <i class="far fa-exclamation-triangle fa-lg me-3"></i>
+                <div>
+                    Aus {{ city.city }} ist seit einem halben Jahr keine Teilnahme, kein Foto, kein Track und kein Beitrag in sozialen Netzwerken mehr bei uns angekommen. Vielleicht fährt hier derzeit keine Critical Mass. Wenn du es besser weißt, freuen wir uns über aktuelle Fotos, Tracks oder eingetragene Termine.
+                </div>
+            </div>
+        {% endif %}
+
         <div class="row">
             {# Hauptinhalt #}
             <div class="col-lg-8">
@@ -179,6 +187,10 @@
                     </div>
                 {% endif %}
 
+                {% if statusPosts is not null %}
+                    {% include 'City/Includes/_statusPosts.html.twig' with { 'city': city, 'statusPosts': statusPosts } %}
+                {% endif %}
+
                 {# Fotos #}
                 {% if feature('photos') and photos|length > 0 %}
                     <div class="card border-0 shadow-sm mb-4">
@@ -197,7 +209,7 @@
                                 {% for photo in photos %}
                                     <div class="col-6 col-sm-4 col-md-3">
                                         <a href="{{ object_path(photo) }}" class="d-block">
-                                            <img class="img-fluid rounded"
+                                            <img loading="lazy" class="img-fluid rounded"
                                                  src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}"
                                                  alt="Foto aus {{ city.city }}"/>
                                         </a>

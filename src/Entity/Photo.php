@@ -11,23 +11,25 @@ use App\EntityInterface\CoordinateInterface;
 use App\EntityInterface\PhotoInterface;
 use App\EntityInterface\PostableInterface;
 use App\EntityInterface\RouteableInterface;
-use MalteHuebner\OrderedEntitiesBundle\Annotation as OE;
+use MalteHuebner\OrderedEntitiesBundle\Attribute as OE;
 use MalteHuebner\OrderedEntitiesBundle\OrderedEntityInterface;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
+use Jsor\Doctrine\PostGIS\Types\PostGISType;
 use MalteHuebner\DataQueryBundle\Attribute\EntityAttribute as DataQuery;
 use Symfony\Component\HttpFoundation\File\File;
-use Symfony\Component\Serializer\Annotation\Groups;
-use Symfony\Component\Serializer\Annotation\Ignore;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\Ignore;
 use Symfony\Component\Validator\Constraints as Assert;
-use Vich\UploaderBundle\Mapping\Annotation as Vich;
+use Vich\UploaderBundle\Mapping\Attribute as Vich;
 
 #[Vich\Uploadable]
 #[Routing\DefaultRoute(name: 'caldera_criticalmass_photo_show_ride')]
 #[ORM\Table(name: 'photo')]
 #[ORM\Entity(repositoryClass: 'App\Repository\PhotoRepository')]
 #[ORM\Index(fields: ['exifCreationDate'], name: 'photo_exif_creation_date_index')]
+#[ORM\Index(fields: ['coordinates'], name: 'photo_coordinates_gist', flags: ['spatial'])]
 class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableInterface, PostableInterface, OrderedEntityInterface, CoordinateInterface
 {
     #[Routing\RouteParameter(name: 'id')]
@@ -38,11 +40,12 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
     #[Groups(['ride-details', 'photo-details'])]
     protected ?int $id = null;
 
-    #[ORM\ManyToOne(targetEntity: 'User', inversedBy: 'photos')]
+    #[ORM\ManyToOne(targetEntity: 'User')]
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id')]
     #[Ignore]
     protected ?User $user = null;
 
+    #[OE\Identical]
     #[DataQuery\Queryable]
     #[Routing\RouteParameter(name: 'rideIdentifier')]
     #[ORM\ManyToOne(targetEntity: 'Ride', inversedBy: 'photos')]
@@ -68,23 +71,31 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-details', 'photo-details'])]
     protected ?float $longitude = null;
+    /**
+     * Dieselbe Stelle noch einmal, diesmal als Geometrie.
+     *
+     * Gefuehrt wird sie aus latitude und longitude, nicht umgekehrt: Die beiden
+     * Spalten haengen an der API-Ausgabe und an den Formularen. Der Gewinn
+     * liegt beim raeumlichen Index — eine Umkreissuche ueber ST_DWithin kann
+     * ihn nutzen, die Haversine-Formel ueber zwei Fliesskommaspalten nicht.
+     */
+    #[ORM\Column(type: PostGISType::GEOMETRY, nullable: true, options: ['geometry_type' => 'POINT', 'srid' => 4326])]
+    #[Ignore]
+    protected ?string $coordinates = null;
+
 
     #[DataQuery\Sortable]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['photo-details'])]
     protected ?string $description = null;
 
-    #[DataQuery\Sortable]
-    #[ORM\Column(type: 'integer')]
-    #[Groups(['photo-details'])]
-    protected int $views = 0;
-
-
+    #[OE\Boolean(value: true)]
     #[DataQuery\DefaultBooleanValue(alias: 'isEnabled', value: true)]
     #[ORM\Column(type: 'boolean')]
     #[Ignore]
     protected bool $enabled = true;
 
+    #[OE\Boolean(value: false)]
     #[DataQuery\DefaultBooleanValue(alias: 'isDeleted', value: false)]
     #[ORM\Column(type: 'boolean')]
     #[Ignore]
@@ -167,6 +178,7 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
     #[Groups(['photo-details'])]
     protected ?string $exifCamera = null;
 
+    #[OE\Order(direction: 'ASC')]
     #[DataQuery\DateTimeQueryable(format: 'strict_date_hour_minute_second', pattern: 'Y-m-d\TH:i:s')]
     #[DataQuery\Sortable]
     #[ORM\Column(type: 'datetime')]
@@ -212,18 +224,6 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
         return $this;
     }
 
-    public function getViews(): int
-    {
-        return $this->views;
-    }
-
-    public function setViews(int $views): Photo
-    {
-        $this->views = $views;
-
-        return $this;
-    }
-
     public function isDeleted(): bool
     {
         return $this->deleted;
@@ -244,6 +244,7 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
     public function setLatitude(?float $latitude = null): CoordinateInterface
     {
         $this->latitude = $latitude;
+        $this->punktNachfuehren();
 
         return $this;
     }
@@ -253,9 +254,37 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
         return $this->longitude;
     }
 
+    public function getCoordinates(): ?string
+    {
+        return $this->coordinates;
+    }
+
+    /**
+     * Haelt die Geometrie an den beiden Fliesskommaspalten nach.
+     *
+     * In WKT steht die Laenge vor der Breite — anders herum als in jeder
+     * Beschriftung dieser Anwendung, und eine beliebte Fehlerquelle.
+     *
+     * Null und exakt 0 gelten als "keine Angabe": Der Punkt 0,0 liegt im Golf
+     * von Guinea, und der Bestand nutzt ihn seit jeher als Platzhalter — bei
+     * den Fotos betrifft das 18 Zeilen.
+     */
+    private function punktNachfuehren(): void
+    {
+        if (null === $this->latitude || null === $this->longitude
+            || 0.0 === $this->latitude || 0.0 === $this->longitude) {
+            $this->coordinates = null;
+
+            return;
+        }
+
+        $this->coordinates = sprintf('SRID=4326;POINT(%.8F %.8F)', $this->longitude, $this->latitude);
+    }
+
     public function setLongitude(?float $longitude = null): CoordinateInterface
     {
         $this->longitude = $longitude;
+        $this->punktNachfuehren();
 
         return $this;
     }
@@ -272,12 +301,16 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
         return $this;
     }
 
-    public function getUser(): User
+    /**
+     * Der Hochladende darf fehlen — die Spalte war seit jeher nullbar, nur
+     * Getter und Setter waren strenger als sie.
+     */
+    public function getUser(): ?User
     {
         return $this->user;
     }
 
-    public function setUser(User $user): Photo
+    public function setUser(?User $user): Photo
     {
         $this->user = $user;
 

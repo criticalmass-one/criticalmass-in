@@ -7,15 +7,14 @@ use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
 use MalteHuebner\DataQueryBundle\RequestParameterList\RequestParameterList;
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
-use App\Entity\User;
 use App\Event\RideEstimate\RideEstimateCreatedEvent;
+use App\Event\RideEstimate\RideEstimateDeletedEvent;
 use App\Event\RideEstimate\RideEstimateUpdatedEvent;
 use App\Model\CreateEstimateModel;
 use App\Repository\RideEstimateRepository;
 use App\Serializer\CriticalSerializerInterface;
 use OpenApi\Attributes as OA;
-use Symfony\Bundle\SecurityBundle\Security;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
@@ -27,8 +26,6 @@ class EstimateController extends BaseController
         CriticalSerializerInterface $serializer,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly DataQueryManagerInterface $dataQueryManager,
-        private readonly RideEstimateRepository $rideEstimateRepository,
-        private readonly Security $security,
         ManagerRegistry $managerRegistry,
     )
     {
@@ -63,7 +60,7 @@ class EstimateController extends BaseController
         /** @var CreateEstimateModel $estimateModel */
         $estimateModel = $this->deserializeRequest($request, CreateEstimateModel::class);
 
-        [$rideEstimation, $isUpdate] = $this->createOrUpdateRideEstimate($estimateModel);
+        $rideEstimation = $this->createRideEstimate($estimateModel);
 
         if (!$rideEstimation) {
             throw new BadRequestHttpException();
@@ -72,11 +69,7 @@ class EstimateController extends BaseController
         $this->managerRegistry->getManager()->persist($rideEstimation);
         $this->managerRegistry->getManager()->flush();
 
-        if ($isUpdate) {
-            $this->eventDispatcher->dispatch(new RideEstimateUpdatedEvent($rideEstimation), RideEstimateUpdatedEvent::NAME);
-        } else {
-            $this->eventDispatcher->dispatch(new RideEstimateCreatedEvent($rideEstimation), RideEstimateCreatedEvent::NAME);
-        }
+        $this->eventDispatcher->dispatch(new RideEstimateCreatedEvent($rideEstimation), RideEstimateCreatedEvent::NAME);
 
         return $this->createStandardResponse($rideEstimation);
     }
@@ -114,7 +107,7 @@ class EstimateController extends BaseController
         /** @var CreateEstimateModel $estimateModel */
         $estimateModel = $this->deserializeRequest($request, CreateEstimateModel::class);
 
-        [$rideEstimation, $isUpdate] = $this->createOrUpdateRideEstimate($estimateModel, $ride);
+        $rideEstimation = $this->createRideEstimate($estimateModel, $ride);
 
         if (!$rideEstimation) {
             throw new BadRequestHttpException();
@@ -123,19 +116,110 @@ class EstimateController extends BaseController
         $this->managerRegistry->getManager()->persist($rideEstimation);
         $this->managerRegistry->getManager()->flush();
 
-        if ($isUpdate) {
-            $this->eventDispatcher->dispatch(new RideEstimateUpdatedEvent($rideEstimation), RideEstimateUpdatedEvent::NAME);
-        } else {
-            $this->eventDispatcher->dispatch(new RideEstimateCreatedEvent($rideEstimation), RideEstimateCreatedEvent::NAME);
-        }
+        $this->eventDispatcher->dispatch(new RideEstimateCreatedEvent($rideEstimation), RideEstimateCreatedEvent::NAME);
 
         return $this->createStandardResponse($rideEstimation);
     }
 
     /**
-     * @return array{0: ?RideEstimate, 1: bool}
+     * Lists all participant estimates of a ride, including their ids.
      */
-    protected function createOrUpdateRideEstimate(CreateEstimateModel $model, ?Ride $ride = null): array
+    #[Route(path: '/api/{citySlug}/{rideIdentifier}/estimates', name: 'caldera_criticalmass_rest_estimate_list', methods: ['GET'], priority: 190)]
+    #[OA\Tag(name: 'Estimate')]
+    #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the ride\'s city', required: true, schema: new OA\Schema(type: 'string'))]
+    #[OA\Parameter(name: 'rideIdentifier', in: 'path', description: 'Identifier of the ride', required: true, schema: new OA\Schema(type: 'string'))]
+    #[OA\Response(response: 200, description: 'Returned when successful')]
+    public function listRideEstimatesAction(Ride $ride, RideEstimateRepository $repository): JsonResponse
+    {
+        $estimates = [];
+
+        foreach ($repository->findEstimatesByRide($ride) as $estimate) {
+            $estimates[] = [
+                'id' => $estimate->getId(),
+                'estimation' => $estimate->getEstimatedParticipants(),
+                'latitude' => $estimate->getLatitude(),
+                'longitude' => $estimate->getLongitude(),
+                'dateTime' => $estimate->getDateTime()->format(\DateTimeInterface::ATOM),
+                'source' => $estimate->getSource(),
+                'user' => $estimate->getUser()?->getUsername(),
+            ];
+        }
+
+        return new JsonResponse(['estimates' => $estimates]);
+    }
+
+    /**
+     * Updates an existing participant estimate identified by its id.
+     */
+    #[Route(path: '/api/estimate/{id}', name: 'caldera_criticalmass_rest_estimate_update', methods: ['POST'], priority: 200, requirements: ['id' => '\d+'])]
+    #[OA\Tag(name: 'Estimate')]
+    #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the estimate to update', required: true, schema: new OA\Schema(type: 'integer'))]
+    #[OA\RequestBody(description: 'JSON representation of the estimate data', required: true, content: new OA\JsonContent(type: 'object'))]
+    #[OA\Response(response: 200, description: 'Returned when successful')]
+    #[OA\Response(response: 400, description: 'Returned when the submitted data is invalid')]
+    public function updateRideEstimateAction(Request $request, RideEstimate $rideEstimate): JsonResponse
+    {
+        $payload = json_decode($request->getContent(), true);
+
+        if (!is_array($payload)) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['body' => 'A JSON object is required.']);
+        }
+
+        if (array_key_exists('estimation', $payload)) {
+            if (!is_numeric($payload['estimation']) || (int) $payload['estimation'] < 0) {
+                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['estimation' => 'estimation must be a non-negative number.']);
+            }
+            $rideEstimate->setEstimatedParticipants((int) $payload['estimation']);
+        }
+
+        if (array_key_exists('latitude', $payload)) {
+            $rideEstimate->setLatitude(null === $payload['latitude'] ? null : (float) $payload['latitude']);
+        }
+
+        if (array_key_exists('longitude', $payload)) {
+            $rideEstimate->setLongitude(null === $payload['longitude'] ? null : (float) $payload['longitude']);
+        }
+
+        if (array_key_exists('date_time', $payload)) {
+            try {
+                $rideEstimate->setDateTime(new \DateTime((string) $payload['date_time']));
+            } catch (\Exception) {
+                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['date_time' => 'date_time is not a valid datetime.']);
+            }
+        }
+
+        if (array_key_exists('source', $payload)) {
+            $rideEstimate->setSource(null === $payload['source'] ? null : (string) $payload['source']);
+        }
+
+        $this->managerRegistry->getManager()->flush();
+
+        $this->eventDispatcher->dispatch(new RideEstimateUpdatedEvent($rideEstimate), RideEstimateUpdatedEvent::NAME);
+
+        return $this->createStandardResponse($rideEstimate);
+    }
+
+    /**
+     * Deletes a participant estimate identified by its id.
+     */
+    #[Route(path: '/api/estimate/{id}', name: 'caldera_criticalmass_rest_estimate_delete', methods: ['DELETE'], priority: 200, requirements: ['id' => '\d+'])]
+    #[OA\Tag(name: 'Estimate')]
+    #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the estimate to delete', required: true, schema: new OA\Schema(type: 'integer'))]
+    #[OA\Response(response: 200, description: 'Returned when successful')]
+    public function deleteRideEstimateAction(RideEstimate $rideEstimate): JsonResponse
+    {
+        $id = $rideEstimate->getId();
+
+        $manager = $this->managerRegistry->getManager();
+        $manager->remove($rideEstimate);
+        $manager->flush();
+
+        $this->eventDispatcher->dispatch(new RideEstimateDeletedEvent($rideEstimate), RideEstimateDeletedEvent::NAME);
+
+        return new JsonResponse(['status' => 'ok', 'deletedId' => $id]);
+    }
+
+    protected function createRideEstimate(CreateEstimateModel $model, ?Ride $ride = null): ?RideEstimate
     {
         if (!$model->getDateTime()) {
             $model->setDateTime(new \DateTime());
@@ -145,37 +229,21 @@ class EstimateController extends BaseController
             $ride = $this->findNearestRide($model);
 
             if (!$ride) {
-                return [null, false];
+                return null;
             }
         }
 
-        $isUpdate = false;
-        $estimate = null;
-        $user = $this->security->getUser();
-
-        if ($user instanceof User) {
-            $estimate = $this->rideEstimateRepository->findByUserAndRide($user, $ride);
-        }
-
-        if ($estimate) {
-            $isUpdate = true;
-        } else {
-            $estimate = new RideEstimate();
-            $estimate->setRide($ride);
-
-            if ($user instanceof User) {
-                $estimate->setUser($user);
-            }
-        }
+        $estimate = new RideEstimate();
 
         $estimate
             ->setEstimatedParticipants($model->getEstimation())
             ->setLatitude($model->getLatitude())
             ->setLongitude($model->getLongitude())
             ->setDateTime($model->getDateTime())
-            ->setSource($model->getSource());
+            ->setSource($model->getSource())
+            ->setRide($ride);
 
-        return [$estimate, $isUpdate];
+        return $estimate;
     }
 
     protected function findNearestRide(CreateEstimateModel $model): ?Ride
