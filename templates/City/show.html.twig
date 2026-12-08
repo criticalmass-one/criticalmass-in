@@ -187,6 +187,10 @@
                     </div>
                 {% endif %}
 
+                {% if statusPosts is not null %}
+                    {% include 'City/Includes/_statusPosts.html.twig' with { 'city': city, 'statusPosts': statusPosts } %}
+                {% endif %}
+
                 {# Fotos #}
                 {% if feature('photos') and photos|length > 0 %}
                     <div class="card border-0 shadow-sm mb-4">
@@ -205,7 +209,7 @@
                                 {% for photo in photos %}
                                     <div class="col-6 col-sm-4 col-md-3">
                                         <a href="{{ object_path(photo) }}" class="d-block">
-                                            <img class="img-fluid rounded"
+                                            <img loading="lazy" class="img-fluid rounded"
                                                  src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}"
                                                  alt="Foto aus {{ city.city }}"/>
                                         </a>

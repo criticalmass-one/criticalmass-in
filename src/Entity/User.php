@@ -11,8 +11,8 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\Security\Core\User\LegacyPasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
-use Symfony\Component\Serializer\Annotation\Groups;
-use Symfony\Component\Serializer\Annotation\Ignore;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\Ignore;
 use Symfony\Component\Validator\Constraints as Assert;
 use Vich\UploaderBundle\Mapping\Attribute as Vich;
 
@@ -153,6 +153,15 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
     #[Ignore]
     private Collection $trackImportCandidates;
 
+    /**
+     * Stabile Kennung für WebAuthn. Bewusst nicht die E-Mail-Adresse: die lässt sich im
+     * Profil jederzeit ändern, und mit ihr als User-Handle wären danach alle Passkeys
+     * dieses Kontos unbrauchbar.
+     */
+    #[ORM\Column(type: 'string', length: 36, unique: true, nullable: true)]
+    #[Ignore]
+    private ?string $webauthnUserHandle = null;
+
     public function __construct()
     {
         $this->colorRed = random_int(0, 255);
@@ -224,15 +233,6 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
     public function hasRole(string $role): bool
     {
         return in_array($role, $this->roles);
-    }
-
-    /**
-     * @see UserInterface
-     */
-    public function eraseCredentials(): void
-    {
-        // If you store any temporary, sensitive data on the user, clear it here
-        // $this->plainPassword = null;
     }
 
     public function getColorRed(): int
@@ -640,6 +640,19 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
     public function setEnabled(bool $enabled): self
     {
         $this->enabled = $enabled;
+
+        return $this;
+    }
+
+    #[Ignore]
+    public function getWebauthnUserHandle(): ?string
+    {
+        return $this->webauthnUserHandle;
+    }
+
+    public function setWebauthnUserHandle(?string $webauthnUserHandle): self
+    {
+        $this->webauthnUserHandle = $webauthnUserHandle;
 
         return $this;
     }
