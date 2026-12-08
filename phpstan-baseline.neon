@@ -553,12 +553,6 @@ parameters:
 			path: src/Controller/Ride/RideController.php
 
 		-
-			message: '#^Parameter \#1 \$user of method App\\Entity\\RideEstimate\:\:setUser\(\) expects App\\Entity\\User\|null, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: src/Controller/Ride/RideEstimateController.php
-
-		-
 			message: '#^Call to an undefined method Symfony\\Component\\HttpFoundation\\Session\\SessionInterface\:\:getFlashBag\(\)\.$#'
 			identifier: method.notFound
 			count: 3
