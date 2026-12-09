@@ -2,7 +2,7 @@ import { Controller } from '@hotwired/stimulus';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-import maplibregl from 'maplibre-gl';
+import { setWorkerUrl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@maplibre/maplibre-gl-leaflet';
 
@@ -11,6 +11,14 @@ import iconUrl from 'leaflet/dist/images/marker-icon.png';
 import shadowUrl from 'leaflet/dist/images/marker-shadow.png';
 
 L.Icon.Default.mergeOptions({ iconRetinaUrl, iconUrl, shadowUrl });
+
+// MapLibre GL 6 sucht seinen Web-Worker neben der eigenen Moduldatei
+// (import.meta.url). Im webpack-Buendel steht dort der Pfad auf dem Build-
+// Rechner (file:///…), MapLibre macht daraus eine leere Adresse, und der
+// Browser laedt statt des Workers die HTML-Seite: keine Karte, nur grau.
+// Deshalb die Adresse ausdruecklich setzen; webpack legt die Datei dafuer
+// als eigenes Asset nach public/build (Endung .js, siehe webpack.config.js).
+setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href);
 
 // Erst holen, wenn wirklich eine Karte im Dokument steht. Ohne diese Zeile
 // landet die gesamte Kartenmaschine im Startbuendel und wird auf JEDER Seite
