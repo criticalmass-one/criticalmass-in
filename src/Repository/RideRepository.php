@@ -24,6 +24,30 @@ class RideRepository extends ServiceEntityRepository
     }
 
     /**
+     * Die nächsten aktiven Touren einer Stadt, für Terminbild und Widget.
+     * Abgesagte (deaktivierte) Touren fehlen bewusst.
+     *
+     * @return list<Ride>
+     */
+    public function findUpcomingEnabledRidesForCity(City $city, int $limit): array
+    {
+        $dateTime = \DateTime::createFromFormat('U', (string) time());
+
+        return $this->createQueryBuilder('r')
+            ->where('r.city = :city')
+            ->andWhere('r.dateTime >= :dateTime')
+            ->andWhere('r.enabled = :enabled')
+            ->setParameter('city', $city)
+            ->setParameter('dateTime', $dateTime)
+            ->setParameter('enabled', true)
+            ->addOrderBy('r.dateTime', 'ASC')
+            ->addOrderBy('r.id', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
      * Fruehester Startzeitpunkt, ab dem eine Tour noch als "aktuell" gilt:
      * jetzt minus CURRENT_RIDE_GRACE_HOURS. Gilt fuer findCurrentRideForCity()
      * und findCurrentRidesIndexedByCityId() gleichermassen.
