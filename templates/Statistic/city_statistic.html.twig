@@ -34,6 +34,24 @@
             </div>
         </div>
 
+        {% if reviewYears is not empty %}
+            <div class="card border-0 shadow-sm mb-4" id="year-review-links">
+                <div class="card-body d-flex flex-wrap align-items-center gap-2">
+                    <span class="me-2"><i class="far fa-calendar-star text-primary me-2"></i>Jahresrückblick</span>
+                    {% for year in reviewYears|reverse %}
+                        <a class="btn btn-outline-primary btn-sm" href="{{ path('caldera_criticalmass_city_year_review', { citySlug: city.mainSlugString, year: year }) }}">{{ year }}</a>
+                    {% endfor %}
+                    <a class="btn btn-primary btn-sm ms-md-auto" id="route-overlay-link" href="{{ path('caldera_criticalmass_city_route_overlay', { citySlug: city.mainSlugString }) }}">
+                        <i class="far fa-route me-1"></i>Routen auf der Karte
+                    </a>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if monthGrid is not empty %}
+            {{ include('Statistic/_month_grid.html.twig') }}
+        {% endif %}
+
         {# Chart Card #}
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-header bg-white border-bottom">
@@ -53,6 +71,7 @@
                     {% for ride in rides %}
                         <span class="d-none" data-statistic-city-chart-target="rideData"
                               data-ride-datetime="{{ ride.dateTime ? ride.dateTime|date('Y-m-d') : '' }}"
+                              data-ride-type="{{ ride.rideType ? ride.rideType.value : 'CRITICAL_MASS' }}"
                               data-estimated-participants="{{ ride.estimatedParticipants|default(0) }}"
                               data-estimated-duration="{{ ride.estimatedDuration|default(0) }}"
                               data-estimated-distance="{{ ride.estimatedDistance|default(0) }}"></span>

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>{{ city.title ?: 'Critical Mass ' ~ city.city }}</title>
+    <style>
+        body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 15px; color: #212529; background: #fff; }
+        .cm-widget { border: 1px solid #dee2e6; border-radius: 6px; overflow: hidden; }
+        .cm-widget__head { background: #337ab7; color: #fff; padding: 10px 14px; font-weight: 700; }
+        .cm-widget__head a { color: inherit; text-decoration: none; }
+        .cm-widget ul { list-style: none; margin: 0; padding: 0; }
+        .cm-widget li { padding: 10px 14px; border-top: 1px solid #dee2e6; }
+        .cm-widget li:first-child { border-top: 0; }
+        .cm-widget li a { color: #212529; text-decoration: none; display: block; }
+        .cm-widget__date { font-weight: 700; }
+        .cm-widget__place { color: #6c757d; }
+        .cm-widget__empty { padding: 10px 14px; color: #6c757d; }
+        .cm-widget__foot { padding: 6px 14px; font-size: 12px; text-align: right; border-top: 1px solid #dee2e6; }
+        .cm-widget__foot a { color: #337ab7; text-decoration: none; }
+    </style>
+</head>
+<body>
+<div class="cm-widget">
+    <div class="cm-widget__head">
+        <a href="{{ object_path(city) }}" target="_blank" rel="noopener">{{ city.title ?: 'Critical Mass ' ~ city.city }}</a>
+    </div>
+
+    {% if rides is empty %}
+        <div class="cm-widget__empty">Derzeit kein Termin</div>
+    {% else %}
+        <ul>
+            {% for ride in rides %}
+                <li>
+                    <a href="{{ object_path(ride) }}" target="_blank" rel="noopener">
+                        <span class="cm-widget__date">{{ ride.dateTime|format_datetime(pattern='EEEE, d. MMMM', locale='de', timezone=city.timezone) }}, {{ ride.dateTime|date('H:i', city.timezone) }} Uhr</span>
+                        {% if ride.location %}
+                            <br><span class="cm-widget__place">{{ ride.location }}</span>
+                        {% endif %}
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <div class="cm-widget__foot">
+        <a href="{{ object_path(city) }}" target="_blank" rel="noopener">criticalmass.in</a>
+    </div>
+</div>
+</body>
+</html>

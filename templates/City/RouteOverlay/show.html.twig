@@ -1,0 +1,42 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% block title %}Routen in {{ city.city }}{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item(city.city, object_path(city)) }}
+    {{ breadcrumb.active('Routen') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container">
+        {{ include('City/Includes/_tabs.html.twig', { tab: 'statistic' }) }}
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white border-bottom">
+                {{ form_start(form, { attr: { class: 'row g-2 align-items-end', id: 'route-overlay-filter', 'data-controller': 'auto-submit' } }) }}
+                    <div class="col-auto">
+                        {{ form_row(form.jahr, { attr: { class: 'form-select form-select-sm', 'data-action': 'change->auto-submit#submit' }, label_attr: { class: 'small text-muted mb-0' } }) }}
+                    </div>
+                    <div class="col-auto">
+                        {{ form_row(form.quelle, { attr: { class: 'form-select form-select-sm', 'data-action': 'change->auto-submit#submit' }, label_attr: { class: 'small text-muted mb-0' } }) }}
+                    </div>
+                    <div class="col-auto ms-auto small" id="route-overlay-legend">
+                        <span class="me-3"><span class="d-inline-block align-middle me-1" style="width: 1.5rem; height: 3px; background: #337ab7;"></span>Tracks</span>
+                        <span><span class="d-inline-block align-middle me-1" style="width: 1.5rem; height: 3px; background: #d63384;"></span>Critical Maps</span>
+                    </div>
+                    <noscript><div class="col-auto"><button type="submit" class="btn btn-primary btn-sm">Anzeigen</button></div></noscript>
+                {{ form_end(form) }}
+            </div>
+            <div class="card-body p-0">
+                <div id="route-overlay-map"
+                     style="height: 70vh; min-height: 420px;"
+                     data-controller="map--route-overlay-map"
+                     data-map--route-overlay-map-url-value="{{ dataUrl }}"
+                     data-map--route-overlay-map-center-latitude-value="{{ city.latitude }}"
+                     data-map--route-overlay-map-center-longitude-value="{{ city.longitude }}"
+                     data-map--route-overlay-map-zoom-value="12"></div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
