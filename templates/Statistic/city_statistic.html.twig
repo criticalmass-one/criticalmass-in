@@ -45,6 +45,10 @@
             </div>
         {% endif %}
 
+        {% if monthGrid is not empty %}
+            {{ include('Statistic/_month_grid.html.twig') }}
+        {% endif %}
+
         {# Chart Card #}
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-header bg-white border-bottom">
