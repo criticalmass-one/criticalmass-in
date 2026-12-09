@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
+use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -76,6 +77,34 @@ class RideEstimateRepository extends ServiceEntityRepository
             ->addOrderBy('e.createdAt', 'DESC');
 
         return $builder->getQuery()->getResult();
+    }
+
+    /**
+     * Liefert die eigene Teilnehmerschaetzung eines Benutzers fuer eine Tour.
+     *
+     * Schaetzungen aus Tracks (track, estimatedDistance, estimatedDuration) gehoeren
+     * demselben Benutzer und derselben Tour, sind aber keine Teilnehmerschaetzung und
+     * duerfen hier nie getroffen werden. Bei Altbestand mit mehreren Zeilen gewinnt
+     * die juengste.
+     */
+    public function findParticipantEstimateByUserAndRide(User $user, Ride $ride): ?RideEstimate
+    {
+        $builder = $this->createQueryBuilder('e');
+
+        $builder
+            ->where($builder->expr()->eq('e.ride', ':ride'))
+            ->andWhere($builder->expr()->eq('e.user', ':user'))
+            ->andWhere($builder->expr()->isNull('e.track'))
+            ->andWhere($builder->expr()->isNull('e.estimatedDistance'))
+            ->andWhere($builder->expr()->isNull('e.estimatedDuration'))
+            ->andWhere($builder->expr()->isNotNull('e.estimatedParticipants'))
+            ->setParameter('ride', $ride)
+            ->setParameter('user', $user)
+            ->addOrderBy('e.createdAt', 'DESC')
+            ->addOrderBy('e.id', 'DESC')
+            ->setMaxResults(1);
+
+        return $builder->getQuery()->getOneOrNullResult();
     }
 
     public function findByRideAndParticipants(Ride $ride, int $estimatedParticipants): ?RideEstimate
