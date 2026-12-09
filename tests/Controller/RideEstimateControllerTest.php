@@ -3,6 +3,10 @@
 namespace Tests\Controller;
 
 use App\Entity\Ride;
+use App\Entity\RideEstimate;
+use App\Entity\Track;
+use App\Entity\User;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
 class RideEstimateControllerTest extends AbstractControllerTestCase
 {
@@ -49,5 +53,110 @@ class RideEstimateControllerTest extends AbstractControllerTestCase
         $client->request('POST', $this->buildRideUrl($ride) . '/addestimate');
 
         $this->assertEquals(302, $client->getResponse()->getStatusCode());
+    }
+
+    /** @return list<RideEstimate> */
+    private function findParticipantEstimates(Ride $ride, User $user): array
+    {
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $em->clear();
+
+        return $em->getRepository(RideEstimate::class)
+            ->createQueryBuilder('e')
+            ->where('e.ride = :ride')
+            ->andWhere('e.user = :user')
+            ->andWhere('e.track IS NULL')
+            ->andWhere('e.estimatedDistance IS NULL')
+            ->andWhere('e.estimatedDuration IS NULL')
+            ->andWhere('e.estimatedParticipants IS NOT NULL')
+            ->setParameter('ride', $ride->getId())
+            ->setParameter('user', $user->getId())
+            ->getQuery()
+            ->getResult();
+    }
+
+    private function submitEstimate(KernelBrowser $client, Ride $ride, int $participants, string $route = 'anonymousestimate'): void
+    {
+        $crawler = $client->request('GET', $this->buildRideUrl($ride) . '/anonymousestimate');
+        $this->assertEquals(200, $client->getResponse()->getStatusCode());
+
+        $form = $crawler->filter('form[name="ride_estimate"]')->form();
+        $values = $form->getPhpValues();
+        $values['ride_estimate']['estimatedParticipants'] = (string) $participants;
+
+        $client->request('POST', $this->buildRideUrl($ride) . '/' . $route, $values);
+
+        $this->assertEquals(302, $client->getResponse()->getStatusCode());
+    }
+
+    public function testRepeatedEstimateUpdatesExistingEstimate(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $ride = $this->getFirstRideForCity('hamburg');
+        $this->assertNotNull($ride, 'Hamburg ride fixture should exist');
+        $user = $this->getUser('testuser@criticalmass.in');
+
+        $before = count($this->findParticipantEstimates($ride, $user));
+
+        $this->submitEstimate($client, $ride, 1234, 'addestimate');
+        $this->submitEstimate($client, $ride, 2345, 'anonymousestimate');
+        $this->submitEstimate($client, $ride, 3456, 'addestimate');
+
+        $estimates = $this->findParticipantEstimates($ride, $user);
+
+        $this->assertCount(max($before, 1), $estimates);
+
+        $values = array_map(static fn (RideEstimate $estimate): ?int => $estimate->getEstimatedParticipants(), $estimates);
+        $this->assertContains(3456, $values);
+        $this->assertNotContains(1234, $values);
+        $this->assertNotContains(2345, $values);
+    }
+
+    public function testEstimateDoesNotOverwriteTrackEstimate(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'cyclist@criticalmass.in');
+
+        $em = static::getContainer()->get('doctrine')->getManager();
+
+        $ride = $this->getFirstRideForCity('berlin');
+        $this->assertNotNull($ride, 'Berlin ride fixture should exist');
+        $user = $this->getUser('cyclist@criticalmass.in');
+
+        // OneToOne: nur ein Track ohne eigene Schaetzung darf eine neue bekommen
+        $track = $em->getRepository(Track::class)
+            ->createQueryBuilder('t')
+            ->leftJoin('t.rideEstimate', 're')
+            ->where('re.id IS NULL')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        $trackEstimate = (new RideEstimate())
+            ->setRide($em->getReference(Ride::class, $ride->getId()))
+            ->setUser($em->getReference(User::class, $user->getId()))
+            ->setTrack($track)
+            ->setEstimatedDistance(12.5)
+            ->setEstimatedDuration(1.5)
+            ->setSource('test');
+        $em->persist($trackEstimate);
+        $em->flush();
+        $trackEstimateId = $trackEstimate->getId();
+
+        $this->submitEstimate($client, $ride, 4321, 'addestimate');
+
+        $em->clear();
+        $reloadedTrackEstimate = $em->getRepository(RideEstimate::class)->find($trackEstimateId);
+        $this->assertNotNull($reloadedTrackEstimate);
+        $this->assertNull($reloadedTrackEstimate->getEstimatedParticipants());
+        $this->assertEquals(12.5, $reloadedTrackEstimate->getEstimatedDistance());
+
+        $values = array_map(
+            static fn (RideEstimate $estimate): ?int => $estimate->getEstimatedParticipants(),
+            $this->findParticipantEstimates($ride, $user)
+        );
+        $this->assertContains(4321, $values);
     }
 }
