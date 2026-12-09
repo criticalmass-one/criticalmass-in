@@ -82,10 +82,6 @@ class TrackGeneratePolylinesCommand extends Command
                     $skipped++;
                     continue;
                 }
-
-                foreach ($track->getTrackPolylines()->toArray() as $polyline) {
-                    $track->removeTrackPolyline($polyline);
-                }
             }
 
             try {
@@ -93,13 +89,19 @@ class TrackGeneratePolylinesCommand extends Command
                     $polylineString = $this->gpxService->generatePolylineAtResolution($track, $resolution);
                     $numPoints = (int) (count(\Polyline::Decode($polylineString)) / 2);
 
-                    $trackPolyline = new TrackPolyline();
+                    // Vorhandene Zeile ueberschreiben: Entfernen + neu Anlegen
+                    // kollidiert beim Flush am Unique-Key (track_id, resolution),
+                    // weil Doctrine die INSERTs vor den DELETEs ausfuehrt.
+                    $trackPolyline = $track->getPolylineByResolution($resolution);
+
+                    if (!$trackPolyline) {
+                        $trackPolyline = (new TrackPolyline())->setResolution($resolution);
+                        $track->addTrackPolyline($trackPolyline);
+                    }
+
                     $trackPolyline
-                        ->setResolution($resolution)
                         ->setPolyline($polylineString)
                         ->setNumPoints($numPoints);
-
-                    $track->addTrackPolyline($trackPolyline);
                 }
 
                 $processed++;
