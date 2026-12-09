@@ -37,7 +37,7 @@ class CityController extends AbstractController
     ): Response {
         return $this->render('City/ride_list.html.twig', [
             'city' => $city,
-            'rides' => $rideRepository->findRidesForCity($city),
+            'rides' => $rideRepository->findRidesForCity($city, onlyEnabled: true),
         ]);
     }
 

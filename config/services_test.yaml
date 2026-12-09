@@ -7,3 +7,17 @@ services:
     # aliases are prefixed with test. For example:
     #
     # test.App\Service\MyService: '@App\Service\MyService'
+
+    # Critical Maps nie echt ansprechen: Tests setzen Antworten über setResponseFactory().
+    test.criticalmaps_http_client:
+        class: Symfony\Component\HttpClient\MockHttpClient
+
+    test.criticalmaps_cache:
+        class: Symfony\Component\Cache\Adapter\ArrayAdapter
+
+    App\Criticalmass\CriticalMaps\CriticalMapsTraceClient:
+        autowire: true
+        arguments:
+            $httpClient: '@test.criticalmaps_http_client'
+            $cache: '@test.criticalmaps_cache'
+            $criticalMapsUrl: 'https://criticalmaps.test'

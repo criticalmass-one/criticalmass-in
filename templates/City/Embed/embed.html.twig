@@ -1,0 +1,69 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% block title %}{{ city.city }} einbinden{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item(city.city, object_path(city)) }}
+    {{ breadcrumb.active('Einbinden') }}
+{% endblock %}
+
+{% macro snippet(id, label, value) %}
+    <div class="mb-3" data-controller="clipboard">
+        <label class="form-label small text-muted mb-1" for="{{ id }}">{{ label }}</label>
+        <div class="input-group">
+            <textarea id="{{ id }}" class="form-control font-monospace small" rows="2" readonly data-clipboard-target="source">{{ value }}</textarea>
+            <button type="button" class="btn btn-outline-secondary" data-action="clipboard#copy" title="Kopieren" aria-label="Kopieren">
+                <i class="far fa-copy"></i>
+            </button>
+        </div>
+    </div>
+{% endmacro %}
+
+{% block content %}
+    {% set cityTitle = city.title ?: 'Critical Mass ' ~ city.city %}
+
+    <div class="container">
+        <div class="card border-0 shadow-sm mb-4" id="embed-banner">
+            <div class="card-header bg-white border-bottom">
+                <h5 class="card-title mb-0"><i class="far fa-image text-primary me-2"></i>Terminbild</h5>
+            </div>
+            <div class="card-body">
+                <img src="{{ bannerUrl }}" alt="{{ cityTitle }}" class="img-fluid mb-3 rounded" width="1200" height="400">
+
+                {{ _self.snippet('embed-banner-url', 'Bild-Adresse', bannerUrl) }}
+                {{ _self.snippet('embed-banner-html', 'HTML', '<a href="' ~ cityUrl ~ '"><img src="' ~ bannerUrl ~ '" alt="' ~ cityTitle ~ '" width="600" height="200"></a>') }}
+                {{ _self.snippet('embed-banner-markdown', 'Markdown', '[![' ~ cityTitle ~ '](' ~ bannerUrl ~ ')](' ~ cityUrl ~ ')') }}
+                {{ _self.snippet('embed-banner-bbcode', 'BB-Code', '[url=' ~ cityUrl ~ '][img]' ~ bannerUrl ~ '[/img][/url]') }}
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-lg-6">
+                <div class="card border-0 shadow-sm mb-4" id="embed-square">
+                    <div class="card-header bg-white border-bottom">
+                        <h5 class="card-title mb-0"><i class="far fa-square text-primary me-2"></i>Quadratisch</h5>
+                    </div>
+                    <div class="card-body">
+                        <img src="{{ squareUrl }}" alt="{{ cityTitle }}" class="img-fluid mb-3 rounded" width="1080" height="1080">
+
+                        {{ _self.snippet('embed-square-url', 'Bild-Adresse', squareUrl) }}
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="card border-0 shadow-sm mb-4" id="embed-widget">
+                    <div class="card-header bg-white border-bottom">
+                        <h5 class="card-title mb-0"><i class="far fa-calendar-alt text-primary me-2"></i>Widget</h5>
+                    </div>
+                    <div class="card-body">
+                        <iframe src="{{ widgetUrl }}" title="{{ cityTitle }}" class="w-100 border-0 mb-3" style="height: 300px;" loading="lazy"></iframe>
+
+                        {{ _self.snippet('embed-widget-html', 'HTML', '<iframe src="' ~ widgetUrl ~ '" title="' ~ cityTitle ~ '" width="100%" height="300" style="border:0" loading="lazy"></iframe>') }}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

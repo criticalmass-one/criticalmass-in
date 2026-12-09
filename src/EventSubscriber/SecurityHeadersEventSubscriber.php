@@ -36,15 +36,24 @@ class SecurityHeadersEventSubscriber implements EventSubscriberInterface
     public function onResponse(ResponseEvent $event): void
     {
         $response = $event->getResponse();
+        // Routen mit `_embeddable` (Stadt-Widget) dürfen in fremde Seiten eingebettet werden.
+        $embeddable = $event->getRequest()->attributes->getBoolean('_embeddable');
 
-        $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
+        if ($embeddable) {
+            $response->headers->remove('X-Frame-Options');
+        } else {
+            $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
+        }
+
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
 
         if (!$response->headers->has('Content-Security-Policy-Report-Only')
             && !$response->headers->has('Content-Security-Policy')) {
-            $response->headers->set('Content-Security-Policy-Report-Only', self::CONTENT_SECURITY_POLICY);
+            $response->headers->set('Content-Security-Policy-Report-Only', $embeddable
+                ? str_replace("frame-ancestors 'self'", 'frame-ancestors *', self::CONTENT_SECURITY_POLICY)
+                : self::CONTENT_SECURITY_POLICY);
         }
 
         // HSTS nur über HTTPS senden (Browser ignorieren es sonst ohnehin).
