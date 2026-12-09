@@ -4,6 +4,7 @@ namespace App\Controller\Statistic;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\SeoPage\SeoPageInterface;
+use App\Criticalmass\YearReview\CityYearReviewBuilder;
 use App\Entity\City;
 use App\Entity\Region;
 use App\Entity\Ride;
@@ -22,6 +23,7 @@ class StatisticController extends AbstractController
     public function citystatisticAction(
         SeoPageInterface $seoPage,
         RideRepository $rideRepository,
+        CityYearReviewBuilder $yearReviewBuilder,
         City $city
     ): Response {
         $rides = $rideRepository->findRidesForCity($city);
@@ -31,9 +33,15 @@ class StatisticController extends AbstractController
             $city->getCity()
         ));
 
+        $currentYear = (int) (new \DateTimeImmutable('now', new \DateTimeZone($city->getTimezone() ?: 'Europe/Berlin')))->format('Y');
+
         return $this->render('Statistic/city_statistic.html.twig', [
             'city' => $city,
             'rides' => $rides,
+            'reviewYears' => array_values(array_filter(
+                $yearReviewBuilder->yearsWithRides($city),
+                static fn (int $year): bool => $year <= $currentYear,
+            )),
         ]);
     }
 
