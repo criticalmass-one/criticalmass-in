@@ -15,7 +15,7 @@ use phpGPX\Models\Track as GpxTrack;
  * already uses for GPX tracks.
  *
  * FIT uploads are normalised to GPX on ingest, so the entire downstream pipeline
- * (TrackEventSubscriber, GpxService, TrackValidator) stays untouched — mirroring the
+ * (TrackEventSubscriber, GpxService, ValidTrackFile) stays untouched — mirroring the
  * approach the former Strava importer used (build a GpxFile, persist it as GPX,
  * dispatch TrackUploadedEvent).
  */
