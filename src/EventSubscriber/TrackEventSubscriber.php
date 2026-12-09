@@ -131,22 +131,23 @@ class TrackEventSubscriber implements EventSubscriberInterface
     protected function updatePolyline(Track $track): void
     {
         foreach (PolylineResolution::cases() as $resolution) {
-            $existing = $track->getPolylineByResolution($resolution);
-
-            if ($existing) {
-                $track->removeTrackPolyline($existing);
-            }
-
             $polylineString = $this->gpxService->generatePolylineAtResolution($track, $resolution);
             $numPoints = (int) (count(\Polyline::Decode($polylineString)) / 2);
 
-            $trackPolyline = new TrackPolyline();
+            // Vorhandene Zeile ueberschreiben statt ersetzen: Doctrine fuehrt beim
+            // Flush die INSERTs vor den DELETEs aus, eine neue Zeile kollidierte
+            // also mit der alten am Unique-Key (track_id, resolution) — so endete
+            // jedes Beschneiden eines Tracks in einem 500er.
+            $trackPolyline = $track->getPolylineByResolution($resolution);
+
+            if (!$trackPolyline) {
+                $trackPolyline = (new TrackPolyline())->setResolution($resolution);
+                $track->addTrackPolyline($trackPolyline);
+            }
+
             $trackPolyline
-                ->setResolution($resolution)
                 ->setPolyline($polylineString)
                 ->setNumPoints($numPoints);
-
-            $track->addTrackPolyline($trackPolyline);
         }
     }
 
