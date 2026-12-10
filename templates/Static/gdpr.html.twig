@@ -264,23 +264,33 @@
                     </h3>
 
                     <p>
-                        Wir setzen das freie JavaScript-Framework <a href="https://leafletjs.com/">Leaflet</a> ein, um Landkarten auf unseren Webseiten anzuzeigen. Die grundlegenden Daten stammen vom Internetprojekt Open Street Map, das mit tausenden freiwilligen Helfern rund um den Globus freie Landkarten erstellt und dem Netz zur Verfügung stellt. Diese Kartendarten werden von verschiedenen Anbietern aufbereitet und unterscheiden sich vor allem hinsichtlich der Farbgebung und der abgebildeten Details. So gibt es Karten, auf denen Radwege besonders hervorgehoben sind, während sich andere Karten auf Eisenbahn- oder gar Stromtrassen konzentrieren.
+                        Wir setzen die freien JavaScript-Bibliotheken <a href="https://leafletjs.com/">Leaflet</a> und <a href="https://maplibre.org/">MapLibre</a> ein, um Landkarten auf unseren Webseiten anzuzeigen. Die Kartendaten stammen vom Internetprojekt <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, das mit tausenden freiwilligen Helfern rund um den Globus freie Landkarten erstellt und dem Netz zur Verfügung stellt.
                     </p>
 
                     <p>
-                        Die Darstellung einer Karte in deinem Browser erfolgt mit quadratischen Bilddateien, auf denen jeweils ein Aussschnitt der Karte dargestellt wird. Nebeneinandergelegt ergeben diese einzelnen Kacheln eine Landkarte — wenn du in der Karte nach Osten navigierst, werden aus dem Internet weitere Kacheln nachgeladen und an der rechten Seite der Darstellung angehängt.
+                        Die Darstellung einer Karte in deinem Browser erfolgt in quadratischen Ausschnitten, sogenannten Kacheln. Nebeneinandergelegt ergeben diese Kacheln eine Landkarte — wenn du in der Karte nach Osten navigierst, werden aus dem Internet weitere Kacheln nachgeladen und an der rechten Seite der Darstellung angehängt.
                     </p>
 
                     <p>
-                        Wir nutzen bei criticalmass.in die Kacheldarstellung, die du beispielsweise von Wikipedia kennst. Sie wird von <a href="https://maps.wikimedia.org/">Wikimedia Maps</a> zur Verfügung gestellt.
+                        Für die Karten und die Ortssuche greifen wir auf drei Dienste zurück:
+                    </p>
+
+                    <ul>
+                        <li><a href="https://openfreemap.org/">OpenFreeMap</a> (Hyperknot Software Kft., Ungarn) liefert die Kartenkacheln, den Kartenstil, die Symbole und die Schriften der interaktiven Karten.</li>
+                        <li>Die <a href="https://osmfoundation.org/">OpenStreetMap Foundation</a> (Vereinigtes Königreich) liefert die Bildkacheln, aus denen wir die kleinen Kartenbilder in der Timeline erzeugen.</li>
+                        <li><a href="https://nominatim.org/">Nominatim</a>, ebenfalls ein Dienst der OpenStreetMap Foundation, sucht zu einem Ortsnamen die Koordinaten heraus, wenn du eine Stadt oder eine Tour bearbeitest und die Ortssuche anklickst.</li>
+                    </ul>
+
+                    <p>
+                        Theoretisch könnte ein Anbieter solcher Kacheln deine Betrachtung der Karte verfolgen. Aus einer Statistik, welche Kacheln in welcher Zoom-Stufe an welchen Nutzer ausgeliefert werden, ließe sich beispielsweise ermitteln, für welche Städte oder Gebiete sich diese Nutzer interessieren, bis hin zu konkreten Mutmaßungen, wo sich beispielsweise die Wohnung eines Nutzers befindet.
                     </p>
 
                     <p>
-                        Theoretisch kann der Anbieter dieser Kacheln, in unserem Fall Wikimedia Maps, deine Betrachtung der Karte verfolgen. Aus einer Statistik, welche Kacheln in welcher Zoom-Stufe an welchen Nutzer ausgeliefert werden, ließe sich beispielsweise ermitteln, für welche Städte oder Gebiete sich diese Nutzer interessieren, bis hin zu konkreten Mutmaßungen, wo sich beispielsweise die Wohnung eines Nutzers befindet.
+                        Um deine Privatsphäre zu schützen, leiten wir alle Anfragen an diese Dienste über unseren eigenen Server <code>maps.jetzt</code> um. Dein Browser spricht keinen der drei Anbieter direkt an; sie sehen nur die Adresse unseres Servers und erfahren nicht, wer sich welche Gebiete der Karte angesehen oder nach welchem Ort gesucht hat. Den OpenStreetMap-Kachelservern teilen wir lediglich mit, dass die Anfrage von criticalmass.in stammt, wie es deren Nutzungsbedingungen verlangen. Unser Server setzt keine Cookies und speichert keine Zugriffsprotokolle über die Karten- und Suchanfragen. Häufig angefragte Kacheln und Suchergebnisse hält er einige Tage vor, damit die Anbieter seltener gefragt werden müssen; diese Zwischenspeicher enthalten keine Angaben über dich.
                     </p>
 
                     <p>
-                        Um deine Privatsphäre zu schützen, leiten wir alle Kacheldaten über unseren Kachel-Proxy-Server <code>tiles.caldera.cc</code> um. Weder Wikimedia Maps noch Open Street Map werden darüber informiert, welche Gebiete der Karte du dir angesehen hast. Selbstverständlich erhebt unser Kachel-Proxy-Server keine weiteren Logdateien über deine Zugriffe.
+                        Die kleinen Kartenbilder in der Timeline erzeugt ebenfalls unser Server <code>maps.jetzt</code>. Auch ihr Abruf wird nicht protokolliert.
                     </p>
 
                     <h3 id="verschluesselung">
