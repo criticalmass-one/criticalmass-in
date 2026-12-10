@@ -9,6 +9,7 @@ import '@maplibre/maplibre-gl-leaflet';
 import iconRetinaUrl from 'leaflet/dist/images/marker-icon-2x.png';
 import iconUrl from 'leaflet/dist/images/marker-icon.png';
 import shadowUrl from 'leaflet/dist/images/marker-shadow.png';
+import { MAP_STYLE_URL, RASTER_TILE_URL } from '../../lib/map_sources';
 
 L.Icon.Default.mergeOptions({ iconRetinaUrl, iconUrl, shadowUrl });
 
@@ -78,10 +79,10 @@ export default class extends Controller {
 
         if (this.vectorValue) {
             this._glLayer = L.maplibreGL({
-                style: 'https://tiles.openfreemap.org/styles/liberty',
+                style: MAP_STYLE_URL,
             }).addTo(this.map);
         } else {
-            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            L.tileLayer(RASTER_TILE_URL, {
                 attribution: '&copy; OpenStreetMap contributors',
                 maxZoom: 19
             }).addTo(this.map);
