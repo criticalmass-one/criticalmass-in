@@ -22,6 +22,7 @@ class TrackReprocessRangeCommandTest extends KernelTestCase
     private EntityManagerInterface $entityManager;
     private int $trackId;
     private int $rideId;
+    private string $gpxFile;
 
     /** @var array<string, mixed> */
     private array $rideEstimates;
@@ -67,10 +68,18 @@ class TrackReprocessRangeCommandTest extends KernelTestCase
         $this->entityManager->flush();
 
         $this->trackId = (int) $track->getId();
+
+        // Der Befehl ueberspringt Tracks ohne Datei; der Inhalt ist egal, gelesen
+        // wird ueber den gestubbten GpxService.
+        $this->gpxFile = sprintf('%s/reprocess-test.gpx', static::getContainer()->getParameter('upload_destination.track'));
+        @mkdir(dirname($this->gpxFile), 0777, true);
+        file_put_contents($this->gpxFile, '<gpx/>');
     }
 
     protected function tearDown(): void
     {
+        @unlink($this->gpxFile);
+
         $connection = static::getContainer()->get('doctrine')->getConnection();
         $connection->executeStatement('DELETE FROM ride_estimate WHERE track_id = ?', [$this->trackId]);
         $connection->executeStatement('DELETE FROM track_polyline WHERE track_id = ?', [$this->trackId]);
@@ -137,6 +146,22 @@ class TrackReprocessRangeCommandTest extends KernelTestCase
 
         self::assertEqualsWithDelta(30.0, $this->storedDistance(), 0.001);
         self::assertSame(10, (int) $this->entityManager->getConnection()->fetchOne('SELECT startpoint FROM track WHERE id = ?', [$this->trackId]));
+    }
+
+    public function testTrackWithoutFileIsSkippedInsteadOfZeroed(): void
+    {
+        unlink($this->gpxFile);
+        $this->gpxService(0.0);
+
+        $tester = $this->reprocess(['--stale' => true]);
+
+        self::assertStringContainsString('Nothing to do', $tester->getDisplay());
+        self::assertEqualsWithDelta(30.0, $this->storedDistance(), 0.001);
+
+        $tester = $this->reprocess(['ids' => [(string) $this->trackId]]);
+
+        self::assertStringContainsString('missing', $tester->getDisplay());
+        self::assertEqualsWithDelta(30.0, $this->storedDistance(), 0.001);
     }
 
     private function gpxService(float $rangeKilometers): GpxServiceInterface&MockObject
