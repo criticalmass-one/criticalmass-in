@@ -42,9 +42,47 @@ export default class extends Controller {
 
     connect() {
         this.initMap();
+        this.observeSize();
+    }
+
+    // Leaflet und MapLibre kennen nur die Groesse beim Aufbau. Waechst der
+    // Kasten danach (auf der Tourseite etwa, wenn das Hoehenprofil
+    // nachgeladen wird und die Karte in der Hoehe mitzieht), bleibt der neue
+    // Teil grau. Der Beobachter zieht die Karte bei jeder Groessenaenderung
+    // nach, hoechstens einmal je Bild.
+    observeSize() {
+        if (typeof ResizeObserver === 'undefined') {
+            return;
+        }
+
+        this._resizeObserver = new ResizeObserver(() => {
+            if (this._resizeFrame) {
+                return;
+            }
+
+            this._resizeFrame = requestAnimationFrame(() => {
+                this._resizeFrame = null;
+
+                if (this.map) {
+                    this.map.invalidateSize();
+                }
+            });
+        });
+
+        this._resizeObserver.observe(this.mapElement);
     }
 
     disconnect() {
+        if (this._resizeObserver) {
+            this._resizeObserver.disconnect();
+            this._resizeObserver = null;
+        }
+
+        if (this._resizeFrame) {
+            cancelAnimationFrame(this._resizeFrame);
+            this._resizeFrame = null;
+        }
+
         if (this._glLayer) {
             this.map.removeLayer(this._glLayer);
             this._glLayer = null;
