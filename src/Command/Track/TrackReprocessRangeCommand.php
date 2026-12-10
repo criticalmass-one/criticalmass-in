@@ -13,6 +13,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -37,6 +38,8 @@ class TrackReprocessRangeCommand extends Command
         private readonly EntityManagerInterface $entityManager,
         private readonly GpxServiceInterface $gpxService,
         private readonly EventDispatcherInterface $eventDispatcher,
+        #[Autowire('%upload_destination.track%')]
+        private readonly string $trackDirectory,
     ) {
         parent::__construct();
     }
@@ -63,6 +66,12 @@ class TrackReprocessRangeCommand extends Command
                 $io->error(sprintf('Track %s not found', $id));
 
                 return Command::FAILURE;
+            }
+
+            if (null !== $reason = $this->unusableReason($track)) {
+                $io->warning(sprintf('Track %d skipped: %s', $track->getId(), $reason));
+
+                continue;
             }
 
             $tracks[] = $track;
@@ -129,8 +138,18 @@ class TrackReprocessRangeCommand extends Command
             ->getResult();
 
         $stale = [];
+        $skipped = 0;
 
         foreach ($trimmed as $track) {
+            // Ohne lesbare Datei ergaebe der Bereich 0 km und wuerde eine
+            // gespeicherte Strecke ueberschreiben, die sich nicht mehr pruefen
+            // laesst (31 Tracks von 2014/15 ohne Dateinamen, 1203, 1206).
+            if (null !== $this->unusableReason($track)) {
+                ++$skipped;
+
+                continue;
+            }
+
             try {
                 $calculated = $this->gpxService->calculateDistance($track);
             } catch (\Throwable $exception) {
@@ -144,8 +163,27 @@ class TrackReprocessRangeCommand extends Command
             }
         }
 
-        $io->writeln(sprintf('%d trimmed track(s) checked, %d stale.', count($trimmed), count($stale)));
+        $io->writeln(sprintf('%d trimmed track(s) checked, %d stale, %d skipped without usable GPX file or range.', count($trimmed), count($stale), $skipped));
 
         return $stale;
+    }
+
+    private function unusableReason(Track $track): ?string
+    {
+        $filename = (string) $track->getTrackFilename();
+
+        if ('' === $filename) {
+            return 'no GPX file name';
+        }
+
+        if (!is_file(sprintf('%s/%s', $this->trackDirectory, $filename))) {
+            return sprintf('GPX file %s missing', $filename);
+        }
+
+        if ($track->getStartPoint() > $track->getEndPoint()) {
+            return sprintf('range %d–%d is inverted', $track->getStartPoint(), $track->getEndPoint());
+        }
+
+        return null;
     }
 }
