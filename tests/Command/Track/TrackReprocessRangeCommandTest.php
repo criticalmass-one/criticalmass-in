@@ -21,25 +21,66 @@ class TrackReprocessRangeCommandTest extends KernelTestCase
 
     private EntityManagerInterface $entityManager;
     private int $trackId;
+    private int $rideId;
+
+    /** @var array<string, mixed> */
+    private array $rideEstimates;
 
     protected function setUp(): void
     {
         self::bootKernel();
         $this->entityManager = static::getContainer()->get('doctrine')->getManager();
 
-        $track = $this->entityManager->getRepository(Track::class)->findOneBy(['deleted' => false], ['id' => 'ASC']);
-        self::assertNotNull($track);
+        // Ein eigener Track statt eines Fixture-Tracks: Die Test-DB wird
+        // zwischen den Tests nicht zurueckgesetzt, und andere Tests lesen die
+        // Fixture-Tracks samt ihren GPX-Dateien.
+        $fixture = $this->entityManager->getRepository(Track::class)->findOneBy(['deleted' => false], ['id' => 'ASC']);
+        self::assertNotNull($fixture);
+
+        $ride = $fixture->getRide();
+        $this->rideId = (int) $ride->getId();
+        $this->rideEstimates = $this->entityManager->getConnection()->fetchAssociative(
+            'SELECT estimatedparticipants, estimateddistance, estimatedduration FROM ride WHERE id = ?',
+            [$this->rideId],
+        );
 
         // Halb beschnitten: Bereich 10–80 von 100 Punkten, Strecke noch 30 km.
-        $track
-            ->setPoints(100)
-            ->setStartPoint(10)
-            ->setEndPoint(80)
-            ->setDistance(30.0)
-            ->setTrackFilename('halb-beschnitten.gpx');
+        // Einzeln gesetzt: Die Setter der Geo-Basisklasse geben deren Typ zurueck.
+        $track = new Track();
+        $track->setRide($ride);
+        $track->setUser($fixture->getUser());
+        $track->setUsername('reprocess-test');
+        $track->setSource(Track::TRACK_SOURCE_GPX);
+        $track->setStartPoint(10);
+        $track->setEndPoint(80);
+        $track->setEnabled(true);
+        $track->setDeleted(false);
+        $track->setReviewed(true);
+        $track->setTrackFilename('reprocess-test.gpx');
+        $track->setPoints(100);
+        $track->setDistance(30.0);
+        $track->setStartDateTime(new \DateTime('2026-12-04 17:00:00', new \DateTimeZone('UTC')));
+        $track->setEndDateTime(new \DateTime('2026-12-04 22:54:00', new \DateTimeZone('UTC')));
+        $track->setCreationDateTime(new \DateTime());
+
+        $this->entityManager->persist($track);
         $this->entityManager->flush();
 
         $this->trackId = (int) $track->getId();
+    }
+
+    protected function tearDown(): void
+    {
+        $connection = static::getContainer()->get('doctrine')->getConnection();
+        $connection->executeStatement('DELETE FROM ride_estimate WHERE track_id = ?', [$this->trackId]);
+        $connection->executeStatement('DELETE FROM track_polyline WHERE track_id = ?', [$this->trackId]);
+        $connection->executeStatement('DELETE FROM track WHERE id = ?', [$this->trackId]);
+        $connection->executeStatement(
+            'UPDATE ride SET estimatedparticipants = ?, estimateddistance = ?, estimatedduration = ? WHERE id = ?',
+            [$this->rideEstimates['estimatedparticipants'], $this->rideEstimates['estimateddistance'], $this->rideEstimates['estimatedduration'], $this->rideId],
+        );
+
+        parent::tearDown();
     }
 
     public function testDryRunFindsStaleTrackAndChangesNothing(): void
@@ -101,7 +142,12 @@ class TrackReprocessRangeCommandTest extends KernelTestCase
     private function gpxService(float $rangeKilometers): GpxServiceInterface&MockObject
     {
         $gpxService = $this->createMock(GpxServiceInterface::class);
-        $gpxService->method('calculateDistance')->willReturn($rangeKilometers);
+        // Nur der eigene Track ist halb beschnitten; alle anderen passen zu
+        // ihrer gespeicherten Strecke und duerfen nicht als veraltet gelten.
+        $trackId = $this->trackId;
+        $gpxService->method('calculateDistance')->willReturnCallback(
+            static fn (Track $track): float => $track->getId() === $trackId ? $rangeKilometers : (float) $track->getDistance(),
+        );
         $gpxService->method('generatePolylineAtResolution')->willReturn(self::POLYLINE);
         $gpxService->method('getStartDateTime')->willReturn(new \DateTime('2026-12-04 17:45:00', new \DateTimeZone('UTC')));
         $gpxService->method('getEndDateTime')->willReturn(new \DateTime('2026-12-04 20:10:00', new \DateTimeZone('UTC')));
