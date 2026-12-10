@@ -31,6 +31,11 @@ framework:
                 adapter: cache.adapter.filesystem
                 default_lifetime: 604800
 
+            # Adressen der Kartenbilder von maps.jetzt (StaticMapUrlGenerator).
+            cache.static_map:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 2592000
+
     translator: { fallbacks: [de] }
     form: ~
     csrf_protection:

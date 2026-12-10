@@ -1,5 +1,9 @@
 parameters:
     env(CRITICALMAPS_URL): 'https://criticalmaps.criticalmass.one'
+    # Kartenbilder fuer Vorschauen (Timeline). Ohne Token zeigt die Timeline
+    # keine Karten; maps.jetzt wird dann gar nicht gefragt.
+    env(MAPS_JETZT_URL): 'https://maps.jetzt'
+    env(MAPS_JETZT_TOKEN): ''
     locale: de
     secret: '%env(APP_SECRET)%'
     kernel.secret: '%env(APP_SECRET)%'

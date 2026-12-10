@@ -1,0 +1,13 @@
+{# Kartenbild von maps.jetzt statt einer bedienbaren Karte. Ohne Bild (Dienst
+   nicht erreichbar oder kein Token) bleibt die Stelle leer. #}
+{% if mapUrl %}
+    <a href="{{ link }}" class="timeline-static-map d-block rounded overflow-hidden {{ class|default('') }}">
+        <img src="{{ mapUrl }}"
+             alt="Karte: {{ alt }}"
+             class="d-block w-100 h-auto"
+             width="{{ constant('App\\Criticalmass\\StaticMap\\StaticMapUrlGenerator::WIDTH') }}"
+             height="{{ constant('App\\Criticalmass\\StaticMap\\StaticMapUrlGenerator::HEIGHT') }}"
+             loading="lazy"
+             decoding="async">
+    </a>
+{% endif %}
