@@ -18,6 +18,6 @@ class BulkTrackReviewController extends AbstractController
     {
         // Die Prüfung hochgeladener Tracks liegt auf der gemeinsamen Prüfseite; die alte
         // Adresse bleibt für Lesezeichen erhalten.
-        return $this->redirectToRoute('caldera_criticalmass_unified_review');
+        return $this->redirectToRoute('caldera_criticalmass_unified_upload');
     }
 }

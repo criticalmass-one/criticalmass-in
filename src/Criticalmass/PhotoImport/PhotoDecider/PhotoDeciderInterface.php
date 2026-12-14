@@ -15,4 +15,14 @@ interface PhotoDeciderInterface
      * @param list<PhotoImportCandidate> $candidates
      */
     public function decideForGallery(?\DateTime $galleryDate, array $candidates): ?Ride;
+
+    /**
+     * Die Tour, zu der die Galerie ohne Rückfrage gehört, oder null. Strenger als
+     * decideForGallery(): Hier zählt nur, was den Nutzer selbst mit der Tour verbindet —
+     * Fotos mit GPS nah am Treffpunkt, ein eigener Track oder eine zugesagte Teilnahme.
+     * Dass an dem Tag nur eine Tour stattfand, reicht nicht.
+     *
+     * @param list<PhotoImportCandidate> $candidates
+     */
+    public function decideConfidently(?\DateTime $galleryDate, array $candidates): ?Ride;
 }

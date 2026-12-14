@@ -1,13 +1,4 @@
-{% extends 'Template/StandardTemplate.html.twig' %}
-{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
-
-{% block title %}Hochgeladenes prüfen{% endblock %}
-
-{% block breadcrumb %}
-    {{ breadcrumb.item('Hochladen', path('caldera_criticalmass_unified_upload')) }}
-    {{ breadcrumb.active('Prüfen') }}
-{% endblock %}
-
+{# Was sich nicht von selbst zuordnen ließ: Foto-Galerien und Tracks, je mit Tourauswahl. #}
 {% macro ride_options(rides, selectedRide) %}
     {% for ride in rides %}
         <option value="{{ ride.id }}"{% if selectedRide and ride.id == selectedRide.id %} selected{% endif %}>
@@ -72,17 +63,8 @@
     </div>
 {% endmacro %}
 
-{% block content %}
-    <div class="container">
-        {% include 'Flash/_flash.html.twig' %}
-
-        <div class="row">
-            <div class="col-md-12">
-                <h1><i class="far fa-clipboard-check text-muted me-2"></i>Hochgeladenes prüfen</h1>
-            </div>
-        </div>
-
         {# ============================ PHOTO GALLERIES ============================ #}
+        {% if photoGalleries|length %}
         <div class="row mt-4">
             <div class="col-md-12">
                 <h3>
@@ -152,14 +134,12 @@
                     </div>
                 {% endfor %}
             </div>
-        {% else %}
-            <p class="text-muted">Keine Foto-Galerien zum Prüfen.</p>
+        {% endif %}
         {% endif %}
 
-        <hr class="my-5"/>
-
         {# ============================ TRACKS ============================ #}
-        <div class="row">
+        {% if matchedTrackCount + unresolvedTrackCount %}
+        <div class="row mt-5">
             <div class="col-md-12 d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <h3 class="mb-0">
                     <i class="far fa-route text-success me-2"></i>Tracks
@@ -178,7 +158,7 @@
         {% for section in [
             {'title': 'Zugeordnet', 'icon': 'fa-link', 'count': matchedTrackCount, 'months': matchedTracks},
             {'title': 'Ungeklärt', 'icon': 'fa-question', 'count': unresolvedTrackCount, 'months': unresolvedTracks},
-        ] %}
+        ]|filter(section => section.count > 0) %}
             <h4 class="mt-4">
                 <i class="far {{ section.icon }} text-muted me-2"></i>{{ section.title }}
                 <span class="badge bg-secondary">{{ section.count }}</span>
@@ -192,9 +172,6 @@
                         {{ _self.track_card(item, trackForms[item.candidate.id]) }}
                     {% endfor %}
                 </div>
-            {% else %}
-                <p class="text-muted">Keine.</p>
             {% endfor %}
         {% endfor %}
-    </div>
-{% endblock %}
+        {% endif %}

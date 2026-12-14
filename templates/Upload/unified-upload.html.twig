@@ -1,29 +1,29 @@
 {% extends 'Template/StandardTemplate.html.twig' %}
 {% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
 
-{% block title %}Tracks &amp; Fotos hochladen{% endblock %}
+{% block title %}Hochladen{% endblock %}
 
 {% block breadcrumb %}
     {{ breadcrumb.active('Hochladen') }}
 {% endblock %}
 
 {% block content %}
+    {% set openCount = photoGalleries|length + matchedTrackCount + unresolvedTrackCount %}
+
     <div class="container"
          data-controller="unified-upload"
          data-unified-upload-upload-url-value="{{ path('caldera_criticalmass_unified_upload_file') }}"
+         data-unified-upload-assign-url-value="{{ path('caldera_criticalmass_unified_upload_assign_photos') }}"
+         data-unified-upload-page-url-value="{{ path('caldera_criticalmass_unified_upload') }}"
          data-unified-upload-csrf-token-value="{{ csrf_token('unified_upload') }}">
+
+        {% include 'Flash/_flash.html.twig' %}
 
         <div class="row">
             <div class="col-md-8 offset-md-2">
                 <h1>
-                    <i class="far fa-cloud-upload text-muted me-2"></i>Tracks &amp; Fotos hochladen
+                    <i class="far fa-cloud-upload text-muted me-2"></i>Fotos &amp; Tracks hochladen
                 </h1>
-                <p class="text-muted">
-                    Zieh deinen ganzen Kram einfach hierher: <strong>GPX-</strong>, <strong>FIT-</strong> und <strong>TCX-Tracks</strong> (auch als .gz)
-                    werden automatisch der passenden Tour zugeordnet, <strong>Bilder</strong> (JPG, PNG, WebP, GIF, HEIC)
-                    landen als Galerie bei der passenden Tour. Anschließend kannst du alles prüfen und bestätigen.
-                    Was sich nicht eindeutig zuordnen lässt, wird zum späteren Prüfen geparkt.
-                </p>
             </div>
         </div>
 
@@ -40,14 +40,18 @@
             </div>
         </div>
 
-        <div class="row mt-3">
-            <div class="col-md-8 offset-md-2 text-center">
-                <a href="{{ path('caldera_criticalmass_unified_review') }}"
-                   class="btn btn-success d-none"
-                   data-unified-upload-target="reviewLink">
-                    <i class="far fa-clipboard-check me-1"></i>Hochgeladenes prüfen
-                </a>
-            </div>
+        <div id="upload-open" data-unified-upload-target="open">
+            {% if openCount %}
+                <div class="row mt-5">
+                    <div class="col-md-12">
+                        <h2>
+                            <i class="far fa-clipboard-check text-muted me-2"></i>Noch zuzuordnen
+                        </h2>
+                    </div>
+                </div>
+
+                {% include 'Upload/_review.html.twig' %}
+            {% endif %}
         </div>
     </div>
 {% endblock %}

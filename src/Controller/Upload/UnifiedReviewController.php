@@ -33,16 +33,26 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Unified review of everything a user has uploaded: parked/matched tracks and photo
- * galleries. Photos are confirmed, reassigned or rejected per whole gallery (never per
+ * The upload page (/upload) and the review of what could not be assigned on its own:
+ * parked tracks and photo galleries, listed below the drop area on the same page. Photos are confirmed, reassigned or rejected per whole gallery (never per
  * single photo); reassignment — for tracks and galleries alike — is restricted to rides
  * on the same date. Tracks are reviewed per file through TrackCandidateReviewType: any ride
  * in the file's time window can be chosen; the old BulkTrackReviewController routes remain.
  */
 class UnifiedReviewController extends AbstractController
 {
+    /**
+     * Die frühere Prüfseite ist in die Upload-Seite aufgegangen; alte Links landen dort.
+     */
     #[IsGranted('ROLE_USER')]
     #[Route('/upload/review', name: 'caldera_criticalmass_unified_review', methods: ['GET'], priority: 310)]
+    public function reviewRedirectAction(): Response
+    {
+        return $this->redirectToRoute('caldera_criticalmass_unified_upload');
+    }
+
+    #[IsGranted('ROLE_USER')]
+    #[Route('/upload', name: 'caldera_criticalmass_unified_upload', methods: ['GET'], priority: 310)]
     public function listAction(
         UploadReviewAssembler $assembler,
         TrackReviewAssembler $trackReviewAssembler,
@@ -59,7 +69,7 @@ class UnifiedReviewController extends AbstractController
         $matched = array_values(array_filter($items, static fn (TrackReviewItem $item): bool => $item->isMatched()));
         $unresolved = array_values(array_filter($items, static fn (TrackReviewItem $item): bool => !$item->isMatched()));
 
-        return $this->render('Upload/unified-review.html.twig', [
+        return $this->render('Upload/unified-upload.html.twig', [
             'matchedTracks' => $trackReviewAssembler->byMonth($matched),
             'unresolvedTracks' => $trackReviewAssembler->byMonth($unresolved),
             'matchedTrackCount' => count($matched),
@@ -90,20 +100,20 @@ class UnifiedReviewController extends AbstractController
         if (!$form->isSubmitted() || !$form->isValid()) {
             $this->addFlash('danger', 'Bitte wähle eine Tour aus der Liste.');
 
-            return $this->redirectToRoute('caldera_criticalmass_unified_review');
+            return $this->redirectToRoute('caldera_criticalmass_unified_upload');
         }
 
         if ($this->clicked($form, 'reject')) {
             $remover->remove($candidate);
             $this->addFlash('info', sprintf('„%s“ wurde verworfen.', $candidate->getOriginalName()));
 
-            return $this->redirectToRoute('caldera_criticalmass_unified_review');
+            return $this->redirectToRoute('caldera_criticalmass_unified_upload');
         }
 
         $ride = $form->get('ride')->getData();
 
         if (!$ride instanceof Ride) {
-            return $this->redirectToRoute('caldera_criticalmass_unified_review');
+            return $this->redirectToRoute('caldera_criticalmass_unified_upload');
         }
 
         $candidate->setRide($ride);
@@ -116,7 +126,7 @@ class UnifiedReviewController extends AbstractController
             $this->addFlash('danger', sprintf('Track für „%s“ konnte nicht übernommen werden.', $ride->getTitle()));
         }
 
-        return $this->redirectToRoute('caldera_criticalmass_unified_review');
+        return $this->redirectToRoute('caldera_criticalmass_unified_upload');
     }
 
     #[IsGranted('ROLE_USER')]
@@ -149,7 +159,7 @@ class UnifiedReviewController extends AbstractController
             $this->managerRegistry->getManager()->flush();
             $this->addFlash('info', sprintf('%d ungeklärte Datei(en) verworfen.', count($candidates)));
 
-            return $this->redirectToRoute('caldera_criticalmass_unified_review');
+            return $this->redirectToRoute('caldera_criticalmass_unified_upload');
         }
 
         $imported = 0;
@@ -172,7 +182,7 @@ class UnifiedReviewController extends AbstractController
             $this->addFlash('warning', sprintf('%d Datei(en) konnten nicht übernommen werden und bleiben zur Prüfung.', $failed));
         }
 
-        return $this->redirectToRoute('caldera_criticalmass_unified_review');
+        return $this->redirectToRoute('caldera_criticalmass_unified_upload');
     }
 
     #[IsGranted('ROLE_USER')]
@@ -190,7 +200,7 @@ class UnifiedReviewController extends AbstractController
         $candidates = $this->galleryCandidates($user, $galleryKey);
 
         if ($candidates === []) {
-            return $this->redirectToRoute('caldera_criticalmass_unified_review');
+            return $this->redirectToRoute('caldera_criticalmass_unified_upload');
         }
 
         $ride = $this->resolveRide($request);
@@ -199,7 +209,7 @@ class UnifiedReviewController extends AbstractController
         if ($ride === null || !$this->isRideOnDate($ride, $assembler->ridesOnDate($galleryDate))) {
             $this->addFlash('danger', 'Bitte wähle eine Tour vom selben Tag aus.');
 
-            return $this->redirectToRoute('caldera_criticalmass_unified_review');
+            return $this->redirectToRoute('caldera_criticalmass_unified_upload');
         }
 
         try {
@@ -210,7 +220,7 @@ class UnifiedReviewController extends AbstractController
             $this->addFlash('danger', 'Die Galerie konnte nicht importiert werden.');
         }
 
-        return $this->redirectToRoute('caldera_criticalmass_unified_review');
+        return $this->redirectToRoute('caldera_criticalmass_unified_upload');
     }
 
     #[IsGranted('ROLE_USER')]
@@ -240,7 +250,7 @@ class UnifiedReviewController extends AbstractController
 
         $this->addFlash('info', sprintf('%d Foto(s) wurden verworfen.', count($candidates)));
 
-        return $this->redirectToRoute('caldera_criticalmass_unified_review');
+        return $this->redirectToRoute('caldera_criticalmass_unified_upload');
     }
 
     #[IsGranted('ROLE_USER')]

@@ -15,7 +15,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
 class UnifiedReviewControllerTest extends AbstractControllerTestCase
 {
-    private const REVIEW_URL = '/upload/review';
+    private const REVIEW_URL = '/upload';
     private const USER_EMAIL = 'testuser@criticalmass.in';
     private const MINIMAL_JPEG_BASE64 = '/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AfwD/2Q==';
 
@@ -46,7 +46,18 @@ class UnifiedReviewControllerTest extends AbstractControllerTestCase
         $client->request('GET', '/trackupload/review');
 
         $this->assertEquals(302, $client->getResponse()->getStatusCode());
-        $this->assertStringEndsWith('/upload/review', (string) $client->getResponse()->headers->get('Location'));
+        $this->assertStringEndsWith('/upload', (string) $client->getResponse()->headers->get('Location'));
+    }
+
+    public function testFormerReviewPageRedirectsToUpload(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::USER_EMAIL);
+
+        $client->request('GET', '/upload/review');
+
+        $this->assertEquals(302, $client->getResponse()->getStatusCode());
+        $this->assertStringEndsWith('/upload', (string) $client->getResponse()->headers->get('Location'));
     }
 
     public function testPhotoPreviewReturnsImageForOwner(): void
@@ -168,13 +179,11 @@ class UnifiedReviewControllerTest extends AbstractControllerTestCase
     {
         $crawler = $client->request('GET', self::REVIEW_URL);
 
-        $node = $crawler->filter('input[name="_token"]')->first();
-        if ($node->count() > 0) {
-            return (string) $node->attr('value');
-        }
+        $node = $crawler->filter('#upload-open form input[name="_token"]')->first();
 
-        // No forms rendered (nothing to review yet) — generate a valid token directly.
-        return (string) static::getContainer()->get('security.csrf.token_manager')->getToken('unified_review');
+        $this->assertGreaterThan(0, $node->count(), 'Die Seite zeigt die offene Galerie mit ihrem Formular.');
+
+        return (string) $node->attr('value');
     }
 
     private function createStagedCandidate(User $user, \DateTime $exifDate, string $hash): PhotoImportCandidate

@@ -10,10 +10,11 @@ import '@uppy/dashboard/dist/style.min.css';
 const ACCEPTED_FILE_TYPES = ['.gpx', '.fit', '.tcx', '.gz', '.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif'];
 
 /**
- * Unified upload via Uppy. GPX/FIT tracks and image files are dropped together and
+ * Unified upload via Uppy. GPX/FIT/TCX tracks and image files are dropped together and
  * each is uploaded individually (one request per file) to the dispatcher endpoint.
- * The per-file JSON status (matched/parked/staged/duplicate/error) is surfaced below
- * the dashboard; once everything is done, a link to the review page is revealed.
+ * Tracks that clearly belong to a ride come back as published. Photos are only stored
+ * at first; when the batch is done, one more request assigns them per day to their ride.
+ * What stays unclear is listed right below — that part of the page is fetched anew.
  *
  * No Compressor plugin is used on purpose — image bytes (and their EXIF date/GPS,
  * which the photo matching relies on) are uploaded untouched.
@@ -26,10 +27,12 @@ const ACCEPTED_FILE_TYPES = ['.gpx', '.fit', '.tcx', '.gz', '.jpg', '.jpeg', '.p
 // erkennt genau diesen einzeiligen Kommentar.
 /* stimulusFetch: 'lazy' */
 export default class extends Controller {
-    static targets = ['dashboard', 'results', 'reviewLink', 'summary'];
+    static targets = ['dashboard', 'results', 'reviewLink', 'summary', 'open'];
 
     static values = {
         uploadUrl: String,
+        assignUrl: String,
+        pageUrl: String,
         csrfToken: String,
     };
 
@@ -52,7 +55,6 @@ export default class extends Controller {
             height: 360,
             proudlyDisplayPoweredByUppy: false,
             showProgressDetails: true,
-            note: 'GPX-/FIT-Tracks und Bilder (JPG, PNG, WebP, GIF, HEIC) — einfach alles zusammen hierher ziehen.',
         });
 
         this.uppy.use(XHRUpload, {
@@ -64,15 +66,14 @@ export default class extends Controller {
             limit: 4,
             timeout: 0,
             allowedMetaFields: ['_token'],
-            getResponseError: (responseText) => this.extractError(responseText),
+            // Nur bei echten Netzfehlern noch einmal: Eine Absage des Servers (falsches Format,
+            // unlesbare Datei) wird durch Wiederholen nicht besser und kostet nur Kontingent.
+            shouldRetry: (xhr) => xhr.status === 0,
         });
 
         this.uppy.on('upload-success', (file, response) => this.handleSuccess(file, response));
-        this.uppy.on('upload-error', (file, error) => this.handleError(file, error));
-        this.uppy.on('complete', () => {
-            this.revealReviewLink();
-            this.renderSummary();
-        });
+        this.uppy.on('upload-error', (file, error, response) => this.handleError(file, error, response));
+        this.uppy.on('complete', () => this.batchFinished());
     }
 
     disconnect() {
@@ -84,29 +85,100 @@ export default class extends Controller {
 
     handleSuccess(file, response) {
         const body = (response && response.body) || {};
-        const status = body.status || 'matched';
+        const status = body.status || 'parked';
 
-        this.addResult(file.name, status, body.message || this.defaultMessage(status));
-    }
+        // Fotos bekommen keine eigene Zeile: Was aus ihnen wird, steht nach dem Stapel je Tour da.
+        if (status === 'staged') {
+            this.count('staged');
 
-    handleError(file, error) {
-        const message = (error && error.message) ? error.message : 'Fehler beim Hochladen.';
-
-        this.addResult(file.name, 'error', message);
-    }
-
-    extractError(responseText) {
-        try {
-            const data = JSON.parse(responseText);
-
-            if (data && data.message) {
-                return new Error(data.message);
-            }
-        } catch (e) {
-            // fall through to the generic message
+            return;
         }
 
-        return new Error('Beim Hochladen ist ein Fehler aufgetreten.');
+        this.addResult(file.name, status, body.message || this.defaultMessage(status), body.ride, body.url);
+    }
+
+    // Stapel durch: Fotos ihren Touren zuordnen lassen, dann zeigen, was noch offen ist.
+    async batchFinished() {
+        this.counts = this.counts || {};
+
+        if (!this.hasAssignUrlValue) {
+            this.revealReviewLink();
+            this.renderSummary();
+
+            return;
+        }
+
+        let open = 0;
+
+        try {
+            const body = new FormData();
+            body.append('_token', this.csrfTokenValue);
+
+            const response = await fetch(this.assignUrlValue, { method: 'POST', body, credentials: 'same-origin' });
+            const data = await response.json();
+
+            (data.assigned || []).forEach((gallery) => {
+                this.counts.staged = Math.max(0, (this.counts.staged || 0) - gallery.count);
+                this.counts.photos = (this.counts.photos || 0) + gallery.count;
+                this.addRow('published', `${gallery.count} ${gallery.count === 1 ? 'Foto' : 'Fotos'}`, '', gallery.ride, gallery.url, true);
+            });
+
+            open = data.open || 0;
+        } catch (e) {
+            // Die Fotos liegen sicher; sie erscheinen dann unten zum Zuordnen.
+            open = 1;
+        }
+
+        this.renderSummary();
+
+        if (open > 0 || (this.hasOpenTarget && this.openTarget.children.length > 0)) {
+            await this.refreshOpen();
+        }
+    }
+
+    // Holt den Abschnitt „Noch zuzuordnen“ frisch vom Server, statt die ganze Seite neu zu laden —
+    // die Liste mit den Ergebnissen soll stehen bleiben.
+    async refreshOpen() {
+        if (!this.hasOpenTarget || !this.hasPageUrlValue) {
+            return;
+        }
+
+        try {
+            const response = await fetch(this.pageUrlValue, { credentials: 'same-origin' });
+            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const fresh = page.getElementById(this.openTarget.id);
+
+            if (fresh) {
+                this.openTarget.innerHTML = fresh.innerHTML;
+            }
+        } catch (e) {
+            // Dann zeigt erst der nächste Seitenaufruf den Stand.
+        }
+    }
+
+    // Der Grund steht in der JSON-Antwort des Servers; Uppy selbst kennt nur „Netzwerkfehler“.
+    handleError(file, error, response) {
+        const request = response || (error && error.request);
+
+        this.addResult(file.name, 'error', this.serverMessage(request) || 'Beim Hochladen ist ein Fehler aufgetreten.');
+    }
+
+    serverMessage(request) {
+        if (!request) {
+            return null;
+        }
+
+        if (request.status === 413) {
+            return 'Die Datei ist zu groß.';
+        }
+
+        try {
+            const data = request.body && request.body.message ? request.body : JSON.parse(request.responseText);
+
+            return data && data.message ? data.message : null;
+        } catch (e) {
+            return null;
+        }
     }
 
     revealReviewLink() {
@@ -116,14 +188,18 @@ export default class extends Controller {
     }
 
     renderSummary() {
-        if (!this.hasSummaryTarget || !this.counts) {
+        this.counts = this.counts || {};
+
+        if (!this.hasSummaryTarget) {
             return;
         }
 
         const labels = [
+            ['published', 'Tracks hinzugefügt'],
+            ['photos', 'Fotos hinzugefügt'],
+            ['staged', 'Fotos noch zuzuordnen'],
             ['matched', 'zugeordnet'],
-            ['staged', 'gespeichert'],
-            ['parked', 'zur Prüfung'],
+            ['parked', 'Tracks noch zuzuordnen'],
             ['skipped', 'aussortiert'],
             ['duplicate', 'schon vorhanden'],
             ['error', 'mit Fehler'],
@@ -137,10 +213,17 @@ export default class extends Controller {
         this.summaryTarget.classList.toggle('d-none', parts.length === 0);
     }
 
-    addResult(name, status, message) {
+    count(status) {
         this.counts = this.counts || {};
         this.counts[status] = (this.counts[status] || 0) + 1;
+    }
 
+    addResult(name, status, message, ride, url) {
+        this.count(status);
+        this.addRow(status, name, message, ride, url, false);
+    }
+
+    addRow(status, name, message, ride, url, first) {
         if (!this.hasResultsTarget) {
             return;
         }
@@ -148,36 +231,39 @@ export default class extends Controller {
         this.resultsTarget.classList.remove('d-none');
 
         const badge = this.badgeFor(status);
+        const link = ride && url ? `<a href="${this.escape(url)}">${this.escape(ride)}</a>` : '';
 
         const item = document.createElement('li');
         item.className = 'list-group-item d-flex align-items-center';
         item.innerHTML = `
             <span class="badge ${badge.css} me-2">${badge.label}</span>
             <span class="text-truncate me-2 fw-semibold">${this.escape(name)}</span>
-            <span class="text-muted small ms-auto text-end">${this.escape(message)}</span>
+            <span class="text-muted small ms-auto text-end">${link}${link && message ? ' · ' : ''}${this.escape(message || '')}</span>
         `;
 
-        this.resultsTarget.appendChild(item);
+        if (first) {
+            this.resultsTarget.prepend(item);
+        } else {
+            this.resultsTarget.appendChild(item);
+        }
     }
 
     badgeFor(status) {
         const badges = {
+            published: { css: 'text-bg-success', label: 'Hinzugefügt' },
             matched: { css: 'text-bg-success', label: 'Zugeordnet' },
-            staged: { css: 'text-bg-info', label: 'Gespeichert' },
-            parked: { css: 'text-bg-warning', label: 'Geparkt' },
+            parked: { css: 'text-bg-warning', label: 'Zuordnen' },
             duplicate: { css: 'text-bg-secondary', label: 'Duplikat' },
             skipped: { css: 'text-bg-light', label: 'Aussortiert' },
             error: { css: 'text-bg-danger', label: 'Fehler' },
         };
 
-        return badges[status] || badges.matched;
+        return badges[status] || badges.parked;
     }
 
     defaultMessage(status) {
         const messages = {
-            matched: 'Einer Tour zugeordnet.',
-            staged: 'Bild gespeichert — du kannst es gleich zuordnen.',
-            parked: 'Keiner Tour zugeordnet — zum Prüfen geparkt.',
+            parked: 'Keine Tour eindeutig.',
             duplicate: 'Wurde bereits hochgeladen.',
             skipped: 'Nicht gespeichert.',
         };

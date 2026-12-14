@@ -22,6 +22,8 @@ final readonly class PhotoGalleryView
         public array $candidates,
         public ?Ride $suggestedRide,
         public array $sameDateRides,
+        /** Die vorgeschlagene Tour steht ohne Rückfrage fest (siehe PhotoDecider::decideConfidently). */
+        public bool $confident = false,
     ) {
     }
 

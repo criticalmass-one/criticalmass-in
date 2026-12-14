@@ -3,6 +3,7 @@
 namespace App\Criticalmass\Upload\Handler;
 
 use App\Criticalmass\MassTrackImport\ExistingTracks\ExistingTrackFinder;
+use App\Criticalmass\MassTrackImport\FileTrackImporter\FileTrackImporterInterface;
 use App\Criticalmass\MassTrackImport\Matching\MatchResult;
 use App\Criticalmass\MassTrackImport\Matching\RideMatch;
 use App\Criticalmass\MassTrackImport\Matching\TrackRideMatcher;
@@ -12,10 +13,11 @@ use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemOperator;
+use Psr\Log\LoggerInterface;
 
 /**
- * Stages a single uploaded GPX/FIT file: parse it, ask TrackRideMatcher which ride it
- * belongs to, then store it as a matched candidate, park it for review, or drop it.
+ * Takes a single uploaded GPX/FIT/TCX file: parse it, ask TrackRideMatcher which ride it
+ * belongs to, then publish it on that ride right away, park it for review, or drop it.
  *
  * Files without any ride nearby (or of another sport) are not stored at all: a full
  * export of someone's activities would otherwise bury the review page in commutes.
@@ -30,6 +32,8 @@ class TrackUploadHandler
         private readonly FilesystemOperator $trackFilesystem,
         private readonly ManagerRegistry $registry,
         private readonly ExistingTrackFinder $existingTrackFinder,
+        private readonly FileTrackImporterInterface $fileTrackImporter,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -89,11 +93,23 @@ class TrackUploadHandler
         $manager->persist($candidate);
         $manager->flush();
 
+        // Eindeutig erkannt: Der Track geht sofort an die Tour, ohne Umweg über die Prüfung.
         if ($result->isMatched() && null !== $best) {
-            return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_MATCHED, sprintf(
-                $replacesStrava ? 'Der Tour „%s“ zugeordnet, ersetzt deinen Strava-Track.' : 'Der Tour „%s“ zugeordnet.',
-                $best->ride->getTitle(),
-            ));
+            try {
+                $this->fileTrackImporter->importCandidate($candidate);
+            } catch (\RuntimeException $exception) {
+                // Der Kandidat bleibt mit seiner Tour liegen und lässt sich von Hand übernehmen.
+                $this->logger->error('Track upload: immediate import failed', ['candidate' => $candidate->getId(), 'exception' => $exception]);
+
+                return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_PARKED, sprintf('Zur Prüfung, vermutlich „%s“.', $best->ride->getTitle()));
+            }
+
+            return new UploadResult(
+                UploadResult::KIND_TRACK,
+                UploadResult::STATUS_PUBLISHED,
+                $replacesStrava ? 'Ersetzt deinen Strava-Track.' : '',
+                $best->ride,
+            );
         }
 
         return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_PARKED, null !== $best
