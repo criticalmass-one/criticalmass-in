@@ -82,6 +82,9 @@ class Builder extends AbstractBuilder
         }
 
         if ($this->isUserLoggedIn()) {
+            // Eigener Punkt statt Eintrag im Benutzerkonto: Dort fand den Upload kaum jemand.
+            $menu->addChild('Hochladen', ['route' => 'caldera_criticalmass_unified_upload']);
+
             $menu->addChild('Benutzerkonto', ['uri' => '#'])
                 ->setExtra('dropdown', true);
 
@@ -93,7 +96,6 @@ class Builder extends AbstractBuilder
             $menu['Benutzerkonto']->addChild('Profilfarbe wählen', ['route' => 'criticalmass_user_profile_color']);
             $menu['Benutzerkonto']->addChild('Tourübersicht', ['route' => 'criticalmass_user_participation_list']);
             $menu['Benutzerkonto']->addChild('Deine Tracks', ['route' => 'caldera_criticalmass_track_list']);
-            $menu['Benutzerkonto']->addChild('Tracks & Fotos hochladen', ['route' => 'caldera_criticalmass_unified_upload']);
             $menu['Benutzerkonto']->addChild('Deine Fotos', ['route' => 'caldera_criticalmass_photo_user_list']);
 
             if ($this->getUser()?->hasRole('ROLE_ADMIN')) {

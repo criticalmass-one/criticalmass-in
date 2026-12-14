@@ -2,6 +2,8 @@
 
 namespace App\Criticalmass\Upload;
 
+use App\Entity\Ride;
+
 /**
  * Outcome of staging a single uploaded file in the unified upload: whether it was
  * a track or a photo, and what happened to it (matched to a ride, parked/staged for
@@ -26,6 +28,8 @@ final readonly class UploadResult
         public string $kind,
         public string $status,
         public string $message,
+        /** Die Tour, an der die Datei jetzt hängt (nur bei STATUS_PUBLISHED). */
+        public ?Ride $ride = null,
     ) {
     }
 }

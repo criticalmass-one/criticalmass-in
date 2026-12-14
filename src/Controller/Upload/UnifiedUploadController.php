@@ -3,6 +3,11 @@
 namespace App\Controller\Upload;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\MassTrackImport\Review\TrackReviewAssembler;
+use App\Criticalmass\PhotoImport\Review\AssignedGallery;
+use App\Criticalmass\PhotoImport\Review\GalleryAutoAssigner;
+use App\Criticalmass\PhotoImport\Review\UploadReviewAssembler;
+use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Upload\UploadDispatcherInterface;
 use App\Entity\User;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -16,25 +21,21 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Unified upload: a single page where users drop GPX/FIT tracks and image files
- * together. Each file is posted individually (one request per file) and routed by the
- * UploadDispatcher to the track or photo pipeline, then matched or parked for review.
+ * Unified upload: users drop GPX/FIT/TCX tracks and image files together. Each file is
+ * posted individually (one request per file) and routed by the UploadDispatcher to the
+ * track or photo pipeline. Tracks that clearly belong to a ride are published at once;
+ * photos are assigned per day when the batch is finished (assignPhotosAction). Only what
+ * stays unclear waits on the page itself, which UnifiedReviewController renders.
  */
 class UnifiedUploadController extends AbstractController
 {
-    #[IsGranted('ROLE_USER')]
-    #[Route('/upload', name: 'caldera_criticalmass_unified_upload', methods: ['GET'], priority: 310)]
-    public function pageAction(): Response
-    {
-        return $this->render('Upload/unified-upload.html.twig');
-    }
-
     #[IsGranted('ROLE_USER')]
     #[Route('/upload/file', name: 'caldera_criticalmass_unified_upload_file', methods: ['POST'], priority: 310)]
     public function uploadFileAction(
         Request $request,
         UploadDispatcherInterface $uploadDispatcher,
         #[Target] RateLimiterFactoryInterface $uploadLimiter,
+        ObjectRouterInterface $objectRouter,
         #[CurrentUser] ?User $user = null,
     ): JsonResponse {
         if (!$this->isCsrfTokenValid('unified_upload', (string) $request->request->get('_token'))) {
@@ -76,6 +77,38 @@ class UnifiedUploadController extends AbstractController
             'status' => $result->status,
             'kind' => $result->kind,
             'message' => $result->message,
+            'ride' => $result->ride?->getTitle(),
+            'url' => null !== $result->ride ? $objectRouter->generate($result->ride) : null,
+        ]);
+    }
+
+    /**
+     * Abschluss eines Stapels: Galerien, deren Tour feststeht, gehen an ihre Tour. Die Antwort
+     * nennt sie und sagt, wie viel noch von Hand zuzuordnen ist.
+     */
+    #[IsGranted('ROLE_USER')]
+    #[Route('/upload/photos/assign', name: 'caldera_criticalmass_unified_upload_assign_photos', methods: ['POST'], priority: 310)]
+    public function assignPhotosAction(
+        Request $request,
+        GalleryAutoAssigner $galleryAutoAssigner,
+        UploadReviewAssembler $assembler,
+        TrackReviewAssembler $trackReviewAssembler,
+        ObjectRouterInterface $objectRouter,
+        #[CurrentUser] User $user,
+    ): JsonResponse {
+        if (!$this->isCsrfTokenValid('unified_upload', (string) $request->request->get('_token'))) {
+            return $this->statusResponse('error', 'Ungültiges Sicherheits-Token — bitte lade die Seite neu.', Response::HTTP_FORBIDDEN);
+        }
+
+        $assigned = array_map(static fn (AssignedGallery $gallery): array => [
+            'ride' => $gallery->ride->getTitle(),
+            'url' => $objectRouter->generate($gallery->ride, 'caldera_criticalmass_photo_ride_list'),
+            'count' => $gallery->photoCount,
+        ], $galleryAutoAssigner->assign($user));
+
+        return new JsonResponse([
+            'assigned' => $assigned,
+            'open' => count($assembler->photoGalleries($user)) + count($trackReviewAssembler->items($user)),
         ]);
     }
 

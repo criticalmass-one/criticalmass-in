@@ -45,9 +45,10 @@ class UploadReviewAssembler
         foreach ($groups as $key => $groupCandidates) {
             $date = $groupCandidates === [] ? null : $groupCandidates[0]->getExifCreationDate();
             $sameDateRides = $this->ridesOnDate($date);
-            $suggestedRide = $this->photoDecider->decideForGallery($date, $groupCandidates);
+            $confidentRide = $this->photoDecider->decideConfidently($date, $groupCandidates);
+            $suggestedRide = $confidentRide ?? $this->photoDecider->decideForGallery($date, $groupCandidates);
 
-            $galleries[] = new PhotoGalleryView($key, $date, $groupCandidates, $suggestedRide, $sameDateRides);
+            $galleries[] = new PhotoGalleryView($key, $date, $groupCandidates, $suggestedRide, $sameDateRides, null !== $confidentRide);
         }
 
         return $galleries;

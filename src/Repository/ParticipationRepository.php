@@ -32,6 +32,38 @@ class ParticipationRepository extends ServiceEntityRepository
         return $query->getOneOrNullResult();
     }
 
+    /**
+     * Die Touren aus der Liste, bei denen der Nutzer seine Teilnahme zugesagt hat.
+     *
+     * @param list<Ride> $rides
+     * @return list<Ride>
+     */
+    public function findRidesAttendedBy(User $user, array $rides): array
+    {
+        if ([] === $rides) {
+            return [];
+        }
+
+        $participations = $this->createQueryBuilder('p')
+            ->addSelect('r')
+            ->join('p.ride', 'r')
+            ->where('p.ride IN (:rides)')
+            ->andWhere('p.user = :user')
+            ->andWhere('p.goingYes = true')
+            ->setParameter('rides', $rides)
+            ->setParameter('user', $user)
+            ->getQuery()
+            ->getResult();
+
+        $found = [];
+
+        foreach ($participations as $participation) {
+            $found[(int) $participation->getRide()->getId()] = $participation->getRide();
+        }
+
+        return array_values($found);
+    }
+
     public function countParticipationsForRide(Ride $ride, string $status): int
     {
         if ($status === 'yes') {

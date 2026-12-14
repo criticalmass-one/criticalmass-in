@@ -6,24 +6,38 @@ use App\Criticalmass\Geo\Coord\Coord;
 use App\Criticalmass\Geo\GeoUtil\GeoUtil;
 use App\Entity\PhotoImportCandidate;
 use App\Entity\Ride;
+use App\Entity\User;
+use App\Repository\ParticipationRepository;
 use App\Repository\RideRepository;
+use App\Repository\TrackRepository;
 
 /**
  * Decides which ride a gallery of photos belongs to.
  *
  * Photos are grouped into a gallery by their capture date, and that date is the
  * primary signal: a gallery can only match a ride that took place the same day.
- * Among the rides on that day the decision is then refined by GPS proximity — the
- * average position of the geotagged photos against each ride's location. When the
- * photos carry no GPS at all, a match is only made if exactly one ride happened
- * that day; otherwise the gallery is parked for manual assignment.
+ *
+ * Two levels of certainty:
+ *
+ * - decideConfidently(): something ties the uploader to one ride of that day — the
+ *   geotagged photos were taken close to its meeting point, or (without usable GPS)
+ *   the user has a track on exactly one ride, or announced participation in exactly
+ *   one. Such a gallery is published without asking.
+ * - decideForGallery(): additionally suggests the nearest ride within a wide radius,
+ *   or the only ride of the day. A suggestion is merely preselected for the user.
  */
 class PhotoDecider implements PhotoDeciderInterface
 {
+    /** Vorschlag: nächste Tour im weiten Umkreis. */
     private const MATCH_RADIUS_KM = 50.0;
+
+    /** Ohne Rückfrage: Die Fotos entstanden im Umkreis einer üblichen Tourstrecke. */
+    private const CONFIDENT_RADIUS_KM = 10.0;
 
     public function __construct(
         private readonly RideRepository $rideRepository,
+        private readonly TrackRepository $trackRepository,
+        private readonly ParticipationRepository $participationRepository,
     ) {
     }
 
@@ -40,6 +54,12 @@ class PhotoDecider implements PhotoDeciderInterface
             return null;
         }
 
+        $confident = $this->confidentRide($rides, $candidates);
+
+        if ($confident !== null) {
+            return $confident;
+        }
+
         $galleryCoord = $this->averageCoord($candidates);
 
         if ($galleryCoord === null) {
@@ -47,7 +67,66 @@ class PhotoDecider implements PhotoDeciderInterface
             return count($rides) === 1 ? $rides[0] : null;
         }
 
-        return $this->nearestRideWithinRadius($rides, $galleryCoord);
+        return $this->nearestRideWithinRadius($rides, $galleryCoord, self::MATCH_RADIUS_KM);
+    }
+
+    public function decideConfidently(?\DateTime $galleryDate, array $candidates): ?Ride
+    {
+        if ($galleryDate === null) {
+            return null;
+        }
+
+        /** @var list<Ride> $rides */
+        $rides = $this->rideRepository->findByDate($galleryDate);
+
+        return $this->confidentRide($rides, $candidates);
+    }
+
+    /**
+     * @param list<Ride>                 $rides
+     * @param list<PhotoImportCandidate> $candidates
+     */
+    private function confidentRide(array $rides, array $candidates): ?Ride
+    {
+        if ($rides === []) {
+            return null;
+        }
+
+        $galleryCoord = $this->averageCoord($candidates);
+
+        if ($galleryCoord !== null) {
+            $nearby = $this->nearestRideWithinRadius($rides, $galleryCoord, self::CONFIDENT_RADIUS_KM);
+
+            if ($nearby !== null) {
+                return $nearby;
+            }
+
+            // Die Fotos entstanden weitab jeder Tour dieses Tages — dann sagt auch ein
+            // Track oder eine Zusage nichts über diese Bilder.
+            if ($this->nearestRideWithinRadius($rides, $galleryCoord, self::MATCH_RADIUS_KM) === null) {
+                return null;
+            }
+        }
+
+        $user = $candidates === [] ? null : $candidates[0]->getUser();
+
+        if (!$user instanceof User) {
+            return null;
+        }
+
+        $ridesWithTrack = $this->trackRepository->findRidesWithVisibleTrack($user, $rides);
+
+        if (count($ridesWithTrack) === 1) {
+            return $ridesWithTrack[0];
+        }
+
+        if (count($ridesWithTrack) > 1) {
+            return null;
+        }
+
+        $attendedRides = $this->participationRepository->findRidesAttendedBy($user, $rides);
+
+        return count($attendedRides) === 1 ? $attendedRides[0] : null;
     }
 
     /**
@@ -81,10 +160,10 @@ class PhotoDecider implements PhotoDeciderInterface
     /**
      * @param list<Ride> $rides
      */
-    private function nearestRideWithinRadius(array $rides, Coord $galleryCoord): ?Ride
+    private function nearestRideWithinRadius(array $rides, Coord $galleryCoord, float $radius): ?Ride
     {
         $nearestRide = null;
-        $nearestDistance = self::MATCH_RADIUS_KM;
+        $nearestDistance = $radius;
 
         foreach ($rides as $ride) {
             $latitude = $ride->getLatitude();

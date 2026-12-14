@@ -2,6 +2,7 @@
 
 namespace Tests\Controller;
 
+use App\Entity\Participation;
 use App\Entity\PhotoImportCandidate;
 use App\Entity\Ride;
 use App\Entity\Track;
@@ -102,18 +103,24 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
         $token = $this->uploadToken($client);
         $ride = $this->rideWithMeetingPoint();
         $gpxFile = $this->generateRideGpxFile($ride);
+        $before = $this->countTrackCandidates('testuser@criticalmass.in');
 
         try {
             $client->request('POST', self::UPLOAD_URL, ['_token' => $token], ['file' => $this->uploadedFile($gpxFile, 'application/gpx+xml')]);
 
             $payload = json_decode((string) $client->getResponse()->getContent(), true);
-            $this->assertEquals('matched', $payload['status'], $payload['message'] ?? '');
+            $this->assertEquals('published', $payload['status'], $payload['message'] ?? '');
+            $this->assertSame($ride->getTitle(), $payload['ride']);
+            $this->assertNotEmpty($payload['url']);
 
-            $candidate = $this->findTrackCandidate('testuser@criticalmass.in');
-            $this->assertNotNull($candidate);
-            $this->assertSame($ride->getId(), $candidate->getRide()?->getId());
+            // Eindeutig erkannt heißt: Der Track hängt an der Tour, nichts wartet auf eine Bestätigung.
+            $em = static::getContainer()->get('doctrine')->getManager();
+            $user = $em->getRepository(User::class)->findOneBy(['email' => 'testuser@criticalmass.in']);
+            $this->assertCount(1, $em->getRepository(Track::class)->findVisibleByUserAndRide($user, $ride));
+            $this->assertSame($before, $this->countTrackCandidates('testuser@criticalmass.in'));
         } finally {
             @unlink($gpxFile);
+            $this->hideTracks($ride);
         }
     }
 
@@ -154,7 +161,8 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
         $this->loginAs($client, 'testuser@criticalmass.in');
 
         $token = $this->uploadToken($client);
-        $gpxFile = $this->generateRideGpxFile($this->rideWithMeetingPoint());
+        $ride = $this->rideWithMeetingPoint();
+        $gpxFile = $this->generateRideGpxFile($ride);
 
         try {
             $client->request('POST', self::UPLOAD_URL, ['_token' => $token], ['file' => $this->uploadedFile($gpxFile, 'application/gpx+xml')]);
@@ -166,6 +174,7 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
             $this->assertEquals('duplicate', $payload['status']);
         } finally {
             @unlink($gpxFile);
+            $this->hideTracks($ride);
         }
     }
 
@@ -234,6 +243,158 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
         } finally {
             @unlink($fake);
         }
+    }
+
+    public function testPhotosOfAnAttendedRideAreAssignedWhenTheBatchEnds(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $token = $this->uploadToken($client);
+
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $user = $em->getRepository(User::class)->findOneBy(['email' => 'testuser@criticalmass.in']);
+        $ride = $this->rideOnADayWithoutOwnTracksOrParticipations($user);
+
+        $participation = (new Participation())->setUser($user)->setRide($ride)->setGoingYes(true)->setGoingMaybe(false)->setGoingNo(false);
+        $em->persist($participation);
+        $em->flush();
+
+        $this->stagePhoto($user, $ride->getDateTime());
+        $this->stagePhoto($user, $ride->getDateTime());
+        $photosBefore = $this->countPhotos($ride);
+
+        try {
+            $client->request('POST', '/upload/photos/assign', ['_token' => $token]);
+
+            $this->assertEquals(200, $client->getResponse()->getStatusCode());
+            $payload = json_decode((string) $client->getResponse()->getContent(), true);
+
+            // Andere Tests lassen Kandidaten liegen; gezählt wird deshalb nur die Galerie dieser Tour.
+            $own = array_values(array_filter($payload['assigned'], static fn (array $gallery): bool => $gallery['ride'] === $ride->getTitle()));
+
+            $this->assertCount(1, $own);
+            $this->assertGreaterThanOrEqual(2, $own[0]['count']);
+            $this->assertStringEndsWith('/listphotos', $own[0]['url']);
+            $this->assertSame($photosBefore + $own[0]['count'], $this->countPhotos($ride));
+        } finally {
+            $em->remove($em->find(Participation::class, $participation->getId()));
+            $em->flush();
+        }
+    }
+
+    public function testPhotosWithoutAnySignalStayOpen(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $token = $this->uploadToken($client);
+
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $user = $em->getRepository(User::class)->findOneBy(['email' => 'testuser@criticalmass.in']);
+
+        // Ein Tag ohne Tour: nichts, woran die Galerie hängen könnte.
+        $candidate = $this->stagePhoto($user, new \DateTime('2003-03-03 12:00:00'));
+
+        try {
+            $client->request('POST', '/upload/photos/assign', ['_token' => $token]);
+
+            $payload = json_decode((string) $client->getResponse()->getContent(), true);
+
+            $this->assertSame([], $payload['assigned']);
+            $this->assertGreaterThanOrEqual(1, $payload['open']);
+
+            $crawler = $client->request('GET', self::PAGE_URL);
+            $this->assertGreaterThan(0, $crawler->filter('#upload-open form')->count(), 'Die offene Galerie steht auf der Upload-Seite.');
+        } finally {
+            $em->remove($em->find(PhotoImportCandidate::class, $candidate->getId()));
+            $em->flush();
+        }
+    }
+
+    public function testAssignRejectsInvalidCsrfToken(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $client->request('POST', '/upload/photos/assign', ['_token' => 'invalid']);
+
+        $this->assertEquals(403, $client->getResponse()->getStatusCode());
+    }
+
+    /**
+     * Eine vergangene Tour an einem Tag mit mehreren Touren, an dem der Nutzer weder einen Track
+     * noch eine Zusage hat — erst die Zusage des Tests macht die Galerie dann eindeutig.
+     */
+    private function rideOnADayWithoutOwnTracksOrParticipations(User $user): Ride
+    {
+        $container = static::getContainer();
+        $em = $container->get('doctrine')->getManager();
+
+        $rides = $em->getRepository(Ride::class)->createQueryBuilder('r')
+            ->where('r.dateTime < :now')
+            ->andWhere('r.enabled = true')
+            ->setParameter('now', new \DateTime())
+            ->orderBy('r.dateTime', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        foreach ($rides as $ride) {
+            $sameDay = $em->getRepository(Ride::class)->findByDate($ride->getDateTime());
+
+            if (count($sameDay) > 1
+                && [] === $em->getRepository(Track::class)->findRidesWithVisibleTrack($user, $sameDay)
+                && [] === $em->getRepository(Participation::class)->findRidesAttendedBy($user, $sameDay)
+            ) {
+                return $ride;
+            }
+        }
+
+        $this->fail('Die Fixtures enthalten keinen passenden Tag.');
+    }
+
+    private function stagePhoto(User $user, \DateTime $takenAt): PhotoImportCandidate
+    {
+        $hash = sha1(uniqid('staged', true));
+        static::getContainer()->get('oneup_flysystem.flysystem_photo_candidate_filesystem')->write($hash . '.jpg', base64_decode(self::MINIMAL_JPEG_BASE64) . $hash);
+
+        $candidate = (new PhotoImportCandidate())
+            ->setUser($user)
+            ->setFileHash($hash)
+            ->setStagedFilename($hash . '.jpg')
+            ->setOriginalName($hash . '.jpg')
+            ->setMimeType('image/jpeg')
+            ->setExifCreationDate(clone $takenAt);
+
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $em->persist($candidate);
+        $em->flush();
+
+        return $candidate;
+    }
+
+    private function countPhotos(Ride $ride): int
+    {
+        return (int) static::getContainer()->get('doctrine')->getManager()->createQueryBuilder()
+            ->select('COUNT(p.id)')
+            ->from(\App\Entity\Photo::class, 'p')
+            ->where('p.ride = :ride')
+            ->setParameter('ride', $ride->getId())
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    private function hideTracks(Ride $ride): void
+    {
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $em->clear();
+        $user = $em->getRepository(User::class)->findOneBy(['email' => 'testuser@criticalmass.in']);
+
+        foreach ($em->getRepository(Track::class)->findVisibleByUserAndRide($user, $em->find(Ride::class, $ride->getId())) as $track) {
+            $track->setEnabled(false);
+        }
+
+        $em->flush();
     }
 
     private function uploadToken(\Symfony\Bundle\FrameworkBundle\KernelBrowser $client): string
@@ -369,17 +530,6 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
     private function uploadedFile(string $path, string $mimeType): UploadedFile
     {
         return new UploadedFile($path, basename($path), $mimeType, null, true);
-    }
-
-    private function findTrackCandidate(string $email): ?TrackImportCandidate
-    {
-        $em = static::getContainer()->get('doctrine')->getManager();
-        $user = $em->getRepository(User::class)->findOneBy(['email' => $email]);
-
-        return $em->getRepository(TrackImportCandidate::class)->findOneBy([
-            'user' => $user,
-            'source' => TrackImportCandidate::CANDIDATE_SOURCE_UPLOAD,
-        ], ['id' => 'DESC']);
     }
 
     private function findPhotoCandidate(string $email): ?PhotoImportCandidate

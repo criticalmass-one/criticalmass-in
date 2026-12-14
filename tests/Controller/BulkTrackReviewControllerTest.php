@@ -14,7 +14,7 @@ class BulkTrackReviewControllerTest extends AbstractControllerTestCase
         $client->request('GET', self::REVIEW_URL);
 
         $this->assertEquals(302, $client->getResponse()->getStatusCode());
-        $this->assertStringEndsWith('/upload/review', (string) $client->getResponse()->headers->get('Location'));
+        $this->assertStringEndsWith('/upload', (string) $client->getResponse()->headers->get('Location'));
     }
 
     public function testReviewPageRedirectsAnonymous(): void
