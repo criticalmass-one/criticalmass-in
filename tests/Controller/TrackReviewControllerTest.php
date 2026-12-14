@@ -17,7 +17,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
  */
 class TrackReviewControllerTest extends AbstractControllerTestCase
 {
-    private const string REVIEW_URL = '/upload/review';
+    private const string REVIEW_URL = '/upload';
     private const string USER_EMAIL = 'testuser@criticalmass.in';
 
     public function testTheReviewPageShowsWhyARideWasSuggested(): void
