@@ -2,7 +2,7 @@
 
 namespace Tests\Controller;
 
-use App\Criticalmass\FriendlyCaptcha\FriendlyCaptchaInterface;
+use App\Criticalmass\Captcha\CaptchaInterface;
 use App\Criticalmass\Router\PostUrlGenerator;
 use App\Entity\Post;
 use App\Entity\PostReport;
@@ -58,14 +58,14 @@ class PostReportControllerTest extends AbstractControllerTestCase
     }
 
     /**
-     * Ersetzt das Captcha, das sonst die Friendly-Captcha-API fragen wuerde.
+     * Ersetzt das Captcha, das sonst den Captcha-Server fragen wuerde.
      * Ohne disableReboot() baute der naechste Request den Container neu.
      */
     private function stubCaptcha(KernelBrowser $client, bool $solved): void
     {
         $client->disableReboot();
 
-        static::getContainer()->set(FriendlyCaptchaInterface::class, new class($solved) implements FriendlyCaptchaInterface {
+        static::getContainer()->set(CaptchaInterface::class, new class($solved) implements CaptchaInterface {
             public function __construct(private readonly bool $solved)
             {
             }

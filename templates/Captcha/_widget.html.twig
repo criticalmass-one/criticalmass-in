@@ -1,0 +1,15 @@
+{#
+  Eigenes Captcha (captcha.maltehuebner.dev). Das Widget holt beim Laden eine
+  Aufgabe, löst sie im Hintergrund und schreibt die Lösung in `captcha-solution`;
+  geprüft wird sie in App\Criticalmass\Captcha\CaptchaClient. Bis dahin sind die
+  Absende-Knöpfe des Formulars gesperrt.
+#}
+<div class="captcha-widget mb-3"
+     data-captcha
+     data-lang="de"
+     data-sitekey="{{ captcha_site_key }}"
+     data-server-url="{{ captcha_server_url }}">
+    <input type="hidden" name="captcha-solution" data-captcha-solution>
+    <div class="form-text" data-captcha-status aria-live="polite"></div>
+</div>
+<script src="{{ captcha_server_url|trim('/', 'right') }}/js/captcha-widget.js" defer></script>

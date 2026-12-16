@@ -1,10 +1,10 @@
 <?php declare(strict_types=1);
 
-namespace App\Criticalmass\FriendlyCaptcha;
+namespace App\Criticalmass\Captcha;
 
 use Symfony\Component\HttpFoundation\Request;
 
-interface FriendlyCaptchaInterface
+interface CaptchaInterface
 {
     public function checkCaptcha(Request $request): bool;
 }

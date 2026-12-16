@@ -42,7 +42,7 @@
                     {{ form_start(login_form) }}
                         {{ form_row(login_form.email) }}
                         {{ form_row(login_form.remember_me, { 'help': null }) }}
-                        <div class="frc-captcha mb-3" data-sitekey="{{ app.request.server.get('FRIENDLYCAPTCHA_SITE_KEY') }}"></div>
+                        {{ include('Captcha/_widget.html.twig') }}
                         {{ form_widget(login_form.submit, { 'attr': { 'class': 'btn btn-outline-primary w-100' }, 'label': 'Anmeldelink zusenden' }) }}
                     {{ form_end(login_form) }}
 
