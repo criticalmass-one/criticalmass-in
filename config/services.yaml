@@ -38,6 +38,8 @@ parameters:
     # Staging für hochgeladene, noch nicht bestätigte Fotos — bewusst AUSSERHALB
     # public/ (kein Web-Root, #1395), wird bei Bestätigung/Verwerfen geleert.
     upload_destination.photo_candidate: '%kernel.project_dir%/var/photo-candidates'
+    # Aufzeichnungen privater Aktivitaeten: ausserhalb des Web-Verzeichnisses, sie zeigen Wohnorte.
+    upload_destination.activity: '%kernel.project_dir%/var/activities'
     # Gelöschte Fotos, nur für Administratoren sichtbar; Aufbau wie public/ (photos/, media/cache/<filter>/).
     photo.hidden_directory: '%kernel.project_dir%/var/photos-hidden'
     assets_version: '%env(ASSETS_VERSION)%'
@@ -63,6 +65,7 @@ services:
             $hiddenPhotoDirectory: '%photo.hidden_directory%'
             $trackFilesystem: '@oneup_flysystem.flysystem_track_track_filesystem'
             $photoCandidateFilesystem: '@oneup_flysystem.flysystem_photo_candidate_filesystem'
+            $activityFilesystem: '@oneup_flysystem.flysystem_activity_filesystem'
             $stravaClientId: '%strava.client_id%'
             $stravaSecret: '%strava.secret%'
             $cachedTimelineTtl: '%timeline.ttl%'
