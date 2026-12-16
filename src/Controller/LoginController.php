@@ -2,7 +2,7 @@
 
 namespace App\Controller;
 
-use App\Criticalmass\FriendlyCaptcha\FriendlyCaptchaInterface;
+use App\Criticalmass\Captcha\CaptchaInterface;
 use App\Entity\User;
 use App\Form\Type\LoginType;
 use App\Notifier\CriticalMassLoginLinkNotification;
@@ -27,7 +27,7 @@ class LoginController extends AbstractController
     public function __construct(
         private readonly UserRepository $userRepository,
         private readonly ManagerRegistry $managerRegistry,
-        private readonly FriendlyCaptchaInterface $friendlyCaptcha
+        private readonly CaptchaInterface $captcha
     )
     {
 
@@ -64,7 +64,7 @@ class LoginController extends AbstractController
         $form = $this->createForm(LoginType::class);
         $form->handleRequest($request);
 
-        $captchaValid = $this->friendlyCaptcha->checkCaptcha($request);
+        $captchaValid = $this->captcha->checkCaptcha($request);
 
         if (!$captchaValid) {
             return $this->redirectToRoute('login');

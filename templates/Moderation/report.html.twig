@@ -48,7 +48,7 @@
                 {{ form_row(form.goodFaith) }}
 
                 {% if not app.user %}
-                    <div class="frc-captcha mb-3" data-sitekey="{{ app.request.server.get('FRIENDLYCAPTCHA_SITE_KEY') }}"></div>
+                    {{ include('Captcha/_widget.html.twig') }}
                 {% endif %}
 
                 <div class="d-flex justify-content-end">

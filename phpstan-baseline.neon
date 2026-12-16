@@ -775,24 +775,6 @@ parameters:
 			path: src/Criticalmass/DataQuery/Query/CityQuery.php
 
 		-
-			message: '#^Method App\\Criticalmass\\FriendlyCaptcha\\Response\:\:getErrors\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Criticalmass/FriendlyCaptcha/Response.php
-
-		-
-			message: '#^Method App\\Criticalmass\\FriendlyCaptcha\\Response\:\:setErrors\(\) has parameter \$errors with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Criticalmass/FriendlyCaptcha/Response.php
-
-		-
-			message: '#^Property App\\Criticalmass\\FriendlyCaptcha\\Response\:\:\$errors type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Criticalmass/FriendlyCaptcha/Response.php
-
-		-
 			message: '#^Method App\\Criticalmass\\Geo\\Coordinate\\Coordinate\:\:toArray\(\) return type has no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
