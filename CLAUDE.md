@@ -180,7 +180,8 @@ Seit 12/2026 können Nutzer **alle** eigenen Aufzeichnungen ablegen, nicht nur d
 - **Dateien** liegen gepackt als `var/activities/<user>/<hh>/<hash>.gpx.gz` (`ActivityFileStorage`, Flysystem `flysystem_activity`), **außerhalb des Web-Verzeichnisses**. `var/activities` ist kein Cache: bei Deploy und Serverumzug mitnehmen, nie mit `var/` aufräumen.
 - **Strava-Export einlesen:** `bin/console criticalmass:activities:import-strava-export <konto> <verzeichnis> [--timezone=Europe/Berlin] [--limit=N] [--dry-run]` liest den entpackten Kontoexport (`activities.csv` + `activities/`). Wiederholbar, ein abgebrochener Lauf setzt fort. `StravaExportReader` verlässt sich auf die Reihenfolge der ersten Spalten (Nummer, Datum, Name, Art) und erkennt die Dateispalte am Inhalt — Strava übersetzt die Spaltenköpfe in die Kontosprache. Zeilen ohne Datei (Krafttraining, von Hand eingetragen) werden gezählt und ausgelassen.
 - **Zeit:** `startedAt` ist UTC, `timezone` nennt die Zone, in der der Tag zählt. Der Jahresfilter der Liste schneidet vorerst an UTC-Jahresgrenzen.
-- **Noch nicht gebaut:** Kalender und Wochenbalken, Feed mit Kartenbildern, eigene Heatmap, Leistungskurve, Fitness/Form, Upload im Browser, Löschen/Bearbeiten, Aufnahme in den Datenexport (`/profile/export`), der Rahmen für caldera.cc.
+- **Kalender:** `/aktivitaeten/kalender/{jahr}` (Monatskacheln, Balken je Tag und Woche) und `/aktivitaeten/kalender/{jahr}/{monat}` (Wochenraster). `ActivityCalendarBuilder` ordnet nach dem **Ortstag** der Aktivität, nicht nach dem UTC-Tag, und lädt deshalb mit einem Tag Rand. Balken sind reines CSS, kein Skript.
+- **Noch nicht gebaut:** Feed mit Kartenbildern, eigene Heatmap, Leistungskurve, Fitness/Form, Upload im Browser, Löschen/Bearbeiten, Aufnahme in den Datenexport (`/profile/export`), der Rahmen für caldera.cc.
 
 ### Ride generation from city cycles
 

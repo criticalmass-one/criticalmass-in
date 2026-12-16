@@ -3,6 +3,7 @@
 namespace App\Controller\Activity;
 
 use App\Criticalmass\Activity\ActivityAnalysisProvider;
+use App\Criticalmass\Activity\Calendar\ActivityCalendarBuilder;
 use App\Entity\Activity;
 use App\Entity\User;
 use App\Form\Type\ActivityFilterType;
@@ -62,6 +63,31 @@ class ActivityController extends AbstractController
         return $this->render('Activity/view.html.twig', [
             'activity' => $activity,
             'analysis' => $analysisProvider->analyze($activity),
+        ]);
+    }
+
+    #[Route('/aktivitaeten/kalender', name: 'caldera_activity_calendar', methods: ['GET'], priority: 260)]
+    public function calendarAction(#[CurrentUser] User $user, ActivityRepository $repository): Response
+    {
+        $yearRange = $repository->findYearRange($user);
+
+        return $this->redirectToRoute('caldera_activity_calendar_year', ['year' => $yearRange[1] ?? (int) date('Y', time())]);
+    }
+
+    #[Route('/aktivitaeten/kalender/{year}', name: 'caldera_activity_calendar_year', requirements: ['year' => '\d{4}'], methods: ['GET'], priority: 260)]
+    public function calendarYearAction(int $year, #[CurrentUser] User $user, ActivityRepository $repository, ActivityCalendarBuilder $builder): Response
+    {
+        return $this->render('Activity/calendar_year.html.twig', [
+            'calendar' => $builder->year($user, $year),
+            'yearRange' => $repository->findYearRange($user),
+        ]);
+    }
+
+    #[Route('/aktivitaeten/kalender/{year}/{month}', name: 'caldera_activity_calendar_month', requirements: ['year' => '\d{4}', 'month' => '0[1-9]|1[0-2]'], methods: ['GET'], priority: 260)]
+    public function calendarMonthAction(int $year, int $month, #[CurrentUser] User $user, ActivityCalendarBuilder $builder): Response
+    {
+        return $this->render('Activity/calendar_month.html.twig', [
+            'calendar' => $builder->month($user, $year, $month),
         ]);
     }
 }
