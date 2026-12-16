@@ -6,8 +6,8 @@
     {%- endif -%}
 {%- endmacro -%}
 
-{%- macro tile(icon, color, label, value) -%}
-    <div class="col-6 col-md-3 col-lg-2">
+{%- macro tile(icon, color, label, value, columns = 'col-6 col-md-3 col-lg-2') -%}
+    <div class="{{ columns }}">
         <div class="d-flex align-items-center">
             <div class="bg-{{ color }} bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center me-2"
                  style="width: 36px; height: 36px; min-width: 36px;">

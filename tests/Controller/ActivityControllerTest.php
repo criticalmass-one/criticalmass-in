@@ -135,6 +135,60 @@ class ActivityControllerTest extends AbstractControllerTestCase
         }
     }
 
+    public function testTheYearCalendarSumsMonthsAndLinksThem(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $this->activity($owner, 'Abendradfahrt', 'Ride', '2024-05-03 16:00:00');
+        $this->activity($owner, 'Mittagsspaziergang', 'Walk', '2024-05-04 10:00:00');
+        $this->activity($this->otherUser(), 'Fremde Fahrt', 'Ride', '2024-05-05 10:00:00');
+
+        $crawler = $client->request('GET', '/aktivitaeten/kalender/2024');
+
+        $this->assertResponseIsSuccessful();
+        $totals = preg_replace('/\s+/', ' ', $crawler->filter('#activity-calendar-totals')->text());
+        $this->assertStringContainsString('Aktivitäten 2', $totals);
+        $this->assertStringContainsString('Stunden 1', $totals);
+
+        $may = $crawler->filter('a[href="/aktivitaeten/kalender/2024/05"]');
+        $this->assertCount(1, $may);
+        $this->assertStringContainsString('Mai', $may->text());
+        $this->assertStringContainsString('· 2', $may->text());
+        $this->assertStringContainsString('· 0', $crawler->filter('a[href="/aktivitaeten/kalender/2024/06"]')->text());
+    }
+
+    public function testTheMonthCalendarPutsAnActivityOnItsLocalDay(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        // 30.04. 22:30 UTC ist in Berlin der 01.05. um 00:30 Uhr.
+        $this->activity($owner, 'Nachtfahrt', 'Ride', '2024-04-30 22:30:00');
+
+        $crawler = $client->request('GET', '/aktivitaeten/kalender/2024/05');
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('Nachtfahrt', $crawler->filter('#activity-calendar-month table')->text());
+        $this->assertCount(1, $crawler->filter('a[rel="prev"][href="/aktivitaeten/kalender/2024/04"]'));
+
+        $crawler = $client->request('GET', '/aktivitaeten/kalender/2024/04');
+        $this->assertStringNotContainsString('Nachtfahrt', $crawler->filter('#activity-calendar-month table')->text());
+
+        // Kein Monat 13: Die Route passt nicht; der Router versucht es noch mit Schrägstrich am Ende.
+        $client->request('GET', '/aktivitaeten/kalender/2024/13');
+        $client->followRedirect();
+        $this->assertResponseStatusCodeSame(404);
+    }
+
+    public function testTheCalendarEntryOpensTheNewestYear(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $this->activity($owner, 'Abendradfahrt', 'Ride', '2024-05-03 16:00:00');
+
+        $client->request('GET', '/aktivitaeten/kalender');
+
+        $this->assertResponseRedirects('/aktivitaeten/kalender/2024');
+    }
+
     private function grant(KernelBrowser $client, string $email): User
     {
         $user = $this->getUser($email);
