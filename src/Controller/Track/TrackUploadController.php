@@ -2,13 +2,11 @@
 
 namespace App\Controller\Track;
 
-use App\Criticalmass\Geo\FitService\FitToGpxConverterInterface;
+use App\Criticalmass\Geo\TrackFile\TrackFileNormalizer;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Event\Track\TrackUploadedEvent;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormInterface;
-use App\Criticalmass\UploadValidator\TrackValidator;
-use App\Criticalmass\UploadValidator\UploadValidatorException\TrackValidatorException\TrackValidatorException;
 use App\Controller\AbstractController;
 use App\Entity\Ride;
 use App\Entity\Track;
@@ -27,121 +25,116 @@ class TrackUploadController extends AbstractController
         name: 'caldera_criticalmass_track_upload',
         priority: 270
     )]
-    public function uploadAction(Request $request, EventDispatcherInterface $eventDispatcher, ObjectRouterInterface $objectRouter, Ride $ride, TrackValidator $trackValidator, FitToGpxConverterInterface $fitToGpxConverter): Response
+    public function uploadAction(Request $request, EventDispatcherInterface $eventDispatcher, ObjectRouterInterface $objectRouter, Ride $ride, TrackFileNormalizer $trackFileNormalizer): Response
     {
         $track = new Track();
 
-        $form = $this->createFormBuilder($track)
+        // Die Datei wird geprüft, bevor irgendetwas umgewandelt oder gespeichert wird:
+        // ValidTrackFile wandelt FIT, TCX und .gz dafür selbst in GPX.
+        $form = $this->createFormBuilder($track, [
+                'validation_groups' => ['Default', Track::VALIDATION_GROUP_UPLOAD],
+            ])
             ->setAction($objectRouter->generate($ride, 'caldera_criticalmass_track_upload'))
             ->add('trackFile', VichFileType::class)
             ->getForm();
 
         if ($request->isMethod(Request::METHOD_POST)) {
-            return $this->uploadPostAction($request, $eventDispatcher, $objectRouter, $track, $ride, $form, $trackValidator, $fitToGpxConverter);
-        } else {
-            return $this->uploadGetAction($request, $eventDispatcher, $objectRouter, $ride, $form, $trackValidator);
+            return $this->uploadPostAction($request, $eventDispatcher, $objectRouter, $track, $ride, $form, $trackFileNormalizer);
         }
+
+        return $this->renderUploadForm($ride, $form);
     }
 
-    protected function uploadGetAction(Request $request, EventDispatcherInterface $eventDispatcher, ObjectRouterInterface $objectRouter, Ride $ride, FormInterface $form, TrackValidator $trackValidator): Response
+    public function uploadPostAction(Request $request, EventDispatcherInterface $eventDispatcher, ObjectRouterInterface $objectRouter, Track $track, Ride $ride, FormInterface $form, TrackFileNormalizer $trackFileNormalizer): Response
+    {
+        $form->handleRequest($request);
+
+        if (!$form->isSubmitted()) {
+            return $this->renderUploadForm($ride, $form);
+        }
+
+        if (!$form->isValid()) {
+            return $this->renderUploadForm($ride, $form, $this->collectErrorMessage($form));
+        }
+
+        /** @var Track $track */
+        $track = $form->getData();
+
+        try {
+            $source = $this->normaliseToGpx($track, $trackFileNormalizer);
+        } catch (\RuntimeException $e) {
+            return $this->renderUploadForm($ride, $form, sprintf('Die Datei konnte nicht gelesen werden: %s', $e->getMessage()));
+        }
+
+        $track
+            ->setRide($ride)
+            ->setUser($this->getUser())
+            ->setUsername($this->getUser()->getUsername())
+            ->setSource($source);
+
+        $em = $this->managerRegistry->getManager();
+        $em->persist($track);
+        $em->flush();
+
+        $eventDispatcher->dispatch(new TrackUploadedEvent($track), TrackUploadedEvent::NAME);
+
+        return $this->redirect($objectRouter->generate($track));
+    }
+
+    private function renderUploadForm(Ride $ride, FormInterface $form, ?string $errorMessage = null): Response
     {
         return $this->render('Track/upload.html.twig', [
             'form' => $form->createView(),
             'ride' => $ride,
-            'errorMessage' => null,
+            'errorMessage' => $errorMessage,
         ]);
     }
 
-    public function uploadPostAction(Request $request, EventDispatcherInterface $eventDispatcher, ObjectRouterInterface $objectRouter, Track $track, Ride $ride, FormInterface $form, TrackValidator $trackValidator, FitToGpxConverterInterface $fitToGpxConverter): Response
+    private function collectErrorMessage(FormInterface $form): ?string
     {
-        $form->handleRequest($request);
+        $messages = [];
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $em = $this->managerRegistry->getManager();
-
-            /** @var Track $track */
-            $track = $form->getData();
-
-            // FIT uploads are normalised to GPX up-front, so the rest of this flow
-            // (Vich storage, validation, enrichment) is identical to a GPX upload.
-            $source = Track::TRACK_SOURCE_GPX;
-
-            try {
-                if ($this->normaliseFitToGpx($track, $fitToGpxConverter)) {
-                    $source = Track::TRACK_SOURCE_FIT;
-                }
-            } catch (\RuntimeException $e) {
-                return $this->render('Track/upload.html.twig', [
-                    'form' => $form->createView(),
-                    'ride' => $ride,
-                    'errorMessage' => sprintf('Die FIT-Datei konnte nicht gelesen werden: %s', $e->getMessage()),
-                ]);
-            }
-
-            /* Save the track so the Uploader will place the file at the file system */
-            $em->persist($track);
-
-            $trackValidator->loadTrack($track);
-
-            try {
-                $trackValidator->validate();
-            } catch (TrackValidatorException $e) {
-                return $this->render('Track/upload.html.twig', [
-                    'form' => $form->createView(),
-                    'ride' => $ride,
-                    'errorMessage' => $e->getMessage(),
-                ]);
-            }
-
-            $track
-                ->setRide($ride)
-                ->setUser($this->getUser())
-                ->setUsername($this->getUser()->getUsername())
-                ->setSource($source);
-
-            $em->persist($track);
-            $em->flush();
-
-            $eventDispatcher->dispatch(new TrackUploadedEvent($track), TrackUploadedEvent::NAME);
-
-            return $this->redirect($objectRouter->generate($track));
+        foreach ($form->getErrors(true) as $error) {
+            $messages[] = $error->getMessage();
         }
 
-        return $this->uploadGetAction($request, $eventDispatcher, $objectRouter, $ride, $form, $trackValidator);
+        return [] === $messages ? null : implode(' ', array_unique($messages));
     }
 
     /**
-     * If the uploaded file is a Garmin FIT file, convert it to GPX up-front and replace the
-     * track file, so the remainder of the upload flow treats it exactly like a GPX upload.
+     * FIT, TCX und gepackte Dateien werden durch GPX ersetzt, damit der Rest der
+     * Verarbeitung (Vich-Speicher, Auswertung) genau wie bei einem GPX-Upload läuft.
      *
-     * @throws \RuntimeException if the FIT file cannot be parsed
+     * @throws \RuntimeException wenn die Datei nicht umgewandelt werden kann
      */
-    private function normaliseFitToGpx(Track $track, FitToGpxConverterInterface $fitToGpxConverter): bool
+    private function normaliseToGpx(Track $track, TrackFileNormalizer $trackFileNormalizer): string
     {
         $uploadedFile = $track->getTrackFile();
 
         if (!$uploadedFile instanceof UploadedFile) {
-            return false;
+            return Track::TRACK_SOURCE_GPX;
         }
 
-        if (strtolower((string) $uploadedFile->getClientOriginalExtension()) !== 'fit') {
-            return false;
+        $originalName = (string) $uploadedFile->getClientOriginalName();
+        $normalized = $trackFileNormalizer->normalize($uploadedFile->getPathname(), $originalName);
+
+        if (!$normalized->isConverted()) {
+            return Track::TRACK_SOURCE_GPX;
         }
 
-        $gpxXml = $fitToGpxConverter->convertFileToXmlString($uploadedFile->getPathname());
+        $temporaryGpxPath = tempnam(sys_get_temp_dir(), 'track2gpx');
 
-        $temporaryGpxPath = tempnam(sys_get_temp_dir(), 'fit2gpx');
-
-        if ($temporaryGpxPath === false) {
-            throw new \RuntimeException('Could not create a temporary file for FIT conversion.');
+        if (false === $temporaryGpxPath) {
+            throw new \RuntimeException('Für die Umwandlung fehlt eine temporäre Datei.');
         }
 
-        file_put_contents($temporaryGpxPath, $gpxXml);
+        file_put_contents($temporaryGpxPath, $normalized->gpxXml);
 
-        $gpxFilename = pathinfo($uploadedFile->getClientOriginalName(), PATHINFO_FILENAME) . '.gpx';
+        $baseName = preg_replace('/\.gz$/i', '', $originalName);
+        $gpxFilename = pathinfo((string) $baseName, PATHINFO_FILENAME) . '.gpx';
 
         $track->setTrackFile(new UploadedFile($temporaryGpxPath, $gpxFilename, 'application/gpx+xml', null, true));
 
-        return true;
+        return 'fit' === $normalized->format ? Track::TRACK_SOURCE_FIT : Track::TRACK_SOURCE_GPX;
     }
 }

@@ -20,6 +20,7 @@ use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Serializer\Attribute\Ignore;
 use Symfony\Component\Serializer\Attribute\SerializedName;
+use App\Validator\Constraint\ValidTrackFile;
 use Symfony\Component\Validator\Constraints as Assert;
 use Vich\UploaderBundle\Mapping\Attribute as Vich;
 
@@ -31,6 +32,9 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
 #[ORM\Index(fields: ['creationDateTime'], name: 'track_creation_date_time_index')]
 class Track extends GeoTrack implements RouteableInterface, TrackInterface, UploadableEntity, FakeUploadable, OrderedEntityInterface
 {
+    /** Prüft beim Hochladen zusätzlich den Inhalt der Datei (ValidTrackFile). */
+    public const string VALIDATION_GROUP_UPLOAD = 'track_upload';
+
     const TRACK_SOURCE_GPX = 'TRACK_SOURCE_GPX';
     const TRACK_SOURCE_FIT = 'TRACK_SOURCE_FIT';
     const TRACK_SOURCE_STRAVA = 'TRACK_SOURCE_STRAVA';
@@ -145,7 +149,8 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
     private Collection $trackPolylines;
 
     #[Vich\UploadableField(mapping: 'track_file', fileNameProperty: 'trackFilename', size: 'trackSize', mimeType: 'trackMimeType')]
-    #[Assert\File(maxSize: '20M', mimeTypes: ['application/gpx+xml', 'application/xml', 'text/xml', 'application/octet-stream', 'application/vnd.ant.fit'])]
+    #[Assert\File(maxSize: '20M', mimeTypes: ['application/gpx+xml', 'application/xml', 'text/xml', 'application/octet-stream', 'application/vnd.ant.fit', 'text/plain', 'application/gzip', 'application/x-gzip'])]
+    #[ValidTrackFile(groups: [self::VALIDATION_GROUP_UPLOAD])]
     protected ?File $trackFile = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]

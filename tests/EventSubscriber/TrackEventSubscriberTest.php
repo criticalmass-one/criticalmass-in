@@ -9,10 +9,13 @@ use App\Criticalmass\Statistic\RideEstimateHandler\RideEstimateHandler;
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
 use App\Entity\Track;
+use App\Entity\TrackPolyline;
+use App\Enum\PolylineResolution;
 use App\Event\Track\TrackDeletedEvent;
 use App\Event\Track\TrackHiddenEvent;
 use App\Event\Track\TrackShownEvent;
 use App\Event\Track\TrackTimeEvent;
+use App\Event\Track\TrackTrimmedEvent;
 use App\EventSubscriber\TrackEventSubscriber;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
@@ -127,6 +130,42 @@ final class TrackEventSubscriberTest extends TestCase
 
         self::assertSame($start, $track->getStartDateTime());
         self::assertNull($track->getEndDateTime());
+    }
+
+    #[Test]
+    public function trimmingUpdatesExistingPolylinesInsteadOfReplacingThem(): void
+    {
+        // Entfernen + neu Anlegen endete in Produktion im Unique-Key
+        // (track_id, resolution): Doctrine fuehrt die INSERTs vor den DELETEs aus.
+        $track = (new Track())->setRide($this->ride);
+        $existing = [];
+
+        foreach (PolylineResolution::cases() as $resolution) {
+            $polyline = (new TrackPolyline())
+                ->setResolution($resolution)
+                ->setPolyline('_p~iF~ps|U')
+                ->setNumPoints(1);
+            $track->addTrackPolyline($polyline);
+            $existing[$resolution->value] = $polyline;
+        }
+
+        $trimmed = '_p~iF~ps|U_ulLnnqC';
+        $this->gpxService->method('generatePolylineAtResolution')->willReturn($trimmed);
+        $this->gpxService->method('generateLatLngList')->willReturn('');
+        $this->gpxService->method('calculateDistance')->willReturn(1.5);
+        $this->estimateConverter->method('addEstimateFromTrack')->willReturnSelf();
+
+        $this->subscriber->onTrackTrimmed(new TrackTrimmedEvent($track));
+
+        self::assertCount(count(PolylineResolution::cases()), $track->getTrackPolylines());
+
+        foreach (PolylineResolution::cases() as $resolution) {
+            $polyline = $track->getPolylineByResolution($resolution);
+
+            self::assertSame($existing[$resolution->value], $polyline);
+            self::assertSame($trimmed, $polyline->getPolyline());
+            self::assertSame(2, $polyline->getNumPoints());
+        }
     }
 
     #[Test]

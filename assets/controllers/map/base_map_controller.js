@@ -2,15 +2,24 @@ import { Controller } from '@hotwired/stimulus';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-import maplibregl from 'maplibre-gl';
+import { setWorkerUrl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@maplibre/maplibre-gl-leaflet';
 
 import iconRetinaUrl from 'leaflet/dist/images/marker-icon-2x.png';
 import iconUrl from 'leaflet/dist/images/marker-icon.png';
 import shadowUrl from 'leaflet/dist/images/marker-shadow.png';
+import { MAP_STYLE_URL, RASTER_TILE_URL } from '../../lib/map_sources';
 
 L.Icon.Default.mergeOptions({ iconRetinaUrl, iconUrl, shadowUrl });
+
+// MapLibre GL 6 sucht seinen Web-Worker neben der eigenen Moduldatei
+// (import.meta.url). Im webpack-Buendel steht dort der Pfad auf dem Build-
+// Rechner (file:///…), MapLibre macht daraus eine leere Adresse, und der
+// Browser laedt statt des Workers die HTML-Seite: keine Karte, nur grau.
+// Deshalb die Adresse ausdruecklich setzen; webpack legt die Datei dafuer
+// als eigenes Asset nach public/build (Endung .js, siehe webpack.config.js).
+setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href);
 
 // Erst holen, wenn wirklich eine Karte im Dokument steht. Ohne diese Zeile
 // landet die gesamte Kartenmaschine im Startbuendel und wird auf JEDER Seite
@@ -33,9 +42,47 @@ export default class extends Controller {
 
     connect() {
         this.initMap();
+        this.observeSize();
+    }
+
+    // Leaflet und MapLibre kennen nur die Groesse beim Aufbau. Waechst der
+    // Kasten danach (auf der Tourseite etwa, wenn das Hoehenprofil
+    // nachgeladen wird und die Karte in der Hoehe mitzieht), bleibt der neue
+    // Teil grau. Der Beobachter zieht die Karte bei jeder Groessenaenderung
+    // nach, hoechstens einmal je Bild.
+    observeSize() {
+        if (typeof ResizeObserver === 'undefined') {
+            return;
+        }
+
+        this._resizeObserver = new ResizeObserver(() => {
+            if (this._resizeFrame) {
+                return;
+            }
+
+            this._resizeFrame = requestAnimationFrame(() => {
+                this._resizeFrame = null;
+
+                if (this.map) {
+                    this.map.invalidateSize();
+                }
+            });
+        });
+
+        this._resizeObserver.observe(this.mapElement);
     }
 
     disconnect() {
+        if (this._resizeObserver) {
+            this._resizeObserver.disconnect();
+            this._resizeObserver = null;
+        }
+
+        if (this._resizeFrame) {
+            cancelAnimationFrame(this._resizeFrame);
+            this._resizeFrame = null;
+        }
+
         if (this._glLayer) {
             this.map.removeLayer(this._glLayer);
             this._glLayer = null;
@@ -70,10 +117,10 @@ export default class extends Controller {
 
         if (this.vectorValue) {
             this._glLayer = L.maplibreGL({
-                style: 'https://tiles.openfreemap.org/styles/liberty',
+                style: MAP_STYLE_URL,
             }).addTo(this.map);
         } else {
-            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            L.tileLayer(RASTER_TILE_URL, {
                 attribution: '&copy; OpenStreetMap contributors',
                 maxZoom: 19
             }).addTo(this.map);

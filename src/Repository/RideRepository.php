@@ -15,14 +15,54 @@ use Doctrine\Persistence\ManagerRegistry;
 
 class RideRepository extends ServiceEntityRepository
 {
+    /** a ride still counts as "current" for this many hours after its start time */
+    public const CURRENT_RIDE_GRACE_HOURS = 4;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Ride::class);
     }
 
+    /**
+     * Die nächsten aktiven Touren einer Stadt, für Terminbild und Widget.
+     * Abgesagte (deaktivierte) Touren fehlen bewusst.
+     *
+     * @return list<Ride>
+     */
+    public function findUpcomingEnabledRidesForCity(City $city, int $limit): array
+    {
+        $dateTime = \DateTime::createFromFormat('U', (string) time());
+
+        return $this->createQueryBuilder('r')
+            ->where('r.city = :city')
+            ->andWhere('r.dateTime >= :dateTime')
+            ->andWhere('r.enabled = :enabled')
+            ->setParameter('city', $city)
+            ->setParameter('dateTime', $dateTime)
+            ->setParameter('enabled', true)
+            ->addOrderBy('r.dateTime', 'ASC')
+            ->addOrderBy('r.id', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Fruehester Startzeitpunkt, ab dem eine Tour noch als "aktuell" gilt:
+     * jetzt minus CURRENT_RIDE_GRACE_HOURS. Gilt fuer findCurrentRideForCity()
+     * und findCurrentRidesIndexedByCityId() gleichermassen.
+     *
+     * Unqualifiziertes time(), damit ClockMock die Uhr in Tests stellen kann.
+     */
+    private function getCurrentRideThreshold(): \DateTime
+    {
+        return (new \DateTime('@' . time()))
+            ->modify(sprintf('-%d hours', self::CURRENT_RIDE_GRACE_HOURS));
+    }
+
     public function findCurrentRideForCity(City $city, bool $cycleMandatory = false, bool $slugsAllowed = true): ?Ride
     {
-        $dateTime = \DateTime::createFromFormat('U', (string)time()); // this will allow to mock the clock in functional tests
+        $dateTime = $this->getCurrentRideThreshold();
 
         $builder = $this->createQueryBuilder('r');
 
@@ -39,8 +79,11 @@ class RideRepository extends ServiceEntityRepository
             // unzuverlaessig gemacht (rot, gruen, rot bei identischem Stand),
             // aber es betrifft genauso die Seite selbst.
             ->addOrderBy('r.id', 'ASC')
+            // Abgesagte oder stillgelegte Touren nicht als naechsten Termin anbieten.
+            ->andWhere($builder->expr()->eq('r.enabled', ':enabled'))
             ->setParameter('dateTime', $dateTime)
-            ->setParameter('city', $city);
+            ->setParameter('city', $city)
+            ->setParameter('enabled', true);
 
         if ($cycleMandatory === true) {
             $builder->andWhere($builder->expr()->isNotNull('r.cycle'));
@@ -58,7 +101,11 @@ class RideRepository extends ServiceEntityRepository
         return $result;
     }
 
-    public function findRidesForCity(City $city, string $order = 'DESC', ?int $maxResults = null): array
+    /**
+     * Validator und Dublettensuche brauchen auch deaktivierte Touren, sonst legt der
+     * Generator sie neu an. Fuer die Anzeige deshalb $onlyEnabled setzen.
+     */
+    public function findRidesForCity(City $city, string $order = 'DESC', ?int $maxResults = null, bool $onlyEnabled = false): array
     {
         $builder = $this->createQueryBuilder('ride');
 
@@ -66,6 +113,12 @@ class RideRepository extends ServiceEntityRepository
             ->select('ride')
             ->where($builder->expr()->eq('ride.city', $city->getId()))
             ->addOrderBy('ride.dateTime', $order);
+
+        if ($onlyEnabled) {
+            $builder
+                ->andWhere($builder->expr()->eq('ride.enabled', ':enabled'))
+                ->setParameter('enabled', true);
+        }
 
         if ($maxResults) {
             $builder
@@ -77,6 +130,30 @@ class RideRepository extends ServiceEntityRepository
         $result = $query->getResult();
 
         return $result;
+    }
+
+    /**
+     * Enabled rides of a city for the subscribable iCal feed: everything from
+     * $since on, oldest first. Disabled (cancelled) rides are left out, so they
+     * disappear from subscribed calendars.
+     *
+     * @return Ride[]
+     */
+    public function findRidesForCityIcalFeed(City $city, \DateTimeInterface $since): array
+    {
+        $builder = $this->createQueryBuilder('ride');
+
+        $builder
+            ->select('ride')
+            ->where($builder->expr()->eq('ride.city', ':city'))
+            ->andWhere($builder->expr()->eq('ride.enabled', ':enabled'))
+            ->andWhere($builder->expr()->gte('ride.dateTime', ':since'))
+            ->setParameter('city', $city)
+            ->setParameter('enabled', true)
+            ->setParameter('since', $since)
+            ->addOrderBy('ride.dateTime', 'ASC');
+
+        return $builder->getQuery()->getResult();
     }
 
     public function findRecentRides(
@@ -530,16 +607,19 @@ class RideRepository extends ServiceEntityRepository
      */
     public function findCurrentRidesIndexedByCityId(): array
     {
-        $dateTime = \DateTime::createFromFormat('U', (string)time()); // this will allow to mock the clock in functional tests
+        $dateTime = $this->getCurrentRideThreshold();
 
         $builder = $this->createQueryBuilder('r');
 
         $builder
             ->select('r')
             ->where($builder->expr()->gte('r.dateTime', ':dateTime'))
+            // Wie findCurrentRideForCity(): abgesagte Touren nicht als naechsten Termin zeigen.
+            ->andWhere($builder->expr()->eq('r.enabled', ':enabled'))
             ->addOrderBy('r.dateTime', 'ASC')
             ->addOrderBy('r.id', 'ASC')
-            ->setParameter('dateTime', $dateTime);
+            ->setParameter('dateTime', $dateTime)
+            ->setParameter('enabled', true);
 
         $result = [];
 
@@ -918,24 +998,11 @@ class RideRepository extends ServiceEntityRepository
 
         $latitude = $location->getLatitude();
         $longitude = $location->getLongitude();
+        // Die Umkreissuche liefert nur IDs; die Touren laedt danach DQL vollstaendig.
+        // Eine per ResultSetMapping halb gefuellte Stadt bliebe sonst in der Identity
+        // Map haengen und ersetzte auch location.city (#1574).
         $rsm = new ResultSetMapping();
-
-        $rsm->addEntityResult(Ride::class, 'r');
-        $rsm->addFieldResult('r', 'id', 'id');
-        // Durchgehend kleingeschriebene Aliase: PostgreSQL faltet unquotierte
-        // Bezeichner auf Kleinschreibung, ein "r.dateTime" waere dort also
-        // "r.datetime" und existierte nicht.
-        $rsm->addFieldResult('r', 'ride_date_time', 'dateTime');
-        $rsm->addFieldResult('r', 'latitude', 'latitude');
-        $rsm->addFieldResult('r', 'longitude', 'longitude');
-        $rsm->addFieldResult('r', 'title', 'title');
-
-        $rsm->addJoinedEntityResult(City::class, 'c', 'r', 'city');
-        $rsm->addFieldResult('c', 'c_id', 'id');
-
-        $rsm->addJoinedEntityResult(CitySlug::class, 'cs', 'c', 'mainSlug');
-        $rsm->addFieldResult('cs', 'cs_id', 'id');
-        $rsm->addFieldResult('cs', 'cs_slug', 'slug');
+        $rsm->addScalarResult('id', 'id', 'integer');
 
         // Der Spaltenname bleibt unquotiert. Doctrine legt die Spalte selbst
         // unquotiert an, PostgreSQL faltet sie also auf "datetime" — und
@@ -954,15 +1021,7 @@ class RideRepository extends ServiceEntityRepository
         // Der Radius kommt bereits in Metern herein, und ueber geography rechnet
         // ST_DWithin ebenfalls in Metern.
         $sql = <<<SQL
-SELECT
-    r.id,
-    r.dateTime AS ride_date_time,
-    r.latitude,
-    r.longitude,
-    r.title,
-    c.id AS c_id,
-    cs.id AS cs_id,
-    cs.slug AS cs_slug
+SELECT r.id
 FROM ride r
 INNER JOIN city c ON r.city_id = c.id
 INNER JOIN cityslug cs ON cs.id = c.main_slug_id
@@ -982,7 +1041,21 @@ SQL;
         $query->setParameter('radius', $radiusInMeters);
         $query->setParameter('limit', $limit, \Doctrine\DBAL\ParameterType::INTEGER);
 
-        return $query->getResult();
+        $ids = array_column($query->getScalarResult(), 'id');
+
+        if ([] === $ids) {
+            return [];
+        }
+
+        return $this->createQueryBuilder('r')
+            ->select('r', 'c', 'cs')
+            ->join('r.city', 'c')
+            ->join('c.mainSlug', 'cs')
+            ->where('r.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->orderBy('r.dateTime', 'DESC')
+            ->getQuery()
+            ->getResult();
     }
 
     public function searchByQuery(string $query, int $maxResults = 50): array
@@ -990,10 +1063,16 @@ SQL;
         $qb = $this->createQueryBuilder('r');
         $expr = $qb->expr();
 
+        $qb
+            ->join('r.city', 'c')
+            ->where($expr->eq('r.enabled', ':enabled'))
+            ->andWhere($expr->eq('c.enabled', ':enabled'))
+            ->setParameter('enabled', true);
+
         if ($query !== '') {
             // LOWER() auf beiden Seiten, weil PostgreSQL LIKE im Gegensatz zu MySQL
             // schreibungsempfindlich vergleicht.
-            $qb->where(
+            $qb->andWhere(
                 $expr->orX(
                     $expr->like('LOWER(r.title)', ':q'),
                     $expr->like('LOWER(r.description)', ':q'),
@@ -1001,6 +1080,17 @@ SQL;
                 )
             )->setParameter('q', sprintf('%%%s%%', mb_strtolower($query)));
         }
+
+        // Kommende Touren aufsteigend zuerst, danach vergangene absteigend: Fuer
+        // vergangene ist der zweite Schluessel konstant, dort entscheidet der dritte.
+        $qb
+            ->addSelect('CASE WHEN r.dateTime >= :jetzt THEN 0 ELSE 1 END AS HIDDEN vergangen')
+            ->addSelect('CASE WHEN r.dateTime >= :jetzt THEN r.dateTime ELSE :jetzt END AS HIDDEN kommend')
+            ->setParameter('jetzt', \DateTime::createFromFormat('U', (string) time()))
+            ->orderBy('vergangen', 'ASC')
+            ->addOrderBy('kommend', 'ASC')
+            ->addOrderBy('r.dateTime', 'DESC')
+            ->addOrderBy('r.id', 'ASC');
 
         return $qb
             ->setMaxResults($maxResults)

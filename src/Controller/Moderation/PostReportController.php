@@ -3,7 +3,7 @@
 namespace App\Controller\Moderation;
 
 use App\Controller\AbstractController;
-use App\Criticalmass\FriendlyCaptcha\FriendlyCaptchaInterface;
+use App\Criticalmass\Captcha\CaptchaInterface;
 use App\Criticalmass\Moderation\ModerationMailer;
 use App\Criticalmass\Router\PostUrlGenerator;
 use App\Entity\Post;
@@ -32,7 +32,7 @@ class PostReportController extends AbstractController
         private readonly PostReportRepository $reportRepository,
         private readonly PostUrlGenerator $postUrlGenerator,
         private readonly ModerationMailer $mailer,
-        private readonly FriendlyCaptchaInterface $friendlyCaptcha,
+        private readonly CaptchaInterface $captcha,
         #[Target] private readonly RateLimiterFactoryInterface $postReportLimiter
     ) {
         parent::__construct($managerRegistry);
@@ -69,7 +69,7 @@ class PostReportController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            if (null === $user && !$this->friendlyCaptcha->checkCaptcha($request)) {
+            if (null === $user && !$this->captcha->checkCaptcha($request)) {
                 $this->addFlash('danger', 'Die Prüfung, ob du ein Mensch bist, hat nicht geklappt. Bitte versuche es noch einmal.');
 
                 return $this->render('Moderation/report.html.twig', ['post' => $post, 'postUrl' => $postUrl, 'form' => $form]);

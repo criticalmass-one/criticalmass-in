@@ -57,6 +57,18 @@ Encore
         options.api = 'modern-compiler';
     })
 
+    // Der MapLibre-Worker (siehe base_map_controller.js) wird als Datei
+    // ausgeliefert, nicht gebuendelt. Endung .js statt .mjs: nginx kennt .mjs
+    // nicht und schickte sie als application/octet-stream, was der Browser
+    // fuer einen Modul-Worker ablehnt.
+    .addRule({
+        test: /maplibre-gl-worker\.mjs$/,
+        type: 'asset/resource',
+        generator: {
+            filename: Encore.isProduction() ? '[name].[contenthash:8].js' : '[name].js',
+        },
+    })
+
     // uncomment if you use TypeScript
     //.enableTypeScriptLoader()
 

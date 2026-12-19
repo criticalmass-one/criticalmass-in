@@ -182,15 +182,88 @@ final class DelegatedRouterTest extends TestCase
     }
 
     #[Test]
-    public function delegatedRouterSupportIsDerivedFromItsClassName(): void
+    public function delegatedRoutersSupportExactlyTheirEntityClass(): void
     {
         $rideRouter = new RideRouter($this->router, $this->classResolver, $this->propertyResolver);
         $threadRouter = new ThreadRouter($this->router, $this->classResolver, $this->propertyResolver);
+        $boardRouter = new BoardRouter($this->router, $this->classResolver, $this->propertyResolver);
+        $regionRouter = new RegionRouter($this->router, $this->classResolver, $this->propertyResolver);
 
         self::assertTrue($rideRouter->supports(new Ride()));
         self::assertFalse($rideRouter->supports(new Thread()));
         self::assertTrue($threadRouter->supports(new Thread()));
         self::assertFalse($threadRouter->supports(new Ride()));
+        self::assertTrue($boardRouter->supports(new Board()));
+        self::assertFalse($boardRouter->supports(new City()));
+        self::assertTrue($regionRouter->supports(new Region()));
+        self::assertFalse($regionRouter->supports(new Board()));
+    }
+
+    #[Test]
+    public function managerWiresTheObjectRouterIntoRoutersAddedBeforeAndAfterIt(): void
+    {
+        $manager = new DelegatedRouterManager();
+        $rideRouter = new RideRouter($this->router, $this->classResolver, $this->propertyResolver);
+        $threadRouter = new ThreadRouter($this->router, $this->classResolver, $this->propertyResolver);
+
+        $manager->addDelegatedRouter($rideRouter);
+        self::assertNull($this->objectRouterOf($rideRouter));
+
+        $objectRouter = $this->createStub(ObjectRouterInterface::class);
+        $manager->setObjectRouter($objectRouter);
+        $manager->addDelegatedRouter($threadRouter);
+
+        self::assertSame($objectRouter, $this->objectRouterOf($rideRouter));
+        self::assertSame($objectRouter, $this->objectRouterOf($threadRouter));
+        self::assertSame($threadRouter, $manager->findDelegatedRouter(new Thread()));
+    }
+
+    #[Test]
+    public function managerWithoutObjectRouterStillFindsRouters(): void
+    {
+        $manager = new DelegatedRouterManager();
+        $rideRouter = new RideRouter($this->router, $this->classResolver, $this->propertyResolver);
+        $manager->addDelegatedRouter($rideRouter);
+
+        self::assertSame($rideRouter, $manager->findDelegatedRouter(new Ride()));
+        self::assertNull($this->objectRouterOf($rideRouter));
+    }
+
+    #[Test]
+    public function regionRouteForwardsTheReferenceType(): void
+    {
+        $world = (new Region())->setSlug('world');
+        $europe = (new Region())->setSlug('europe')->setParent($world);
+
+        self::assertSame('https://criticalmass.in/world', $this->objectRouter->generate($world, null, [], UrlGeneratorInterface::ABSOLUTE_URL));
+        self::assertSame('https://criticalmass.in/world/europe', $this->objectRouter->generate($europe, null, [], UrlGeneratorInterface::ABSOLUTE_URL));
+    }
+
+    #[Test]
+    public function regionsDeeperThanTheRoutesYieldEmptyString(): void
+    {
+        $region = (new Region())->setSlug('world');
+
+        foreach (['europe', 'germany', 'north', 'deep', 'deeper'] as $slug) {
+            $region = (new Region())->setSlug($slug)->setParent($region);
+        }
+
+        self::assertSame('', $this->objectRouter->generate($region));
+    }
+
+    #[Test]
+    public function cyclicRegionParentsDoNotLoopForever(): void
+    {
+        $a = (new Region())->setSlug('a');
+        $b = (new Region())->setSlug('b')->setParent($a);
+        $a->setParent($b);
+
+        self::assertSame('', $this->objectRouter->generate($a));
+    }
+
+    private function objectRouterOf(object $delegatedRouter): ?ObjectRouterInterface
+    {
+        return (new \ReflectionProperty($delegatedRouter, 'objectRouter'))->getValue($delegatedRouter);
     }
 
     #[Test]

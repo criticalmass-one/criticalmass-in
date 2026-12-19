@@ -7,11 +7,9 @@ use App\Criticalmass\Image\ExifWrapper\ExifWrapperInterface;
 use App\Criticalmass\SeoPage\SeoPageInterface;
 use App\Entity\Photo;
 use App\Entity\Track;
-use App\Repository\PhotoRepository;
 use App\Repository\TrackRepository;
 use Flagception\Bundle\FlagceptionBundle\Attribute\Feature;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -66,19 +64,6 @@ class PhotoController extends AbstractController
         }
 
         return $response;
-    }
-
-    #[Route('/{citySlug}/{rideIdentifier}/ajaxphotoview', name: 'caldera_criticalmass_photo_ajaxview', priority: 170)]
-    public function ajaxphotoviewAction(
-        Request $request,
-        PhotoRepository $photoRepository
-    ): Response {
-        $photoId = $request->query->get('photoId');
-
-        /** @var Photo|null $photo */
-        $photo = $photoRepository->find($photoId);
-
-        return new Response(null);
     }
 
     protected function setSeoMetaDetails(SeoPageInterface $seoPage, Photo $photo): void

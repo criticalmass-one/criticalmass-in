@@ -164,8 +164,10 @@ export default class extends BaseMapController {
 
     getPolylineFromTrack(track) {
         if (track.track_polylines && track.track_polylines.length) {
-            const preferred = track.track_polylines.find(p => p.resolution && p.resolution.value === 10)
-                || track.track_polylines.find(p => p.resolution && p.resolution.value === 2)
+            // Die API liefert die Aufloesung als Zahl (10), nicht als Enum-Objekt.
+            const resolutionOf = (p) => (p.resolution && typeof p.resolution === 'object') ? p.resolution.value : p.resolution;
+            const preferred = track.track_polylines.find(p => resolutionOf(p) === 10)
+                || track.track_polylines.find(p => resolutionOf(p) === 2)
                 || track.track_polylines[0];
 
             return preferred.polyline;

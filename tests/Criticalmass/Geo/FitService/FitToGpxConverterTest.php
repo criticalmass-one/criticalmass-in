@@ -72,14 +72,15 @@ class FitToGpxConverterTest extends TestCase
 
     /**
      * The whole "normalise FIT to GPX on ingest" approach only works if the produced GPX
-     * passes App\Criticalmass\UploadValidator\TrackValidator. This replicates its exact
-     * structural checks against the converter output (DB-free).
+     * passes App\Validator\Constraint\ValidTrackFile. This replicates its structural
+     * checks against the converter output (DB-free); ValidTrackFileValidatorTest runs the
+     * real validator against the same fixture.
      */
-    public function testConvertedGpxSatisfiesTrackValidatorExpectations(): void
+    public function testConvertedGpxSatisfiesValidTrackFileExpectations(): void
     {
         $xml = (new FitToGpxConverter())->convertFileToXmlString(self::FIXTURE);
 
-        $simpleXml = new \SimpleXMLElement($xml, LIBXML_NONET | LIBXML_NOENT);
+        $simpleXml = new \SimpleXMLElement($xml, LIBXML_NONET);
 
         self::assertNotEmpty($simpleXml->trk->trkseg->trkpt, 'Converted GPX must expose trk/trkseg/trkpt.');
 
@@ -93,7 +94,7 @@ class FitToGpxConverterTest extends TestCase
             }
         }
 
-        self::assertGreaterThan(50, $pointCount, 'TrackValidator requires more than 50 points.');
+        self::assertGreaterThan(50, $pointCount, 'ValidTrackFile requires more than 50 points.');
     }
 
     public function testInvalidFileThrowsRuntimeException(): void

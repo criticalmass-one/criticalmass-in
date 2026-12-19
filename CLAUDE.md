@@ -39,6 +39,24 @@ vendor/bin/phpunit --filter testMethodName                  # Single test method
 # Console commands often need more memory: `php -d memory_limit=-1 bin/console ...`
 ```
 
+**Time-dependent tests:** `phpunit.dist.xml` wires Symfony's `SymfonyExtension` with
+`clock-mock-namespaces=App`, so unqualified `time()` calls inside `App\…` are mockable.
+That is why e.g. `RideRepository` builds "now" via
+`new \DateTime('@' . time())` — do not "simplify" this to `new \DateTime()`. Test pattern (see `tests/Repository/RideRepositoryTest.php`):
+tag the test `#[Group('time-sensitive')]`, then `ClockMock::register(TheClass::class)` +
+`ClockMock::withClockMock($timestamp)`; reset with `ClockMock::withClockMock(false)` in
+`tearDown()`. Fixtures compute ride dates **relative to load time**
+(`RideFixtures`: `"±N months last friday 19:00"`), so tests must not assume absolute
+dates — read the fixture entity's datetime from the DB and set the mock clock relative
+to it.
+
+**"Current ride" semantics:** `RideRepository::findCurrentRideForCity()` returns the next
+ride with `dateTime >= now − CURRENT_RIDE_GRACE_HOURS` (4 h), i.e. a ride that already
+started stays "current" during the grace period — on the city page (old and v2),
+`/api/{citySlug}/current` and the MCP `GetCurrentRideTool`. The city list uses
+`findCurrentRidesIndexedByCityId()`, which shares the same threshold via
+`getCurrentRideThreshold()` — keep both in sync.
+
 ### Database Migrations
 
 ```bash
@@ -127,6 +145,18 @@ docker-compose up -d      # MariaDB (port 8002), Redis, Memcached, Mailcatcher (
 
 Notable pattern: entities are annotated with `#[Routing\DefaultRoute]` and `#[Routing\RouteParameter]` attributes. The `DelegatedRouterManager` in `src/Criticalmass/Router/` generates canonical URLs for any entity by introspecting these attributes. Used extensively in Twig via `RouterTwigExtension`.
 
+### Zeitzonen
+
+PHP läuft in Prod mit `date.timezone = UTC`, Doctrine schreibt über `UTCDateTimeType`. Drei Konventionen, die
+man nicht verwechseln darf:
+
+- `ride.datetime` ist **UTC**; anzeigen mit `|date(…, ride.city.timezone)`.
+- `city_cycle.time` und `subride.datetime` sind **Ortszeit der Stadt ohne Umrechnung**; anzeigen mit
+  `|date('H:i', 'UTC')` bzw. `.format('H:i')`. Wer eine Mini-Mass aus einer Tour ableitet, rechnet deren
+  UTC-Zeit erst in Ortszeit um (`SubrideController::localWallTime()`). Alle Bestandsdaten folgen dem (#1569).
+- Daten von Hand per SQL eintragen: Ortszeit über `… at time zone c.timezone at time zone 'UTC'` nach UTC
+  bringen. Beim Alex-Pretti-Import (#1556) stand die Ortszeit als UTC in der Datenbank.
+
 ### Unified Upload (tracks + photos)
 
 Users upload GPX/FIT **tracks and photos through one form** at `/upload` (`UnifiedUploadController`, Uppy dashboard, one POST per file to `/upload/file`). The Strava data-import path is being retired: the API Agreement's retention/deletion rules (Policy §6.2/§6.3/§7.4) forbid permanently and publicly archiving API-sourced data (epic #1388). `UploadDispatcher` (`Criticalmass/Upload/`) routes each file by extension to a handler that parses it into a **candidate** and either matches it to a ride or parks it for review:
@@ -139,6 +169,33 @@ The photo pipeline in `Criticalmass/PhotoImport/` deliberately mirrors the track
 Everything is confirmed on **one review page** at `/upload/review` (`UnifiedReviewController`): **photos are reviewed per whole gallery** (grouped by capture date via `UploadReviewAssembler`, never per single photo) — confirm to the suggested ride, reassign to another ride **on the same date**, or reject the whole gallery; tracks are confirmed/rejected or reassigned to a same-date ride. The old `/trackupload/bulk` (Dropzone) and `/trackupload/review` routes redirect here. Housekeeping: `criticalmass:photos:purge-import-candidates` (mirrors the track variant, #1387). Per-ride single uploads still exist: `TrackUploadController` (`/{city}/{ride}/addtrack`) and `PhotoUploadController` (`/{city}/{ride}/addphoto`).
 
 **Frontend note:** the uploader is **Uppy** (`assets/controllers/unified_upload_controller.js`), no Compressor plugin so image EXIF survives. The `@uppy/*` packages are declared in `package.json`, but `package-lock.json` is **frozen** — `webpack`/`@babel/core` are not declared deps and survive only via the committed lock, so any re-resolution (`npm install`/`yarn install`) breaks the tree; use `npm ci`, and regenerate the lock deliberately when adding frontend deps. Frontend assets are **not** built in CI.
+
+### Ride generation from city cycles
+
+Rides are not entered by hand — they are generated from `CityCycle` recurrence patterns by
+the **separate `ride-generator` app** (`POST /api/preview`, URL in
+`CRITICALMASS_RIDE_GENERATOR_URL`). The generated period runs out every few months and has
+to be refilled; on 2026-08-29 rides ended after August 2026 and Sept–Dec 2026 were generated
+(952 rides / ~240 cities).
+
+- **Bulk:** `bin/console criticalmass:cycles:generate-rides --from=YYYY-MM --until=YYYY-MM
+  [--city=slug] [--dry-run]` (`src/Command/Cycles/GenerateRidesCommand.php`) — iterates all
+  cities with an active cycle. **Idempotent**: the `SingleRideForDay` validator queries the
+  DB, so already-covered cities are skipped. The command therefore flushes **per city**;
+  don't batch the flush or the validator goes blind.
+- **Single cycle:** `CityCycleExecuteController` (`/{citySlug}/cycles/{id}/execute`) — the
+  admin UI, one cycle at a time.
+
+Two traps in the generator, both of which the UI still has:
+
+- **It returns one month too many.** `ApiController::preview` walks whole months and, depending
+  on the timezone offset of `fromDate`, hands back a ride of the month *after* `untilDate`
+  (`+02:00` leaks, `+00:00` does not). The command builds its dates in UTC **and** filters the
+  response to the requested range — keep both.
+- **`CycleExecutable::$cityCycle` is `#[Ignore]`**, so it is never serialized. The generator
+  only ever sees `citySlug` and fetches *all* cycles of that city (`validNow=true`); the
+  controller then stamps the one clicked cycle onto every result. The command instead maps each
+  ride back via `cycle.id` from the response.
 
 ### Anmeldung: passwortlos, drei Wege
 
@@ -173,11 +230,18 @@ selbsterklärend ist:
 - **Alle vier Endpunkte sind auf `/passkey/…` umgebogen.** Die Vorgaben des Bundles wären
   `/login/options`, `POST /login`, `/register/options`, `POST /register` — und `POST /login`
   gehört bereits `login_perform`.
-- **Sicherheitsrelevant:** Der Firewall-Authenticator verdrahtet für die Registrierung fest
-  den `RequestBodyUserEntityGuesser`, der den Benutzernamen aus dem Request-Body nimmt.
-  Der Service ist in `config/services.yaml` per Alias auf den sitzungsbasierten
-  `CurrentUserEntityGuesser` umgebogen — **diesen Alias nicht entfernen**, sonst kann sich
-  jeder einen Passkey auf ein fremdes Konto legen.
+- **Sicherheitsrelevant:** Über die Firewall läuft nur die *Anmeldung*. Deren
+  Registrierung ist der Sign-up-Ablauf für neue Konten (lehnt jeden bestehenden Namen ab)
+  und nimmt den Benutzernamen aus dem Request-Body. Passkeys an ein bestehendes Konto
+  hängen stattdessen die Controller aus `webauthn.controllers.creation` mit dem
+  sitzungsbasierten `CurrentUserEntityGuesser`, zusätzlich verlangt `access_control`
+  `ROLE_USER` auf `/passkey/register`. **Keins von beidem lockern**, sonst kann sich jeder
+  einen Passkey auf ein fremdes Konto legen.
+- Die Anmeldung läuft per `fetch()`, eine Server-Umleitung käme nie im Fenster an.
+  `PasskeyLoginSuccessHandler` antwortet deshalb mit `redirectUrl` (dem Target Path der
+  Firewall), und „Eingeloggt bleiben“ reist als `?_remember_me=1` in der URL mit —
+  Symfonys Remember-me liest keinen JSON-Body. Der Stimulus-Controller liest dafür die
+  Checkbox des Mail-Formulars (`data-passkey-remember-me-field-value`).
 - Der **User-Handle** ist `User::$webauthnUserHandle` (UUID, lazy erzeugt), bewusst **nicht**
   die E-Mail: die lässt sich im Profil ohne Re-Verifikation ändern, und mit ihr als Handle
   wären danach alle Passkeys des Kontos tot.

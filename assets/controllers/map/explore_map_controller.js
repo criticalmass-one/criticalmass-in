@@ -2,6 +2,7 @@ import QueryMapController from './query_map_controller';
 import L from 'leaflet';
 import Handlebars from 'handlebars';
 import '@maplibre/maplibre-gl-leaflet';
+import { MAP_STYLE_URL, RASTER_TILE_URL } from '../../lib/map_sources';
 
 // Erst holen, wenn wirklich eine Karte im Dokument steht. Ohne diese Zeile
 // landet die gesamte Kartenmaschine im Startbuendel und wird auf JEDER Seite
@@ -44,10 +45,10 @@ export default class extends QueryMapController {
 
         if (this.vectorValue) {
             this._glLayer = L.maplibreGL({
-                style: 'https://tiles.openfreemap.org/styles/liberty',
+                style: MAP_STYLE_URL,
             }).addTo(this.map);
         } else {
-            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            L.tileLayer(RASTER_TILE_URL, {
                 attribution: '&copy; OpenStreetMap contributors',
                 maxZoom: 19
             }).addTo(this.map);

@@ -1,0 +1,34 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% block title %}Deine Daten{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}
+    {{ breadcrumb.active('Deine Daten') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container">
+        {{ include('Flash/_flash.html.twig') }}
+
+        <div class="row">
+            <div class="col-md-8 offset-md-2">
+                <div class="card border-0 shadow-sm mb-4" id="data-export">
+                    <div class="card-header bg-white">
+                        <i class="far fa-file-archive text-primary me-2"></i>Deine Daten
+                    </div>
+                    <ul class="list-group list-group-flush">
+                        <li class="list-group-item"><code>profil.json</code></li>
+                        <li class="list-group-item"><code>teilnahmen.csv</code></li>
+                        <li class="list-group-item"><code>tracks.csv</code>, <code>tracks/*.gpx</code></li>
+                        <li class="list-group-item"><code>fotos.csv</code></li>
+                    </ul>
+                    <div class="card-body text-center">
+                        {{ form(form) }}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

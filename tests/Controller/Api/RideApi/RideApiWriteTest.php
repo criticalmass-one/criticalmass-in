@@ -99,7 +99,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
     #[TestDox('POST /api/{citySlug}/{rideIdentifier} updates existing ride')]
     public function testUpdateRide(): void
     {
-        $rides = $this->entityManager->getRepository(Ride::class)->findAll();
+        $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
         $this->assertNotEmpty($rides);
 
         $ride = $rides[0];
@@ -132,7 +132,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
     #[TestDox('POST /api/{citySlug}/{rideIdentifier} returns ride matching schema')]
     public function testUpdateRideResponseSchema(): void
     {
-        $rides = $this->entityManager->getRepository(Ride::class)->findAll();
+        $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
         $this->assertNotEmpty($rides);
 
         $ride = $rides[0];
@@ -196,7 +196,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
     #[TestDox('PUT /api/{citySlug}/{date} fails when a date-based ride already exists for that day')]
     public function testCreateDuplicateDateRideReturns400(): void
     {
-        $rides = $this->entityManager->getRepository(Ride::class)->findAll();
+        $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
         $this->assertNotEmpty($rides);
 
         // Find a ride without slug (date-based ride)
@@ -232,7 +232,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
     #[TestDox('PUT /api/{citySlug}/{rideIdentifier} succeeds with slug on a day that already has a date-based ride')]
     public function testCreateSlugRideOnExistingDateSucceeds(): void
     {
-        $rides = $this->entityManager->getRepository(Ride::class)->findAll();
+        $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
         $this->assertNotEmpty($rides);
 
         // Find a ride without slug (date-based ride)
@@ -273,7 +273,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
     #[TestDox('PUT /api/{citySlug}/{rideIdentifier} allows multiple slug-based rides on the same day')]
     public function testCreateMultipleSlugRidesOnSameDateSucceeds(): void
     {
-        $rides = $this->entityManager->getRepository(Ride::class)->findAll();
+        $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
         $this->assertNotEmpty($rides);
 
         $existingRide = null;
@@ -348,7 +348,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
     #[TestDox('POST /api/{citySlug}/{rideIdentifier} updates ride_type on existing ride')]
     public function testUpdateRideTypeOnExistingRide(): void
     {
-        $rides = $this->entityManager->getRepository(Ride::class)->findAll();
+        $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
         $this->assertNotEmpty($rides);
 
         $ride = $rides[0];

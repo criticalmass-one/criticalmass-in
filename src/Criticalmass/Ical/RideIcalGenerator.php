@@ -24,14 +24,31 @@ class RideIcalGenerator implements RideIcalGeneratorInterface
 
     public function generateForRide(Ride $ride): RideIcalGenerator
     {
-        $vevent = [];
+        $this->addRideEvent($ride);
+
+        return $this;
+    }
+
+    /** @param Ride[] $rides */
+    public function generateForRides(array $rides): RideIcalGenerator
+    {
+        foreach ($rides as $ride) {
+            $this->addRideEvent($ride);
+        }
+
+        return $this;
+    }
+
+    protected function addRideEvent(Ride $ride): void
+    {
+        $properties = [];
 
         if ($ride->getTitle()) {
-            $vevent['SUMMARY'] = $ride->getTitle();
+            $properties['SUMMARY'] = $ride->getTitle();
         }
 
         if ($ride->getDescription()) {
-            $vevent['DESCRIPTION'] = $ride->getDescription();
+            $properties['DESCRIPTION'] = $ride->getDescription();
         }
 
         if ($ride->getDateTime()) {
@@ -44,31 +61,26 @@ class RideIcalGenerator implements RideIcalGeneratorInterface
             $endDateTime = clone $ride->getDateTime();
             $endDateTime->setTimezone($timezone)->add($durationInterval);
 
-            $vevent['DTSTART'] = $startDateTime;
-            $vevent['DTEND'] = $endDateTime;
+            $properties['DTSTART'] = $startDateTime;
+            $properties['DTEND'] = $endDateTime;
         }
 
         if ($ride->getLocation()) {
-            $vevent['LOCATION'] = $ride->getLocation();
+            $properties['LOCATION'] = $ride->getLocation();
         }
 
         if ($ride->getLatitude() && $ride->getLongitude()) {
-            $vevent['GEO'] = sprintf('%f;%f', $ride->getLatitude(), $ride->getLongitude());
+            $properties['GEO'] = sprintf('%f;%f', $ride->getLatitude(), $ride->getLongitude());
         }
 
+        // without a stable UID sabre's random default UID stays in place
         if ($uid = $this->generateUid($ride)) {
-            $vevent['UID'] = $uid;
+            $properties['UID'] = $uid;
         }
 
-        $vevent['URL'] = $this->objectRouter->generate($ride, null, [], Router::ABSOLUTE_URL);
+        $properties['URL'] = $this->objectRouter->generate($ride, null, [], Router::ABSOLUTE_URL);
 
-        $this->calendar->VEVENT = $vevent;
-
-        if (!$uid) {
-            unset($this->calendar->VEVENT->UID);
-        }
-
-        return $this;
+        $this->calendar->add($this->calendar->createComponent('VEVENT', $properties));
     }
 
     protected function retrieveTimezone(Ride $ride): \DateTimeZone
