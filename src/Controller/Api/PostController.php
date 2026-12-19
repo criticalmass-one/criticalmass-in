@@ -2,6 +2,8 @@
 
 namespace App\Controller\Api;
 
+use App\Security\ApiToken\ApiAccess;
+use App\Security\ApiToken\ApiScope;
 use App\Entity\City;
 use App\Entity\Post;
 use App\Repository\RideRepository;
@@ -63,6 +65,7 @@ class PostController extends BaseController
      * Apply <code>startValue</code> to deliver a value to start your ordered list with.
      */
     #[Route(path: '/api/post', name: 'caldera_criticalmass_rest_post_list', methods: ['GET'], priority: 200)]
+    #[ApiAccess(ApiScope::PostRead)]
     #[OA\Tag(name: 'Post')]
     #[OA\Parameter(name: 'citySlug', in: 'query', description: 'Provide a city slug', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'rideIdentifier', in: 'query', description: 'Provide a ride identifier', schema: new OA\Schema(type: 'string'))]
@@ -94,6 +97,7 @@ class PostController extends BaseController
      * Show a single post.
      */
     #[Route(path: '/api/post/{id}', name: 'caldera_criticalmass_rest_post_show', requirements: ['id' => '\d+'], methods: ['GET'], priority: 200)]
+    #[ApiAccess(ApiScope::PostRead)]
     #[OA\Tag(name: 'Post')]
     #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the post', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]

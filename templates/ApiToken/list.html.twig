@@ -1,0 +1,76 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% block title %}API-Tokens{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}
+    {{ breadcrumb.active('API-Tokens') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container" id="api-tokens">
+        {{ include('Flash/_flash.html.twig') }}
+
+        {% if plainToken %}
+            <div class="alert alert-success">
+                <label for="api-token-plain" class="form-label">Dein neues API-Token wird nur jetzt angezeigt:</label>
+                <input type="text" class="form-control font-monospace" id="api-token-plain" value="{{ plainToken }}" readonly>
+            </div>
+        {% endif %}
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white">
+                <i class="far fa-code text-primary me-2"></i>Deine API-Tokens
+            </div>
+            <ul class="list-group list-group-flush">
+                {% for apiToken in apiTokens %}
+                    <li class="list-group-item" id="api-token-{{ apiToken.id }}">
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                            <div>
+                                <strong>{{ apiToken.name }}</strong>
+                                {{ include('ApiToken/_status.html.twig') }}
+                                <div class="small text-muted">
+                                    <code>{{ apiToken.tokenHint }}…</code> · angelegt {{ apiToken.createdAt|date('d.m.Y') }}
+                                    · {{ apiToken.lastUsedAt ? 'zuletzt benutzt ' ~ apiToken.lastUsedAt|date('d.m.Y H:i') : 'noch nicht benutzt' }}
+                                </div>
+                                <div class="mt-1">
+                                    {% for scope in apiToken.requestedScopes %}
+                                        {% set granted = scope in apiToken.grantedScopes %}
+                                        <span class="badge {{ granted ? 'bg-success' : 'bg-light text-muted border' }}">
+                                            <i class="far {{ granted ? 'fa-check' : (apiToken.pending ? 'fa-clock' : 'fa-times') }} me-1"></i>{{ scope.label }}
+                                        </span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <a class="btn btn-outline-secondary btn-sm" href="{{ path('criticalmass_user_profile_api_token_log', { id: apiToken.id }) }}">Zugriffe</a>
+                                {% if revokeForms[apiToken.id] is defined %}
+                                    {{ include('ApiToken/_revoke.html.twig', { form: revokeForms[apiToken.id] }) }}
+                                {% endif %}
+                            </div>
+                        </div>
+                    </li>
+                {% else %}
+                    <li class="list-group-item text-muted">Keine API-Tokens</li>
+                {% endfor %}
+            </ul>
+        </div>
+
+        {% if form %}
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white">
+                    <i class="far fa-plus text-primary me-2"></i>API-Token beantragen
+                </div>
+                <div class="card-body">
+                    {{ form_start(form) }}
+                        {{ form_row(form.name) }}
+                        {{ form_row(form.purpose) }}
+                        {{ form_row(form.requestedScopes) }}
+                        <button type="submit" class="btn btn-primary">Token erzeugen</button>
+                    {{ form_end(form) }}
+                </div>
+            </div>
+        {% endif %}
+    </div>
+{% endblock %}

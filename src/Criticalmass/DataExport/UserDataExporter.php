@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\DataExport;
 
+use App\Entity\ApiToken;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Entity\Participation;
 use App\Entity\Photo;
@@ -72,6 +73,13 @@ class UserDataExporter
             'email' => $user->getEmail(),
             'angelegt' => $user->getCreatedAt()?->format(\DATE_ATOM),
             'farbe' => sprintf('#%02x%02x%02x', $user->getColorRed(), $user->getColorGreen(), $user->getColorBlue()),
+            'api_tokens' => array_map(static fn (ApiToken $apiToken): array => [
+                'name' => $apiToken->getName(),
+                'zweck' => $apiToken->getPurpose(),
+                'angelegt' => $apiToken->getCreatedAt()->format(\DATE_ATOM),
+                'zuletzt_benutzt' => $apiToken->getLastUsedAt()?->format(\DATE_ATOM),
+                'widerrufen' => $apiToken->getRevokedAt()?->format(\DATE_ATOM),
+            ], $this->entityManager->getRepository(ApiToken::class)->findBy(['user' => $user], ['id' => 'ASC'])),
         ];
     }
 

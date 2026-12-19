@@ -1,4 +1,7 @@
 parameters:
+    # 1 = geschuetzte API-Endpunkte verlangen ein freigegebenes Token.
+    # 0 = nur protokollieren, was die Sperre treffen wuerde.
+    env(API_SCOPES_ENFORCED): '0'
     env(CRITICALMAPS_URL): 'https://criticalmaps.criticalmass.one'
     # Kartenbilder fuer Vorschauen (Timeline). Ohne Token zeigt die Timeline
     # keine Karten; maps.jetzt wird dann gar nicht gefragt.

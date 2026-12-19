@@ -2,6 +2,8 @@
 
 namespace App\Controller\Api;
 
+use App\Security\ApiToken\ApiAccess;
+use App\Security\ApiToken\ApiScope;
 use Doctrine\Persistence\ManagerRegistry;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
 use MalteHuebner\DataQueryBundle\RequestParameterList\RequestParameterList;
@@ -125,6 +127,7 @@ class EstimateController extends BaseController
      * Lists all participant estimates of a ride, including their ids.
      */
     #[Route(path: '/api/{citySlug}/{rideIdentifier}/estimates', name: 'caldera_criticalmass_rest_estimate_list', methods: ['GET'], priority: 190)]
+    #[ApiAccess(ApiScope::EstimateRead)]
     #[OA\Tag(name: 'Estimate')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the ride\'s city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'rideIdentifier', in: 'path', description: 'Identifier of the ride', required: true, schema: new OA\Schema(type: 'string'))]
