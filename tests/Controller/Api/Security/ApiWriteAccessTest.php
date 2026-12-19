@@ -7,7 +7,7 @@ use PHPUnit\Framework\Attributes\TestDox;
 use Tests\Controller\Api\AbstractApiControllerTestCase;
 
 /**
- * Schreibzugriffe auf /api nur angemeldet oder mit gueltigem Dienst-Token;
+ * Schreibzugriffe auf /api nur mit gueltigem Dienst-Token;
  * Lesen bleibt oeffentlich.
  *
  * Als Ziel dient POST /api/city/{slug}/activity mit kaputtem Rumpf: Wer an der
@@ -65,13 +65,13 @@ class ApiWriteAccessTest extends AbstractApiControllerTestCase
         self::assertResponseStatusCodeSame(400);
     }
 
-    #[TestDox('Angemeldet kommt die Anfrage beim Controller an (Browser mit Sitzung)')]
-    public function testLoggedInUserPassesAccessControl(): void
+    #[TestDox('Eine Anmeldung im Browser genuegt nicht zum Schreiben')]
+    public function testLoggedInUserIsRejected(): void
     {
         $this->loginAsApiUser();
         $this->postBrokenActivity();
 
-        self::assertResponseStatusCodeSame(400);
+        self::assertResponseStatusCodeSame(403);
     }
 
     #[TestDox('Lesen bleibt ohne Anmeldung moeglich')]

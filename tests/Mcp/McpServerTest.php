@@ -32,7 +32,7 @@ final class McpServerTest extends WebTestCase
         $user = new User();
         $user->setUsername('mcp-tester');
         $user->setEmail('mcp-tester@example.org');
-        $user->setRoles(['ROLE_USER']);
+        $user->setRoles(['ROLE_ADMIN']); // Schreib-Werkzeuge nur fuer Administratoren
         $user->setEnabled(true);
         $em->persist($user);
         $em->flush();

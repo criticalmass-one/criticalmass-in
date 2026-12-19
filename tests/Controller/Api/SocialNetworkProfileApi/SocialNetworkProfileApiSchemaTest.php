@@ -14,7 +14,7 @@ class SocialNetworkProfileApiSchemaTest extends AbstractApiControllerTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->loginAsApiUser();
+        $this->actAsOwnService();
     }
 
     #[TestDox('GET /api/socialnetwork-profiles returns array of profiles matching SOCIAL_NETWORK_PROFILE_SCHEMA')]

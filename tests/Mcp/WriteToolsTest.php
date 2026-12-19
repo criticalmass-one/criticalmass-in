@@ -18,6 +18,11 @@ use App\Repository\ParticipationRepository;
  */
 final class WriteToolsTest extends AbstractMcpTestCase
 {
+    protected function userRoles(): array
+    {
+        return ['ROLE_ADMIN'];
+    }
+
     private function uniqueSlug(): string
     {
         return 'mcp-new-' . substr(md5(uniqid('', true)), 0, 10);

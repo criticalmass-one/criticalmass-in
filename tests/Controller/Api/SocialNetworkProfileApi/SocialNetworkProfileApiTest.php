@@ -10,7 +10,7 @@ class SocialNetworkProfileApiTest extends AbstractApiControllerTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->loginAsApiUser();
+        $this->actAsOwnService();
     }
 
     public function testListSocialNetworkProfilesReturnsPaginatedResponse(): void
