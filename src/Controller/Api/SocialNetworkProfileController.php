@@ -2,6 +2,8 @@
 
 namespace App\Controller\Api;
 
+use App\Security\ApiToken\ApiAccess;
+use App\Security\ApiToken\ApiScope;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
 use App\Entity\City;
 use App\Entity\SocialNetworkProfile;
@@ -21,6 +23,7 @@ class SocialNetworkProfileController extends BaseController
      * You can filter the results by providing optional query parameters.
      */
     #[Route(path: '/api/socialnetwork-profiles', name: 'caldera_criticalmass_rest_socialnetwork_profiles_list', methods: ['GET'], priority: 200)]
+    #[ApiAccess(ApiScope::SocialNetworkRead)]
     #[OA\Tag(name: 'Social Network Profile')]
     #[OA\Parameter(name: 'networkIdentifier', in: 'query', description: 'Filter by social network identifier (e.g. twitter, facebook, instagram)', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'autoFetch', in: 'query', description: 'Filter by auto-fetch setting', schema: new OA\Schema(type: 'boolean'))]
@@ -52,6 +55,7 @@ class SocialNetworkProfileController extends BaseController
      * Retrieve a list of social network profiles assigned to a city.
      */
     #[Route(path: '/api/{citySlug}/socialnetwork-profiles', name: 'caldera_criticalmass_rest_socialnetwork_profiles_citylist', methods: ['GET'], priority: 190)]
+    #[ApiAccess(ApiScope::SocialNetworkRead)]
     #[OA\Tag(name: 'Social Network Profile')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
