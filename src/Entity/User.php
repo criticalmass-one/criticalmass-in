@@ -203,8 +203,11 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
     /**
      * A visual identifier that represents this user.
      *
+     * Liefert die E-Mail-Adresse und darf deshalb in keiner API-Antwort auftauchen.
+     *
      * @see UserInterface
      */
+    #[Ignore]
     public function getUserIdentifier(): string
     {
         return (string) $this->email;
@@ -431,16 +434,19 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
         return $this->blurGalleries ?? false;
     }
 
+    #[Ignore]
     public function isOauthAccount(): bool
     {
         return $this->stravaId || $this->facebookId;
     }
 
+    #[Ignore]
     public function isFacebookAccount(): bool
     {
         return $this->facebookId !== null;
     }
 
+    #[Ignore]
     public function isStravaAccount(): bool
     {
         return $this->stravaId !== null;

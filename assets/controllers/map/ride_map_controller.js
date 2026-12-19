@@ -87,12 +87,12 @@ export default class extends BaseMapController {
 
             for (const track of trackList) {
                 const polylineString = this.getPolylineFromTrack(track);
-                if (!polylineString || !track.user) continue;
+                if (!polylineString) continue;
 
-                const { color_red, color_green, color_blue } = track.user;
+                const { colorRed, colorGreen, colorBlue } = track;
                 const toHex = (v) =>
                     Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0');
-                const color = `#${toHex(color_red)}${toHex(color_green)}${toHex(color_blue)}`;
+                const color = `#${toHex(colorRed)}${toHex(colorGreen)}${toHex(colorBlue)}`;
 
                 const latLngs = polylineEncoded.decode(polylineString);
                 L.polyline(latLngs, { color, weight: 3 }).addTo(trackLayer);

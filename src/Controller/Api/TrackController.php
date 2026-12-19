@@ -33,7 +33,7 @@ class TrackController extends BaseController
     {
         $trackList = $this->managerRegistry->getRepository(Track::class)->findByRide($ride);
 
-        return $this->createStandardResponse($trackList);
+        return $this->createStandardResponse($trackList, ['groups' => ['api-public', 'track-color']]);
     }
 
     /**
