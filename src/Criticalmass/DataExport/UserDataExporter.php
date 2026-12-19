@@ -9,7 +9,6 @@ use App\Entity\Ride;
 use App\Entity\Track;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpFoundation\UrlHelper;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
@@ -25,7 +24,6 @@ class UserDataExporter
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ObjectRouterInterface $objectRouter,
-        private readonly UrlHelper $urlHelper,
         private readonly string $uploadDestinationTrack,
     ) {
     }
@@ -155,7 +153,7 @@ class UserDataExporter
                 (string) $photo->getDescription(),
                 $this->status($photo->isEnabled(), $photo->isDeleted()),
                 $visible ? $this->objectRouter->generate($photo, null, [], UrlGeneratorInterface::ABSOLUTE_URL) : '',
-                $visible && $photo->getImageName() ? $this->urlHelper->getAbsoluteUrl('/photos/' . rawurlencode($photo->getImageName())) : '',
+                $visible && $photo->getImageName() ? $this->objectRouter->generate($photo, 'caldera_criticalmass_photo_download', [], UrlGeneratorInterface::ABSOLUTE_URL) : '',
             ];
         }
 

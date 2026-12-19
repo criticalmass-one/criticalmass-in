@@ -4,6 +4,7 @@ namespace App\Controller\Photo;
 
 use App\Controller\AbstractController;
 use App\Entity\Photo;
+use App\Entity\User;
 use Flagception\Bundle\FlagceptionBundle\Attribute\Feature;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
@@ -15,12 +16,19 @@ use Vich\UploaderBundle\Templating\Helper\UploaderHelper;
 class PhotoDownloadController extends AbstractController
 {
     #[Route('/photo/{id}/download', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_download', priority: 180)]
-    #[IsGranted('ROLE_PHOTO_DOWNLOAD')]
+    #[IsGranted('IS_AUTHENTICATED_REMEMBERED')]
     public function downloadAction(
         UploaderHelper $uploaderHelper,
         Photo $photo,
         string $uploadDestinationPhoto
     ): BinaryFileResponse {
+        $user = $this->getUser();
+        $isOwner = $user instanceof User && $photo->getUser()?->getId() === $user->getId();
+
+        if (!$isOwner && !$this->isGranted('ROLE_PHOTO_DOWNLOAD')) {
+            throw $this->createAccessDeniedException();
+        }
+
         if (!$photo->isEnabled() || $photo->isDeleted()) {
             throw $this->createAccessDeniedException();
         }

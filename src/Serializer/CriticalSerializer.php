@@ -21,6 +21,8 @@ use Symfony\Component\Serializer\SerializerInterface;
 
 class CriticalSerializer implements CriticalSerializerInterface
 {
+    private const PERSONAL_ATTRIBUTES = ['user', 'createdBy', 'posts', 'participations'];
+
     private SerializerInterface $serializer;
 
     public function __construct()
@@ -30,7 +32,18 @@ class CriticalSerializer implements CriticalSerializerInterface
 
     public function serialize(mixed $data, string $format = self::FORMAT, array $context = []): string
     {
-        return $this->serializer->serialize($data, $format, $this->buildContext($context));
+        $context = $this->buildContext($context);
+
+        // Ohne Gruppen gibt der ObjectNormalizer jeden Getter aus. Personenbezogene
+        // Verknuepfungen gehen deshalb nur hinaus, wenn eine Gruppe sie ausdruecklich nennt.
+        if (empty($context[AbstractNormalizer::GROUPS])) {
+            $context[AbstractNormalizer::IGNORED_ATTRIBUTES] = [
+                ...$context[AbstractNormalizer::IGNORED_ATTRIBUTES],
+                ...self::PERSONAL_ATTRIBUTES,
+            ];
+        }
+
+        return $this->serializer->serialize($data, $format, $context);
     }
 
     public function deserialize(mixed $data, string $type, string $format = self::FORMAT, array $context = []): mixed
