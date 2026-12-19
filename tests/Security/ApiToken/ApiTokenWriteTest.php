@@ -39,15 +39,26 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         return $object;
     }
 
-    /** @return array{Ride, string} */
+    /**
+     * Eine eigene Tour mit Slug: Ueber das Datum waere sie nicht eindeutig, weil
+     * andere Tests weitere Touren am selben Tag hinterlassen koennen.
+     *
+     * @return array{Ride, string}
+     */
     private function ride(): array
     {
         $city = $this->em()->getRepository(City::class)->findOneBy(['city' => 'Hamburg']);
         self::assertInstanceOf(City::class, $city);
-        $ride = $this->em()->getRepository(Ride::class)->findOneBy(['city' => $city], ['id' => 'ASC']);
-        self::assertInstanceOf(Ride::class, $ride);
 
-        return [$ride, sprintf('/api/%s/%s', $city->getMainSlugString(), $ride->getSlug() ?? $ride->getDateTime()?->format('Y-m-d'))];
+        $ride = (new Ride())
+            ->setCity($city)
+            ->setTitle('Tour fuer API-Tokens')
+            ->setSlug('api-token-tour')
+            ->setDateTime(new \DateTime('2031-03-28 18:00:00'));
+        $this->em()->persist($ride);
+        $this->em()->flush();
+
+        return [$ride, sprintf('/api/%s/%s', $city->getMainSlugString(), $ride->getSlug())];
     }
 
     private function column(string $sql, ?int $id): mixed
@@ -113,7 +124,7 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
     {
         [$ride] = $this->ride();
         $slug = $ride->getCity()->getMainSlugString();
-        $identifier = $ride->getSlug() ?? $ride->getDateTime()?->format('Y-m-d');
+        $identifier = $ride->getSlug();
         $token = $this->token(ApiScope::PostWrite);
 
         self::assertSame(400, $this->api('PUT', sprintf('/api/%s/post', $slug), $token, ['message' => 'Ohne Tour']));
