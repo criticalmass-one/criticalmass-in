@@ -53,58 +53,81 @@
                                     <li><hr class="dropdown-divider"></li>
 
                                     <li>
-                                        <a class="dropdown-item" href="{{ object_path(photo, 'caldera_criticalmass_photo_delete') }}">
-                                            <i class="far fa-trash-alt me-1"></i>
-                                            Löschen
-                                        </a>
+                                        <form method="post" action="{{ object_path(photo, 'caldera_criticalmass_photo_delete') }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('photo_delete_' ~ photo.id) }}">
+                                            <button type="submit" class="dropdown-item">
+                                                <i class="far fa-trash-alt me-1"></i>
+                                                Löschen
+                                            </button>
+                                        </form>
                                     </li>
 
                                     {% if photo.enabled %}
                                         <li>
-                                            <a class="dropdown-item" href="{{ object_path(photo, 'caldera_criticalmass_photo_toggle') }}">
-                                                <i class="far fa-eye-slash me-1"></i>
-                                                Deaktivieren
-                                            </a>
+                                            <form method="post" action="{{ object_path(photo, 'caldera_criticalmass_photo_toggle') }}">
+                                                <input type="hidden" name="_token" value="{{ csrf_token('photo_toggle_' ~ photo.id) }}">
+                                                <button type="submit" class="dropdown-item">
+                                                    <i class="far fa-eye-slash me-1"></i>
+                                                    Deaktivieren
+                                                </button>
+                                            </form>
                                         </li>
                                     {% else %}
                                         <li>
-                                            <a class="dropdown-item" href="{{ object_path(photo, 'caldera_criticalmass_photo_toggle') }}">
-                                                <i class="far fa-eye me-1"></i>
-                                                Aktivieren
-                                            </a>
+                                            <form method="post" action="{{ object_path(photo, 'caldera_criticalmass_photo_toggle') }}">
+                                                <input type="hidden" name="_token" value="{{ csrf_token('photo_toggle_' ~ photo.id) }}">
+                                                <button type="submit" class="dropdown-item">
+                                                    <i class="far fa-eye me-1"></i>
+                                                    Aktivieren
+                                                </button>
+                                            </form>
                                         </li>
                                     {% endif %}
 
                                     <li><hr class="dropdown-divider"></li>
 
                                     <li>
-                                        <a class="dropdown-item" href="{{ object_path(photo, 'caldera_criticalmass_photo_rotate') }}?direction=left">
-                                            <i class="far fa-undo me-1"></i>
-                                            links rotieren
-                                        </a>
+                                        <form method="post" action="{{ object_path(photo, 'caldera_criticalmass_photo_rotate') }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('photo_rotate_' ~ photo.id) }}">
+                                            <input type="hidden" name="direction" value="left">
+                                            <button type="submit" class="dropdown-item">
+                                                <i class="far fa-undo me-1"></i>
+                                                links rotieren
+                                            </button>
+                                        </form>
                                     </li>
                                     <li>
-                                        <a class="dropdown-item" href="{{ object_path(photo, 'caldera_criticalmass_photo_rotate') }}?direction=right">
-                                            <i class="far fa-redo me-1"></i>
-                                            rechts rotieren
-                                        </a>
+                                        <form method="post" action="{{ object_path(photo, 'caldera_criticalmass_photo_rotate') }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('photo_rotate_' ~ photo.id) }}">
+                                            <input type="hidden" name="direction" value="right">
+                                            <button type="submit" class="dropdown-item">
+                                                <i class="far fa-redo me-1"></i>
+                                                rechts rotieren
+                                            </button>
+                                        </form>
                                     </li>
 
                                     <li><hr class="dropdown-divider"></li>
 
                                     {% if photo.ride.featuredPhoto == photo %}
                                         <li>
-                                            <a class="dropdown-item" href="{{ object_path(photo, 'caldera_criticalmass_photo_featured') }}">
-                                                <i class="far fa-flag me-1"></i>
-                                                Hauptbild lösen
-                                            </a>
+                                            <form method="post" action="{{ object_path(photo, 'caldera_criticalmass_photo_featured') }}">
+                                                <input type="hidden" name="_token" value="{{ csrf_token('photo_featured_' ~ photo.id) }}">
+                                                <button type="submit" class="dropdown-item">
+                                                    <i class="far fa-flag me-1"></i>
+                                                    Hauptbild lösen
+                                                </button>
+                                            </form>
                                         </li>
                                     {% else %}
                                         <li>
-                                            <a class="dropdown-item" href="{{ object_path(photo, 'caldera_criticalmass_photo_featured') }}">
-                                                <i class="far fa-flag me-1"></i>
-                                                Hauptbild festlegen
-                                            </a>
+                                            <form method="post" action="{{ object_path(photo, 'caldera_criticalmass_photo_featured') }}">
+                                                <input type="hidden" name="_token" value="{{ csrf_token('photo_featured_' ~ photo.id) }}">
+                                                <button type="submit" class="dropdown-item">
+                                                    <i class="far fa-flag me-1"></i>
+                                                    Hauptbild festlegen
+                                                </button>
+                                            </form>
                                         </li>
                                     {% endif %}
                                 </ul>
