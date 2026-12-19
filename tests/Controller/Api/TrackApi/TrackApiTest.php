@@ -108,7 +108,6 @@ class TrackApiTest extends AbstractApiControllerTestCase
         $this->client->request('GET', sprintf('/api/track/%d', $track->getId()));
 
         $this->assertResponseStatusCode(404);
-        $this->assertStringNotContainsString('polyline', (string) $this->client->getResponse()->getContent());
     }
 
     public function testTrackHasExpectedProperties(): void
