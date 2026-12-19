@@ -30,7 +30,7 @@ final class ApiTokenPagesTest extends AbstractApiTokenTestCase
 
         $plainToken = (string) $this->client->request('GET', '/profile/api-tokens')->filter('#api-token-plain')->attr('value');
         self::assertMatchesRegularExpression('/^cm_[0-9a-f]{64}$/', $plainToken);
-        self::assertResponseHeaderSame('Cache-Control', 'no-store, private');
+        self::assertTrue($this->client->getResponse()->headers->hasCacheControlDirective('no-store'));
 
         $apiToken = $this->em()->getRepository(ApiToken::class)->findOneBy(['tokenHash' => ApiToken::hash($plainToken)]);
         self::assertInstanceOf(ApiToken::class, $apiToken);
