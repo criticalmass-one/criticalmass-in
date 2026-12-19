@@ -31,8 +31,6 @@ interface GpxServiceInterface
 
     public function generateLatLngList(Track $track, int $sampleWidth = 10): string;
 
-    public function generateTimeLatLngList(Track $track, int $sampleWidth = 10): string;
-
     public function generateSimpleLatLngList(Track $track, int $sampleWidth = 10): string;
 
     public function getStartDateTime(Track $track): ?\DateTime;

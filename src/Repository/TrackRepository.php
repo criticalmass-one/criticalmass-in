@@ -44,6 +44,15 @@ class TrackRepository extends ServiceEntityRepository
     }
 
     /**
+     * Ein Track, wie ihn jeder sehen darf: gesperrte und geloeschte gelten als
+     * nicht vorhanden. Fuer alles, was ohne Berechtigungspruefung nach aussen geht.
+     */
+    public function findPublicById(int $id): ?Track
+    {
+        return $this->findOneBy(['id' => $id, 'enabled' => true, 'deleted' => false]);
+    }
+
+    /**
      * Alle sichtbaren Tracks eines Nutzers zu einer Tour.
      *
      * @return list<Track>

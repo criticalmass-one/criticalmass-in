@@ -148,26 +148,6 @@ final class ApiSchemaDefinitions
         'user?' => 'array', // User object
     ];
 
-    /**
-     * Schema for Track in timelapse context
-     */
-    public const TRACK_TIMELAPSE_SCHEMA = [
-        'id' => 'int',
-        'username' => 'string|null',
-        'user?' => 'array',
-        'creation_date_time' => 'int', // Unix timestamp
-        'start_date_time' => 'int|null',
-        'end_date_time' => 'int|null',
-        'distance' => 'float|int|null',
-        'points' => 'int|null',
-        'start_point?' => 'int|null',
-        'end_point?' => 'int|null',
-        'track_polylines' => 'array', // Array of TrackPolyline objects
-        'color_red' => 'int',
-        'color_green' => 'int',
-        'color_blue' => 'int',
-    ];
-
     // =========================================================================
     // Location Schemas
     // =========================================================================

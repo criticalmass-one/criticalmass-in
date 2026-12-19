@@ -261,46 +261,6 @@ class GpxServiceTest extends TestCase
         $this->assertGreaterThan(count($decoded20), count($decoded10));
     }
 
-    public function testGenerateTimeLatLngList(): void
-    {
-        $track = $this->createMock(Track::class);
-        $track->method('getTrackFilename')->willReturn('braunschweig.gpx');
-        $track->method('getStartPoint')->willReturn(0);
-        $track->method('getEndPoint')->willReturn(20);
-
-        $timeLatLngList = $this->gpxService->generateTimeLatLngList($track, 5);
-
-        $this->assertIsString($timeLatLngList);
-        $this->assertStringStartsWith('[', $timeLatLngList);
-        // Should contain timestamps in format "2018-03-30T..."
-        $this->assertStringContainsString('2018-03-30T', $timeLatLngList);
-    }
-
-    public function testGenerateTimeLatLngListIsValidJson(): void
-    {
-        $track = $this->createMock(Track::class);
-        $track->method('getTrackFilename')->willReturn('braunschweig.gpx');
-        $track->method('getStartPoint')->willReturn(0);
-        $track->method('getEndPoint')->willReturn(50);
-
-        $timeLatLngList = $this->gpxService->generateTimeLatLngList($track, 10);
-
-        $decoded = json_decode($timeLatLngList, true);
-
-        $this->assertIsArray($decoded);
-        $this->assertGreaterThan(0, count($decoded));
-
-        // Each entry should be ["timestamp", lat, lng]
-        foreach ($decoded as $entry) {
-            $this->assertIsArray($entry);
-            $this->assertCount(3, $entry);
-            $this->assertIsString($entry[0]); // timestamp
-            $this->assertIsNumeric($entry[1]); // latitude
-            $this->assertIsNumeric($entry[2]); // longitude
-            $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', $entry[0]);
-        }
-    }
-
     public function testGenerateSimpleLatLngListIncludesAllPoints(): void
     {
         $track = $this->createMock(Track::class);
