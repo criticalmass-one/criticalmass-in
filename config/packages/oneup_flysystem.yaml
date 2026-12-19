@@ -21,6 +21,9 @@ oneup_flysystem:
         photo_candidate_adapter:
             local:
                 location: '%upload_destination.photo_candidate%'
+        activity_adapter:
+            local:
+                location: '%upload_destination.activity%'
 
     filesystems:
         flysystem_photo_photo:
@@ -50,3 +53,7 @@ oneup_flysystem:
         flysystem_photo_candidate:
             adapter: photo_candidate_adapter
             mount: flysystem_photo_candidate
+
+        flysystem_activity:
+            adapter: activity_adapter
+            mount: flysystem_activity
