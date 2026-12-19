@@ -4239,7 +4239,7 @@ parameters:
 		-
 			message: '#^Call to method PHPUnit\\Framework\\Assert\:\:assertIsString\(\) with string will always evaluate to true\.$#'
 			identifier: method.alreadyNarrowedType
-			count: 5
+			count: 4
 			path: tests/Geo/GpxService/GpxServiceTest.php
 
 		-

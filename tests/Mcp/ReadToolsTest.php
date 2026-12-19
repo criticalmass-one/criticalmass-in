@@ -190,6 +190,23 @@ final class ReadToolsTest extends AbstractMcpTestCase
         self::assertIsArray($result['json']);
     }
 
+    public function testGetTrackHidesDisabledAndDeletedTracks(): void
+    {
+        $city = $this->createCity();
+        $ride = $this->createRide($city, '2026-09-01 19:00:00');
+        $disabled = $this->createTrack($ride)->setEnabled(false);
+        $deleted = $this->createTrack($ride)->setDeleted(true);
+        static::getContainer()->get('doctrine')->getManager()->flush();
+        $token = $this->obtainAccessToken('track:read');
+
+        foreach ([$disabled, $deleted] as $track) {
+            $result = $this->callTool($token, 'get_track', ['trackId' => $track->getId()]);
+
+            self::assertTrue($result['isError']);
+            self::assertStringContainsString('nicht gefunden', $result['text']);
+        }
+    }
+
     public function testGetTrackUnknownIsError(): void
     {
         $token = $this->obtainAccessToken('track:read');

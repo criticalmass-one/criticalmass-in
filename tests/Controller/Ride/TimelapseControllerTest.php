@@ -3,6 +3,7 @@
 namespace Tests\Controller\Ride;
 
 use App\Entity\Ride;
+use App\Entity\Track;
 use Tests\Controller\AbstractControllerTestCase;
 
 class TimelapseControllerTest extends AbstractControllerTestCase
@@ -30,6 +31,15 @@ class TimelapseControllerTest extends AbstractControllerTestCase
             '/%s/%s/timelapse',
             $ride->getCity()->getMainSlugString(),
             $ride->getDateTime()->format('Y-m-d')
+        ));
+
+        $this->assertEquals(404, $client->getResponse()->getStatusCode());
+
+        $client->request('GET', sprintf(
+            '/%s/%s/timelapse/load/%d',
+            $ride->getCity()->getMainSlugString(),
+            $ride->getDateTime()->format('Y-m-d'),
+            $em->getRepository(Track::class)->findOneBy(['enabled' => true, 'deleted' => false])->getId()
         ));
 
         $this->assertEquals(404, $client->getResponse()->getStatusCode());

@@ -7,10 +7,12 @@ use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
 use App\Entity\Ride;
 use App\Entity\Track;
 use App\Event\Track\TrackDeletedEvent;
+use App\Repository\TrackRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
@@ -41,8 +43,15 @@ class TrackController extends BaseController
     #[OA\Tag(name: 'Track')]
     #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the track', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function viewAction(Track $track, ?UserInterface $user = null): JsonResponse
+    #[OA\Response(response: 404, description: 'Returned when the track does not exist, is disabled or deleted')]
+    public function viewAction(int $id, TrackRepository $trackRepository, ?UserInterface $user = null): JsonResponse
     {
+        $track = $trackRepository->findPublicById($id);
+
+        if (!$track) {
+            throw new NotFoundHttpException('Track not found');
+        }
+
         $groups = ['api-public'];
 
         if ($user) {

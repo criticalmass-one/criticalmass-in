@@ -238,29 +238,6 @@ class GpxService implements GpxServiceInterface
     }
 
     /**
-     * Generates a JSON-encoded lat/lng list including timestamps for timelapse.
-     * Format: [["2024-01-01T12:00:00Z", lat, lng], ...]
-     */
-    public function generateTimeLatLngList(Track $track, int $sampleWidth = self::LAT_LNG_LIST_SAMPLE_WIDTH): string
-    {
-        $points = $this->getPointsInRange($track);
-
-        $result = [];
-        foreach ($points as $index => $point) {
-            if ($index % $sampleWidth === 0 && $point->time) {
-                $result[] = sprintf(
-                    '["%s",%s,%s]',
-                    $point->time->format('Y-m-d\TH:i:s\Z'),
-                    $point->latitude,
-                    $point->longitude
-                );
-            }
-        }
-
-        return '[' . implode(',', $result) . ']';
-    }
-
-    /**
      * Generates a simple lat/lng list from all points (not just range).
      * Used for track range editing.
      */

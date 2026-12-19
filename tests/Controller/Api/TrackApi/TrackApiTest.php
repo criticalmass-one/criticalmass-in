@@ -64,7 +64,7 @@ class TrackApiTest extends AbstractApiControllerTestCase
 
     public function testViewTrack(): void
     {
-        $tracks = $this->entityManager->getRepository(Track::class)->findAll();
+        $tracks = $this->entityManager->getRepository(Track::class)->findBy(['enabled' => true, 'deleted' => false]);
         $this->assertNotEmpty($tracks, 'No tracks found in database');
 
         /** @var Track $track */
@@ -89,9 +89,31 @@ class TrackApiTest extends AbstractApiControllerTestCase
         $this->assertResponseStatusCode(404);
     }
 
+    public function testViewDeletedTrackReturns404(): void
+    {
+        $this->assertHiddenTrackReturns404(['deleted' => true]);
+    }
+
+    public function testViewDisabledTrackReturns404(): void
+    {
+        $this->assertHiddenTrackReturns404(['enabled' => false]);
+    }
+
+    /** @param array<string, bool> $criteria */
+    private function assertHiddenTrackReturns404(array $criteria): void
+    {
+        $track = $this->entityManager->getRepository(Track::class)->findOneBy($criteria);
+        $this->assertNotNull($track, 'Fixtures must include a hidden track');
+
+        $this->client->request('GET', sprintf('/api/track/%d', $track->getId()));
+
+        $this->assertResponseStatusCode(404);
+        $this->assertStringNotContainsString('polyline', (string) $this->client->getResponse()->getContent());
+    }
+
     public function testTrackHasExpectedProperties(): void
     {
-        $tracks = $this->entityManager->getRepository(Track::class)->findAll();
+        $tracks = $this->entityManager->getRepository(Track::class)->findBy(['enabled' => true, 'deleted' => false]);
         $this->assertNotEmpty($tracks, 'No tracks found in database');
 
         /** @var Track $track */
