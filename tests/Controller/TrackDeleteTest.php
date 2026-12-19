@@ -23,6 +23,9 @@ final class TrackDeleteTest extends WebTestCase
             ->where('t.user IS NOT NULL')
             ->andWhere('t.ride IS NOT NULL')
             ->andWhere('t.deleted = false')
+            ->andWhere('t.enabled = true')
+            // Die Trackliste zeigt nur Tracks mit Polyline.
+            ->andWhere('SIZE(t.trackPolylines) > 0')
             ->orderBy('t.id', 'DESC')
             ->setMaxResults(1)
             ->getQuery()
