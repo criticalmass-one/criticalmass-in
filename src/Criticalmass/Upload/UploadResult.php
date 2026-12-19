@@ -19,6 +19,9 @@ final readonly class UploadResult
     /** Nicht gespeichert: keine Tour in der Nähe oder keine Radfahrt. */
     public const STATUS_SKIPPED = 'skipped';
 
+    /** Direkt an eine Tour gehängt und sofort sichtbar (Upload auf der Tourseite). */
+    public const STATUS_PUBLISHED = 'published';
+
     public function __construct(
         public string $kind,
         public string $status,

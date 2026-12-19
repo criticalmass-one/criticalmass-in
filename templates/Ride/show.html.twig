@@ -11,8 +11,15 @@
 {% block bodyClass %}ride{% if not ride.enabled %} ride-disabled{% endif %}{% endblock %}
 
 {% block content %}
-    <div class="container ride" itemscope itemtype="http://schema.org/Event">
+    {# Hochladen geht wie die Reiter für Fotos und Tracks erst, wenn die Tour stattgefunden hat. #}
+    {% set rideUploadEnabled = app.user and ride.enabled and dateTime > ride.dateTime %}
+
+    <div class="container ride" itemscope itemtype="http://schema.org/Event"{% if rideUploadEnabled %} {{ include('Upload/_ride_upload_attributes.html.twig') }}{% endif %}>
         {{ include('Flash/_flash.html.twig') }}
+
+        {% if rideUploadEnabled %}
+            {{ include('Upload/_ride_upload.html.twig') }}
+        {% endif %}
 
         {% include('Ride/Includes/_registrationHint.html.twig') %}
 

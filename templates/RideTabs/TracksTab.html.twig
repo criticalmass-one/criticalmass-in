@@ -18,9 +18,9 @@
                         </li>
                     {% endif %}
                     <li>
-                        <a class="dropdown-item" href="{{ object_path(ride, 'caldera_criticalmass_track_upload') }}" title="Track hochladen">
-                            <i class="far fa-upload me-2"></i>GPX-Datei hochladen
-                        </a>
+                        <button type="button" class="dropdown-item" data-action="ride-upload#pick">
+                            <i class="far fa-upload me-2"></i>Track hochladen
+                        </button>
                     </li>
                     <li>
                         <a class="dropdown-item" href="{{ path('caldera_criticalmass_unified_upload') }}" title="Mehrere Tracks und Fotos hochladen">
@@ -101,9 +101,9 @@
                             <p class="text-muted mb-3">
                                 Lade deinen GPX-Track hoch und zeige anderen, wo ihr gefahren seid!
                             </p>
-                            <a href="{{ object_path(ride, 'caldera_criticalmass_track_upload') }}" class="btn btn-primary">
+                            <button type="button" class="btn btn-primary" data-action="ride-upload#pick">
                                 <i class="far fa-upload me-1"></i>Track hochladen
-                            </a>
+                            </button>
                         {% else %}
                             <p class="text-muted mb-0">
                                 <a href="{{ path('login') }}">Melde dich an</a>, um einen Track hochzuladen.

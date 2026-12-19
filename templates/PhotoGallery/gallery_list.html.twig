@@ -12,7 +12,14 @@
 {% endblock %}
 
 {% block content %}
-    <div class="container">
+    {# Gleiche Bedingung wie auf der Tourseite: angemeldet, Tour aktiv und schon gefahren. #}
+    {% set rideUploadEnabled = app.user and ride.enabled and date() > ride.dateTime %}
+
+    <div class="container"{% if rideUploadEnabled %} {{ include('Upload/_ride_upload_attributes.html.twig') }}{% endif %}>
+        {% if rideUploadEnabled %}
+            {{ include('Upload/_ride_upload.html.twig') }}
+        {% endif %}
+
         <div class="row mb-3">
             <div class="col-12">
                 <div class="d-flex justify-content-between align-items-center">
@@ -21,14 +28,12 @@
                     </h1>
 
                     <div>
-                        {% if app.user %}
-                            {% set uploadPath = object_path(ride, 'caldera_criticalmass_gallery_legacy_photos_upload_ride') %}
-
-                            <a class="btn btn-success btn-sm" href="{{ uploadPath }}" title="Fotos hochladen">
+                        {% if rideUploadEnabled %}
+                            <button type="button" class="btn btn-success btn-sm" data-action="ride-upload#pick">
                                 <i class="far fa-camera me-1"></i>
                                 Fotos hochladen
-                            </a>
-                        {% else %}
+                            </button>
+                        {% elseif not app.user %}
                             <button
                                     type="button"
                                     class="btn btn-success btn-sm"
