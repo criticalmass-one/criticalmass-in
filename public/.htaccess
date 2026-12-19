@@ -48,6 +48,12 @@ DirectoryIndex index.php
     RewriteCond %{ENV:REDIRECT_STATUS} ^$
     RewriteRule ^index\.php(?:/(.*)|$) %{ENV:BASE}/$1 [R=301,L]
 
+    # Originale von Tracks, Fotos und Profilbildern nie direkt ausliefern: GPX-Dateien
+    # enthalten auch abgeschnittene Wege, Fotos den Aufnahmeort. Die Seite zeigt nur
+    # die Fassungen aus /media/cache, Downloads laufen ueber die Controller.
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^(tracks|photos|users)/ - [R=404,L]
+
     # If the requested filename exists, simply serve it.
     # We only want to let Apache serve files and not directories.
     RewriteCond %{REQUEST_FILENAME} -f

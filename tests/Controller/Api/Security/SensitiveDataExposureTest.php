@@ -2,6 +2,7 @@
 
 namespace Tests\Controller\Api\Security;
 
+use App\Entity\Post;
 use App\Entity\Ride;
 use App\Entity\Track;
 use App\Entity\User;
@@ -306,6 +307,24 @@ class SensitiveDataExposureTest extends AbstractApiControllerTestCase
         $this->assertStringContainsString('tester', $json);
         $this->assertStringNotContainsString('geheim', $json);
         $this->assertSame([], $this->findForbiddenFields(json_decode($json, true)));
+
+        // Positivliste: Ein neuer Getter an User darf nicht unbemerkt oeffentlich werden.
+        $this->assertSame([], array_diff(
+            array_keys(json_decode($json, true)),
+            ['id', 'username', 'color', 'color_red', 'color_green', 'color_blue', 'image_name', 'forum_rank']
+        ));
+    }
+
+    #[TestDox('Relations to users are left out unless a group asks for them')]
+    public function testUngroupedSerializationLeavesOutUsers(): void
+    {
+        $user = (new User())->setUsername('tester')->setEmail('geheim@example.org');
+        $post = (new Post())->setUser($user)->setText('Hallo');
+
+        $json = static::getContainer()->get(CriticalSerializerInterface::class)->serialize($post, 'json');
+
+        $this->assertStringContainsString('Hallo', $json);
+        $this->assertStringNotContainsString('tester', $json);
     }
 
     #[DataProvider('allApiEndpointsProvider')]
