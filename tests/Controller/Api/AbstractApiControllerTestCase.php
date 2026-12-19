@@ -26,9 +26,8 @@ abstract class AbstractApiControllerTestCase extends WebTestCase
     protected const SERVICE_TOKEN = 'test-service-token';
 
     /**
-     * Schreibende /api-Endpunkte verlangen eine Anmeldung oder das Dienst-Token
-     * (security.yaml, access_control). Tests, die wie ein Mensch im Browser
-     * schreiben, melden sich hiermit an. Der zweite Parameter von loginUser()
+     * Meldet einen Benutzer wie im Browser an. Zum Schreiben auf /api genuegt
+     * das nicht, siehe actAsOwnService(). Der zweite Parameter von loginUser()
      * ist der Firewall-*Kontext* (`context: user`), nicht der Firewall-Name.
      */
     protected function loginAsApiUser(): void

@@ -55,6 +55,11 @@ enum OAuthScope: string
         };
     }
 
+    public function isWrite(): bool
+    {
+        return str_ends_with($this->value, ':write');
+    }
+
     /**
      * @return list<string>
      */

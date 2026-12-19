@@ -53,7 +53,7 @@ abstract class AbstractMcpTestCase extends WebTestCase
         $this->user = new User();
         $this->user->setUsername('mcp-tester');
         $this->user->setEmail(uniqid('mcp-', true) . '@example.org');
-        $this->user->setRoles(['ROLE_USER']);
+        $this->user->setRoles($this->userRoles());
         $this->user->setEnabled(true);
         $this->em()->persist($this->user);
         $this->em()->flush();
@@ -68,6 +68,16 @@ abstract class AbstractMcpTestCase extends WebTestCase
         $oauthClient->setRedirectUris(new RedirectUri(self::REDIRECT_URI));
         $oauthClient->setScopes(...array_map(static fn (string $s): Scope => new Scope($s), OAuthScope::values()));
         $clientManager->save($oauthClient);
+    }
+
+    /**
+     * Schreib-Werkzeuge stehen nur Administratoren offen.
+     *
+     * @return list<string>
+     */
+    protected function userRoles(): array
+    {
+        return ['ROLE_USER'];
     }
 
     protected function tearDown(): void

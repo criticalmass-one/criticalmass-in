@@ -15,7 +15,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->loginAsApiUser();
+        $this->actAsOwnService();
     }
 
     #[TestDox('PUT /api/{citySlug}/{rideIdentifier} creates new ride')]

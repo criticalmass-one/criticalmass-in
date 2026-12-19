@@ -11,7 +11,7 @@ class EstimateApiTest extends AbstractApiControllerTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->loginAsApiUser();
+        $this->actAsOwnService();
     }
 
     public function testEstimateFixturesExist(): void

@@ -55,15 +55,15 @@ final class SecurityConfigurationTest extends TestCase
         self::assertLessThan(array_search('main', $names, true), array_search('api_service', $names, true));
     }
 
-    public function testApiWritesNeedLoginOrServiceToken(): void
+    public function testApiWritesNeedServiceToken(): void
     {
         $rules = $this->yaml('config/packages/security.yaml')['security']['access_control'];
 
         self::assertSame(['path' => '^/api', 'methods' => ['GET', 'HEAD', 'OPTIONS'], 'role' => 'PUBLIC_ACCESS'], $rules[0]);
         self::assertSame('^/api', $rules[1]['path']);
         self::assertArrayNotHasKey('methods', $rules[1]);
-        self::assertStringContainsString("is_granted('ROLE_USER')", $rules[1]['allow_if']);
-        self::assertStringContainsString("is_granted('ROLE_API_SERVICE')", $rules[1]['allow_if']);
+        self::assertSame('ROLE_API_SERVICE', $rules[1]['role'] ?? null);
+        self::assertArrayNotHasKey('allow_if', $rules[1]);
     }
 
     public function testLoginIsThrottled(): void

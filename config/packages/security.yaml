@@ -88,10 +88,11 @@ security:
 
     access_control:
         # API: Lesen bleibt oeffentlich (Apps, Partnerdienste). Schreiben nur
-        # angemeldet oder als eigener Dienst mit X-Criticalmass-Token
-        # (Firewall api_service). Die erste passende Regel gewinnt.
+        # als eigener Dienst mit X-Criticalmass-Token (Firewall api_service);
+        # eine Anmeldung im Browser genuegt nicht, denn die Endpunkte pruefen
+        # nicht, wem ein Objekt gehoert. Die erste passende Regel gewinnt.
         - { path: ^/api, methods: [GET, HEAD, OPTIONS], role: PUBLIC_ACCESS }
-        - { path: ^/api, allow_if: "is_granted('ROLE_USER') or is_granted('ROLE_API_SERVICE')" }
+        - { path: ^/api, role: ROLE_API_SERVICE }
 
         # URL of FOSUserBundle which need to be available to anonymous users
         - { path: ^/login$, role: PUBLIC_ACCESS }
