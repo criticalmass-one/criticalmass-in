@@ -48,5 +48,9 @@
         {% else %}
             <p class="text-muted text-center py-4">Keine API-Tokens</p>
         {% endfor %}
+
+        <div class="d-flex justify-content-center">
+            {{ knp_pagination_render(apiTokens) }}
+        </div>
     </div>
 {% endblock %}

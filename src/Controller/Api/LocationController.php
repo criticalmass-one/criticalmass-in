@@ -55,6 +55,7 @@ class LocationController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the title is missing')]
     #[OA\Response(response: 409, description: 'Returned when a location with this slug already exists in the city')]
+    #[ApiAccess(serviceOnly: true)]
     public function createLocationAction(Request $request, City $city, SluggerInterface $slugger, LocationRepository $locationRepository): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);
@@ -104,6 +105,7 @@ class LocationController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of the location fields to update', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the location does not exist in the city')]
+    #[ApiAccess(serviceOnly: true)]
     public function updateLocationAction(Request $request, City $city, string $slug, LocationRepository $locationRepository): JsonResponse
     {
         $location = $locationRepository->findOneBy(['city' => $city, 'slug' => $slug]);
@@ -152,6 +154,7 @@ class LocationController extends BaseController
     #[OA\Parameter(name: 'slug', in: 'path', description: 'Slug of the location', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the location does not exist in the city')]
+    #[ApiAccess(serviceOnly: true)]
     public function deleteLocationAction(City $city, string $slug, LocationRepository $locationRepository): JsonResponse
     {
         $location = $locationRepository->findOneBy(['city' => $city, 'slug' => $slug]);

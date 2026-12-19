@@ -17,11 +17,12 @@ use Symfony\Component\HttpKernel\Event\TerminateEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
- * Prueft bei lesenden API-Zugriffen das verlangte Recht (#[ApiAccess]) und
+ * Prueft bei API-Zugriffen das verlangte Recht (#[ApiAccess]) und
  * protokolliert jeden Zugriff, nachdem die Antwort verschickt ist.
  *
- * Abgewiesen wird erst mit API_SCOPES_ENFORCED=1. Bis dahin steht nur im
- * Protokoll, was die Sperre treffen wuerde.
+ * Schreiben mit einem API-Token verlangt das Recht immer. Lesen wird erst mit
+ * API_SCOPES_ENFORCED=1 abgewiesen; bis dahin steht nur im Protokoll, was die
+ * Sperre treffen wuerde.
  */
 final class ApiAccessSubscriber implements EventSubscriberInterface
 {
@@ -43,35 +44,46 @@ final class ApiAccessSubscriber implements EventSubscriberInterface
 
     public function onKernelController(ControllerEvent $event): void
     {
-        $controller = $event->getController();
         $request = $event->getRequest();
 
-        if (!$event->isMainRequest() || !\is_array($controller) || !$controller[0] instanceof BaseController || !$request->isMethodSafe()) {
-            return;
-        }
-
-        $access = $event->getAttributes(ApiAccess::class)[0] ?? null;
-
-        if (null !== $access && null === $access->scope) {
+        if (!$event->isMainRequest()) {
             return;
         }
 
         $apiToken = $this->apiToken($request);
+        $access = $event->getAttributes(ApiAccess::class)[0] ?? null;
+        $write = !$request->isMethodSafe();
 
-        if (null !== $access && null !== $apiToken && $apiToken->allows($access->scope)) {
+        if ($write) {
+            // Ohne API-Token schreibt nur ein eigener Dienst; das regelt die access_control.
+            if (null === $apiToken) {
+                return;
+            }
+        } else {
+            $controller = $event->getController();
+
+            if (!\is_array($controller) || !$controller[0] instanceof BaseController || (null !== $access && null === $access->scope)) {
+                return;
+            }
+        }
+
+        $scope = $access?->scope;
+
+        if (null !== $scope && !$access->serviceOnly && null !== $apiToken && $apiToken->allows($scope)) {
             return;
         }
 
-        $scope = $access->scope->value ?? 'undeclared';
-        $request->attributes->set(self::MISSING_SCOPE, $scope);
+        $missing = true === $access?->serviceOnly ? 'service' : ($scope->value ?? 'undeclared');
+        $request->attributes->set(self::MISSING_SCOPE, $missing);
 
-        if (!$this->enforced) {
+        // Schreiben verlangt das Recht immer, Lesen erst mit eingeschalteter Sperre.
+        if (!$write && !$this->enforced) {
             return;
         }
 
         $event->setController(static fn (): JsonResponse => null === $apiToken
-            ? new JsonResponse(['message' => 'API token required.', 'scope' => $scope], Response::HTTP_UNAUTHORIZED, ['WWW-Authenticate' => 'Bearer'])
-            : new JsonResponse(['message' => 'Scope not granted for this API token.', 'scope' => $scope], Response::HTTP_FORBIDDEN));
+            ? new JsonResponse(['message' => 'API token required.', 'scope' => $missing], Response::HTTP_UNAUTHORIZED, ['WWW-Authenticate' => 'Bearer'])
+            : new JsonResponse(['message' => 'Scope not granted for this API token.', 'scope' => $missing], Response::HTTP_FORBIDDEN));
     }
 
     public function onKernelTerminate(TerminateEvent $event): void

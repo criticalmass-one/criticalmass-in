@@ -7,12 +7,11 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Ein einzelner Zugriff mit einem API-Token. Geschrieben wird per SQL im
- * ApiAccessLogger, geloescht nach 30 Tagen (criticalmass:api:purge-access-log).
+ * ApiAccessLogger. Die Eintraege bleiben unbegrenzt stehen.
  */
 #[ORM\Table(name: 'api_access_log')]
 #[ORM\Entity(repositoryClass: ApiAccessLogRepository::class, readOnly: true)]
 #[ORM\Index(name: 'idx_api_access_log_token_created', columns: ['api_token_id', 'created_at'])]
-#[ORM\Index(name: 'idx_api_access_log_created', columns: ['created_at'])]
 class ApiAccessLog
 {
     #[ORM\Id]

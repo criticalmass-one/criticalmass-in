@@ -291,6 +291,18 @@ class CityCycle implements RouteableInterface
         return $this;
     }
 
+    /**
+     * Beendet den Zyklus. Er bleibt stehen, weil Touren auf ihn verweisen.
+     */
+    public function retire(): CityCycle
+    {
+        $this->validFrom ??= $this->createdAt;
+        $this->validUntil ??= new \DateTime();
+        $this->disabledAt = new \DateTime();
+
+        return $this;
+    }
+
     public function getDisabledAt(): ?\DateTime
     {
         return $this->disabledAt;

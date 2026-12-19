@@ -42,6 +42,7 @@ class WeatherController extends BaseController
     #[OA\Parameter(name: 'rideIdentifier', in: 'path', description: 'Identifier of the ride (date or slug)', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\RequestBody(description: 'JSON representation of the weather data', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 201, description: 'Returned when weather data was successfully created')]
+    #[ApiAccess(serviceOnly: true)]
     public function addWeatherAction(Request $request, Ride $ride): JsonResponse
     {
         /** @var Weather $weather */
@@ -83,6 +84,7 @@ class WeatherController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of the weather data', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the weather entry does not exist')]
+    #[ApiAccess(serviceOnly: true)]
     public function updateWeatherAction(Request $request, int $weatherId): JsonResponse
     {
         $weather = $this->managerRegistry->getRepository(Weather::class)->find($weatherId);
@@ -106,6 +108,7 @@ class WeatherController extends BaseController
     #[OA\Parameter(name: 'weatherId', in: 'path', description: 'Id of the weather entry', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the weather entry does not exist')]
+    #[ApiAccess(serviceOnly: true)]
     public function deleteWeatherAction(int $weatherId): JsonResponse
     {
         $weather = $this->managerRegistry->getRepository(Weather::class)->find($weatherId);

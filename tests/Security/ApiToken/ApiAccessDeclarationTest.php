@@ -7,11 +7,11 @@ use App\Security\ApiToken\ApiAccess;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * Jeder lesende API-Endpunkt muss sagen, ob er frei ist oder welches Recht er verlangt.
+ * Jeder API-Endpunkt muss sagen, ob er frei ist oder welches Recht er verlangt.
  */
 final class ApiAccessDeclarationTest extends KernelTestCase
 {
-    public function testEveryReadingEndpointDeclaresItsAccess(): void
+    public function testEveryEndpointDeclaresItsAccess(): void
     {
         $checked = 0;
 
@@ -19,14 +19,24 @@ final class ApiAccessDeclarationTest extends KernelTestCase
             $controller = $route->getDefault('_controller');
             [$class, $method] = (\is_array($controller) ? $controller : explode('::', (string) $controller)) + [1 => '__invoke'];
 
-            if (!is_subclass_of($class, BaseController::class) || ([] !== $route->getMethods() && !\in_array('GET', $route->getMethods(), true))) {
+            if (!is_subclass_of($class, BaseController::class)) {
                 continue;
             }
 
-            self::assertCount(1, (new \ReflectionMethod($class, $method))->getAttributes(ApiAccess::class), sprintf('#[ApiAccess] fehlt: %s', $name));
+            $attributes = (new \ReflectionMethod($class, $method))->getAttributes(ApiAccess::class);
+            self::assertCount(1, $attributes, sprintf('#[ApiAccess] fehlt: %s', $name));
+
+            if ([] !== $route->getMethods() && !\in_array('GET', $route->getMethods(), true)) {
+                $access = $attributes[0]->newInstance();
+                self::assertTrue(
+                    $access->serviceOnly || str_ends_with((string) $access->scope?->value, ':write'),
+                    sprintf('%s schreibt, verlangt aber kein Schreibrecht', $name),
+                );
+            }
+
             ++$checked;
         }
 
-        self::assertGreaterThanOrEqual(23, $checked);
+        self::assertGreaterThanOrEqual(50, $checked);
     }
 }

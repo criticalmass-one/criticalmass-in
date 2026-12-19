@@ -27,14 +27,4 @@ class ApiAccessLogRepository extends ServiceEntityRepository
             ->addOrderBy('l.id', 'DESC')
             ->getQuery();
     }
-
-    public function deleteOlderThan(\DateTimeImmutable $before): int
-    {
-        return (int) $this->createQueryBuilder('l')
-            ->delete()
-            ->where('l.createdAt < :before')
-            ->setParameter('before', $before)
-            ->getQuery()
-            ->execute();
-    }
 }

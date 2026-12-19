@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use Doctrine\ORM\Query;
 use App\Entity\ApiToken;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -22,18 +23,20 @@ class ApiTokenRepository extends ServiceEntityRepository
         return $this->findOneBy(['tokenHash' => ApiToken::hash($plainToken)]);
     }
 
-    /** @return list<ApiToken> */
-    public function findForUser(User $user): array
+    public function findForUserQuery(User $user): Query
     {
-        return $this->findBy(['user' => $user], ['createdAt' => 'DESC', 'id' => 'DESC']);
+        return $this->createQueryBuilder('t')
+            ->where('t.user = :user')
+            ->setParameter('user', $user)
+            ->orderBy('t.createdAt', 'DESC')
+            ->addOrderBy('t.id', 'DESC')
+            ->getQuery();
     }
 
     /**
      * Offene Antraege zuerst, dann die neuesten.
-     *
-     * @return list<ApiToken>
      */
-    public function findForAdministration(): array
+    public function findForAdministrationQuery(): Query
     {
         return $this->createQueryBuilder('t')
             ->addSelect('u')
@@ -42,20 +45,15 @@ class ApiTokenRepository extends ServiceEntityRepository
             ->orderBy('sortGroup', 'ASC')
             ->addOrderBy('t.createdAt', 'DESC')
             ->addOrderBy('t.id', 'DESC')
-            ->getQuery()
-            ->getResult();
+            ->getQuery();
     }
 
-    /**
-     * Zaehlt auch frisch widerrufene Tokens mit, sonst liesse sich die Grenze
-     * durch Anlegen und Widerrufen umgehen (jeder Antrag loest Mails aus).
-     */
-    public function countTowardsLimit(User $user): int
+    public function countRecentRequests(User $user): int
     {
         return (int) $this->createQueryBuilder('t')
             ->select('COUNT(t.id)')
             ->where('t.user = :user')
-            ->andWhere('t.revokedAt IS NULL OR t.createdAt > :yesterday')
+            ->andWhere('t.createdAt > :yesterday')
             ->setParameter('user', $user)
             ->setParameter('yesterday', new \DateTimeImmutable('-1 day'))
             ->getQuery()

@@ -26,7 +26,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('ROLE_USER')]
 class ApiTokenController extends AbstractController
 {
-    private const int MAX_TOKENS = 5;
+    private const int TOKENS_PER_PAGE = 50;
     private const int LOG_PER_PAGE = 50;
     private const string SESSION_KEY = 'api_token_plain';
 
@@ -37,17 +37,11 @@ class ApiTokenController extends AbstractController
         ApiTokenRepository $apiTokenRepository,
         FormFactoryInterface $formFactory,
         ApiTokenMailer $mailer,
+        PaginatorInterface $paginator,
     ): Response {
-        $limitReached = $apiTokenRepository->countTowardsLimit($user) >= self::MAX_TOKENS;
         $apiToken = new ApiToken($user);
         $form = $this->createForm(ApiTokenType::class, $apiToken);
         $form->handleRequest($request);
-
-        if ($form->isSubmitted() && $limitReached) {
-            $this->addFlash('danger', sprintf('Du kannst höchstens %d API-Tokens haben.', self::MAX_TOKENS));
-
-            return $this->redirectToRoute('criticalmass_user_profile_api_token_list');
-        }
 
         if ($form->isSubmitted() && $form->isValid()) {
             $plainToken = $apiToken->generate();
@@ -56,7 +50,10 @@ class ApiTokenController extends AbstractController
             $manager->persist($apiToken);
             $manager->flush();
 
-            $mailer->requested($apiToken);
+            // Je Konto hoechstens eine Mail am Tag, offene Antraege stehen ohnehin gesammelt in der Liste.
+            if (1 === $apiTokenRepository->countRecentRequests($user)) {
+                $mailer->requested($apiToken);
+            }
 
             // Nur bis zum naechsten Seitenaufruf, damit der Klartext genau einmal zu sehen ist.
             $request->getSession()->set(self::SESSION_KEY, $plainToken);
@@ -64,7 +61,7 @@ class ApiTokenController extends AbstractController
             return $this->redirectToRoute('criticalmass_user_profile_api_token_list');
         }
 
-        $apiTokens = $apiTokenRepository->findForUser($user);
+        $apiTokens = $paginator->paginate($apiTokenRepository->findForUserQuery($user), max(1, $request->query->getInt('page', 1)), self::TOKENS_PER_PAGE);
         $revokeForms = [];
 
         foreach ($apiTokens as $existing) {
@@ -74,7 +71,7 @@ class ApiTokenController extends AbstractController
         }
 
         $response = $this->render('ApiToken/list.html.twig', [
-            'form' => $limitReached ? null : $form->createView(),
+            'form' => $form->createView(),
             'apiTokens' => $apiTokens,
             'revokeForms' => $revokeForms,
             'plainToken' => $request->getSession()->remove(self::SESSION_KEY),

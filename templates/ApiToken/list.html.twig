@@ -57,7 +57,10 @@
             </ul>
         </div>
 
-        {% if form %}
+        <div class="d-flex justify-content-center">
+            {{ knp_pagination_render(apiTokens) }}
+        </div>
+
             <div class="card border-0 shadow-sm">
                 <div class="card-header bg-white">
                     <i class="far fa-plus text-primary me-2"></i>API-Token beantragen
@@ -71,6 +74,5 @@
                     {{ form_end(form) }}
                 </div>
             </div>
-        {% endif %}
     </div>
 {% endblock %}

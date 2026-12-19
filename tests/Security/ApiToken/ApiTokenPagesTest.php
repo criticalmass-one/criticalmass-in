@@ -54,16 +54,23 @@ final class ApiTokenPagesTest extends AbstractApiTokenTestCase
         self::assertResponseStatusCodeSame(422);
     }
 
-    public function testAtMostFiveTokens(): void
+    public function testTheNumberOfTokensIsUnlimited(): void
     {
-        for ($i = 0; $i < 5; ++$i) {
+        for ($i = 0; $i < 60; ++$i) {
             $this->createApiToken([ApiScope::TrackRead]);
         }
 
         $this->login(self::USER);
-        $crawler = $this->client->request('GET', '/profile/api-tokens');
 
-        self::assertCount(0, $crawler->selectButton('Token erzeugen'));
+        $crawler = $this->client->request('GET', '/profile/api-tokens');
+        self::assertCount(50, $crawler->filter('li[id^=api-token-]'));
+        self::assertCount(1, $crawler->selectButton('Token erzeugen'));
+
+        $crawler = $this->client->request('GET', '/profile/api-tokens?page=2');
+        self::assertGreaterThanOrEqual(10, $crawler->filter('li[id^=api-token-]')->count());
+
+        $this->login(self::ADMIN);
+        self::assertCount(50, $this->client->request('GET', '/moderation/api-tokens')->filter('.card[id^=api-token-]'));
     }
 
     public function testForeignTokensAreOutOfReach(): void

@@ -139,15 +139,7 @@ class CityCycleManagementController extends AbstractController
         $manager = $managerRegistry->getManager();
 
         if ($cityCycle->getRides()->count() > 0) {
-            if (!$cityCycle->getValidFrom()) {
-                $cityCycle->setValidFrom($cityCycle->getCreatedAt());
-            }
-
-            if (!$cityCycle->getValidUntil()) {
-                $cityCycle->setValidUntil(new \DateTime());
-            }
-
-            $cityCycle->setDisabledAt(new \DateTime());
+            $cityCycle->retire();
         } elseif (0 === $cityCycle->getRides()->count()) {
             $manager->remove($cityCycle);
         }

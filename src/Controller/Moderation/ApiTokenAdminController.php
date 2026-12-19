@@ -27,11 +27,16 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class ApiTokenAdminController extends AbstractController
 {
     private const int LOG_PER_PAGE = 50;
+    private const int TOKENS_PER_PAGE = 50;
 
     #[Route('/moderation/api-tokens', name: 'caldera_criticalmass_moderation_api_tokens', methods: ['GET'], priority: 120)]
-    public function listAction(ApiTokenRepository $apiTokenRepository, FormFactoryInterface $formFactory): Response
-    {
-        $apiTokens = $apiTokenRepository->findForAdministration();
+    public function listAction(
+        Request $request,
+        ApiTokenRepository $apiTokenRepository,
+        FormFactoryInterface $formFactory,
+        PaginatorInterface $paginator,
+    ): Response {
+        $apiTokens = $paginator->paginate($apiTokenRepository->findForAdministrationQuery(), max(1, $request->query->getInt('page', 1)), self::TOKENS_PER_PAGE);
         $decisionForms = [];
         $revokeForms = [];
 

@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\Forum\ContentWithdrawal;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiScope;
 use App\Entity\City;
@@ -115,6 +116,7 @@ class PostController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of the post (message required, optional rideIdentifier)', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the submitted post is invalid')]
+    #[ApiAccess(ApiScope::PostWrite)]
     public function createPostAction(Request $request, City $city, RideRepository $rideRepository, ValidatorInterface $validator): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);
@@ -122,6 +124,8 @@ class PostController extends BaseController
         if (!is_array($payload)) {
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['body' => 'A JSON object is required.']);
         }
+
+        $this->denyServiceFields($payload, 'dateTime');
 
         try {
             $dateTime = isset($payload['dateTime']) ? new \DateTime((string) $payload['dateTime']) : new \DateTime();
@@ -162,6 +166,15 @@ class PostController extends BaseController
             $post->setLongitude((float) $payload['longitude']);
         }
 
+        if (null !== $user = $this->apiTokenUser()) {
+            // Beitraege ohne Tour sind Statusbeitraege, die nur die Webseite annimmt.
+            if (null === $post->getRide()) {
+                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['rideIdentifier' => 'A rideIdentifier is required.']);
+            }
+
+            $post->setUser($user);
+        }
+
         if (null !== $errorResponse = $this->validatePost($post, $validator)) {
             return $errorResponse;
         }
@@ -182,13 +195,18 @@ class PostController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of the post fields to update', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the submitted post is invalid')]
+    #[ApiAccess(ApiScope::PostWrite)]
     public function updatePostAction(Request $request, Post $post, ValidatorInterface $validator): JsonResponse
     {
+        $this->denyForeignObject($post->getUser());
+
         $payload = json_decode($request->getContent(), true);
 
         if (!is_array($payload)) {
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['body' => 'A JSON object is required.']);
         }
+
+        $this->denyServiceFields($payload, 'dateTime', 'enabled');
 
         if (array_key_exists('message', $payload)) {
             $post->setText((string) $payload['message']);
@@ -221,6 +239,10 @@ class PostController extends BaseController
             return $errorResponse;
         }
 
+        if (null !== $user = $this->apiTokenUser()) {
+            $post->setUpdatedAt(new \DateTime())->setUpdatedBy($user);
+        }
+
         $this->managerRegistry->getManager()->flush();
 
         return $this->createStandardResponse($post, ['groups' => ['post-list']]);
@@ -233,8 +255,20 @@ class PostController extends BaseController
     #[OA\Tag(name: 'Post')]
     #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the post', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function deletePostAction(Post $post): JsonResponse
+    #[ApiAccess(ApiScope::PostWrite)]
+    public function deletePostAction(Post $post, ContentWithdrawal $contentWithdrawal): JsonResponse
     {
+        $this->denyForeignObject($post->getUser());
+
+        // Wie auf der Webseite: Ein Token zieht den Beitrag zurueck, geloescht wird er nicht.
+        if (null !== $this->apiTokenUser()) {
+            $this->denyAccessUnlessGranted('delete', $post);
+            $contentWithdrawal->withdrawPost($post);
+            $this->managerRegistry->getManager()->flush();
+
+            return new JsonResponse(['status' => 'ok', 'disabledPostId' => $post->getId()]);
+        }
+
         $id = $post->getId();
         $manager = $this->managerRegistry->getManager();
 

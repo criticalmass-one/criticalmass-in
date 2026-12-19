@@ -98,9 +98,10 @@ abstract class AbstractApiTokenTestCase extends WebTestCase
         return [$apiToken, $plainToken];
     }
 
-    protected function api(string $method, string $path, ?string $plainToken = null): int
+    /** @param array<string, mixed>|null $payload */
+    protected function api(string $method, string $path, ?string $plainToken = null, ?array $payload = null): int
     {
-        $this->client->request($method, $path, [], [], null === $plainToken ? [] : ['HTTP_AUTHORIZATION' => 'Bearer ' . $plainToken]);
+        $this->client->request($method, $path, [], [], null === $plainToken ? [] : ['HTTP_AUTHORIZATION' => 'Bearer ' . $plainToken], null === $payload ? null : (string) json_encode($payload));
 
         return $this->client->getResponse()->getStatusCode();
     }

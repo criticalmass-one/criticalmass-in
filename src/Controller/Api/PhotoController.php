@@ -154,6 +154,7 @@ class PhotoController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of the photo data', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the photo does not exist')]
+    #[ApiAccess(ApiScope::PhotoWrite)]
     public function updatePhotoAction(Request $request, int $id): JsonResponse
     {
         $photo = $this->managerRegistry->getRepository(Photo::class)->find($id);
@@ -162,11 +163,15 @@ class PhotoController extends BaseController
             throw new NotFoundHttpException('Photo not found');
         }
 
+        $this->denyForeignObject($photo->getUser());
+
         $payload = json_decode($request->getContent(), true);
 
         if (!is_array($payload)) {
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['body' => 'A JSON object is required.']);
         }
+
+        $this->denyServiceFields($payload, 'deleted');
 
         if (array_key_exists('description', $payload)) {
             $photo->setDescription(null === $payload['description'] ? null : (string) $payload['description']);
@@ -207,6 +212,7 @@ class PhotoController extends BaseController
     #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the photo to delete', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the photo does not exist')]
+    #[ApiAccess(ApiScope::PhotoWrite)]
     public function deletePhotoAction(int $id): JsonResponse
     {
         $photo = $this->managerRegistry->getRepository(Photo::class)->find($id);
@@ -214,6 +220,8 @@ class PhotoController extends BaseController
         if (!$photo) {
             throw new NotFoundHttpException('Photo not found');
         }
+
+        $this->denyForeignObject($photo->getUser());
 
         $photo->setDeleted(true);
         $this->managerRegistry->getManager()->flush();

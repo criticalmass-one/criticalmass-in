@@ -143,13 +143,20 @@ class TrackController extends BaseController
     #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the track to delete', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 302, description: 'Redirects to track list on success')]
     #[OA\Response(response: 403, description: 'Returned when user lacks edit permissions')]
+    #[ApiAccess(ApiScope::TrackWrite)]
     public function deleteAction(Track $track, EventDispatcherInterface $eventDispatcher, ManagerRegistry $managerRegistry): Response
     {
+        $this->denyForeignObject($track->getUser());
+
         $track->setDeleted(true);
 
         $managerRegistry->getManager()->flush();
 
         $eventDispatcher->dispatch(new TrackDeletedEvent($track), TrackDeletedEvent::NAME);
+
+        if (null !== $this->apiTokenUser()) {
+            return new JsonResponse(['status' => 'ok', 'deletedTrackId' => $track->getId()]);
+        }
 
         return $this->redirectToRoute('caldera_criticalmass_track_list');
     }

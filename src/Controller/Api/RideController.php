@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
 use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
@@ -180,6 +181,7 @@ class RideController extends BaseController
     #[OA\Parameter(name: 'rideIdentifier', in: 'path', description: 'Identifier of the ride to be created', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\RequestBody(description: 'JSON representation of ride', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
+    #[ApiAccess(ApiScope::RideWrite)]
     public function createRideAction(Request $request, City $city, ValidatorInterface $validator): JsonResponse
     {
         /** @var Ride $ride */
@@ -216,6 +218,10 @@ class RideController extends BaseController
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errorList);
         }
 
+        if (null !== $user = $this->apiTokenUser()) {
+            $ride->setUser($user);
+        }
+
         $manager = $this->managerRegistry->getManager();
         $manager->persist($ride);
         $manager->flush();
@@ -232,6 +238,7 @@ class RideController extends BaseController
     #[OA\Parameter(name: 'rideIdentifier', in: 'path', description: 'Identifier of the ride to be updated', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\RequestBody(description: 'JSON representation of ride', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
+    #[ApiAccess(ApiScope::RideWrite)]
     public function updateRideAction(Request $request, Ride $ride, ValidatorInterface $validator): JsonResponse
     {
         $this->deserializeRequestInto($request, $ride);
@@ -261,6 +268,12 @@ class RideController extends BaseController
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errorList);
         }
 
+        $ride->setUpdatedAt(new \DateTime());
+
+        if (null !== $user = $this->apiTokenUser()) {
+            $ride->setUser($user);
+        }
+
         $manager = $this->managerRegistry->getManager();
         $manager->flush();
 
@@ -277,6 +290,7 @@ class RideController extends BaseController
     #[OA\RequestBody(description: 'JSON object with an "enabled" boolean', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the "enabled" flag is missing or not a boolean')]
+    #[ApiAccess(ApiScope::RideWrite)]
     public function setRideEnabledAction(Request $request, Ride $ride): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);

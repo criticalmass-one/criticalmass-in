@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
 use App\Entity\Ride;
 use App\Entity\Subride;
@@ -58,6 +59,7 @@ class SubrideController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of the subride', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the submitted subride is invalid')]
+    #[ApiAccess(ApiScope::SubrideWrite)]
     public function createSubrideAction(Request $request, Ride $ride, ValidatorInterface $validator): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);
@@ -97,6 +99,10 @@ class SubrideController extends BaseController
             return $errorResponse;
         }
 
+        if (null !== $user = $this->apiTokenUser()) {
+            $subride->setUser($user);
+        }
+
         $manager = $this->managerRegistry->getManager();
         $manager->persist($subride);
         $manager->flush();
@@ -115,6 +121,7 @@ class SubrideController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of the subride fields to update', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the subride does not belong to the ride')]
+    #[ApiAccess(ApiScope::SubrideWrite)]
     public function updateSubrideAction(Request $request, Ride $ride, int $subrideId, ValidatorInterface $validator): JsonResponse
     {
         $subride = $this->managerRegistry->getRepository(Subride::class)->find($subrideId);
@@ -161,6 +168,7 @@ class SubrideController extends BaseController
             return $errorResponse;
         }
 
+        $subride->setUpdatedAt(new \DateTime());
         $this->managerRegistry->getManager()->flush();
 
         return $this->createStandardResponse($subride, ['groups' => ['subride-list']]);
@@ -176,6 +184,7 @@ class SubrideController extends BaseController
     #[OA\Parameter(name: 'subrideId', in: 'path', description: 'Id of the subride', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the subride does not belong to the ride')]
+    #[ApiAccess(serviceOnly: true)]
     public function deleteSubrideAction(Ride $ride, int $subrideId): JsonResponse
     {
         $subride = $this->managerRegistry->getRepository(Subride::class)->find($subrideId);

@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
 use App\Entity\City;
 use App\Entity\CityCycle;
@@ -82,6 +83,7 @@ class CycleController extends BaseController
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\RequestBody(description: 'JSON representation of the cycle to create', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successfully created')]
+    #[ApiAccess(ApiScope::CycleWrite)]
     public function createCycleAction(Request $request, City $city, ValidatorInterface $validator): JsonResponse
     {
         $newCycle = $this->deserializeRequest($request, CityCycle::class);
@@ -101,6 +103,10 @@ class CycleController extends BaseController
             return new JsonResponse(['errors' => $errorMessages], Response::HTTP_BAD_REQUEST);
         }
 
+        if (null !== $user = $this->apiTokenUser()) {
+            $newCycle->setUser($user);
+        }
+
         $manager = $this->managerRegistry->getManager();
         $manager->persist($newCycle);
         $manager->flush();
@@ -117,6 +123,7 @@ class CycleController extends BaseController
     #[OA\Parameter(name: 'cycleId', in: 'path', description: 'Id of the cycle to update', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\RequestBody(description: 'JSON representation of the cycle properties to update', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successfully updated')]
+    #[ApiAccess(ApiScope::CycleWrite)]
     public function updateCycleAction(Request $request, City $city, int $cycleId, CityCycleRepository $cityCycleRepository, ValidatorInterface $validator): JsonResponse
     {
         $cycle = $cityCycleRepository->find($cycleId);
@@ -139,6 +146,10 @@ class CycleController extends BaseController
             return new JsonResponse(['errors' => $errorMessages], Response::HTTP_BAD_REQUEST);
         }
 
+        if (null !== $user = $this->apiTokenUser()) {
+            $cycle->setUser($user);
+        }
+
         $manager = $this->managerRegistry->getManager();
         $manager->flush();
 
@@ -154,12 +165,21 @@ class CycleController extends BaseController
     #[OA\Parameter(name: 'cycleId', in: 'path', description: 'Id of the cycle to delete', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successfully deleted')]
     #[OA\Response(response: 404, description: 'Returned when the cycle does not belong to the city')]
+    #[ApiAccess(ApiScope::CycleWrite)]
     public function deleteCycleAction(City $city, int $cycleId, CityCycleRepository $cityCycleRepository): JsonResponse
     {
         $cycle = $cityCycleRepository->find($cycleId);
 
         if (!$cycle || $cycle->getCity()->getId() !== $city->getId()) {
             return new JsonResponse(['error' => 'Cycle not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        // Wie auf der Webseite: Ein Token beendet den Zyklus, geloescht wird er nicht.
+        if (null !== $this->apiTokenUser()) {
+            $cycle->retire();
+            $this->managerRegistry->getManager()->flush();
+
+            return new JsonResponse(['status' => 'ok', 'disabledCycleId' => $cycleId]);
         }
 
         $manager = $this->managerRegistry->getManager();

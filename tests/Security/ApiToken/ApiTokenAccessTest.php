@@ -57,7 +57,7 @@ final class ApiTokenAccessTest extends AbstractApiTokenTestCase
 
         self::assertSame(200, $this->api('GET', '/api/track', $plainToken));
         self::assertStringNotContainsString('"username"', (string) $this->client->getResponse()->getContent());
-        self::assertSame(403, $this->api('DELETE', '/api/track/1', $plainToken));
+        self::assertSame(403, $this->api('DELETE', '/api/track/1', $plainToken), 'ohne Schreibrecht');
     }
 
     public function testApprovalNeverExceedsTheRequest(): void
