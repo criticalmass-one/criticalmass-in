@@ -87,6 +87,9 @@ export default class extends BaseMapController {
     addPhotos(photos) {
         if (!photos.length) return;
 
+        // markercluster verlangt eine hoechste Zoomstufe, die MapLibre-Ebene nennt keine.
+        this.map.setMaxZoom(19);
+
         const photoLayer = L.markerClusterGroup({
             showCoverageOnHover: false,
             iconCreateFunction: () => this.getPhotoIcon()
