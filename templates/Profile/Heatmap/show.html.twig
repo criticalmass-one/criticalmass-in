@@ -1,0 +1,31 @@
+{% extends 'Template/FullscreenTemplate.html.twig' %}
+
+{% block title %}Deine Heatmap{% endblock %}
+
+{% block content %}
+    {% set c = 'map--user-heatmap' %}
+
+    <div class="user-heatmap"
+         data-controller="{{ c }}"
+         data-{{ c }}-url-value="{{ path('criticalmass_user_heatmap_tracks') }}"
+         data-{{ c }}-zoom-value="6">
+        <div class="user-heatmap__map" data-{{ c }}-target="map"></div>
+
+        {{ form_start(form, {attr: {class: 'user-heatmap__filter', 'data-map--user-heatmap-target': 'filter', 'data-action': 'submit->' ~ c ~ '#submit'}}) }}
+            <div class="user-heatmap__head">
+                <h1 class="user-heatmap__title">Deine Heatmap</h1>
+                <span class="user-heatmap__count" data-{{ c }}-target="count" aria-live="polite"></span>
+            </div>
+
+            {% for name, action in {year: 'changeYear', city: 'changeCity', from: 'changeDate', until: 'changeDate'}|filter((action, name) => form[name] is defined) %}
+                <div class="user-heatmap__field user-heatmap__field--{{ name }}">
+                    {{ form_label(form[name], null, {label_attr: {class: 'form-label'}}) }}
+                    {{ form_widget(form[name], {attr: {
+                        'data-map--user-heatmap-target': name,
+                        'data-action': 'change->' ~ c ~ '#' ~ action
+                    }}) }}
+                </div>
+            {% endfor %}
+        {{ form_end(form, {render_rest: false}) }}
+    </div>
+{% endblock %}

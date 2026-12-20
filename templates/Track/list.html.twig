@@ -29,6 +29,12 @@
         </div>
 
         {% if pagination|length > 0 %}
+            <p>
+                <a class="btn btn-outline-primary btn-sm" href="{{ path('criticalmass_user_heatmap') }}">
+                    <i class="far fa-map me-1"></i>Alle Tracks auf der Heatmap
+                </a>
+            </p>
+
             <div class="row">
                 {% for track in pagination %}
                     {% include('Track/_track_list_item.html.twig') with { 'track': track, 'show_user': false } %}
