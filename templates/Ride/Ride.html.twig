@@ -37,8 +37,7 @@
                     data-controller="map--ride-map"
                     class="h-100 ride-map-container"
                     style="min-height: 300px;"
-                    data-map--ride-map-city-slug-value="{{ ride.city.mainSlugString }}"
-                    data-map--ride-map-ride-identifier-value="{{ ride.slug|default(ride.dateTime|date('Y-m-d')) }}"
+                    data-map--ride-map-data-url-value="{{ path('caldera_criticalmass_ride_map_data', { citySlug: ride.city.mainSlugString, rideIdentifier: ride.slug|default(ride.dateTime|date('Y-m-d')) }) }}"
                     {% if ride.latitude and ride.longitude %}
                         data-map--ride-map-latitude-value="{{ ride.latitude }}"
                         data-map--ride-map-longitude-value="{{ ride.longitude }}"

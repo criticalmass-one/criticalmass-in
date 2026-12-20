@@ -7,6 +7,7 @@ use App\Criticalmass\ApiToken\ApiAccessLogger;
 use App\Entity\ApiToken;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiTokenAuthenticator;
+use App\Security\ServiceToken\ServiceToken;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -30,6 +31,7 @@ final class ApiAccessSubscriber implements EventSubscriberInterface
 
     public function __construct(
         private readonly ApiAccessLogger $accessLogger,
+        private readonly ServiceToken $serviceToken,
         #[Autowire('%env(bool:API_SCOPES_ENFORCED)%')] private readonly bool $enforced,
     ) {
     }
@@ -63,6 +65,11 @@ final class ApiAccessSubscriber implements EventSubscriberInterface
             $controller = $event->getController();
 
             if (!\is_array($controller) || !$controller[0] instanceof BaseController || (null !== $access && null === $access->scope)) {
+                return;
+            }
+
+            // Die eigenen Dienste lesen alles Oeffentliche mit ihrem Dienst-Token.
+            if ($this->serviceToken->istGueltig($request)) {
                 return;
             }
         }

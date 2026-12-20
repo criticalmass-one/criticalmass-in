@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Enum\PolylineResolution;
 use App\Entity\City;
 use App\Entity\Ride;
 use App\Entity\Track;
@@ -183,6 +184,43 @@ class TrackRepository extends ServiceEntityRepository
         $result = $query->getResult();
 
         return $result;
+    }
+
+    /**
+     * Die Linien aller sichtbaren Tracks einer Tour samt Farbe, in mittlerer
+     * Aufloesung oder der naechstbesten vorhandenen.
+     *
+     * @return list<array{polyline: string, color: string}>
+     */
+    public function findMapLinesByRide(Ride $ride): array
+    {
+        $rows = $this->createQueryBuilder('t')
+            ->select('t.id', 'p.polyline', 'u.colorRed', 'u.colorGreen', 'u.colorBlue')
+            ->addSelect('CASE WHEN p.resolution = :medium THEN 0 WHEN p.resolution = :fine THEN 1 ELSE 2 END AS HIDDEN preference')
+            ->join('t.trackPolylines', 'p')
+            ->leftJoin('t.user', 'u')
+            ->where('t.ride = :ride')
+            ->andWhere('t.enabled = true')
+            ->andWhere('t.deleted = false')
+            ->setParameter('ride', $ride)
+            ->setParameter('medium', PolylineResolution::MEDIUM->value)
+            ->setParameter('fine', PolylineResolution::FINE->value)
+            ->orderBy('t.startDateTime', 'ASC')
+            ->addOrderBy('t.id', 'ASC')
+            ->addOrderBy('preference', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+
+        $lines = [];
+
+        foreach ($rows as $row) {
+            $lines[$row['id']] ??= [
+                'polyline' => $row['polyline'],
+                'color' => sprintf('#%02x%02x%02x', $row['colorRed'] ?? 0, $row['colorGreen'] ?? 0, $row['colorBlue'] ?? 0),
+            ];
+        }
+
+        return array_values($lines);
     }
 
     public function findByUser(User $user, bool $enabled = true, bool $deleted = false, string $order = 'DESC'): array

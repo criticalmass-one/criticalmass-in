@@ -255,6 +255,19 @@ class PhotoRepository extends ServiceEntityRepository
     }
 
     /**
+     * @return list<array{latitude: float, longitude: float}>
+     */
+    public function findMapPositionsByRide(Ride $ride): array
+    {
+        return $this->buildQueryPhotosByRide($ride)
+            ->select('p.latitude', 'p.longitude')
+            ->andWhere('p.latitude IS NOT NULL')
+            ->andWhere('p.longitude IS NOT NULL')
+            ->getQuery()
+            ->getArrayResult();
+    }
+
+    /**
      * Zaehlt genau die Fotos, die findPhotosByRide() liefern wuerde, ohne sie zu hydrieren.
      */
     public function countDisplayedPhotosByRide(Ride $ride): int

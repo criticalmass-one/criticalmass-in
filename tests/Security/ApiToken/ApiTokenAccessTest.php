@@ -4,6 +4,7 @@ namespace Tests\Security\ApiToken;
 
 use App\Entity\ApiToken;
 use App\Security\ApiToken\ApiScope;
+use App\Security\ServiceToken\ServiceToken;
 
 final class ApiTokenAccessTest extends AbstractApiTokenTestCase
 {
@@ -39,6 +40,18 @@ final class ApiTokenAccessTest extends AbstractApiTokenTestCase
         self::assertSame(200, $this->api('GET', '/api/track', $tracks));
         self::assertSame(403, $this->api('GET', '/api/photo', $tracks), 'beantragt, aber nicht freigegeben');
         self::assertSame(403, $this->api('GET', '/api/post', $tracks), 'nie beantragt');
+    }
+
+    public function testOwnServicesReadWithTheirServiceToken(): void
+    {
+        $this->boot(true);
+        static::getContainer()->set(ServiceToken::class, new ServiceToken('dienst'));
+
+        $this->client->request('GET', '/api/track', [], [], ['HTTP_X_CRITICALMASS_TOKEN' => 'dienst']);
+        self::assertResponseStatusCodeSame(200);
+
+        $this->client->request('GET', '/api/track', [], [], ['HTTP_X_CRITICALMASS_TOKEN' => 'falsch']);
+        self::assertResponseStatusCodeSame(401);
     }
 
     public function testUnknownAndRevokedTokensAreRejectedEverywhere(): void
