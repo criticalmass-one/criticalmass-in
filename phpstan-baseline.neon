@@ -397,12 +397,6 @@ parameters:
 			path: src/Controller/CityCycle/CityCycleManagementController.php
 
 		-
-			message: '#^Property App\\Controller\\LoginController\:\:\$userRepository is never read, only written\.$#'
-			identifier: property.onlyWritten
-			count: 1
-			path: src/Controller/LoginController.php
-
-		-
 			message: '#^Parameter \#1 \$user of method App\\Criticalmass\\Image\\PhotoUploader\\PhotoUploaderInterface\:\:setUser\(\) expects App\\Entity\\User, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
 			identifier: argument.type
 			count: 1

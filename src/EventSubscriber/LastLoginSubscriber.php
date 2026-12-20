@@ -9,7 +9,8 @@ use Symfony\Component\Security\Http\Event\InteractiveLoginEvent;
 use Symfony\Component\Security\Http\SecurityEvents;
 
 /**
- * Records when a user last signed in — regardless of how.
+ * Records when a user last signed in — regardless of how — and marks the account
+ * as enabled: whoever signs in has proven the address or the linked account.
  *
  * InteractiveLoginEvent is dispatched for every interactive authenticator, so
  * this covers the magic link, the OAuth logins (Facebook, Strava) and any
@@ -39,6 +40,7 @@ class LastLoginSubscriber implements EventSubscriberInterface
         }
 
         $user->setLastLogin(new \DateTime());
+        $user->setEnabled(true);
 
         $this->registry->getManager()->flush();
     }
