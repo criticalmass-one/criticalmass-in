@@ -54,10 +54,11 @@ class ProfilePhotoController extends AbstractController
             $profileUser->setOwnProfilePhoto(true);
 
             $this->managerRegistry->getManager()->flush();
-
-            // Verhindert Serialisierungsprobleme des eingeloggten Users wegen File-Property
-            $profileUser->setImageFile(null);
         }
+
+        // Eine Datei am eingeloggten User laesst sich nicht in die Sitzung schreiben,
+        // auch nicht eine abgelehnte.
+        $form->getData()->setImageFile(null);
 
         return $this->uploadGetAction($request, $form);
     }

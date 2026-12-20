@@ -5,6 +5,9 @@ namespace Tests\Security;
 use App\Entity\User;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\ORM\EntityManagerInterface;
+use HWI\Bundle\OAuthBundle\OAuth\ResourceOwnerInterface;
+use HWI\Bundle\OAuthBundle\OAuth\Response\PathUserResponse;
+use HWI\Bundle\OAuthBundle\Security\Core\User\OAuthAwareUserProviderInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Component\Security\Core\User\UserProviderInterface;
@@ -145,5 +148,23 @@ class UserProviderTest extends KernelTestCase
         $this->expectException(UserNotFoundException::class);
 
         $this->provider->loadUserByIdentifier('ZWILLING');
+    }
+
+    public function testOAuthLoginNeverTakesOverAnExistingEmailAddress(): void
+    {
+        $owner = $this->createStub(ResourceOwnerInterface::class);
+        $owner->method('getName')->willReturn('facebook');
+        $response = $this->createStub(PathUserResponse::class);
+        $response->method('getResourceOwner')->willReturn($owner);
+        $response->method('getUserIdentifier')->willReturn('fremde-kennung');
+        $response->method('getNickname')->willReturn('Neues Konto');
+        $response->method('getEmail')->willReturn('Admin@criticalmass.in');
+
+        self::assertInstanceOf(OAuthAwareUserProviderInterface::class, $this->provider);
+        $user = $this->provider->loadUserByOAuthUserResponse($response);
+        self::assertInstanceOf(User::class, $user);
+        $this->angelegte[] = (int) $user->getId();
+
+        self::assertNull($user->getEmail());
     }
 }

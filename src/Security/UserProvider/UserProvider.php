@@ -178,13 +178,28 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
 
         $user->setEnabled(true);
 
-        if ($response->getEmail()) {
-            $user->setEmail($response->getEmail());
+        $email = $response->getEmail();
+
+        // Die Adresse ist die Kennung der Anmeldung und darf nur ein Konto bezeichnen.
+        if ($email && !$this->isEmailTaken($email)) {
+            $user->setEmail($email);
         }
 
         $this->em->persist($user);
         $this->em->flush();
 
         return $user;
+    }
+
+    private function isEmailTaken(string $email): bool
+    {
+        $repository = $this->repository();
+
+        return $repository instanceof EntityRepository && 0 < (int) $repository->createQueryBuilder('u')
+            ->select('COUNT(u.id)')
+            ->where('LOWER(u.email) = :email')
+            ->setParameter('email', mb_strtolower($email))
+            ->getQuery()
+            ->getSingleScalarResult();
     }
 }
