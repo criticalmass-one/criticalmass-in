@@ -34,6 +34,20 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
         }
     }
 
+    public function isEmailTaken(string $email, ?User $except = null): bool
+    {
+        $builder = $this->createQueryBuilder('u')
+            ->select('COUNT(u.id)')
+            ->where('LOWER(u.email) = :email')
+            ->setParameter('email', mb_strtolower($email));
+
+        if (null !== $except) {
+            $builder->andWhere('u.id != :except')->setParameter('except', $except->getId());
+        }
+
+        return 0 < (int) $builder->getQuery()->getSingleScalarResult();
+    }
+
     /**
      * Alle Konten mit der Rolle ROLE_ADMIN.
      *
