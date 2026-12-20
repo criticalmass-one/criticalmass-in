@@ -12,6 +12,13 @@ framework:
             limit: 5
             interval: '15 minutes'
 
+        # Wechsel der Mailadresse, je Konto und je Zieladresse: Jeder Versuch
+        # verschickt eine Mail an eine frei waehlbare Adresse.
+        email_change:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'
+
         # Passkey-Endpunkte pro Client-IP. Der Token Bucket verkraftet Lastspitzen —
         # die Conditional UI ruft /passkey/login/options bei jedem Aufruf der Login-Seite
         # auf — deckelt aber den Dauerdurchsatz.
