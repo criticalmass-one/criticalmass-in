@@ -382,7 +382,7 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
         return $this->participations;
     }
 
-    public function setStravaId(string $stravaId): User
+    public function setStravaId(?string $stravaId): User
     {
         $this->stravaId = $stravaId;
 
@@ -394,7 +394,7 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
         return $this->stravaId;
     }
 
-    public function setStravaAccessToken(string $stravaAccessToken): User
+    public function setStravaAccessToken(?string $stravaAccessToken): User
     {
         $this->stravaAccessToken = $stravaAccessToken;
 
@@ -406,7 +406,7 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
         return $this->stravaAccessToken;
     }
 
-    public function setFacebookId(string $facebookId): User
+    public function setFacebookId(?string $facebookId): User
     {
         $this->facebookId = $facebookId;
 
@@ -418,7 +418,7 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
         return $this->facebookId;
     }
 
-    public function setFacebookAccessToken(string $facebookAccessToken): User
+    public function setFacebookAccessToken(?string $facebookAccessToken): User
     {
         $this->facebookAccessToken = $facebookAccessToken;
 
@@ -440,6 +440,13 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
     public function getBlurGalleries(): bool
     {
         return $this->blurGalleries ?? false;
+    }
+
+    /** Ob der Anmeldelink per Mail das Konto erreicht. */
+    #[Ignore]
+    public function hasMailLogin(): bool
+    {
+        return null !== $this->email && str_contains($this->email, '@');
     }
 
     #[Ignore]

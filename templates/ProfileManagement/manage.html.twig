@@ -33,7 +33,60 @@
             </div>
         {% endfor %}
 
-        {% if passkeyCounter == 0 %}
+        {% for flashMessage in app.session.flashbag.get('danger') %}
+            <div class="row">
+                <div class="col-md-10 offset-md-1">
+                    <div class="alert alert-dismissible alert-danger" role="alert">
+                        {{ flashMessage }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+
+        {% set user = app.user %}
+        {% set oauthServices = [] %}
+        {% if user.facebookId %}{% set oauthServices = oauthServices|merge({facebook: 'Facebook'}) %}{% endif %}
+        {% if user.stravaId %}{% set oauthServices = oauthServices|merge({strava: 'Strava'}) %}{% endif %}
+
+        {% if oauthServices is not empty %}
+            {% set canDisconnect = user.hasMailLogin or passkeyCounter > 0 %}
+            <div class="row" id="oauth-migration-hint">
+                <div class="col-md-10 offset-md-1">
+                    <div class="alert alert-warning" role="alert">
+                        <p>
+                            <i class="far fa-exclamation-triangle me-2"></i>Du meldest dich über {{ oauthServices|join(' und ') }} an.
+                            Bitte steig auf einen Passkey oder den Anmeldelink per Mail um und trenne danach die Verbindung zu {{ oauthServices|join(' und ') }}.
+                        </p>
+
+                        <div class="d-flex flex-wrap gap-2">
+                            {% if passkeyCounter == 0 %}
+                                <a class="btn btn-primary btn-sm" href="{{ path('criticalmass_user_profile_passkey_list') }}">
+                                    <i class="far fa-key me-1"></i>Passkey einrichten
+                                </a>
+                            {% endif %}
+
+                            {% if not user.hasMailLogin %}
+                                <a class="btn btn-outline-primary btn-sm" href="{{ path('criticalmass_user_usermanagement_editemail') }}">
+                                    <i class="far fa-envelope me-1"></i>E-Mail-Adresse hinterlegen
+                                </a>
+                            {% endif %}
+
+                            {% if canDisconnect %}
+                                {% for service, name in oauthServices %}
+                                    <form method="post" action="{{ path('criticalmass_user_oauth_disconnect', {service: service}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('oauth_disconnect_' ~ service) }}">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                                            <i class="far fa-unlink me-1"></i>Verbindung zu {{ name }} trennen
+                                        </button>
+                                    </form>
+                                {% endfor %}
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% elseif passkeyCounter == 0 %}
             <div class="row">
                 <div class="col-md-10 offset-md-1">
                     <div class="alert alert-info d-md-flex align-items-center gap-3" role="alert">
