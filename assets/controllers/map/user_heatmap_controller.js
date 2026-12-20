@@ -52,7 +52,7 @@ export default class extends BaseMapController {
         for (const { date, city, polyline } of data.tracks) {
             const latLngs = polylineEncoded.decode(polyline);
 
-            if (latLngs.length) {
+            if (latLngs.length > 1) {
                 this.tracks.push({ date, city, latLngBounds: L.latLngBounds(latLngs), ...projectLine(latLngs) });
             }
         }
