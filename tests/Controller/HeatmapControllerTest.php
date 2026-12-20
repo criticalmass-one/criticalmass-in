@@ -49,6 +49,26 @@ final class HeatmapControllerTest extends AbstractControllerTestCase
         }
     }
 
+    public function testTracksWithAnEmptyPolylineAreLeftOut(): void
+    {
+        $this->loginAs($this->client, self::TESTUSER);
+        $expected = $this->visibleTracks(self::TESTUSER);
+        $connection = self::getContainer()->get('doctrine')->getConnection();
+        $emptied = $expected[0]->getId();
+        $before = $connection->fetchAllAssociative('SELECT id, polyline FROM track_polyline WHERE track_id = ?', [$emptied]);
+        self::assertNotEmpty($before);
+
+        $connection->executeStatement("UPDATE track_polyline SET polyline = '' WHERE track_id = ?", [$emptied]);
+
+        try {
+            self::assertCount(count($expected) - 1, $this->fetchTracks());
+        } finally {
+            foreach ($before as $row) {
+                $connection->executeStatement('UPDATE track_polyline SET polyline = ? WHERE id = ?', [$row['polyline'], $row['id']]);
+            }
+        }
+    }
+
     public function testTracksAreNotCached(): void
     {
         $this->loginAs($this->client, self::TESTUSER);

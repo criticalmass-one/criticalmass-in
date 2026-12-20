@@ -235,6 +235,9 @@ class TrackRepository extends ServiceEntityRepository
             ->where('t.user = :user')
             ->andWhere('t.enabled = true')
             ->andWhere('t.deleted = false')
+            // Leere Polylinien gibt es im Bestand (seit 02/2026 1.041 Stueck);
+            // sie zeichnen nichts und duerfen deshalb auch nicht mitzaehlen.
+            ->andWhere("tp.polyline <> ''")
             ->setParameter('user', $user)
             ->setParameter('resolution', PolylineResolution::MEDIUM->value)
             ->orderBy('t.id', 'ASC');
