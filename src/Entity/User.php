@@ -24,6 +24,8 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
 #[ORM\HasLifecycleCallbacks]
 class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterface, UserInterface, LegacyPasswordAuthenticatedUserInterface
 {
+    public const string DEFAULT_USERNAME = 'anonymous cyclist';
+
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
     #[ORM\GeneratedValue(strategy: 'AUTO')]
@@ -174,6 +176,11 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
         $this->participations = new ArrayCollection();
         $this->socialNetworkProfiles = new ArrayCollection();
         $this->trackImportCandidates = new ArrayCollection();
+    }
+
+    public static function forEmail(string $email): self
+    {
+        return (new self())->setEmail($email)->setUsername(self::DEFAULT_USERNAME);
     }
 
     public function getId(): ?int

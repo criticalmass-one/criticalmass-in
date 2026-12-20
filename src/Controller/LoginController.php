@@ -7,7 +7,6 @@ use App\Entity\User;
 use App\Form\Type\LoginType;
 use App\Notifier\CriticalMassLoginLinkNotification;
 use App\Repository\UserRepository;
-use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,11 +21,7 @@ use Symfony\Component\Security\Http\LoginLink\LoginLinkHandlerInterface;
 
 class LoginController extends AbstractController
 {
-    const string DEFAULT_USERNAME = 'anonymous cyclist';
-
     public function __construct(
-        private readonly UserRepository $userRepository,
-        private readonly ManagerRegistry $managerRegistry,
         private readonly CaptchaInterface $captcha
     )
     {
@@ -81,11 +76,9 @@ class LoginController extends AbstractController
                 return $this->redirectToRoute('login');
             }
 
-            $user = $userRepository->findOneBy(['email' => $email]);
-
-            if (!$user) {
-                $user = $this->createNewUser($email);
-            }
+            // Ohne Konto geht der Link trotzdem raus. Gespeichert wird hier nichts,
+            // das Konto legt erst der AccountCreatingLoginLinkHandler an.
+            $user = $userRepository->findOneBy(['email' => $email]) ?? User::forEmail($email);
 
             $loginLinkDetails = $loginLinkHandler->createLoginLink($user);
 
@@ -123,22 +116,6 @@ class LoginController extends AbstractController
         $url .= (str_contains($url, '?') ? '&' : '?').'_remember_me=1';
 
         return new LoginLinkDetails($url, $loginLinkDetails->getExpiresAt());
-    }
-
-    public function createNewUser(string $email): User
-    {
-        $user = new User();
-        $user
-            ->setEmail($email)
-            ->setUsername(self::DEFAULT_USERNAME)
-        ;
-
-        $em = $this->managerRegistry->getManager();
-
-        $em->persist($user);
-        $em->flush();
-
-        return $user;
     }
 
     #[Route('/login_check', name: 'login_check', priority: 200)]
