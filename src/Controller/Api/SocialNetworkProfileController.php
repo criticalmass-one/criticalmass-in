@@ -2,6 +2,9 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
+use App\Security\ApiToken\ApiAccess;
+use App\Security\ApiToken\ApiScope;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
 use App\Entity\City;
 use App\Entity\SocialNetworkProfile;
@@ -21,6 +24,7 @@ class SocialNetworkProfileController extends BaseController
      * You can filter the results by providing optional query parameters.
      */
     #[Route(path: '/api/socialnetwork-profiles', name: 'caldera_criticalmass_rest_socialnetwork_profiles_list', methods: ['GET'], priority: 200)]
+    #[ApiAccess(ApiScope::SocialNetworkRead)]
     #[OA\Tag(name: 'Social Network Profile')]
     #[OA\Parameter(name: 'networkIdentifier', in: 'query', description: 'Filter by social network identifier (e.g. twitter, facebook, instagram)', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'autoFetch', in: 'query', description: 'Filter by auto-fetch setting', schema: new OA\Schema(type: 'boolean'))]
@@ -52,6 +56,7 @@ class SocialNetworkProfileController extends BaseController
      * Retrieve a list of social network profiles assigned to a city.
      */
     #[Route(path: '/api/{citySlug}/socialnetwork-profiles', name: 'caldera_criticalmass_rest_socialnetwork_profiles_citylist', methods: ['GET'], priority: 190)]
+    #[ApiAccess(ApiScope::SocialNetworkRead)]
     #[OA\Tag(name: 'Social Network Profile')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
@@ -71,11 +76,23 @@ class SocialNetworkProfileController extends BaseController
     #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the social network profile to update', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\RequestBody(description: 'JSON representation of the profile properties to update', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
+    #[ApiAccess(ApiScope::SocialNetworkWrite)]
     public function updateSocialNetworkProfileAction(
         Request $request,
         SocialNetworkProfile $socialNetworkProfile,
+        NetworkManagerInterface $networkManager,
+        ValidatorInterface $validator,
     ): Response {
+        $this->denyForeignProfile($socialNetworkProfile);
         $this->deserializeRequestInto($request, $socialNetworkProfile);
+
+        if (null !== $this->apiTokenUser() && !$networkManager->hasNetwork((string) $socialNetworkProfile->getNetwork())) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['network' => 'Unknown network.']);
+        }
+
+        if (0 < count($violations = $validator->validate($socialNetworkProfile))) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, [$violations[0]->getPropertyPath() => $violations[0]->getMessage()]);
+        }
 
         $this->managerRegistry->getManager()->flush();
 
@@ -90,18 +107,25 @@ class SocialNetworkProfileController extends BaseController
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\RequestBody(description: 'JSON representation of the social network profile to create', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successfully created')]
+    #[ApiAccess(ApiScope::SocialNetworkWrite)]
     public function createSocialNetworkProfileAction(
         Request $request,
         City $city,
         FeedsApiClientInterface $feedsApiClient,
         LoggerInterface $logger,
         ValidatorInterface $validator,
+        NetworkManagerInterface $networkManager,
     ): JsonResponse {
         $newSocialNetworkProfile = $this->deserializeRequest($request, SocialNetworkProfile::class);
 
         $newSocialNetworkProfile
             ->setCity($city)
+            ->setCreatedBy($this->apiTokenUser())
             ->setCreatedAt(new \DateTime());
+
+        if (null !== $this->apiTokenUser() && !$networkManager->hasNetwork((string) $newSocialNetworkProfile->getNetwork())) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['network' => 'Unknown network.']);
+        }
 
         $errors = $validator->validate($newSocialNetworkProfile);
 
@@ -166,8 +190,30 @@ class SocialNetworkProfileController extends BaseController
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the social network profile to delete', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successfully deleted')]
-    public function deleteSocialNetworkProfileAction(SocialNetworkProfile $socialNetworkProfile): JsonResponse
-    {
+    #[ApiAccess(ApiScope::SocialNetworkWrite)]
+    public function deleteSocialNetworkProfileAction(
+        SocialNetworkProfile $socialNetworkProfile,
+        FeedsApiClientInterface $feedsApiClient,
+        LoggerInterface $logger,
+    ): JsonResponse {
+        $this->denyForeignProfile($socialNetworkProfile);
+
+        // Wie auf der Webseite: Ein Token schaltet das Profil ab, geloescht wird es nicht.
+        if (null !== $this->apiTokenUser()) {
+            if (null !== $feedsProfileId = $socialNetworkProfile->getFeedsProfileId()) {
+                try {
+                    $feedsApiClient->deleteProfile($feedsProfileId);
+                } catch (\Throwable $exception) {
+                    $logger->error('Failed to delete profile from Feeds API.', ['exception' => $exception]);
+                }
+            }
+
+            $socialNetworkProfile->setEnabled(false)->setFeedsProfileId(null);
+            $this->managerRegistry->getManager()->flush();
+
+            return new JsonResponse(['status' => 'ok', 'disabledProfileId' => $socialNetworkProfile->getId()]);
+        }
+
         $id = $socialNetworkProfile->getId();
         $manager = $this->managerRegistry->getManager();
 
@@ -175,5 +221,15 @@ class SocialNetworkProfileController extends BaseController
         $manager->flush();
 
         return new JsonResponse(['status' => 'ok', 'deletedProfileId' => $id]);
+    }
+
+    /**
+     * Profile einer Stadt oder Tour pflegen alle, das eines Kontos nur dieses selbst.
+     */
+    private function denyForeignProfile(SocialNetworkProfile $socialNetworkProfile): void
+    {
+        if (null !== $socialNetworkProfile->getUser()) {
+            $this->denyForeignObject($socialNetworkProfile->getUser());
+        }
     }
 }

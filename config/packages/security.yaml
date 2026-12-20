@@ -30,6 +30,15 @@ security:
             custom_authenticators:
                 - App\Security\ServiceToken\ServiceTokenAuthenticator
 
+        # Zugriffe auf /api mit einem API-Token eines Nutzers (Authorization:
+        # Bearer cm_...). Das Token bekommt nur ROLE_API_TOKEN, nicht die Rollen
+        # des Kontos. Was es darf, prueft der ApiAccessSubscriber.
+        api_token:
+            request_matcher: App\Security\ApiToken\ApiTokenRequestMatcher
+            stateless: true
+            provider: users
+            custom_authenticators:
+                - App\Security\ApiToken\ApiTokenAuthenticator
         main:
             login_link:
                 check_route: login_check
@@ -88,11 +97,11 @@ security:
 
     access_control:
         # API: Lesen bleibt oeffentlich (Apps, Partnerdienste). Schreiben nur
-        # als eigener Dienst mit X-Criticalmass-Token (Firewall api_service);
-        # eine Anmeldung im Browser genuegt nicht, denn die Endpunkte pruefen
-        # nicht, wem ein Objekt gehoert. Die erste passende Regel gewinnt.
+        # als eigener Dienst (Firewall api_service) oder mit einem API-Token, dem
+        # das Recht freigegeben ist (Firewall api_token, ApiAccessSubscriber).
+        # Eine Anmeldung im Browser genuegt nicht. Die erste passende Regel gewinnt.
         - { path: ^/api, methods: [GET, HEAD, OPTIONS], role: PUBLIC_ACCESS }
-        - { path: ^/api, role: ROLE_API_SERVICE }
+        - { path: ^/api, role: ROLE_API_WRITE }
 
         # URL of FOSUserBundle which need to be available to anonymous users
         - { path: ^/login$, role: PUBLIC_ACCESS }
@@ -127,6 +136,10 @@ security:
         ROLE_ADMIN: [ROLE_USER, ROLE_PHOTO_DOWNLOAD]
         ROLE_PHOTO_DOWNLOAD: [ROLE_USER]
         ROLE_USER: []
+        # Beide Token-Arten duerfen auf /api schreiben. Eine gemeinsame Rolle, weil
+        # `unanimous` bei mehreren Rollen in access_control alle verlangt.
+        ROLE_API_SERVICE: [ROLE_API_WRITE]
+        ROLE_API_TOKEN: [ROLE_API_WRITE]
 
     access_decision_manager:
         strategy: unanimous

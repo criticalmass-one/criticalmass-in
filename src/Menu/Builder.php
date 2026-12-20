@@ -99,6 +99,7 @@ class Builder extends AbstractBuilder
             if ($this->getUser()?->hasRole('ROLE_ADMIN')) {
                 $menu['Benutzerkonto']->addChild('Gemeldete Beiträge', ['route' => 'caldera_criticalmass_moderation_reports']);
                 $menu['Benutzerkonto']->addChild('Ausgeblendete Fotos', ['route' => 'caldera_criticalmass_moderation_hidden_photos']);
+                $menu['Benutzerkonto']->addChild('API-Tokens', ['route' => 'caldera_criticalmass_moderation_api_tokens']);
             }
 
             $menu['Benutzerkonto']->addChild('divider2', ['attributes' => ['class' => 'dropdown-divider-wrapper']]);

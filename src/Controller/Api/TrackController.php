@@ -2,6 +2,8 @@
 
 namespace App\Controller\Api;
 
+use App\Security\ApiToken\ApiAccess;
+use App\Security\ApiToken\ApiScope;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
 use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
 use App\Entity\Ride;
@@ -16,7 +18,6 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 class TrackController extends BaseController
@@ -25,6 +26,7 @@ class TrackController extends BaseController
      * Get a list of tracks which were uploaded to a specified ride.
      */
     #[Route(path: '/api/{citySlug}/{rideIdentifier}/listTracks', name: 'caldera_criticalmass_rest_track_ridelist', methods: ['GET'], priority: 190)]
+    #[ApiAccess(ApiScope::TrackRead)]
     #[OA\Tag(name: 'Track')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'rideIdentifier', in: 'path', description: 'Identifier of the ride (date or slug)', required: true, schema: new OA\Schema(type: 'string'))]
@@ -40,11 +42,12 @@ class TrackController extends BaseController
      * Show details of a specified track.
      */
     #[Route(path: '/api/track/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_rest_track_view', methods: ['GET'], priority: 200)]
+    #[ApiAccess(ApiScope::TrackRead)]
     #[OA\Tag(name: 'Track')]
     #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the track', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the track does not exist, is disabled or deleted')]
-    public function viewAction(int $id, TrackRepository $trackRepository, ?UserInterface $user = null): JsonResponse
+    public function viewAction(int $id, TrackRepository $trackRepository): JsonResponse
     {
         $track = $trackRepository->findPublicById($id);
 
@@ -54,7 +57,7 @@ class TrackController extends BaseController
 
         $groups = ['api-public'];
 
-        if ($user) {
+        if ($this->isGranted('ROLE_USER')) {
             $groups[] = 'api-private';
         }
 
@@ -103,6 +106,7 @@ class TrackController extends BaseController
      * Apply <code>startValue</code> to deliver a value to start your ordered list with.
      */
     #[Route(path: '/api/track', name: 'caldera_criticalmass_rest_track_list', methods: ['GET'], priority: 200)]
+    #[ApiAccess(ApiScope::TrackRead)]
     #[OA\Tag(name: 'Track')]
     #[OA\Parameter(name: 'regionSlug', in: 'query', description: 'Provide a region slug', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'citySlug', in: 'query', description: 'Provide a city slug', schema: new OA\Schema(type: 'string'))]
@@ -114,14 +118,14 @@ class TrackController extends BaseController
     #[OA\Parameter(name: 'startValue', in: 'query', description: 'Start ordered list with provided value.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10.', schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function listAction(Request $request, DataQueryManagerInterface $dataQueryManager, ?UserInterface $user = null): JsonResponse
+    public function listAction(Request $request, DataQueryManagerInterface $dataQueryManager): JsonResponse
     {
         $queryParameterList = RequestToListConverter::convert($request);
         $trackList = $dataQueryManager->query($queryParameterList, Track::class);
 
         $groups = ['api-public'];
 
-        if ($user) {
+        if ($this->isGranted('ROLE_USER')) {
             $groups[] = 'api-private';
         }
 
@@ -139,13 +143,20 @@ class TrackController extends BaseController
     #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the track to delete', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 302, description: 'Redirects to track list on success')]
     #[OA\Response(response: 403, description: 'Returned when user lacks edit permissions')]
+    #[ApiAccess(ApiScope::TrackWrite)]
     public function deleteAction(Track $track, EventDispatcherInterface $eventDispatcher, ManagerRegistry $managerRegistry): Response
     {
+        $this->denyForeignObject($track->getUser());
+
         $track->setDeleted(true);
 
         $managerRegistry->getManager()->flush();
 
         $eventDispatcher->dispatch(new TrackDeletedEvent($track), TrackDeletedEvent::NAME);
+
+        if (null !== $this->apiTokenUser()) {
+            return new JsonResponse(['status' => 'ok', 'deletedTrackId' => $track->getId()]);
+        }
 
         return $this->redirectToRoute('caldera_criticalmass_track_list');
     }

@@ -2,6 +2,9 @@
 
 namespace App\Controller\Api;
 
+use App\Repository\RegionRepository;
+use App\Security\ApiToken\ApiScope;
+use App\Security\ApiToken\ApiAccess;
 use App\Criticalmass\CitySlug\Handler\CitySlugHandler;
 use App\Entity\City;
 use App\Entity\CitySlug;
@@ -64,6 +67,7 @@ class CityController extends BaseController
      * Apply <code>startValue</code> to deliver a value to start your ordered list with.
      */
     #[Route(path: '/api/city', name: 'caldera_criticalmass_rest_city_list', methods: ['GET'], priority: 200)]
+    #[ApiAccess]
     #[OA\Tag(name: 'City')]
     #[OA\Parameter(name: 'name', in: 'query', description: 'Name of the city', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'regionSlug', in: 'query', description: 'Provide a region slug', schema: new OA\Schema(type: 'string'))]
@@ -107,6 +111,7 @@ class CityController extends BaseController
      * Retrieve information for a city, which is identified by the parameter <code>citySlug</code>.
      */
     #[Route(path: '/api/{citySlug}', name: 'caldera_criticalmass_rest_city_show', methods: ['GET'], priority: 180, requirements: ['citySlug' => '(?!doc$|doc\.json$)[^/]+'])]
+    #[ApiAccess]
     #[OA\Tag(name: 'City')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
@@ -126,7 +131,8 @@ class CityController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of city', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 409, description: 'Returned when a city with this slug already exists')]
-    public function createCityAction(Request $request, string $citySlug): JsonResponse
+    #[ApiAccess(ApiScope::CityWrite)]
+    public function createCityAction(Request $request, string $citySlug, ValidatorInterface $validator, RegionRepository $regionRepository): JsonResponse
     {
         $manager = $this->managerRegistry->getManager();
 
@@ -145,7 +151,30 @@ class CityController extends BaseController
 
         $city->setCreatedAt(new \DateTime());
 
+        if (null !== $user = $this->apiTokenUser()) {
+            $payload = json_decode($request->getContent(), true);
+            $regionSlug = \is_array($payload) && \is_string($payload['region'] ?? null) ? $payload['region'] : '';
+            $region = $regionRepository->findOneBySlugWithParents($regionSlug);
+
+            // Ohne Region samt Land und Kontinent laesst sich eine Stadt auf der Webseite nicht bearbeiten.
+            if (null === $region?->getParent()?->getParent()?->getParent()) {
+                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['region' => 'The slug of an existing region is required.']);
+            }
+
+            $city->setRegion($region)->setUser($user);
+
+            if (0 < count($violations = $validator->validate($city))) {
+                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, [$violations[0]->getPropertyPath() => $violations[0]->getMessage()]);
+            }
+        }
+
         $citySlugs = CitySlugHandler::createSlugsForCity($city);
+
+        foreach ($citySlugs as $slug) {
+            if (null !== $manager->getRepository(CitySlug::class)->findOneBy(['slug' => $slug->getSlug()])) {
+                return $this->createErrors(JsonResponse::HTTP_CONFLICT, ['slug' => sprintf('A city with slug "%s" already exists.', $slug->getSlug())]);
+            }
+        }
 
         foreach ($citySlugs as $slug) {
             $slug->setCity($city);
@@ -167,6 +196,7 @@ class CityController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of city', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the submitted city is invalid')]
+    #[ApiAccess(ApiScope::CityWrite)]
     public function updateCityAction(Request $request, City $city, ValidatorInterface $validator): JsonResponse
     {
         $this->deserializeRequestInto($request, $city);
@@ -184,6 +214,12 @@ class CityController extends BaseController
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errorList);
         }
 
+        $city->setUpdatedAt(new \DateTime());
+
+        if (null !== $user = $this->apiTokenUser()) {
+            $city->setUser($user);
+        }
+
         $this->managerRegistry->getManager()->flush();
 
         return $this->createStandardResponse($city, ['groups' => ['ride-list']]);
@@ -198,6 +234,7 @@ class CityController extends BaseController
     #[OA\RequestBody(description: 'JSON object with an "enabled" boolean', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the "enabled" flag is missing or not a boolean')]
+    #[ApiAccess(serviceOnly: true)]
     public function setCityEnabledAction(Request $request, City $city): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);

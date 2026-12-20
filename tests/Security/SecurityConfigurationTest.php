@@ -62,7 +62,11 @@ final class SecurityConfigurationTest extends TestCase
         self::assertSame(['path' => '^/api', 'methods' => ['GET', 'HEAD', 'OPTIONS'], 'role' => 'PUBLIC_ACCESS'], $rules[0]);
         self::assertSame('^/api', $rules[1]['path']);
         self::assertArrayNotHasKey('methods', $rules[1]);
-        self::assertSame('ROLE_API_SERVICE', $rules[1]['role'] ?? null);
+        self::assertSame('ROLE_API_WRITE', $rules[1]['role'] ?? null);
+
+        $hierarchy = $this->yaml('config/packages/security.yaml')['security']['role_hierarchy'];
+        $writers = array_keys(array_filter($hierarchy, static fn (array $roles): bool => \in_array('ROLE_API_WRITE', $roles, true)));
+        self::assertSame(['ROLE_API_SERVICE', 'ROLE_API_TOKEN'], $writers);
         self::assertArrayNotHasKey('allow_if', $rules[1]);
     }
 

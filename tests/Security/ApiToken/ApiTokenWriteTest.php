@@ -1,0 +1,206 @@
+<?php declare(strict_types=1);
+
+namespace Tests\Security\ApiToken;
+
+use App\Entity\City;
+use App\Entity\CityCycle;
+use App\Entity\Photo;
+use App\Entity\Post;
+use App\Entity\Ride;
+use App\Entity\RideEstimate;
+use App\Entity\SocialNetworkProfile;
+use App\Entity\Track;
+use App\Security\ApiToken\ApiScope;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+/**
+ * Schreiben mit einem API-Token: nur mit freigegebenem Recht, nur an Eigenem und
+ * nie weiter, als es die Webseite dem Konto erlaubt.
+ */
+final class ApiTokenWriteTest extends AbstractApiTokenTestCase
+{
+    private function token(ApiScope $scope, string $email = self::USER): string
+    {
+        return $this->createApiToken([$scope], [$scope], $email)[1];
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param class-string<T> $class
+     *
+     * @return T
+     */
+    private function ownedBy(string $class, string $email): object
+    {
+        $object = $this->em()->getRepository($class)->findOneBy(['user' => $this->user($email)], ['id' => 'ASC']);
+        self::assertInstanceOf($class, $object);
+
+        return $object;
+    }
+
+    /**
+     * Eine eigene Tour mit Slug: Ueber das Datum waere sie nicht eindeutig, weil
+     * andere Tests weitere Touren am selben Tag hinterlassen koennen.
+     *
+     * @return array{Ride, string}
+     */
+    private function ride(): array
+    {
+        $city = $this->em()->getRepository(City::class)->findOneBy(['city' => 'Hamburg']);
+        self::assertInstanceOf(City::class, $city);
+
+        $ride = (new Ride())
+            ->setCity($city)
+            ->setTitle('Tour fuer API-Tokens')
+            ->setSlug('api-token-tour')
+            ->setDateTime(new \DateTime('2031-03-28 18:00:00'));
+        $this->em()->persist($ride);
+        $this->em()->flush();
+
+        return [$ride, sprintf('/api/%s/%s', $city->getMainSlugString(), $ride->getSlug())];
+    }
+
+    private function column(string $sql, ?int $id): mixed
+    {
+        return $this->connection()->fetchOne($sql, [$id]);
+    }
+
+    public function testWritingNeedsTheGrantedScopeEvenWhileReadingIsNotEnforced(): void
+    {
+        $photo = $this->ownedBy(Photo::class, self::USER);
+        $path = sprintf('/api/photo/%d', $photo->getId());
+        [$apiToken, $pending] = $this->createApiToken([ApiScope::PhotoWrite]);
+
+        self::assertSame(401, $this->api('DELETE', $path));
+        self::assertSame(403, $this->api('DELETE', $path, $pending));
+        self::assertSame(403, $this->api('DELETE', $path, $this->token(ApiScope::PhotoRead)));
+        self::assertSame('photo:write', $this->connection()->fetchOne('SELECT missing_scope FROM api_access_log WHERE api_token_id = ?', [$apiToken->getId()]));
+        self::assertFalse((bool) $this->column('SELECT deleted FROM photo WHERE id = ?', $photo->getId()));
+
+        self::assertSame(200, $this->api('DELETE', $path, $this->token(ApiScope::PhotoWrite)));
+        self::assertTrue((bool) $this->column('SELECT deleted FROM photo WHERE id = ?', $photo->getId()));
+    }
+
+    /** @return iterable<string, array{class-string, string, ApiScope}> */
+    public static function ownedObjects(): iterable
+    {
+        yield 'Foto' => [Photo::class, '/api/photo/%d', ApiScope::PhotoWrite];
+        yield 'Beitrag' => [Post::class, '/api/post/%d', ApiScope::PostWrite];
+        yield 'Schaetzung' => [RideEstimate::class, '/api/estimate/%d', ApiScope::EstimateWrite];
+        yield 'Track' => [Track::class, '/api/track/%d', ApiScope::TrackWrite];
+    }
+
+    /** @param class-string $class */
+    #[DataProvider('ownedObjects')]
+    public function testForeignObjectsAreOutOfReachEvenForAdministrators(string $class, string $path, ApiScope $scope): void
+    {
+        $path = sprintf($path, $this->ownedBy($class, self::USER)->getId());
+
+        self::assertSame(403, $this->api('DELETE', $path, $this->token($scope, self::OTHER_USER)));
+        self::assertSame(403, $this->api('DELETE', $path, $this->token($scope, self::ADMIN)));
+        self::assertSame(200, $this->api('DELETE', $path, $this->token($scope)));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function serviceEndpoints(): iterable
+    {
+        yield 'Stadt abschalten' => ['POST', '/api/hamburg/enabled'];
+        yield 'Aktivitaetswert' => ['POST', '/api/city/hamburg/activity'];
+        yield 'Treffpunkt' => ['PUT', '/api/hamburg/location'];
+        yield 'Wetter' => ['DELETE', '/api/weather/1'];
+    }
+
+    #[DataProvider('serviceEndpoints')]
+    public function testServiceEndpointsStayClosed(string $method, string $path): void
+    {
+        $all = ApiScope::cases();
+
+        self::assertSame(403, $this->api($method, $path, $this->createApiToken($all, $all)[1], ['enabled' => false]));
+        self::assertStringContainsString('"scope":"service"', (string) $this->client->getResponse()->getContent());
+    }
+
+    public function testPostsCarryTheAuthorAndAreOnlyWithdrawn(): void
+    {
+        [$ride] = $this->ride();
+        $slug = $ride->getCity()->getMainSlugString();
+        $identifier = $ride->getSlug();
+        $token = $this->token(ApiScope::PostWrite);
+
+        self::assertSame(400, $this->api('PUT', sprintf('/api/%s/post', $slug), $token, ['message' => 'Ohne Tour']));
+        self::assertSame(403, $this->api('PUT', sprintf('/api/%s/post', $slug), $token, ['message' => 'Alt', 'rideIdentifier' => $identifier, 'dateTime' => '2011-01-01']));
+        self::assertSame(200, $this->api('PUT', sprintf('/api/%s/post', $slug), $token, ['message' => 'Hallo', 'rideIdentifier' => $identifier]));
+
+        $id = (int) $this->connection()->fetchOne('SELECT MAX(id) FROM post');
+        self::assertSame($this->user(self::USER)->getId(), (int) $this->column('SELECT user_id FROM post WHERE id = ?', $id));
+
+        self::assertSame(200, $this->api('POST', sprintf('/api/post/%d', $id), $token, ['message' => 'Hallo!']));
+        self::assertSame(200, $this->api('DELETE', sprintf('/api/post/%d', $id), $token));
+        self::assertSame(0, (int) $this->column('SELECT COUNT(*) FROM post WHERE enabled AND id = ?', $id));
+        self::assertSame(1, (int) $this->column('SELECT COUNT(*) FROM post WHERE id = ?', $id), 'zurueckgezogen, nicht geloescht');
+        self::assertSame(403, $this->api('POST', sprintf('/api/post/%d', $id), $token, ['enabled' => true]), 'nicht wieder einschaltbar');
+    }
+
+    public function testOneEstimatePerRide(): void
+    {
+        [$ride] = $this->ride();
+        $token = $this->token(ApiScope::EstimateWrite);
+        $path = sprintf('/api/estimate?rideId=%d', $ride->getId());
+        $sql = 'SELECT COUNT(*) FROM ride_estimate WHERE ride_id = ? AND user_id = ' . $this->user(self::USER)->getId();
+
+        self::assertSame(400, $this->api('POST', $path, $token, ['estimation' => -5]));
+        self::assertSame(200, $this->api('POST', $path, $token, ['estimation' => 120]));
+        $count = $this->column($sql, $ride->getId());
+        self::assertSame(200, $this->api('POST', $path, $token, ['estimation' => 140]));
+        self::assertSame($count, $this->column($sql, $ride->getId()));
+        self::assertStringContainsString('140', (string) $this->client->getResponse()->getContent());
+        self::assertStringNotContainsString(self::USER, (string) $this->client->getResponse()->getContent());
+    }
+
+    public function testRideUpdateNamesTheEditor(): void
+    {
+        [$ride, $path] = $this->ride();
+
+        self::assertSame(200, $this->api('POST', $path, $this->token(ApiScope::RideWrite, self::OTHER_USER), ['title' => 'Neuer Titel']));
+        self::assertSame('Neuer Titel', $this->column('SELECT title FROM ride WHERE id = ?', $ride->getId()));
+        self::assertSame($this->user(self::OTHER_USER)->getId(), (int) $this->column('SELECT user_id FROM ride WHERE id = ?', $ride->getId()));
+    }
+
+    public function testCycleIsRetiredInsteadOfDeleted(): void
+    {
+        $cycle = $this->em()->getRepository(CityCycle::class)->findOneBy([], ['id' => 'ASC']);
+        self::assertInstanceOf(CityCycle::class, $cycle);
+
+        $path = sprintf('/api/%s/cycles/%d', $cycle->getCity()->getMainSlugString(), $cycle->getId());
+        self::assertSame(200, $this->api('DELETE', $path, $this->token(ApiScope::CycleWrite)));
+        self::assertNotNull($this->column('SELECT disabledat FROM city_cycle WHERE id = ?', $cycle->getId()) ?: null);
+        self::assertNotNull($this->column('SELECT validuntil FROM city_cycle WHERE id = ?', $cycle->getId()) ?: null);
+    }
+
+    public function testSocialNetworkProfileIsValidatedAndOnlyDisabled(): void
+    {
+        $city = $this->em()->getRepository(City::class)->findOneBy(['city' => 'Hamburg']);
+        self::assertInstanceOf(City::class, $city);
+        $profile = (new SocialNetworkProfile())->setCity($city)->setNetwork('homepage')->setIdentifier('https://example.org');
+        $this->em()->persist($profile);
+        $this->em()->flush();
+
+        $path = sprintf('/api/%s/socialnetwork-profiles/%d', $city->getMainSlugString(), $profile->getId());
+        $token = $this->token(ApiScope::SocialNetworkWrite);
+
+        self::assertSame(400, $this->api('POST', $path, $token, ['network' => 'erfunden']));
+        self::assertSame(200, $this->api('DELETE', $path, $token));
+        self::assertSame(1, (int) $this->column('SELECT COUNT(*) FROM social_network_profile WHERE NOT enabled AND id = ?', $profile->getId()));
+    }
+
+    public function testNewCityNeedsARegion(): void
+    {
+        $token = $this->token(ApiScope::CityWrite);
+        $city = ['city' => 'Neustadt Test', 'latitude' => 48.1, 'longitude' => 11.5, 'timezone' => 'Europe/Berlin'];
+
+        self::assertSame(400, $this->api('PUT', '/api/neustadt-test', $token, $city));
+        self::assertSame(400, $this->api('PUT', '/api/neustadt-test', $token, $city + ['region' => 'germany']), 'ein Land ist keine Region');
+        self::assertSame(200, $this->api('PUT', '/api/neustadt-test', $token, $city + ['region' => 'bayern']), (string) $this->client->getResponse()->getContent());
+        self::assertSame(1, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM city WHERE city = ? AND region_id IS NOT NULL AND user_id = ?', ['Neustadt Test', $this->user(self::USER)->getId()]));
+    }
+}

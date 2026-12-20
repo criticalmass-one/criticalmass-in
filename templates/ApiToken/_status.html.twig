@@ -1,0 +1,9 @@
+{% if apiToken.revoked %}
+    <span class="badge bg-secondary">widerrufen</span>
+{% elseif apiToken.pending %}
+    <span class="badge bg-warning text-dark">wartet auf Freigabe</span>
+{% elseif apiToken.grantedScopes is empty %}
+    <span class="badge bg-danger">abgelehnt</span>
+{% else %}
+    <span class="badge bg-success">freigegeben</span>
+{% endif %}
