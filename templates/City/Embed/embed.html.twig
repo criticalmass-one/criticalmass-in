@@ -22,6 +22,15 @@
 
 {% block content %}
     {% set cityTitle = city.title ?: 'Critical Mass ' ~ city.city %}
+    {# Die Schnipsel werden als Text kopiert und landen roh auf fremden Seiten.
+       Was dort in ein HTML-Attribut kommt, wird deshalb schon hier maskiert;
+       den Titel kann jedes Konto aendern (Sicherheitsbericht F32). Fuer
+       Markdown werden die Klammern maskiert, die das Bild-Element beenden. #}
+    {% set cityTitleAttr = cityTitle|e('html') %}
+    {% set cityTitleMarkdown = cityTitle|replace({'\\': '\\\\', '[': '\\[', ']': '\\]'}) %}
+    {% set cityUrlAttr = cityUrl|e('html') %}
+    {% set bannerUrlAttr = bannerUrl|e('html') %}
+    {% set widgetUrlAttr = widgetUrl|e('html') %}
 
     <div class="container">
         <div class="card border-0 shadow-sm mb-4" id="embed-banner">
@@ -32,8 +41,8 @@
                 <img src="{{ bannerUrl }}" alt="{{ cityTitle }}" class="img-fluid mb-3 rounded" width="1200" height="400">
 
                 {{ _self.snippet('embed-banner-url', 'Bild-Adresse', bannerUrl) }}
-                {{ _self.snippet('embed-banner-html', 'HTML', '<a href="' ~ cityUrl ~ '"><img src="' ~ bannerUrl ~ '" alt="' ~ cityTitle ~ '" width="600" height="200"></a>') }}
-                {{ _self.snippet('embed-banner-markdown', 'Markdown', '[![' ~ cityTitle ~ '](' ~ bannerUrl ~ ')](' ~ cityUrl ~ ')') }}
+                {{ _self.snippet('embed-banner-html', 'HTML', '<a href="' ~ cityUrlAttr ~ '"><img src="' ~ bannerUrlAttr ~ '" alt="' ~ cityTitleAttr ~ '" width="600" height="200"></a>') }}
+                {{ _self.snippet('embed-banner-markdown', 'Markdown', '[![' ~ cityTitleMarkdown ~ '](' ~ bannerUrl ~ ')](' ~ cityUrl ~ ')') }}
                 {{ _self.snippet('embed-banner-bbcode', 'BB-Code', '[url=' ~ cityUrl ~ '][img]' ~ bannerUrl ~ '[/img][/url]') }}
             </div>
         </div>
@@ -60,7 +69,7 @@
                     <div class="card-body">
                         <iframe src="{{ widgetUrl }}" title="{{ cityTitle }}" class="w-100 border-0 mb-3" style="height: 300px;" loading="lazy"></iframe>
 
-                        {{ _self.snippet('embed-widget-html', 'HTML', '<iframe src="' ~ widgetUrl ~ '" title="' ~ cityTitle ~ '" width="100%" height="300" style="border:0" loading="lazy"></iframe>') }}
+                        {{ _self.snippet('embed-widget-html', 'HTML', '<iframe src="' ~ widgetUrlAttr ~ '" title="' ~ cityTitleAttr ~ '" width="100%" height="300" style="border:0" loading="lazy"></iframe>') }}
                     </div>
                 </div>
             </div>
