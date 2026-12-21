@@ -11,9 +11,10 @@ use App\Entity\Track;
 use App\Enum\PolylineResolution;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
+use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
 /**
  * Alle Routen einer Stadt zum Übereinanderlegen: je Tour höchstens ein Track
@@ -36,22 +37,33 @@ class CityRouteOverlayProvider
 
     private const int CACHE_TTL = 3600;
 
-    private readonly CacheInterface $cache;
+    private readonly TagAwareCacheInterface $cache;
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly CriticalMapsTraceClient $criticalMapsTraceClient,
         private readonly ObjectRouterInterface $objectRouter,
         #[Autowire(service: 'cache.route_overlay')]
-        ?CacheInterface $cache = null,
+        ?TagAwareCacheInterface $cache = null,
     ) {
-        $this->cache = $cache ?? new ArrayAdapter();
+        $this->cache = $cache ?? new TagAwareAdapter(new ArrayAdapter());
+    }
+
+    /**
+     * Ueber dieses Tag leert RouteOverlayCacheInvalidator das Overlay einer
+     * Stadt, sobald sich einer ihrer Tracks oder eine ihrer Touren aendert.
+     */
+    public static function cacheTag(int $cityId): string
+    {
+        return 'route_overlay_city_' . $cityId;
     }
 
     /**
      * Die Daten der anonymen Overlay-Seite, je Stadt, Jahr und Quelle eine
      * Stunde zwischengespeichert: Vorher lud jeder Aufruf alle Tracks der Stadt
-     * samt Polylinien neu (Fund G11).
+     * samt Polylinien neu (Fund G11). Aendert sich ein Track oder eine Tour der
+     * Stadt, leert RouteOverlayCacheInvalidator den Eintrag sofort; die Stunde
+     * gilt nur noch fuer die Critical-Maps-Spuren.
      *
      * @param list<string> $sources
      *
@@ -64,6 +76,7 @@ class CityRouteOverlayProvider
 
         return $this->cache->get($key, function (ItemInterface $item) use ($city, $year, $sources): array {
             $item->expiresAfter(self::CACHE_TTL);
+            $item->tag(self::cacheTag((int) $city->getId()));
 
             return $this->computeLines($city, $year, $sources);
         });

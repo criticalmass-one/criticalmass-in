@@ -39,9 +39,12 @@ framework:
             # Linien des Routen-Overlays je Stadt, Jahr und Quelle. Die Seite
             # ist anonym und lud bei jedem Aufruf alle Tracks einer Stadt samt
             # Polylinien (Fund G11). Eine Stunde, wie der Browser-Cache.
+            # Mit Tags: RouteOverlayCacheInvalidator leert eine Stadt, sobald
+            # sich einer ihrer Tracks aendert (geloescht, deaktiviert, neu).
             cache.route_overlay:
                 adapter: cache.adapter.filesystem
                 default_lifetime: 3600
+                tags: true
 
             # Bildfassungen, deren Berechnung gescheitert ist (Bildbombe, von
             # ImageMagick abgelehnt). Ohne dieses Gedaechtnis rechnete jede
@@ -100,6 +103,7 @@ when@test:
             pools:
                 cache.route_overlay:
                     adapter: cache.adapter.array
+                    tags: true
                 cache.image_failures:
                     adapter: cache.adapter.array
                 cache.candidate_preview:
