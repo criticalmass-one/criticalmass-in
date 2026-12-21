@@ -12,6 +12,9 @@ use Imagine\Gd\Imagine as GdImagine;
 use Liip\ImagineBundle\Imagine\Data\DataManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\Cache\Adapter\TraceableAdapter;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
@@ -201,6 +204,43 @@ class LiipResolveBackupAccessTest extends WebTestCase
         self::assertResponseRedirects();
         self::assertStringEndsWith(sprintf('/media/cache/%s/hamburg_ride_001.jpg', $filter), (string) $this->client->getResponse()->headers->get('Location'));
         self::assertFileExists($cacheFile);
+    }
+
+    /**
+     * Einwand zu #1674: Das RenditionGate merkte sich die Ablehnung durch die
+     * Zugriffsregel einen Tag lang. Ein Foto, das nach einem Abruf wieder
+     * eingeblendet wurde, bekam so bis zu 24 h keine Fassung.
+     */
+    public function testAPhotoEnabledAfterARefusedResolveIsRenderedRightAway(): void
+    {
+        $this->client->disableReboot();
+        // Wie in Produktion ein Pool, den das Zuruecksetzen der Dienste zwischen
+        // zwei Anfragen nicht leert (der Array-Pool der Testumgebung schon).
+        $poolDirectory = sys_get_temp_dir() . '/cm-image-failures-' . bin2hex(random_bytes(4));
+        static::getContainer()->set('cache.image_failures', new TraceableAdapter(new FilesystemAdapter('', 0, $poolDirectory)));
+        $filter = 'gallery_photo_thumb';
+        $name = 'berlin_ride_disabled.jpg';
+        $cacheFile = $this->cacheFile($filter, $name);
+        $this->renderedCacheFiles[] = $cacheFile;
+
+        $this->client->request('GET', sprintf('/media/cache/resolve/%s/%s', $filter, $name));
+        self::assertResponseStatusCodeSame(404);
+
+        $photo = $this->photoByImageName($name);
+        $photo->setEnabled(true);
+        $this->entityManager->flush();
+
+        try {
+            $this->client->request('GET', sprintf('/media/cache/resolve/%s/%s', $filter, $name));
+
+            self::assertResponseRedirects();
+            self::assertFileExists($cacheFile);
+        } finally {
+            $photo = $this->photoByImageName($name);
+            $photo->setEnabled(false);
+            $this->entityManager->flush();
+            (new Filesystem())->remove($poolDirectory);
+        }
     }
 
     /**

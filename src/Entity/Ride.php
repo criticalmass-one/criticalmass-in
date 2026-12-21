@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Validator\Constraint\SafeImage;
 use App\Criticalmass\Geo\Coord\Coord;
 use App\Criticalmass\Geo\Coord\CoordInterface;
 use App\Criticalmass\Router\Attribute as Routing;
@@ -139,6 +140,8 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
+    // smallint: Werte darueber endeten als Datenbankfehler mit 500 (F12).
+    #[Assert\Range(min: 0, max: 32767)]
     #[ORM\Column(type: 'smallint', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?int $estimatedParticipants = null;
@@ -212,6 +215,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     #[Vich\UploadableField(mapping: 'ride_photo', fileNameProperty: 'imageName', size: 'imageSize', mimeType: 'imageMimeType')]
     #[Assert\File(maxSize: '30M', mimeTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'])]
+    #[SafeImage]
     #[Ignore]
     protected ?File $imageFile = null;
 
@@ -621,7 +625,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function getVisiblePosts(): array
     {
         return $this->posts
-            ->filter(fn (Post $post): bool => $post->getEnabled())
+            ->filter(fn (Post $post): bool => $post->isPubliclyVisible())
             ->getValues();
     }
 

@@ -1,9 +1,9 @@
 security:
     providers:
+        # Laedt nach User::getUserIdentifier(): die Adresse oder, bei Konten ohne
+        # Adresse (Facebook/Strava), `account:<WebAuthn-User-Handle>`.
         users:
-            entity:
-                class: 'App\Entity\User'
-                property: 'email'
+            id: App\Security\UserProvider\AccountUserProvider
 
     firewalls:
         dev:
@@ -57,7 +57,8 @@ security:
             remember_me:
                 secret: '%kernel.secret%'
                 # Konten haben kein Passwort (Login per Magic Link oder OAuth). Das
-                # Cookie hängt an der E-Mail-Adresse und am Sicherheitsstempel des
+                # Cookie hängt an der Kennung (E-Mail-Adresse, bei Konten ohne
+                # Adresse die Ersatzkennung) und am Sicherheitsstempel des
                 # Kontos (User::getRememberMeFingerprint()): Mailwechsel, gelöschter
                 # Passkey oder „Auf anderen Geräten abmelden“ machen alte Cookies
                 # ungültig.

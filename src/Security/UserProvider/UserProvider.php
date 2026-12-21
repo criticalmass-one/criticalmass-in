@@ -34,8 +34,11 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
      * @param string                $class      User entity class to load
      * @param array<string, string> $properties Mapping of resource owners to properties
      */
-    public function __construct(ManagerRegistry $registry, array $properties, ?string $managerName = null)
-    {
+    public function __construct(
+        ManagerRegistry $registry,
+        array $properties,
+        ?string $managerName = null,
+    ) {
         $this->em = $registry->getManager($managerName);
         $this->properties = array_merge($this->properties, $properties);
     }
@@ -128,7 +131,25 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
             throw new CustomUserMessageAuthenticationException('Über Facebook oder Strava entstehen keine neuen Konten mehr. Melde dich bitte mit deiner E-Mail-Adresse an.');
         }
 
+        $this->storeAccountIdentifier($user);
+
         return $user;
+    }
+
+    /**
+     * Konten ohne Adresse melden sich mit `account:<Handle>` an
+     * (User::getUserIdentifier()). Der Handle muss vor der Anmeldung in der
+     * Datenbank stehen, sonst bekaeme das Konto bei jedem Aufruf eine neue
+     * Kennung, und Sitzung wie Remember-me-Cookie passten nicht mehr.
+     */
+    private function storeAccountIdentifier(UserInterface $user): void
+    {
+        if (!$user instanceof User || $user->hasMailLogin() || null !== $user->getWebauthnUserHandle()) {
+            return;
+        }
+
+        $user->ensureWebauthnUserHandle();
+        $this->em->flush();
     }
 
     public function refreshUser(UserInterface $user): UserInterface

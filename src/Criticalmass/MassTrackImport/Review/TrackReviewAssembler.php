@@ -138,13 +138,29 @@ class TrackReviewAssembler
     private function ridesInWindow(TrackImportCandidate $candidate): array
     {
         $start = $candidate->getStartDateTime()->getTimestamp();
-        $end = $start + (int) $candidate->getElapsedTime();
-        $utc = new \DateTimeZone('UTC');
+        $end = $start + max(0, (int) $candidate->getElapsedTime());
 
-        $rides = $this->rideFinder->findStartingBetween(
-            (new \DateTimeImmutable('@' . ($start - self::EARLIEST_RIDE_BEFORE_START_SECONDS)))->setTimezone($utc),
-            (new \DateTimeImmutable('@' . ($end + self::LATEST_RIDE_AFTER_START_SECONDS)))->setTimezone($utc),
-        );
+        // Laenger als einen Tag (geparkt, Fund G3): nur je einen Tag am Anfang und
+        // am Ende absuchen. Die Spanne stammt ungeprueft aus der Datei; ueber Jahre
+        // geladen, holte jeder Aufruf der Pruefseite Tausende Touren je Datei.
+        if ($end - $start > TrackRideMatcher::MAX_TRACK_SPAN_SECONDS) {
+            $windows = [
+                [$start, $start + TrackRideMatcher::MAX_TRACK_SPAN_SECONDS],
+                [$end - TrackRideMatcher::MAX_TRACK_SPAN_SECONDS, $end],
+            ];
+        } else {
+            $windows = [[$start, $end]];
+        }
+
+        $rides = [];
+
+        foreach ($windows as [$from, $until]) {
+            foreach ($this->ridesStartingAround($from, $until) as $ride) {
+                $rides[$ride->getId() ?? spl_object_id($ride)] = $ride;
+            }
+        }
+
+        $rides = array_values($rides);
 
         $ends = [
             [$candidate->getStartLatitude(), $candidate->getStartLongitude()],
@@ -171,6 +187,19 @@ class TrackReviewAssembler
         usort($rides, static fn (Ride $a, Ride $b): int => $a->getDateTime() <=> $b->getDateTime());
 
         return $rides;
+    }
+
+    /**
+     * @return list<Ride>
+     */
+    private function ridesStartingAround(int $from, int $until): array
+    {
+        $utc = new \DateTimeZone('UTC');
+
+        return $this->rideFinder->findStartingBetween(
+            (new \DateTimeImmutable('@' . ($from - self::EARLIEST_RIDE_BEFORE_START_SECONDS)))->setTimezone($utc),
+            (new \DateTimeImmutable('@' . ($until + self::LATEST_RIDE_AFTER_START_SECONDS)))->setTimezone($utc),
+        );
     }
 
     /**

@@ -73,7 +73,8 @@
         "jsor/doctrine-postgis": "^2.4",
         "web-auth/webauthn-symfony-bundle": "^5.3.9",
         "symfony/translation": "8.2.*",
-        "imagine/imagine": "^1.5"
+        "imagine/imagine": "^1.5",
+        "symfony/lock": "8.2.*"
     },
     "require-dev": {
         "symfony/browser-kit": "8.2.*",

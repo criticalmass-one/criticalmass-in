@@ -2,6 +2,9 @@
 
 namespace App\Criticalmass\MassTrackImport\UploadedTrackCandidate;
 
+use App\Criticalmass\Geo\PointReduction\PointCap;
+use App\Criticalmass\Geo\PointReduction\RadialDistance;
+use App\Enum\PolylineResolution;
 use App\Criticalmass\MassTrackImport\Matching\GpxTrackReader;
 use App\Criticalmass\MassTrackImport\Matching\TrackPoint;
 use App\Criticalmass\Geo\Coord\Coord;
@@ -22,6 +25,11 @@ class UploadedTrackCandidateFactory
 {
     /** 01.01.2000 UTC; alles davor ist keine echte Aufzeichnung. */
     private const int EARLIEST_RECORDING = 946684800;
+
+    public const int PREVIEW_MAX_POINTS = 5_000;
+
+    /** Uhren von Geraeten gehen auch mal falsch, Zeitzonenfehler kommen dazu. */
+    private const int FUTURE_TOLERANCE_SECONDS = 2 * 24 * 60 * 60;
 
     private const MINIMUM_POINTS = 2;
 
@@ -68,6 +76,13 @@ class UploadedTrackCandidateFactory
         // Gezeichnete oder ohne Zeit exportierte Strecken tragen Zeiten ab dem 01.01.1970.
         if ($firstPoint->timestamp < self::EARLIEST_RECORDING) {
             throw new \RuntimeException('Die Datei enthält keine echte Aufzeichnungszeit und lässt sich keiner Tour zuordnen — lade sie direkt bei der Tour hoch.');
+        }
+
+        // Eine Aufzeichnung endet nicht in der Zukunft. Ein Ende Jahre voraus
+        // spannte sonst ein Zeitfenster auf, ueber das die Pruefseite bei jedem
+        // Aufruf Touren suchte (Einwand zu #1674, Fund G3).
+        if ($lastPoint->timestamp > time() + self::FUTURE_TOLERANCE_SECONDS) {
+            throw new \RuntimeException('Die Datei enthält Zeitstempel in der Zukunft und lässt sich keiner Tour zuordnen.');
         }
 
         $hash = sha1_file($filePath);
@@ -122,6 +137,11 @@ class UploadedTrackCandidateFactory
             $coordinates[] = [$point->latitude, $point->longitude];
         }
 
-        return \Polyline::Encode($coordinates);
+        // Nur fuer die Vorschaukarte auf der Pruefseite: ausgeduennt (10 m) und auf
+        // PREVIEW_MAX_POINTS begrenzt, statt bis zu 200.000 Punkte in die Seite zu
+        // schreiben (Fund G11).
+        $reduced = RadialDistance::reduce($coordinates, PolylineResolution::MEDIUM->tolerance());
+
+        return \Polyline::Encode(PointCap::cap($reduced, self::PREVIEW_MAX_POINTS));
     }
 }

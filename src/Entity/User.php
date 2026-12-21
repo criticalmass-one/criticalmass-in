@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Validator\Constraint\SafeImage;
 use App\EntityInterface\PhotoInterface;
 use App\EntityInterface\RouteableInterface;
 use App\EntityInterface\SocialNetworkProfileAble;
@@ -13,6 +14,8 @@ use Symfony\Component\Security\Core\User\LegacyPasswordAuthenticatedUserInterfac
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Serializer\Attribute\Ignore;
+use App\Validator\Constraint\AvailableUsername;
+use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
 use Vich\UploaderBundle\Mapping\Attribute as Vich;
 
@@ -22,9 +25,16 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
 #[ORM\Table(name: 'app_user')]
 #[ORM\Entity(repositoryClass: 'App\Repository\UserRepository')]
 #[ORM\HasLifecycleCallbacks]
+#[AvailableUsername]
 class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterface, UserInterface, LegacyPasswordAuthenticatedUserInterface
 {
     public const string DEFAULT_USERNAME = 'anonymous cyclist';
+
+    /**
+     * Vorsatz der Ersatzkennung fuer Konten ohne E-Mail-Adresse (siehe
+     * getUserIdentifier()). Ohne '@' kann sie nie eine Adresse sein.
+     */
+    public const string ACCOUNT_IDENTIFIER_PREFIX = 'account:';
 
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
@@ -125,6 +135,7 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
 
     #[Vich\UploadableField(mapping: 'user_photo', fileNameProperty: 'imageName', size: 'imageSize', mimeType: 'imageMimeType')]
     #[Assert\File(maxSize: '30M', mimeTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'])]
+    #[SafeImage]
     #[Ignore]
     protected ?File $imageFile = null;
 
@@ -221,16 +232,39 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
     }
 
     /**
-     * A visual identifier that represents this user.
+     * Kennung des Kontos fuer Symfony Security (Sitzung, Remember-me, Passkey,
+     * OAuth2-Tokens, Login-Drosselung).
      *
-     * Liefert die E-Mail-Adresse und darf deshalb in keiner API-Antwort auftauchen.
+     * In der Regel die E-Mail-Adresse. Konten, die per Facebook oder Strava ohne
+     * Adresse angelegt wurden, haben keine; Symfony lehnt eine leere Kennung ab
+     * („Empty user identifier“), solche Konten kaemen also nicht mehr hinein.
+     * Sie bekommen deshalb `account:<WebAuthn-User-Handle>`: eindeutig (die
+     * Spalte ist unique), stabil (der Handle aendert sich nie) und nicht zu
+     * erraten (UUID v4). Der Handle wird bei Bedarf hier erzeugt; gespeichert
+     * wird er mit dem naechsten flush (UserProvider tut das bei der Anmeldung).
+     *
+     * Die Kennung ist vertraulich: Sie enthaelt die Adresse oder den Handle und
+     * darf in keiner API-Antwort auftauchen.
      *
      * @see UserInterface
      */
     #[Ignore]
     public function getUserIdentifier(): string
     {
-        return (string) $this->email;
+        if ($this->hasMailLogin()) {
+            return (string) $this->email;
+        }
+
+        return self::ACCOUNT_IDENTIFIER_PREFIX.$this->ensureWebauthnUserHandle();
+    }
+
+    /**
+     * Ob eine Kennung die Ersatzkennung eines Kontos ohne Adresse ist. Adressen
+     * enthalten immer ein '@', Ersatzkennungen nie.
+     */
+    public static function isAccountIdentifier(string $identifier): bool
+    {
+        return str_starts_with($identifier, self::ACCOUNT_IDENTIFIER_PREFIX) && !str_contains($identifier, '@');
     }
 
     /**
@@ -692,9 +726,12 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
     #[Ignore]
     public function getRememberMeFingerprint(): string
     {
-        $email = (string) $this->email;
+        // Bei Konten mit Adresse ist die Kennung die Adresse, die Fingerabdruecke
+        // bisheriger Cookies bleiben also gleich. Konten ohne Adresse binden das
+        // Cookie an ihre Ersatzkennung; bekommen sie eine Adresse, endet es.
+        $identifier = $this->getUserIdentifier();
 
-        return null === $this->securityStamp ? $email : $email."\n".$this->securityStamp;
+        return null === $this->securityStamp ? $identifier : $identifier."\n".$this->securityStamp;
     }
 
     public function isEnabled(): bool
@@ -713,6 +750,15 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
     public function getWebauthnUserHandle(): ?string
     {
         return $this->webauthnUserHandle;
+    }
+
+    /**
+     * Gibt den WebAuthn-User-Handle zurueck und erzeugt ihn, falls das Konto noch
+     * keinen hat. Speichern muss der Aufrufer (flush).
+     */
+    public function ensureWebauthnUserHandle(): string
+    {
+        return $this->webauthnUserHandle ??= Uuid::v4()->toRfc4122();
     }
 
     public function setWebauthnUserHandle(?string $webauthnUserHandle): self

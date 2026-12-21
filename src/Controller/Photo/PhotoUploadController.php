@@ -5,6 +5,9 @@ namespace App\Controller\Photo;
 use App\Criticalmass\Image\PhotoUploader\PhotoUploaderInterface;
 use App\Controller\AbstractController;
 use App\Entity\Ride;
+use App\Entity\User;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Flagception\Bundle\FlagceptionBundle\Attribute\Feature;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
@@ -22,9 +25,16 @@ class PhotoUploadController extends AbstractController
         Request $request,
         Ride $ride,
         PhotoUploaderInterface $photoUploader,
+        #[Target] RateLimiterFactoryInterface $uploadLimiter,
         ?UserInterface $user = null
     ): Response {
         if (Request::METHOD_POST === $request->getMethod()) {
+            // Derselbe Begrenzer wie /upload/file und /addtrack (Fund F35): Jedes Foto
+            // belegt Platz und wird von Liip in mehreren Fassungen berechnet.
+            if (!$this->uploadAllowed($uploadLimiter, $user)) {
+                return new Response('Zu viele Uploads in kurzer Zeit. Bitte warte einen Moment.', Response::HTTP_TOO_MANY_REQUESTS);
+            }
+
             return $this->uploadPostAction($request, $ride, $photoUploader, $user);
         }
 
@@ -62,14 +72,26 @@ class PhotoUploadController extends AbstractController
                 return new Response('Invalid file type. Only JPEG, PNG, GIF, and WebP images are allowed.', Response::HTTP_UNPROCESSABLE_ENTITY);
             }
 
-            $photoUploader
-                ->setRide($ride)
-                ->setUser($user)
-                ->addUploadedFile($uploadedFile);
+            try {
+                $photoUploader
+                    ->setRide($ride)
+                    ->setUser($user)
+                    ->addUploadedFile($uploadedFile);
+            } catch (\InvalidArgumentException $exception) {
+                // Zu gross, zu viele Einzelbilder oder kein Rasterbild (Fund G2).
+                return new Response($exception->getMessage(), Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
 
             return new Response('Success', Response::HTTP_OK);
         }
 
         return new Response('', Response::HTTP_FORBIDDEN);
+    }
+
+    private function uploadAllowed(RateLimiterFactoryInterface $uploadLimiter, ?UserInterface $user): bool
+    {
+        $key = $user instanceof User ? 'user-' . $user->getId() : 'user-' . $user?->getUserIdentifier();
+
+        return $uploadLimiter->create($key)->consume()->isAccepted();
     }
 }

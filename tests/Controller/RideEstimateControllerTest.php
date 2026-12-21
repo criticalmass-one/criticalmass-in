@@ -7,6 +7,8 @@ use App\Entity\RideEstimate;
 use App\Entity\Track;
 use App\Entity\User;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\RateLimiter\LimiterInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 class RideEstimateControllerTest extends AbstractControllerTestCase
 {
@@ -158,5 +160,146 @@ class RideEstimateControllerTest extends AbstractControllerTestCase
             $this->findParticipantEstimates($ride, $user)
         );
         $this->assertContains(4321, $values);
+    }
+
+    private function countGuestEstimates(Ride $ride): int
+    {
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $em->clear();
+
+        return (int) $em->getRepository(RideEstimate::class)
+            ->createQueryBuilder('e')
+            ->select('COUNT(e.id)')
+            ->where('e.ride = :ride')
+            ->andWhere('e.user IS NULL')
+            ->setParameter('ride', $ride->getId())
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    private function resetGuestLimiters(Ride $ride, string $ipKey = '127.0.0.1'): void
+    {
+        $this->guestLimiter($ipKey)->reset();
+        $this->guestRideLimiter($ride, $ipKey)->reset();
+    }
+
+    private function guestLimiter(string $ipKey): LimiterInterface
+    {
+        /** @var RateLimiterFactoryInterface $perIp */
+        $perIp = static::getContainer()->get('limiter.ride_estimate_guest');
+
+        return $perIp->create('ip-' . $ipKey);
+    }
+
+    private function guestRideLimiter(Ride $ride, string $ipKey): LimiterInterface
+    {
+        /** @var RateLimiterFactoryInterface $perRide */
+        $perRide = static::getContainer()->get('limiter.ride_estimate_guest_ride');
+
+        return $perRide->create(sprintf('ip-%s-ride-%d', $ipKey, $ride->getId()));
+    }
+
+    private function postGuestEstimate(KernelBrowser $client, Ride $ride, string $participants, string $ip = '127.0.0.1'): void
+    {
+        $server = ['REMOTE_ADDR' => $ip];
+        $crawler = $client->request('GET', $this->buildRideUrl($ride) . '/anonymousestimate', [], [], $server);
+        $values = $crawler->filter('form[name="ride_estimate"]')->form()->getPhpValues();
+        $values['ride_estimate']['estimatedParticipants'] = $participants;
+
+        $client->request('POST', $this->buildRideUrl($ride) . '/anonymousestimate', $values, [], $server);
+    }
+
+    /**
+     * F12: Gaeste konnten dieselbe Tour in einer Schleife mit Schaetzungen
+     * fluten und so ihren Mittelwert beliebig verschieben.
+     */
+    public function testGuestEstimatesAreThrottledPerRide(): void
+    {
+        $client = static::createClient();
+        $ride = $this->getFirstRideForCity('kiel') ?? $this->getFirstRideForCity('hamburg');
+        $this->assertNotNull($ride);
+        $this->resetGuestLimiters($ride);
+
+        $before = $this->countGuestEstimates($ride);
+
+        for ($i = 0; $i < 5; ++$i) {
+            $this->postGuestEstimate($client, $ride, '500');
+            $this->assertEquals(302, $client->getResponse()->getStatusCode());
+        }
+
+        // Drei je Tag, weil sich Gaeste hinter NAT oder im selben WLAN eine Adresse teilen.
+        $this->assertSame($before + 3, $this->countGuestEstimates($ride));
+
+        $this->resetGuestLimiters($ride);
+    }
+
+    /**
+     * F12: Ein IPv6-Anschluss hat ein ganzes /64. Mit der vollen Adresse als
+     * Schluessel bekam jede neue Adresse daraus einen frischen Eimer.
+     */
+    public function testGuestEstimatesFromOneIpv6PrefixShareTheLimit(): void
+    {
+        $client = static::createClient();
+        $ride = $this->getFirstRideForCity('hamburg');
+        $this->assertNotNull($ride);
+        $prefixKey = '2001:db8:1:2::/64';
+        $this->resetGuestLimiters($ride, $prefixKey);
+
+        $before = $this->countGuestEstimates($ride);
+
+        for ($i = 1; $i <= 6; ++$i) {
+            $this->postGuestEstimate($client, $ride, '500', sprintf('2001:db8:1:2:%x::%x', $i, $i));
+            $this->assertEquals(302, $client->getResponse()->getStatusCode());
+        }
+
+        $this->assertSame($before + 3, $this->countGuestEstimates($ride));
+        $this->resetGuestLimiters($ride, $prefixKey);
+    }
+
+    /**
+     * F12: Lehnte der Stundeneimer ab, war die Tagesmarke der Tour trotzdem
+     * verbraucht, obwohl nichts gespeichert wurde.
+     */
+    public function testHourlyRejectionDoesNotUseUpTheRideToken(): void
+    {
+        $client = static::createClient();
+        $ride = $this->getFirstRideForCity('hamburg');
+        $this->assertNotNull($ride);
+        $this->resetGuestLimiters($ride);
+
+        $hourly = $this->guestLimiter('127.0.0.1');
+
+        while ($hourly->consume()->isAccepted()) {
+        }
+
+        $before = $this->countGuestEstimates($ride);
+        $this->postGuestEstimate($client, $ride, '500');
+        $this->assertEquals(302, $client->getResponse()->getStatusCode());
+        $this->assertSame($before, $this->countGuestEstimates($ride));
+
+        $this->assertSame(3, $this->guestRideLimiter($ride, '127.0.0.1')->consume(0)->getRemainingTokens());
+        $this->resetGuestLimiters($ride);
+    }
+
+    /**
+     * F12: Werte ueber dem smallint endeten mit 500; jetzt lehnt das Formular
+     * alles ueber der Obergrenze ab.
+     */
+    public function testGuestEstimateAboveLimitIsRejectedWithoutServerError(): void
+    {
+        $client = static::createClient();
+        $ride = $this->getFirstRideForCity('hamburg');
+        $this->assertNotNull($ride);
+        $this->resetGuestLimiters($ride);
+
+        $before = $this->countGuestEstimates($ride);
+
+        foreach (['32768', '999999', '30001', 'abc'] as $value) {
+            $this->postGuestEstimate($client, $ride, $value);
+            $this->assertEquals(200, $client->getResponse()->getStatusCode(), sprintf('Wert %s', $value));
+        }
+
+        $this->assertSame($before, $this->countGuestEstimates($ride));
+        $this->resetGuestLimiters($ride);
     }
 }

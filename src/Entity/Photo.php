@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Validator\Constraint\SafeImage;
 use App\Criticalmass\Geo\Coord\Coord;
 use App\Criticalmass\Geo\Coord\CoordInterface;
 use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
@@ -119,6 +120,7 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
 
     #[Vich\UploadableField(mapping: 'photo_photo', fileNameProperty: 'imageName', size: 'imageSize', mimeType: 'imageMimeType')]
     #[Assert\File(maxSize: '30M', mimeTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'])]
+    #[SafeImage]
     #[Ignore]
     protected ?File $imageFile = null;
 

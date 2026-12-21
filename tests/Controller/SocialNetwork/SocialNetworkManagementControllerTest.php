@@ -79,7 +79,8 @@ class SocialNetworkManagementControllerTest extends AbstractControllerTestCase
     public function testInvalidEditShowsFormAgain(): void
     {
         $client = $this->createClientWithNetworks();
-        $this->loginAs($client, 'testuser@criticalmass.in');
+        // Das Profil hat die Administration angelegt; nur sie und der Ersteller duerfen es aendern (F10).
+        $this->loginAs($client, 'admin@criticalmass.in');
 
         $profile = $this->getHamburgTwitterProfile();
 
@@ -105,7 +106,8 @@ class SocialNetworkManagementControllerTest extends AbstractControllerTestCase
     public function testEditCityProfileRedirectsToCityList(): void
     {
         $client = $this->createClientWithNetworks();
-        $this->loginAs($client, 'testuser@criticalmass.in');
+        // Das Profil hat die Administration angelegt; nur sie und der Ersteller duerfen es aendern (F10).
+        $this->loginAs($client, 'admin@criticalmass.in');
 
         $profile = $this->getHamburgTwitterProfile();
         $profileId = $profile->getId();

@@ -10,6 +10,7 @@ use phpGPX\Models\Point;
 use phpGPX\Models\Segment;
 use phpGPX\Models\Track as GpxTrack;
 use phpGPX\phpGPX;
+use App\Criticalmass\Geo\PointReduction\PointCap;
 use App\Criticalmass\Geo\PointReduction\RadialDistance;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Contracts\Cache\CacheInterface;
@@ -263,7 +264,9 @@ class GpxService implements GpxServiceInterface
 
     public function generatePolylineFromPoints(array $points, PolylineResolution $resolution): string
     {
-        return \Polyline::Encode(RadialDistance::reduce($this->pointsToArray($points), $resolution->tolerance()));
+        $reduced = RadialDistance::reduce($this->pointsToArray($points), $resolution->tolerance());
+
+        return \Polyline::Encode(PointCap::cap($reduced, $resolution->maxPoints()));
     }
 
     /**

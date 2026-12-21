@@ -13,6 +13,8 @@ use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
@@ -32,7 +34,7 @@ use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
  */
 class NominatimCityBridgeTest extends TestCase
 {
-    private function bruecke(MockHttpClient $client, int $kontingent = 60, ?ArrayAdapter $cache = null, ?RateLimiterFactory $limiter = null): NominatimCityBridge
+    private function bruecke(MockHttpClient $client, int $kontingent = 60, ?ArrayAdapter $cache = null, ?RateLimiterFactory $limiter = null, ?RateLimiterFactory $clientLimiter = null, ?RequestStack $requestStack = null): NominatimCityBridge
     {
         $region = new Region();
         $region->setName('Hamburg');
@@ -99,6 +101,8 @@ class NominatimCityBridgeTest extends TestCase
                 new InMemoryStorage()
             ),
             new NullLogger(),
+            $clientLimiter,
+            $requestStack,
         );
     }
 
@@ -274,5 +278,91 @@ class NominatimCityBridgeTest extends TestCase
         self::assertStringContainsString('criticalmass.in', $kennung);
         self::assertStringContainsString('https://', $kennung, 'Ohne Kontaktadresse ist die Kennung wertlos.');
         self::assertStringContainsString('city=hamburg', $gesehen['url']);
+    }
+
+    private function besucher(string $ip): RequestStack
+    {
+        $stack = new RequestStack();
+        $stack->push(Request::create('/irgendwas', 'GET', server: ['REMOTE_ADDR' => $ip]));
+
+        return $stack;
+    }
+
+    private function jeBesucher(int $limit): RateLimiterFactory
+    {
+        return new RateLimiterFactory(
+            ['id' => 'nominatim_client', 'policy' => 'sliding_window', 'limit' => $limit, 'interval' => '1 hour'],
+            new InMemoryStorage()
+        );
+    }
+
+    /**
+     * Fund G12: Ein einzelner Besucher mit Zufallspfaden leerte den globalen
+     * Eimer fuer alle. Jetzt ist vorher sein eigenes Kontingent erschoepft.
+     */
+    public function testOneVisitorCannotDrainTheSharedBudget(): void
+    {
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse('[]', ['http_code' => 200]));
+        $global = new RateLimiterFactory(
+            ['id' => 'nominatim', 'policy' => 'token_bucket', 'limit' => 60, 'rate' => ['interval' => '1 hour', 'amount' => 1]],
+            new InMemoryStorage()
+        );
+        $jeBesucher = $this->jeBesucher(3);
+
+        $crawler = $this->bruecke($client, limiter: $global, clientLimiter: $jeBesucher, requestStack: $this->besucher('2001:db8:1:2::1'));
+
+        foreach (['aaaa', 'bbbb', 'cccc', 'dddd', 'eeee', 'ffff'] as $pfad) {
+            $crawler->lookupCity($pfad);
+        }
+
+        self::assertSame(3, $client->getRequestsCount(), 'Nach drei Anfragen ist das Kontingent des Besuchers leer.');
+
+        // Eine andere Adresse aus demselben /64 ist derselbe Besucher (Fund G18).
+        $nachbar = $this->bruecke($client, limiter: $global, clientLimiter: $jeBesucher, requestStack: $this->besucher('2001:db8:1:2::ffff'));
+        $nachbar->lookupCity('gggg');
+        self::assertSame(3, $client->getRequestsCount());
+
+        // Ein anderer Besucher fragt weiter.
+        $anderer = $this->bruecke($client, limiter: $global, clientLimiter: $jeBesucher, requestStack: $this->besucher('198.51.100.4'));
+        $anderer->lookupCity('hamburg');
+        self::assertSame(4, $client->getRequestsCount());
+    }
+
+    /**
+     * Scannerpfade, Ziffern und Unsinn gehen gar nicht erst hinaus.
+     */
+    public function testPathsThatAreNoPlaceNamesAreNotLookedUp(): void
+    {
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse('[]', ['http_code' => 200]));
+        $bruecke = $this->bruecke($client);
+
+        foreach (['wp-admin', 'phpmyadmin', 'backup2024', '12345', 'a', str_repeat('x', 61), 'cgi-bin', '%3Cscript%3E', 'eins zwei drei vier fuenf sechs'] as $pfad) {
+            self::assertNull($bruecke->lookupCity($pfad), $pfad);
+        }
+
+        self::assertSame(0, $client->getRequestsCount());
+    }
+
+    /**
+     * Schreibvarianten desselben Namens teilen sich einen Eintrag.
+     */
+    public function testSpellingVariantsShareOneLookup(): void
+    {
+        $client = new MockHttpClient([$this->treffer(), $this->treffer()]);
+        $bruecke = $this->bruecke($client);
+
+        self::assertInstanceOf(City::class, $bruecke->lookupCity('Hamburg'));
+        self::assertInstanceOf(City::class, $bruecke->lookupCity('hamburg-'));
+        self::assertInstanceOf(City::class, $bruecke->lookupCity('HAMBURG'));
+
+        self::assertSame(1, $client->getRequestsCount());
+    }
+
+    public function testRealPlaceNamesStillPass(): void
+    {
+        self::assertSame('frankfurt am main', NominatimCityBridge::normalisieren('frankfurt-am-main'));
+        self::assertSame('são paulo', NominatimCityBridge::normalisieren('São_Paulo'));
+        self::assertSame("l'aquila", NominatimCityBridge::normalisieren("l'aquila"));
+        self::assertSame('münchen', NominatimCityBridge::normalisieren('münchen'));
     }
 }
