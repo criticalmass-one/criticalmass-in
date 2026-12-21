@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Criticalmass\Util\ClientIpKey;
 use App\Criticalmass\Captcha\CaptchaInterface;
 use App\Criticalmass\Mail\EmailNormalizer;
 use App\Entity\User;
@@ -53,7 +54,7 @@ class LoginController extends AbstractController
         LoggerInterface $logger,
         #[Autowire('%notification.mail.sender_address%')] string $senderAddress
     ): Response {
-        $limiter = $loginLimiter->create($request->getClientIp());
+        $limiter = $loginLimiter->create(ClientIpKey::fromRequest($request));
 
         if (false === $limiter->consume()->isAccepted()) {
             $this->addFlash('error', 'Zu viele Login-Versuche. Bitte versuche es später erneut.');

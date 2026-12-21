@@ -163,7 +163,7 @@ class BoardController extends AbstractController
         Request $request,
         ObjectRouterInterface $objectRouter,
         ThreadRepository $threadRepository,
-        #[MapEntity(mapping: ['threadSlug' => 'slug'])] Thread $thread
+        Thread $thread
     ): Response {
         $this->denyWithdrawnThread($thread);
         $this->denyAccessUnlessGranted('edit', $thread);
@@ -193,7 +193,7 @@ class BoardController extends AbstractController
     public function lockThreadAction(
         Request $request,
         ObjectRouterInterface $objectRouter,
-        #[MapEntity(mapping: ['threadSlug' => 'slug'])] Thread $thread
+        Thread $thread
     ): Response {
         $this->denyWithdrawnThread($thread);
         $this->denyAccessUnlessGranted('lock', $thread);
@@ -215,7 +215,7 @@ class BoardController extends AbstractController
     public function pinThreadAction(
         Request $request,
         ObjectRouterInterface $objectRouter,
-        #[MapEntity(mapping: ['threadSlug' => 'slug'])] Thread $thread
+        Thread $thread
     ): Response {
         $this->denyWithdrawnThread($thread);
         $this->denyAccessUnlessGranted('pin', $thread);
@@ -240,7 +240,7 @@ class BoardController extends AbstractController
         BoardRepository $boardRepository,
         CityRepository $cityRepository,
         ForumStatistics $forumStatistics,
-        #[MapEntity(mapping: ['threadSlug' => 'slug'])] Thread $thread
+        Thread $thread
     ): Response {
         $this->denyWithdrawnThread($thread);
         $this->denyAccessUnlessGranted('move', $thread);
@@ -307,7 +307,7 @@ class BoardController extends AbstractController
         Request $request,
         ObjectRouterInterface $objectRouter,
         ContentWithdrawal $contentWithdrawal,
-        #[MapEntity(mapping: ['threadSlug' => 'slug'])] Thread $thread
+        Thread $thread
     ): Response {
         $this->denyAccessUnlessGranted('delete', $thread);
         $this->denyInvalidToken($request, 'forum-moderate');
@@ -358,6 +358,12 @@ class BoardController extends AbstractController
         // Umlaute werden zu zwei Zeichen (ae), ein Titel mit 200 Zeichen ergibt so
         // bis zu 400. Die Spalte fasst 255, Platz bleibt fuer den Zaehler.
         $base = rtrim($this->slugger->slug($title)->lower()->truncate(240)->toString(), '-');
+
+        // Ein Titel nur aus Satzzeichen ergaebe einen leeren Slug und damit keine Adresse.
+        if ('' === $base) {
+            $base = 'thema';
+        }
+
         $slug = $base;
         $suffix = 1;
 
@@ -452,6 +458,8 @@ class BoardController extends AbstractController
             $thread->setTitle($data['title']);
             $thread->setFirstPost($post);
             $thread->setLastPost($post);
+            // Wie beim Umbenennen: Die Adresse eines neuen Themas darf keine bestehende
+            // ueberdecken (F20), sonst traefen Aufrufe, Antworten und Moderation das falsche.
             /** @var ThreadRepository $threadRepository */
             $threadRepository = $this->managerRegistry->getRepository(Thread::class);
             $thread->setSlug($this->uniqueThreadSlug((string) $data['title'], $thread, $threadRepository));

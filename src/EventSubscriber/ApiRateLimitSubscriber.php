@@ -2,6 +2,7 @@
 
 namespace App\EventSubscriber;
 
+use App\Criticalmass\Util\ClientIpKey;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -63,7 +64,7 @@ final class ApiRateLimitSubscriber implements EventSubscriberInterface
 
         $limit = $this->istEigenerDienst($request)
             ? $this->apiWriteTrustedLimiter->create('eigener-dienst')->consume()
-            : $this->apiWriteLimiter->create($request->getClientIp())->consume();
+            : $this->apiWriteLimiter->create(ClientIpKey::fromRequest($request))->consume();
 
         if (false === $limit->isAccepted()) {
             throw new TooManyRequestsHttpException(

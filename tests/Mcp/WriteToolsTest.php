@@ -145,6 +145,29 @@ final class WriteToolsTest extends AbstractMcpTestCase
         self::assertSame('Neu', $updated?->getTitle());
     }
 
+    /**
+     * F12: Ein Wert ueber dem smallint endete als Datenbankfehler; das Werkzeug
+     * muss ihn als Fehler melden, ohne zu schreiben.
+     */
+    public function testUpdateRideRejectsEstimatedParticipantsBeyondSmallint(): void
+    {
+        $city = $this->createCity();
+        $ride = $this->createRide($city, '2026-09-01 19:00:00', 'Alt');
+        $token = $this->obtainAccessToken('ride:write');
+
+        $result = $this->callTool($token, 'update_ride', [
+            'citySlug' => $city->getMainSlugString(),
+            'rideIdentifier' => '2026-09-01',
+            'ride' => ['estimated_participants' => 40000],
+        ]);
+
+        self::assertTrue($result['isError'], $result['text']);
+
+        $rideId = $ride->getId();
+        $this->em()->clear();
+        self::assertNull($this->em()->getRepository(Ride::class)->find($rideId)?->getEstimatedParticipants());
+    }
+
     public function testSetRideEnabledDisablesRide(): void
     {
         $city = $this->createCity();

@@ -2,6 +2,7 @@
 
 namespace App\EventSubscriber;
 
+use App\Criticalmass\Util\ClientIpKey;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
@@ -48,7 +49,7 @@ final class PasskeyRateLimitSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $limit = $this->passkeyLimiter->create($request->getClientIp())->consume();
+        $limit = $this->passkeyLimiter->create(ClientIpKey::fromRequest($request))->consume();
 
         if (false === $limit->isAccepted()) {
             throw new TooManyRequestsHttpException(

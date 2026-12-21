@@ -352,7 +352,10 @@ class PostRepository extends ServiceEntityRepository
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->isNotNull('p.thread'))
-            ->andWhere($builder->expr()->neq('p', 'thread.firstPost'));
+            ->andWhere($builder->expr()->neq('p', 'thread.firstPost'))
+            // Antworten zurueckgezogener Themen bleiben draussen (F14, Post::isPubliclyVisible()).
+            ->andWhere($builder->expr()->eq('thread.enabled', ':threadEnabled'))
+            ->setParameter('threadEnabled', true);
 
         if ($startDateTime) {
             $builder

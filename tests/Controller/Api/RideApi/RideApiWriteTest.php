@@ -129,6 +129,34 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
         $this->assertEquals($ride->getId(), $response['id']);
     }
 
+    /**
+     * F12: estimatedParticipants ist ein smallint. Werte darueber endeten als
+     * Datenbankfehler mit 500; jetzt lehnt die Validierung sie ab.
+     */
+    #[TestDox('POST /api/{citySlug}/{rideIdentifier} with estimatedParticipants beyond smallint returns 400')]
+    public function testUpdateRideWithTooManyEstimatedParticipantsReturns400(): void
+    {
+        $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
+        $this->assertNotEmpty($rides);
+
+        $ride = $rides[0];
+        $before = $ride->getEstimatedParticipants();
+
+        $this->client->request(
+            'POST',
+            sprintf('/api/%s/%s', $ride->getCity()->getMainSlugString(), $ride->getDateTime()->format('Y-m-d')),
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            json_encode(['estimated_participants' => 40000])
+        );
+
+        $this->assertResponseStatusCodeSame(400);
+
+        $this->entityManager->clear();
+        $this->assertSame($before, $this->entityManager->getRepository(Ride::class)->find($ride->getId())?->getEstimatedParticipants());
+    }
+
     #[TestDox('POST /api/{citySlug}/{rideIdentifier} returns ride matching schema')]
     public function testUpdateRideResponseSchema(): void
     {

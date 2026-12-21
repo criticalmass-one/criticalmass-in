@@ -21,7 +21,7 @@ class ForumProfileController extends AbstractController
         Request $request,
         PaginatorInterface $paginator,
         PostRepository $postRepository,
-        #[MapEntity(mapping: ['username' => 'username'])] User $user
+        #[MapEntity(expr: 'repository.findOneByUsernameOldestFirst(username)')] User $user
     ): Response {
         $posts = $paginator->paginate(
             $postRepository->queryForumPostsByUser($user),

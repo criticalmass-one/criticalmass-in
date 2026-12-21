@@ -28,7 +28,7 @@
                 <a href="javascript:window.location=document.referrer;" class="btn btn-secondary btn-sm">
                     <i class="far fa-times me-1"></i> Abbrechen
                 </a>
-                <button id="save" class="btn btn-primary btn-sm">
+                <button id="save" class="btn btn-primary btn-sm" data-csrf-token="{{ csrf_token('photo_censor_' ~ photo.id) }}">
                     <i class="far fa-save me-1"></i> Speichern
                 </button>
             </div>

@@ -63,6 +63,10 @@ class EstimateController extends BaseController
         /** @var CreateEstimateModel $estimateModel */
         $estimateModel = $this->deserializeRequest($request, CreateEstimateModel::class);
 
+        if (null !== $estimateModel->getEstimation() && !self::isValidEstimation($estimateModel->getEstimation())) {
+            return $this->estimationError();
+        }
+
         $rideEstimation = $this->createRideEstimate($estimateModel);
 
         if (!$rideEstimation) {
@@ -114,6 +118,10 @@ class EstimateController extends BaseController
 
         /** @var CreateEstimateModel $estimateModel */
         $estimateModel = $this->deserializeRequest($request, CreateEstimateModel::class);
+
+        if (null !== $estimateModel->getEstimation() && !self::isValidEstimation($estimateModel->getEstimation())) {
+            return $this->estimationError();
+        }
 
         $rideEstimation = $this->createRideEstimate($estimateModel, $ride);
 
@@ -180,8 +188,8 @@ class EstimateController extends BaseController
         $this->denyServiceFields($payload, 'source');
 
         if (array_key_exists('estimation', $payload)) {
-            if (!is_numeric($payload['estimation']) || (int) $payload['estimation'] < 0) {
-                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['estimation' => 'estimation must be a non-negative number.']);
+            if (!is_numeric($payload['estimation']) || !self::isValidEstimation((int) $payload['estimation'])) {
+                return $this->estimationError();
             }
             $rideEstimate->setEstimatedParticipants((int) $payload['estimation']);
         }
@@ -248,8 +256,8 @@ class EstimateController extends BaseController
         /** @var CreateEstimateModel $model */
         $model = $this->deserializeRequest($request, CreateEstimateModel::class);
 
-        if (null === $model->getEstimation() || 0 > $model->getEstimation()) {
-            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['estimation' => 'estimation must be a non-negative number.']);
+        if (!self::isValidEstimation($model->getEstimation())) {
+            return $this->estimationError();
         }
 
         $existing = $repository->findParticipantEstimateByUserAndRide($user, $ride);
@@ -271,6 +279,21 @@ class EstimateController extends BaseController
         }
 
         return $this->createStandardResponse($rideEstimate, ['groups' => ['estimate']]);
+    }
+
+    /**
+     * Die Spalte ist ein smallint; ohne Obergrenze endete jeder Wert ueber 32767 als 500 (F12).
+     */
+    private static function isValidEstimation(?int $estimation): bool
+    {
+        return null !== $estimation && 0 <= $estimation && RideEstimate::MAX_ESTIMATED_PARTICIPANTS >= $estimation;
+    }
+
+    private function estimationError(): JsonResponse
+    {
+        return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, [
+            'estimation' => sprintf('estimation must be a number between 0 and %d.', RideEstimate::MAX_ESTIMATED_PARTICIPANTS),
+        ]);
     }
 
     protected function createRideEstimate(CreateEstimateModel $model, ?Ride $ride = null): ?RideEstimate

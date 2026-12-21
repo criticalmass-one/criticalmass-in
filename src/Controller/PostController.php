@@ -101,7 +101,7 @@ class PostController extends AbstractController
     public function writeThreadAction(
         Request $request,
         ObjectRouterInterface $objectRouter,
-        #[MapEntity(mapping: ['threadSlug' => 'slug'])] ?Thread $thread = null
+        ?Thread $thread = null
     ): Response {
         // Ein zurueckgezogenes Thema, oder eines in einem abgeschalteten Board oder
         // einer abgeschalteten Stadt, nimmt keine Antworten an -- sonst gingen dazu
