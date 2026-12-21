@@ -175,6 +175,12 @@
             </div>
         </div>
 
+        {% if matchedTrackCount + unresolvedTrackCount > 0 %}
+            <div class="mt-3">
+                {% include 'Track/_privacy_hint.html.twig' %}
+            </div>
+        {% endif %}
+
         {% for section in [
             {'title': 'Zugeordnet', 'icon': 'fa-link', 'count': matchedTrackCount, 'months': matchedTracks},
             {'title': 'Ungeklärt', 'icon': 'fa-question', 'count': unresolvedTrackCount, 'months': unresolvedTracks},

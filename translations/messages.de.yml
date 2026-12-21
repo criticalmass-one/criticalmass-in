@@ -115,3 +115,11 @@ hint_modal:
         post_add_button:
             title: Kommentar verfassen
             text: '<p>Gefällt dir dieses Foto? Hast du etwas lustiges während der Tour erlebt? Mit einem criticalmass.in-Benutzerkonto kannst du an dieser Stelle einen Kommentar verfassen.</p>'
+
+track_privacy:
+    hint: 'Hochgeladene Tracks sind sofort öffentlich sichtbar. Beginnt oder endet deine Aufzeichnung zu Hause, kürze Start und Ende danach unter „Bearbeiten“ → „Beschneiden“:'
+    hint_link: Meine Tracks
+    flash: 'Dein Track ist jetzt öffentlich sichtbar. Beginnt oder endet die Aufzeichnung zu Hause, kürze Start und Ende:'
+    flash_link: Track beschneiden
+    flash_list: 'Deine Tracks sind jetzt öffentlich sichtbar. Beginnt oder endet eine Aufzeichnung zu Hause, kürze Start und Ende unter „Bearbeiten“ → „Beschneiden“:'
+    flash_list_link: Meine Tracks

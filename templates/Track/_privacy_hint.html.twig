@@ -1,0 +1,6 @@
+{# Fund F15: Tracks sind nach dem Hochladen sofort öffentlich, samt Start und Ende.
+   Steht an jeder Stelle, an der ein Track hochgeladen oder übernommen wird. #}
+<div class="alert alert-info" role="note" data-track-privacy-hint>
+    <i class="far fa-user-shield me-2"></i>{{ 'track_privacy.hint'|trans }}
+    <a href="{{ path('caldera_criticalmass_track_list') }}" class="alert-link">{{ 'track_privacy.hint_link'|trans }}</a>
+</div>

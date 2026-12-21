@@ -28,6 +28,8 @@
             aufgezeichnet. Bitte wähle die Aktivität aus, die du als Track importieren möchtest.
         </p>
 
+        {% include 'Track/_privacy_hint.html.twig' %}
+
         <div class="row g-3">
             {% if activities is iterable and activities|length > 0 %}
                 {% for activity in activities %}

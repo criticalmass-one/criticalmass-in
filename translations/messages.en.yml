@@ -27,3 +27,11 @@ criticalmass:
             login: Login
         search:
             search: Search
+
+track_privacy:
+    hint: 'Uploaded tracks are public right away. If your recording starts or ends at home, trim its start and end afterwards via “Bearbeiten” → “Beschneiden”:'
+    hint_link: My tracks
+    flash: 'Your track is now public. If the recording starts or ends at home, trim its start and end:'
+    flash_link: Trim track
+    flash_list: 'Your tracks are now public. If a recording starts or ends at home, trim its start and end via “Bearbeiten” → “Beschneiden”:'
+    flash_list_link: My tracks

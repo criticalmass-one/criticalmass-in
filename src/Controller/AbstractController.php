@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Entity\Track;
 use App\Entity\User;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController as AbstractFrameworkController;
@@ -31,5 +32,29 @@ abstract class AbstractController extends AbstractFrameworkController
         if (!$limit->isAccepted()) {
             throw new TooManyRequestsHttpException(max(1, $limit->getRetryAfter()->getTimestamp() - time()), 'Zu viele Änderungen in kurzer Zeit. Bitte warte einen Moment.');
         }
+    }
+
+    /**
+     * Flash-Meldung mit Link. Text und Linktext sind Übersetzungsschlüssel; ausgegeben
+     * wird sie von Flash/_message.html.twig.
+     */
+    protected function addLinkFlash(string $type, string $text, string $url, string $linkText): void
+    {
+        $this->addFlash($type, ['text' => $text, 'url' => $url, 'linkText' => $linkText]);
+    }
+
+    /**
+     * Fund F15: Ein hochgeladener Track ist sofort öffentlich, auch ein Start oder Ende
+     * an der Haustür. Ohne Track (mehrere übernommen) führt der Link zur eigenen Trackliste.
+     */
+    protected function addTrackPrivacyFlash(?Track $track = null): void
+    {
+        if (null === $track) {
+            $this->addLinkFlash('info', 'track_privacy.flash_list', $this->generateUrl('caldera_criticalmass_track_list'), 'track_privacy.flash_list_link');
+
+            return;
+        }
+
+        $this->addLinkFlash('info', 'track_privacy.flash', $this->generateUrl('caldera_criticalmass_track_range', ['id' => $track->getId()]), 'track_privacy.flash_link');
     }
 }
