@@ -151,6 +151,7 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
     #[Vich\UploadableField(mapping: 'track_file', fileNameProperty: 'trackFilename', size: 'trackSize', mimeType: 'trackMimeType')]
     #[Assert\File(maxSize: '20M', mimeTypes: ['application/gpx+xml', 'application/xml', 'text/xml', 'application/octet-stream', 'application/vnd.ant.fit', 'text/plain', 'application/gzip', 'application/x-gzip'])]
     #[ValidTrackFile(groups: [self::VALIDATION_GROUP_UPLOAD])]
+    #[Ignore]
     protected ?File $trackFile = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]

@@ -97,7 +97,8 @@ final class ApiSchemaDefinitions
 
     /**
      * Schema for Photo list endpoint: GET /api/photo
-     * Actual keys: id, latitude, longitude, description, creation_date_time, image_name, updated_at, location, exif_creation_date
+     * Actual keys: id, latitude, longitude, description, creation_date_time, image_name, location, exif_creation_date
+     * (group photo-details; updated_at und backup_* gehen seit F2 nicht mehr hinaus)
      */
     public const PHOTO_SCHEMA = [
         'id' => 'int',
@@ -106,7 +107,6 @@ final class ApiSchemaDefinitions
         'description' => 'string|null',
         'creation_date_time' => 'int', // Unix timestamp
         'image_name' => 'string',
-        'updated_at' => 'int|null', // Unix timestamp or null
         'location' => 'string|null',
         'exif_creation_date' => 'int|null', // Unix timestamp or null
     ];

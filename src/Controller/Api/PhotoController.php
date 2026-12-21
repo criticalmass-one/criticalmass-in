@@ -29,7 +29,7 @@ class PhotoController extends BaseController
     {
         $photoList = $this->managerRegistry->getRepository(Photo::class)->findPhotosByRide($ride);
 
-        return $this->createStandardResponse($photoList);
+        return $this->createStandardResponse($photoList, ['groups' => ['photo-details']]);
     }
 
     /**
@@ -119,7 +119,7 @@ class PhotoController extends BaseController
 
         $photoList = $dataQueryManager->query($queryParameterList, Photo::class);
 
-        return $this->createStandardResponse($photoList);
+        return $this->createStandardResponse($photoList, ['groups' => ['photo-details']]);
     }
 
     /**

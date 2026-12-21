@@ -51,6 +51,6 @@ final class RidePhotosTool implements McpToolInterface
         $ride = $this->resolver->ride((string) ($arguments['citySlug'] ?? ''), (string) ($arguments['rideIdentifier'] ?? ''));
         $photos = $this->photoRepository->findPhotosByRide($ride);
 
-        return $this->serializer->serialize($photos, 'json', []);
+        return $this->serializer->serialize($photos, 'json', ['groups' => ['photo-details']]);
     }
 }
