@@ -121,30 +121,20 @@ class SocialNetworkController extends AbstractController
             $this->managerRegistry->getManager()->persist($socialNetworkProfile);
             $this->managerRegistry->getManager()->flush();
 
-            // Jedes Profil bei feeds loest bezahlte Abrufe aus (Bright Data rechnet je
-            // Beitrag ab), und die Kennung ist frei waehlbar (F10). Direkt angemeldet
-            // werden deshalb nur Profile der Administration; alle anderen bleiben ohne
-            // feeds_profile_id stehen, bis die Administration sie einzeln mit
-            // criticalmass:social-network:migrate-to-feeds --id=<id> freigibt; der
-            // Sammellauf ohne --id laesst sie aus.
-            if ($this->isGranted('ROLE_ADMIN')) {
-                try {
-                    $feedsProfile = $feedsApiClient->createProfile(
-                        $socialNetworkProfile->getIdentifier(),
-                        $socialNetworkProfile->getNetwork(),
-                    );
+            // Neue Profile gehen direkt an feeds, auch die gewoehnlicher Konten
+            // (Entscheidung vom 21.12.2026, F10 teilweise zurueckgenommen). Schlaegt
+            // die Anmeldung fehl, holt criticalmass:social-network:migrate-to-feeds
+            // sie nach. Gegen Massen-Anlegen hilft die Drossel socialnetwork_add.
+            try {
+                $feedsProfile = $feedsApiClient->createProfile(
+                    $socialNetworkProfile->getIdentifier(),
+                    $socialNetworkProfile->getNetwork(),
+                );
 
-                    $socialNetworkProfile->setFeedsProfileId($feedsProfile->getId());
-                    $this->managerRegistry->getManager()->flush();
-                } catch (\Exception $e) {
-                    $logger->error('Failed to create profile in Feeds API: ' . $e->getMessage());
-                }
-            } else {
-                $logger->info('Social network profile {id} ({network} "{identifier}") awaits approval for feeds.', [
-                    'id' => $socialNetworkProfile->getId(),
-                    'network' => $socialNetworkProfile->getNetwork(),
-                    'identifier' => $socialNetworkProfile->getIdentifier(),
-                ]);
+                $socialNetworkProfile->setFeedsProfileId($feedsProfile->getId());
+                $this->managerRegistry->getManager()->flush();
+            } catch (\Exception $e) {
+                $logger->error('Failed to create profile in Feeds API: ' . $e->getMessage());
             }
 
             $request->getSession()->getFlashBag()->add('success', 'Deine Änderungen wurden gespeichert.');

@@ -195,9 +195,19 @@ framework:
 
         # Neue Social-Media-Profile, pro Konto (F10). Wer die Profile einer Stadt
         # nachtraegt, braucht ein paar; wer hunderte anlegt, will etwas anderes.
+        # Jedes neue Profil geht sofort an feeds und loest dort Abrufe aus.
         socialnetwork_add:
             policy: sliding_window
             limit: 10
+            interval: '1 day'
+
+        # Social-Media-Profile aendern oder abschalten, pro Konto. Das darf jedes
+        # angemeldete Konto (F10 am 21.12.2026 teilweise zurueckgenommen); wer die
+        # Profile seiner Stadt pflegt, aendert ein paar am Tag, nicht dutzende.
+        # Abschalten loest das Profil auch bei feeds.
+        socialnetwork_change:
+            policy: sliding_window
+            limit: 30
             interval: '1 day'
 
         # Teilnehmerschaetzungen von Gaesten, pro IP bzw. IPv6-/64 (F12). Jede Gast-Abgabe ist eine

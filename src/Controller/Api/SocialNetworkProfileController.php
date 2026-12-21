@@ -9,6 +9,7 @@ use App\Security\ApiToken\ApiTokenAuthenticator;
 use App\Security\ServiceToken\ServiceToken;
 use App\Entity\ApiToken;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
+use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileReleaser;
 use App\Entity\City;
 use App\Entity\SocialNetworkProfile;
 use OpenApi\Attributes as OA;
@@ -200,22 +201,20 @@ class SocialNetworkProfileController extends BaseController
     #[ApiAccess(ApiScope::SocialNetworkWrite)]
     public function deleteSocialNetworkProfileAction(
         SocialNetworkProfile $socialNetworkProfile,
-        FeedsApiClientInterface $feedsApiClient,
-        LoggerInterface $logger,
+        FeedsProfileReleaser $feedsProfileReleaser,
     ): JsonResponse {
         $this->denyForeignProfile($socialNetworkProfile);
 
         // Wie auf der Webseite: Ein Token schaltet das Profil ab, geloescht wird es nicht.
+        // Bei feeds geloest wird nur, wenn kein anderes aktives Profil dieselbe
+        // Feeds-ID traegt.
         if (null !== $this->apiTokenUser()) {
-            if (null !== $feedsProfileId = $socialNetworkProfile->getFeedsProfileId()) {
-                try {
-                    $feedsApiClient->deleteProfile($feedsProfileId);
-                } catch (\Throwable $exception) {
-                    $logger->error('Failed to delete profile from Feeds API.', ['exception' => $exception]);
-                }
-            }
-
+            $feedsProfileId = $socialNetworkProfile->getFeedsProfileId();
             $socialNetworkProfile->setEnabled(false)->setFeedsProfileId(null);
+
+            if (null !== $feedsProfileId) {
+                $feedsProfileReleaser->release($feedsProfileId, $socialNetworkProfile);
+            }
             $this->managerRegistry->getManager()->flush();
 
             return new JsonResponse(['status' => 'ok', 'disabledProfileId' => $socialNetworkProfile->getId()]);
