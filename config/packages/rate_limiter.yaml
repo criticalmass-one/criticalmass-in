@@ -79,6 +79,41 @@ framework:
             limit: 3
             interval: '1 day'
 
+        # Touren aus einem Zyklus erzeugen, pro Konto (F9). Vorschau und Speichern
+        # ziehen je eine Marke: Jede Vorschau fragt den ride-generator, jedes
+        # Speichern legt Touren an. Zehn Durchlaeufe am Stueck, danach fuenf je Stunde.
+        cycle_execute:
+            policy: token_bucket
+            limit: 20
+            rate: { interval: '1 hour', amount: 10 }
+
+        # Neue Social-Media-Profile, pro Konto (F10). Wer die Profile einer Stadt
+        # nachtraegt, braucht ein paar; wer hunderte anlegt, will etwas anderes.
+        socialnetwork_add:
+            policy: sliding_window
+            limit: 10
+            interval: '1 day'
+
+        # Teilnehmerschaetzungen von Gaesten, pro IP (F12). Jede Gast-Abgabe ist eine
+        # eigene Zeile im Mittelwert; angemeldete Konten haben je Tour nur eine.
+        ride_estimate_guest:
+            policy: sliding_window
+            limit: 10
+            interval: '1 hour'
+
+        # Dieselbe Tour von derselben IP nur einmal am Tag (F12): Eine Schleife
+        # gegen eine einzige Tour verschoebe sonst deren Mittelwert beliebig.
+        ride_estimate_guest_ride:
+            policy: fixed_window
+            limit: 1
+            interval: '1 day'
+
+        # Foto zensieren, pro Konto (F31). Jeder Bereich kopiert das ganze Bild.
+        photo_censor:
+            policy: token_bucket
+            limit: 10
+            rate: { interval: '1 minute', amount: 2 }
+
         # Ausgehende Anfragen an Nominatim -- nicht zum Schutz vor unseren
         # Besuchern, sondern zum Schutz von OpenStreetMap vor uns.
         #
