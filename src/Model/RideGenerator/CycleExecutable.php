@@ -4,11 +4,28 @@ namespace App\Model\RideGenerator;
 
 use App\Entity\City;
 use App\Entity\CityCycle;
+use App\Validator\Constraint\ExecutorDateTime;
 use Symfony\Component\Serializer\Attribute\Ignore;
 use Symfony\Component\Validator\Constraints as Assert;
 
+/**
+ * Zeitraum, fuer den der ride-generator Touren eines Zyklus vorschlaegt.
+ *
+ * Der Zeitraum ist nach beiden Seiten gedeckelt (F9): Jede Tour, die der Generator
+ * vorschlaegt, landet auf Wunsch in der Datenbank, und loeschen wollen wir sie dort
+ * nicht mehr. Ohne Grenze erzeugte ein einziger POST Touren ueber Jahrzehnte.
+ * Die Grenzen gelten auch fuer den Speichern-Schritt, der den Zeitraum als
+ * Zeitstempel zurueckbekommt — dort wird dieses Objekt deshalb erneut validiert.
+ */
+#[ExecutorDateTime]
 class CycleExecutable
 {
+    /** Frühester Beginn: Anfang des Monats vor zwölf Monaten. */
+    public const string EARLIEST_FROM = 'first day of -12 months midnight';
+
+    /** Spätestes Ende: Ende des Monats in zwölf Monaten. */
+    public const string LATEST_UNTIL = 'last day of +12 months 23:59:59';
+
     protected ?string $citySlug = null;
 
     #[Ignore]
@@ -17,10 +34,12 @@ class CycleExecutable
     #[Ignore]
     protected ?CityCycle $cityCycle = null;
 
-    #[Assert\GreaterThanOrEqual('1992-09-01', message: 'Vor September 1992 können keine Touren angelegt werden — das ist übrigens das Datum der allerersten Critical Mass in San Francisco.')]
+    #[Assert\NotNull]
+    #[Assert\GreaterThanOrEqual(self::EARLIEST_FROM, message: 'Touren können höchstens zwölf Monate rückwirkend angelegt werden.')]
     protected ?\DateTime $fromDate = null;
 
-    #[Assert\LessThanOrEqual('+1 years', message: 'Touren können maximal zwölf Monate im Voraus angelegt werden.')]
+    #[Assert\NotNull]
+    #[Assert\LessThanOrEqual(self::LATEST_UNTIL, message: 'Touren können maximal zwölf Monate im Voraus angelegt werden.')]
     protected ?\DateTime $untilDate = null;
 
     public function __construct()
