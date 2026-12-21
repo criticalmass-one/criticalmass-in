@@ -211,6 +211,12 @@ den Mail-Login abschalten") ist ausdrücklich **nicht** gewollt und soll auch ni
 vorgeschlagen werden. Die bewusst akzeptierte Folge: Die Sicherheitsuntergrenze eines
 Kontos ist dauerhaft die Mailbox. Der Gegenwert ist, dass niemand sich aussperren kann.
 
+**Facebook/Strava laufen aus (seit #1661, 21.12.2026):** Der Mitgliederbereich fordert OAuth-Konten auf, einen
+Passkey einzurichten bzw. eine Mailadresse zu hinterlegen (57 der 69 Strava-Konten hatten keine) und dann die
+Verbindung zu trennen (`OauthDisconnectController`, POST + CSRF `oauth_disconnect_<dienst>`). Getrennt wird nur,
+wenn `User::hasMailLogin()` oder ein Passkey bleibt — sonst sperrt sich das Konto aus. Die Login-Buttons gibt es
+noch; sie zu entfernen ist ein eigener Schritt (#1390).
+
 **Passkeys (WebAuthn)** laufen über `web-auth/webauthn-symfony-bundle`. Was daran nicht
 selbsterklärend ist:
 
