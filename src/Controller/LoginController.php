@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Form\Type\LoginType;
 use App\Notifier\CriticalMassLoginLinkNotification;
 use App\Repository\UserRepository;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -48,6 +49,8 @@ class LoginController extends AbstractController
         #[Target] RateLimiterFactoryInterface $loginLimiter,
         #[Target] RateLimiterFactoryInterface $loginEmailLimiter,
         #[Target] RateLimiterFactoryInterface $loginEmailNewAddressLimiter,
+        #[Target] RateLimiterFactoryInterface $loginEmailAccountLimiter,
+        LoggerInterface $logger,
         #[Autowire('%notification.mail.sender_address%')] string $senderAddress
     ): Response {
         $limiter = $loginLimiter->create($request->getClientIp());
@@ -75,7 +78,8 @@ class LoginController extends AbstractController
 
         if ($form->isSubmitted()) {
             $data = $form->getData();
-            $email = EmailNormalizer::normalize((string) $data['email']);
+            $typed = trim((string) $data['email']);
+            $email = EmailNormalizer::normalize($typed);
             $limiterKey = EmailNormalizer::limiterKey($email);
 
             // Gedrosselt wird je Adresse UND IP (Sicherheitspruefung F24): Wer mit
@@ -88,7 +92,10 @@ class LoginController extends AbstractController
                 return $this->redirectToRoute('login');
             }
 
-            $user = $userRepository->findOneByLoginEmail($email);
+            // Gesucht wird mit der Schreibweise, wie sie eingetippt wurde: Gibt es
+            // aeltere Konten, die sich nur in Gross- und Kleinschreibung
+            // unterscheiden, landet die exakte Schreibweise in ihrem Konto.
+            $user = $userRepository->findOneByLoginEmail($typed);
 
             if (null === $user) {
                 // Ohne Konto gibt es niemanden auszusperren; hier schuetzt eine
@@ -101,6 +108,13 @@ class LoginController extends AbstractController
                 // Gespeichert wird hier nichts, das Konto legt erst der
                 // AccountCreatingLoginLinkHandler beim Einloesen des Links an.
                 $user = User::forEmail($email);
+            } elseif (false === $loginEmailAccountLimiter->create($limiterKey)->consume()->isAccepted()) {
+                // Grosszuegige Tagesgrenze je Konto-Adresse ueber alle IPs: Wer viele
+                // Quelladressen hat, schickt dem Konto sonst so viele Links, wie er
+                // Captchas loest. Gleiche Antwort ohne Mail, damit sie nichts verraet.
+                $logger->warning('Anmeldelinks fuer ein Konto gedrosselt', ['user' => $user->getId()]);
+
+                return $this->render('security/login_link_sent.html.twig');
             }
 
             $loginLinkDetails = $loginLinkHandler->createLoginLink($user);

@@ -19,12 +19,20 @@ framework:
         # Gegen Mailbomben auf Adressen ohne Konto: hoechstens so viele
         # Anmeldelinks am Tag, egal von wo. Wer darueber liegt, bekommt dieselbe
         # Antwort wie sonst, nur ohne Mail -- so verraet die Drossel nicht, ob es
-        # ein Konto gibt. Bestehende Konten deckelt bewusst nichts je Adresse:
-        # Dort wuerde die Grenze wieder zum Aussperren taugen. Sie schuetzen IP-
-        # Drossel (login) und Captcha, die jede einzelne Mail kostet.
+        # ein Konto gibt.
         login_email_new_address:
             policy: sliding_window
             limit: 10
+            interval: '1 day'
+
+        # Dasselbe fuer Adressen mit Konto, aber grosszuegig: Eine Grenze je
+        # Adresse taugt immer auch zum Aussperren. Bei 40 am Tag kostet das
+        # Aussperren am Tag 40 geloeste Captchas statt fuenf je Viertelstunde,
+        # und eine Mailbombe endet bei 40 Mails. Wer darueber liegt, bekommt
+        # dieselbe Antwort ohne Mail; das Log bekommt eine Warnung.
+        login_email_account:
+            policy: sliding_window
+            limit: 40
             interval: '1 day'
 
         # Wechsel der Mailadresse, je Konto und je Zieladresse: Jeder Versuch

@@ -27,4 +27,19 @@ class EmailNormalizerTest extends TestCase
         self::assertSame($key, EmailNormalizer::limiterKey('radler+zwei@example.org'));
         self::assertNotSame($key, EmailNormalizer::limiterKey('andere@example.org'));
     }
+
+    public function testGmailIgnoresDotsAndTheGooglemailDomain(): void
+    {
+        $key = EmailNormalizer::limiterKey('victim@gmail.com');
+
+        self::assertSame($key, EmailNormalizer::limiterKey('v.ictim@gmail.com'));
+        self::assertSame($key, EmailNormalizer::limiterKey('V.i.C.t.I.m+x@GoogleMail.com'));
+        self::assertSame($key, EmailNormalizer::limiterKey('vi.ctim@googlemail.com'));
+
+        // Andere Anbieter unterscheiden Punkte; dort bleiben sie stehen.
+        self::assertNotSame(
+            EmailNormalizer::limiterKey('victim@example.org'),
+            EmailNormalizer::limiterKey('v.ictim@example.org'),
+        );
+    }
 }

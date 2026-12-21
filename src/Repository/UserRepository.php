@@ -41,6 +41,9 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
      * Grossbuchstaben in der Datenbank. Wer seine Adresse genau so eintippt, wie
      * sie gespeichert ist, landet in diesem Konto; sonst entscheidet der Vergleich
      * ohne Gross- und Kleinschreibung, bei mehreren Treffern das aelteste Konto.
+     *
+     * Deshalb die Eingabe nur getrimmt uebergeben, nicht klein geschrieben: Sonst
+     * traefe der exakte Vergleich nur noch klein gespeicherte Adressen.
      */
     public function findOneByLoginEmail(string $email): ?User
     {

@@ -22,9 +22,20 @@ final class EmailNormalizer
     }
 
     /**
+     * Anbieter, die Punkte im lokalen Teil ignorieren, und die Domain, unter
+     * der sie im Schluessel stehen. v.ictim@googlemail.com landet im selben
+     * Postfach wie victim@gmail.com.
+     */
+    private const array DOTLESS_DOMAINS = [
+        'gmail.com' => 'gmail.com',
+        'googlemail.com' => 'gmail.com',
+    ];
+
+    /**
      * Schluessel fuer Ratenbegrenzer: zusaetzlich ohne "+Zusatz" im lokalen
-     * Teil. Alle Schreibweisen, die im selben Postfach landen, teilen sich so
-     * einen Zaehler. Zum Versenden taugt der Wert nicht.
+     * Teil, bei Gmail auch ohne Punkte und mit einheitlicher Domain. Alle
+     * Schreibweisen, die im selben Postfach landen, teilen sich so einen
+     * Zaehler. Zum Versenden taugt der Wert nicht.
      */
     public static function limiterKey(string $email): string
     {
@@ -41,6 +52,11 @@ final class EmailNormalizer
 
         if (false !== $plus && $plus > 0) {
             $local = substr($local, 0, $plus);
+        }
+
+        if (isset(self::DOTLESS_DOMAINS[$domain])) {
+            $local = str_replace('.', '', $local);
+            $domain = self::DOTLESS_DOMAINS[$domain];
         }
 
         return $local . '@' . $domain;

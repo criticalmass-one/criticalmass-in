@@ -137,11 +137,46 @@ final class LoginMailAbuseTest extends AbstractControllerTestCase
         self::assertSame(self::EXISTING, $mails[0]->getTo()[0]->getAddress());
     }
 
-    public function testExistingAccountsHaveNoDailyCapPerAddress(): void
+    public function testExistingAccountsHaveOnlyAGenerousDailyCapPerAddress(): void
     {
         for ($i = 1; $i <= 12; ++$i) {
             self::assertCount(1, $this->requestLink(self::EXISTING, '203.0.113.' . $i), sprintf('Anfrage %d', $i));
         }
+
+        // Ueber die Tagesgrenze hinaus geht keine Mail mehr raus, egal von wo und
+        // in welcher Gross- und Kleinschreibung -- die Antwort bleibt dieselbe.
+        $limiter = self::getContainer()->get('limiter.login_email_account')->create(self::EXISTING);
+        while ($limiter->consume()->isAccepted()) {
+        }
+
+        self::assertSame([], $this->requestLink(strtoupper(self::EXISTING), '198.51.100.200'));
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('.lead', 'E-Mail mit einem Link');
+    }
+
+    public function testAccountsDifferingOnlyInCaseStayReachableByTheirExactSpelling(): void
+    {
+        $em = self::getContainer()->get('doctrine')->getManager();
+        $local = 'dublette.' . uniqid();
+        $older = User::forEmail(ucfirst($local) . '@Example.org');
+        $em->persist($older);
+        $em->flush();
+        $newer = User::forEmail($local . '@example.org');
+        $em->persist($newer);
+        $em->flush();
+
+        $mails = $this->requestLink(ucfirst($local) . '@Example.org');
+        self::assertCount(1, $mails);
+        self::assertSame($older->getEmail(), $mails[0]->getTo()[0]->getAddress(), 'Exakte Schreibweise trifft das aeltere Konto.');
+
+        $mails = $this->requestLink($local . '@example.org', '10.0.0.2');
+        self::assertCount(1, $mails);
+        self::assertSame($newer->getEmail(), $mails[0]->getTo()[0]->getAddress());
+
+        // Eine dritte Schreibweise nimmt das aelteste Konto.
+        $mails = $this->requestLink(strtoupper($local) . '@EXAMPLE.ORG', '10.0.0.3');
+        self::assertCount(1, $mails);
+        self::assertSame($older->getEmail(), $mails[0]->getTo()[0]->getAddress());
     }
 
     public function testAddressesWithoutAccountGetOnlyALimitedNumberOfLinksPerDay(): void
@@ -159,6 +194,19 @@ final class LoginMailAbuseTest extends AbstractControllerTestCase
         // Dieselbe Antwort wie bei einem verschickten Link: verraet nicht, ob es ein Konto gibt.
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('.lead', 'E-Mail mit einem Link');
+    }
+
+    public function testDotVariantsOfAGmailAddressShareTheDailyLimit(): void
+    {
+        $local = 'postfach' . bin2hex(random_bytes(4));
+
+        for ($i = 1; $i <= 10; ++$i) {
+            // Jede Anfrage mit anderer Punktsetzung; Gmail stellt alle zu.
+            $variant = substr($local, 0, $i) . '.' . substr($local, $i);
+            self::assertCount(1, $this->requestLink($variant . '@gmail.com', '203.0.113.' . $i), sprintf('Anfrage %d', $i));
+        }
+
+        self::assertSame([], $this->requestLink($local . '@googlemail.com', '203.0.113.99'));
     }
 
     private function linkFrom(TemplatedEmail $mail): string
