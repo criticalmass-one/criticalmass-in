@@ -45,9 +45,36 @@ final class OAuthLoginWithoutEmailTest extends AbstractControllerTestCase
     }
 
     /**
-     * Neue Konten entstehen ueber Strava nicht mehr (F37); es geht um die
-     * bestehenden Konten ohne Adresse.
+     * Neue Konten ueber Strava entstehen wieder (F37, Entscheidung vom
+     * 21.12.2026), und zwar ohne Adresse. Sie melden sich mit der Ersatzkennung
+     * an und sehen sofort den Hinweis aus #1661.
      */
+    public function testNewStravaAccountWithoutEmailSignsInAndSeesTheHint(): void
+    {
+        $client = $this->client();
+        self::assertCount(0, $this->accounts('stravaId'));
+
+        $this->signInVia($client, 'strava');
+
+        $accounts = $this->accounts('stravaId');
+        self::assertCount(1, $accounts, 'Genau ein neues Konto');
+        self::assertNull($accounts[0]->getEmail());
+        self::assertTrue($accounts[0]->isEnabled());
+        self::assertSame(User::DEFAULT_USERNAME, $accounts[0]->getUsername(), 'Strava liefert keinen Nickname.');
+        self::assertNotNull($accounts[0]->getWebauthnUserHandle(), 'Der Handle steht vor der Anmeldung in der Datenbank.');
+
+        $crawler = $client->request('GET', '/profile/');
+        self::assertResponseIsSuccessful();
+        $hint = $crawler->filter('#oauth-migration-hint');
+        self::assertCount(1, $hint);
+        self::assertCount(1, $hint->selectLink('Passkey einrichten'));
+        self::assertCount(1, $hint->selectLink('E-Mail-Adresse hinterlegen'));
+
+        // Eine zweite Anmeldung findet dasselbe Konto.
+        $this->signInVia($this->client(), 'strava');
+        self::assertCount(1, $this->accounts('stravaId'), 'Kein zweites Konto');
+    }
+
     public function testStravaAccountWithoutEmailSignsInAndSeesTheHint(): void
     {
         $this->createAccount('stravaId');
