@@ -3,6 +3,7 @@
 namespace App\Criticalmass\Moderation;
 
 use App\Criticalmass\Mail\MailText;
+use App\Criticalmass\Router\PostUrlGenerator;
 use App\Entity\Post;
 use App\Entity\PostReport;
 use App\Enum\PostReportStatusEnum;
@@ -28,6 +29,9 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * enthalten deshalb nichts, was jemand anders geschrieben hat -- kein Zitat des
  * Beitrags (Sicherheitspruefung F19). Sonst liesse sich ueber eine Meldung ein
  * selbst verfasster Text unter unserem Namen an eine beliebige Adresse schicken.
+ * Den Beitrag benennen sie ueber seine Nummer und den Grund der Meldung
+ * (Art. 16 Abs. 5 DSA). Wer mit Konto meldet, hat eine bestaetigte Adresse und
+ * bekommt zusaetzlich Auszug und Link.
  * Wie oft eine Adresse ueberhaupt Post bekommt, begrenzt der PostReportController.
  */
 class ModerationMailer
@@ -37,6 +41,7 @@ class ModerationMailer
         private readonly UserRepository $userRepository,
         private readonly UrlGeneratorInterface $urlGenerator,
         private readonly LoggerInterface $logger,
+        private readonly PostUrlGenerator $postUrlGenerator,
         #[Autowire('%notification.mail.sender_address%')] private readonly string $senderAddress
     ) {
     }
@@ -45,8 +50,10 @@ class ModerationMailer
     public const int EXPLANATION_LENGTH = 500;
 
     /**
-     * Sagt den Admins Bescheid. Je Beitrag nur bei der ersten offenen Meldung:
-     * Weitere Meldungen zum selben Beitrag stehen gesammelt in der Moderation.
+     * Sagt den Admins Bescheid. Je Beitrag und Grund nur bei der ersten offenen
+     * Meldung: Weitere Meldungen zum selben Beitrag stehen gesammelt in der
+     * Moderation. Den Namen des Verfassers nennt die Mail bewusst nicht -- er
+     * ist frei gewaehlt und steht in der Moderation.
      */
     public function notifyAdmins(PostReport $report): void
     {
@@ -79,37 +86,45 @@ class ModerationMailer
      */
     public function confirmReceipt(PostReport $report): void
     {
+        $byAccount = null !== $report->getReporter();
+
         $this->send($this->notification(
             'Deine Meldung ist bei uns eingegangen',
             'Danke für deine Meldung',
             [
-                sprintf('Wir haben deine Meldung zu einem Beitrag auf criticalmass.in erhalten (Grund: %s).', (string) $report->getReason()?->label()),
+                sprintf('Wir haben deine Meldung zum Beitrag Nr. %d auf criticalmass.in erhalten (Grund: %s).', (int) $report->getPost()->getId(), (string) $report->getReason()?->label()),
                 'Ein Mensch aus unserem Team schaut sie sich an. Sobald wir entschieden haben, bekommst du eine weitere Mail.',
                 'Falls du nichts gemeldet hast, hat jemand deine Adresse angegeben. Du kannst diese Mail dann ignorieren.',
             ],
-            null,
-            null,
-            null
+            $byAccount ? $this->excerpt($report->getPost()) : null,
+            $byAccount ? 'Zum Beitrag' : null,
+            $byAccount ? $this->postUrl($report->getPost()) : null
         ), $report->getContactEmail());
     }
 
     public function reportDecided(PostReport $report): void
     {
         $removed = PostReportStatusEnum::REMOVED === $report->getStatus();
+        $withLink = !$removed && null !== $report->getReporter();
 
         $this->send($this->notification(
             'Wir haben über deine Meldung entschieden',
             $removed ? 'Der Beitrag wurde entfernt' : 'Der Beitrag bleibt stehen',
             [
-                sprintf('Du hattest am %s einen Beitrag auf criticalmass.in gemeldet.', $report->getCreatedAt()->format('d.m.Y')),
+                sprintf(
+                    'Du hattest am %s den Beitrag Nr. %d auf criticalmass.in gemeldet (Grund: %s).',
+                    $report->getCreatedAt()->format('d.m.Y'),
+                    (int) $report->getPost()->getId(),
+                    (string) $report->getReason()?->label()
+                ),
                 $removed
                     ? 'Wir haben den Beitrag daraufhin entfernt. Danke, dass du uns darauf aufmerksam gemacht hast.'
                     : 'Wir haben uns den Beitrag angesehen und keinen Grund gefunden, ihn zu entfernen. Er bleibt deshalb sichtbar.',
                 'Wenn du die Entscheidung für falsch hältst, erreichst du uns über die Kontaktangaben im Impressum.',
             ],
-            null,
-            null,
-            null
+            $withLink ? $this->excerpt($report->getPost()) : null,
+            $withLink ? 'Zum Beitrag' : null,
+            $withLink ? $this->postUrl($report->getPost()) : null
         ), $report->getContactEmail());
     }
 
@@ -151,6 +166,11 @@ class ModerationMailer
                 'exception' => $exception,
             ]);
         }
+    }
+
+    private function postUrl(Post $post): string
+    {
+        return $this->postUrlGenerator->generate($post, UrlGeneratorInterface::ABSOLUTE_URL);
     }
 
     private function excerpt(Post $post): string

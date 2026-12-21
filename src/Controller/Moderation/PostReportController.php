@@ -29,8 +29,9 @@ use Symfony\Component\Routing\Attribute\Route;
  * Die Adresse eines Gastes ist unbestaetigt, jede Meldung schickt ihr aber eine
  * Mail (Sicherheitspruefung F19). Deshalb: je Adresse und Beitrag nur eine
  * offene Meldung, Eingangsbestaetigungen je Adresse gedrosselt (report_receipt)
- * und ohne fremden Text (ModerationMailer). Die Admins hoeren je Beitrag nur von
- * der ersten offenen Meldung.
+ * und ohne fremden Text (ModerationMailer). Die Admins hoeren je Beitrag und
+ * Grund nur von der ersten offenen Meldung: Kommt zu einer offenen Spam-Meldung
+ * eine wegen rechtswidriger Inhalte hinzu, erfahren sie davon.
  */
 class PostReportController extends AbstractController
 {
@@ -99,7 +100,8 @@ class PostReportController extends AbstractController
                 return $this->redirect($postUrl);
             }
 
-            $adminsKnow = $this->reportRepository->hasOpenReport($post);
+            $adminsKnow = null !== $report->getReason()
+                && $this->reportRepository->hasOpenReportWithReason($post, $report->getReason());
 
             $em = $this->managerRegistry->getManager();
             $em->persist($report);

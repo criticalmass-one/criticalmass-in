@@ -5,6 +5,7 @@ namespace App\Repository;
 use App\Entity\Post;
 use App\Entity\PostReport;
 use App\Entity\User;
+use App\Enum\PostReportReasonEnum;
 use App\Enum\PostReportStatusEnum;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -65,9 +66,9 @@ class PostReportRepository extends ServiceEntityRepository
         ]);
     }
 
-    public function hasOpenReport(Post $post): bool
+    public function hasOpenReportWithReason(Post $post, PostReportReasonEnum $reason): bool
     {
-        return null !== $this->findOneBy(['post' => $post, 'status' => PostReportStatusEnum::OPEN]);
+        return null !== $this->findOneBy(['post' => $post, 'reason' => $reason, 'status' => PostReportStatusEnum::OPEN]);
     }
 
     /**

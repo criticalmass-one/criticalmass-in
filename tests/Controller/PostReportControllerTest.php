@@ -372,7 +372,7 @@ class PostReportControllerTest extends AbstractControllerTestCase
         self::assertSame([], $this->mailsTo(strtoupper($guest)));
     }
 
-    public function testAdminsHearOnlyOfTheFirstOpenReportOfAPost(): void
+    public function testAdminsHearOnlyOfTheFirstOpenReportOfAPostPerReason(): void
     {
         $client = static::createClient();
         $this->stubCaptcha($client, true);
@@ -387,6 +387,49 @@ class PostReportControllerTest extends AbstractControllerTestCase
         $this->submitReport($client, $post, 'SPAM', '', 'zweite.' . uniqid() . '@example.org');
         self::assertCount(2, $this->reportsFor($post));
         self::assertSame([], $this->mailsTo('admin@criticalmass.in'));
+
+        // Ein schwerwiegenderer Grund geht nicht in der offenen Spam-Meldung unter.
+        $this->markMails();
+        $this->submitReport($client, $post, 'PRIVACY', '', 'dritte.' . uniqid() . '@example.org');
+        self::assertCount(3, $this->reportsFor($post));
+        self::assertCount(1, $this->mailsTo('admin@criticalmass.in'));
+    }
+
+    public function testTheGuestReceiptNamesThePostByNumberAndReason(): void
+    {
+        $client = static::createClient();
+        $this->stubCaptcha($client, true);
+        $this->resetLimiter('ip-127.0.0.1');
+        $guest = 'nummer.' . uniqid() . '@example.org';
+        $this->resetReceiptLimiter($guest);
+        $post = $this->createPost();
+
+        $this->markMails();
+        $this->submitReport($client, $post, 'SPAM', '', $guest);
+
+        $receipts = $this->mailsTo($guest);
+        self::assertCount(1, $receipts);
+        $html = (string) $receipts[0]->getHtmlBody();
+        self::assertStringContainsString(sprintf('Beitrag Nr. %d', $post->getId()), $html);
+        self::assertStringContainsString('Spam', $html);
+        self::assertStringNotContainsString('#post-', $html, 'Gaeste bekommen keinen Link.');
+    }
+
+    public function testAnAccountHolderGetsExcerptAndLinkInTheReceipt(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::REPORTER);
+        $this->resetLimiter('user-' . $this->getUser(self::REPORTER)->getId());
+        $post = $this->createPost();
+
+        $this->markMails();
+        $this->submitReport($client, $post, 'SPAM');
+
+        $receipts = $this->mailsTo(self::REPORTER);
+        self::assertCount(1, $receipts);
+        $html = (string) $receipts[0]->getHtmlBody();
+        self::assertStringContainsString((string) $post->getText(), $html);
+        self::assertStringContainsString(sprintf('#post-%d', $post->getId()), $html);
     }
 
     public function testAGuestAddressWithADisplayNameIsRejected(): void
