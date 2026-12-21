@@ -2,34 +2,56 @@
 
 namespace App\Controller\OAuth2;
 
+use App\OAuth2\AuthorizationConsent;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * Verarbeitet die Consent-Entscheidung des eingeloggten Users beim
- * Authorization-Code-Flow. Die Entscheidung wird in der Session hinterlegt und
- * der OAuth2AuthorizationListener wertet sie beim erneuten /authorize-Aufruf aus.
+ * Authorization-Code-Flow.
+ *
+ * Angenommen wird nur die Kennung einer zuvor angezeigten Anfrage samt
+ * CSRF-Token. Zurück geht es immer an /authorize mit der beim Anzeigen
+ * gespeicherten Query — nie an eine Adresse aus dem Request (Fund F4).
  */
 #[IsGranted('ROLE_USER')]
 final class OAuth2ConsentController extends AbstractController
 {
     #[Route('/oauth2/consent', name: 'oauth2_consent', methods: ['POST'], priority: 500)]
-    public function consent(Request $request): Response
+    public function consent(Request $request, AuthorizationConsent $consent): Response
     {
-        $clientId = $request->request->get('client_id');
-        $authorizeUrl = $request->request->get('authorize_url');
-        $approved = $request->request->get('consent') === 'approve';
+        $requestId = $request->request->getString('request_id');
 
-        if (null === $clientId || null === $authorizeUrl) {
-            throw $this->createNotFoundException();
+        if ('' === $requestId || !$this->isCsrfTokenValid('oauth2_consent_' . $requestId, $request->request->getString('_token'))) {
+            throw new BadRequestHttpException('Invalid consent request.');
         }
 
         $session = $request->getSession();
-        $session->set(sprintf('oauth2_consent_%s', $clientId), $approved);
+        $pending = $consent->takePending($session, $requestId);
 
-        return $this->redirect((string) $authorizeUrl);
+        if (null === $pending) {
+            throw new BadRequestHttpException('Unknown or expired consent request.');
+        }
+
+        $approved = 'approve' === $request->request->getString('consent');
+
+        $consent->recordDecision($session, $pending['fingerprint'], $approved);
+
+        $user = $this->getUser();
+
+        if ($approved && $pending['write'] && null !== $user && $request->request->getBoolean('grant_write')
+            && $this->isGranted('ROLE_ADMIN')) {
+            $clientId = $pending['query']['client_id'] ?? null;
+
+            if (is_string($clientId)) {
+                $consent->grantWriteScopes($clientId, $user->getUserIdentifier());
+            }
+        }
+
+        return $this->redirectToRoute('oauth2_authorize', $pending['query']);
     }
 }

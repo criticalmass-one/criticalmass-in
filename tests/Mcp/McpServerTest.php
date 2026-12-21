@@ -10,6 +10,7 @@ use League\Bundle\OAuth2ServerBundle\ValueObject\RedirectUri;
 use League\Bundle\OAuth2ServerBundle\ValueObject\Scope;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 
 /**
  * End-to-End-Test des MCP-Servers (/mcp): holt ein echtes User-Token über den
@@ -29,9 +30,15 @@ final class McpServerTest extends WebTestCase
         $this->client->catchExceptions(false);
 
         $em = $this->client->getContainer()->get('doctrine')->getManager();
+
+        // Jede Testmethode in einer Transaktion, die am Ende zurueckrollt: Der
+        // Client 'mcp-connector' liegt in der Datenbank, und eine feste Adresse
+        // traefe beim Token auf Konten frueherer Tests.
+        $em->getConnection()->beginTransaction();
+
         $user = new User();
         $user->setUsername('mcp-tester');
-        $user->setEmail('mcp-tester@example.org');
+        $user->setEmail(uniqid('mcp-server-', true) . '@example.org');
         $user->setRoles(['ROLE_ADMIN']); // Schreib-Werkzeuge nur fuer Administratoren
         $user->setEnabled(true);
         $em->persist($user);
@@ -52,6 +59,17 @@ final class McpServerTest extends WebTestCase
             new Scope('ride:write'),
         );
         $clientManager->save($oauthClient);
+    }
+
+    protected function tearDown(): void
+    {
+        $connection = $this->client->getContainer()->get('doctrine')->getConnection();
+
+        if ($connection->isTransactionActive()) {
+            $connection->rollBack();
+        }
+
+        parent::tearDown();
     }
 
     public function testInitializeReturnsServerInfo(): void
@@ -189,13 +207,16 @@ final class McpServerTest extends WebTestCase
         ]);
 
         $crawler = $this->client->request('GET', $authorizeUrl);
-        $consentAuthorizeUrl = $crawler->filter('input[name="authorize_url"]')->attr('value');
+        $form = $crawler->selectButton('Erlauben')->form();
 
-        $this->client->request('POST', '/oauth2/consent', [
-            'client_id' => 'mcp-connector',
-            'authorize_url' => $consentAuthorizeUrl,
-            'consent' => 'approve',
-        ]);
+        // Schreibrechte erteilt ein Administrator nur ausdruecklich.
+        if ($crawler->filter('input[name="grant_write"]')->count() > 0) {
+            $field = $form['grant_write'];
+            self::assertInstanceOf(ChoiceFormField::class, $field);
+            $field->tick();
+        }
+
+        $this->client->submit($form);
         $this->client->followRedirect();
 
         $location = (string) $this->client->getResponse()->headers->get('Location');
