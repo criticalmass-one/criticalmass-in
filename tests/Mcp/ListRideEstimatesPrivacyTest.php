@@ -9,7 +9,8 @@ use App\Entity\User;
 
 /**
  * F29: list_ride_estimates nennt Standort und Benutzername nur bei eigenen
- * Schaetzungen; Administratoren sehen alles (ListRideEstimatesAdminTest).
+ * Schaetzungen; Administratoren sehen fremde Details nur mit estimate:write im
+ * Token (ListRideEstimatesAdminTest).
  */
 class ListRideEstimatesPrivacyTest extends AbstractMcpTestCase
 {
@@ -30,6 +31,20 @@ class ListRideEstimatesPrivacyTest extends AbstractMcpTestCase
         self::assertSame(self::LATITUDE, $entries[$own->getId()]['latitude']);
         self::assertSame(self::LONGITUDE, $entries[$own->getId()]['longitude']);
         self::assertSame('mcp-tester', $entries[$own->getId()]['user']);
+    }
+
+    public function testEstimateWithoutUserShowsNoDetails(): void
+    {
+        $ride = $this->createRide($this->createCity());
+        $anonymous = $this->estimateBy($ride, null, 77);
+        $this->em()->flush();
+
+        $entry = $this->listEstimates()[$anonymous->getId()];
+
+        self::assertSame(77, $entry['estimation']);
+        self::assertArrayNotHasKey('latitude', $entry);
+        self::assertArrayNotHasKey('longitude', $entry);
+        self::assertArrayNotHasKey('user', $entry);
     }
 
     /**
@@ -66,9 +81,9 @@ class ListRideEstimatesPrivacyTest extends AbstractMcpTestCase
     /**
      * @return array<int, array<string, mixed>>
      */
-    protected function listEstimates(): array
+    protected function listEstimates(string $scope = 'ride:read'): array
     {
-        $token = $this->obtainAccessToken('ride:read');
+        $token = $this->obtainAccessToken($scope);
         $result = $this->callTool($token, 'list_ride_estimates', [
             'citySlug' => (string) $this->lastCitySlug,
             'rideIdentifier' => '2026-09-01',
@@ -87,7 +102,7 @@ class ListRideEstimatesPrivacyTest extends AbstractMcpTestCase
         return $city;
     }
 
-    private function estimateBy(Ride $ride, User $user, int $participants): RideEstimate
+    protected function estimateBy(Ride $ride, ?User $user, int $participants): RideEstimate
     {
         $estimate = (new RideEstimate())
             ->setRide($ride)

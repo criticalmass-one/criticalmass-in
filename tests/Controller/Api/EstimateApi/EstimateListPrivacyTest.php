@@ -26,11 +26,20 @@ final class EstimateListPrivacyTest extends AbstractApiTokenTestCase
     private string $path;
     private RideEstimate $foreignEstimate;
     private RideEstimate $ownEstimate;
+    private RideEstimate $userlessEstimate;
 
     protected function setUp(): void
     {
         parent::setUp();
+        $this->createFixtures();
+    }
 
+    /**
+     * boot() rollt die Transaktion zurueck; nach einem Neustart des Kernels
+     * muessen die Daten deshalb neu angelegt werden.
+     */
+    private function createFixtures(): void
+    {
         $slug = 'estimate-privacy-' . substr(md5(uniqid('', true)), 0, 12);
 
         $city = new City();
@@ -47,6 +56,8 @@ final class EstimateListPrivacyTest extends AbstractApiTokenTestCase
 
         $this->foreignEstimate = $this->estimate($ride, $this->user(self::OTHER_USER), 321);
         $this->ownEstimate = $this->estimate($ride, $this->user(self::USER), 123);
+        // Schaetzungen ohne Konto (anonym oder von einem Dienst angelegt)
+        $this->userlessEstimate = $this->estimate($ride, null, 77);
 
         $this->em()->flush();
 
@@ -140,7 +151,49 @@ final class EstimateListPrivacyTest extends AbstractApiTokenTestCase
         $this->assertDetails($this->entries()[$this->foreignEstimate->getId()], self::OTHER_USER);
     }
 
-    private function estimate(Ride $ride, User $user, int $participants): RideEstimate
+    #[TestDox('An estimate without user shows no details to the public or to a logged-in user')]
+    public function testUserlessEstimateWithoutPrivilegeShowsNoDetails(): void
+    {
+        self::assertSame(200, $this->api('GET', $this->path));
+        $entry = $this->entries()[$this->userlessEstimate->getId()];
+        self::assertSame(77, $entry['estimation']);
+        $this->assertNoDetails($entry);
+
+        $this->client->loginUser($this->user(self::USER), 'user');
+        self::assertSame(200, $this->api('GET', $this->path));
+        $this->assertNoDetails($this->entries()[$this->userlessEstimate->getId()]);
+    }
+
+    #[TestDox('Privileged readers get coordinates and user null for an estimate without user')]
+    public function testUserlessEstimateWithPrivilegeHasNullUser(): void
+    {
+        [, $plainToken] = $this->createApiToken([ApiScope::EstimateRead], [ApiScope::EstimateRead]);
+        self::assertSame(200, $this->api('GET', $this->path, $plainToken));
+
+        $entry = $this->entries()[$this->userlessEstimate->getId()];
+        self::assertSame(self::LATITUDE, $entry['latitude']);
+        self::assertSame(self::LONGITUDE, $entry['longitude']);
+        self::assertArrayHasKey('user', $entry);
+        self::assertNull($entry['user']);
+    }
+
+    #[TestDox('With the read lock enabled: estimate:read gets details, others are rejected')]
+    public function testEnforcedReadLock(): void
+    {
+        $this->boot(true);
+        $this->createFixtures();
+
+        [, $reader] = $this->createApiToken([ApiScope::EstimateRead], [ApiScope::EstimateRead]);
+        [, $writer] = $this->createApiToken([ApiScope::EstimateWrite], [ApiScope::EstimateWrite]);
+
+        self::assertSame(200, $this->api('GET', $this->path, $reader));
+        $this->assertDetails($this->entries()[$this->foreignEstimate->getId()], self::OTHER_USER);
+
+        self::assertSame(401, $this->api('GET', $this->path), 'ohne API-Token');
+        self::assertSame(403, $this->api('GET', $this->path, $writer), 'Token ohne estimate:read');
+    }
+
+    private function estimate(Ride $ride, ?User $user, int $participants): RideEstimate
     {
         $estimate = (new RideEstimate())
             ->setRide($ride)
