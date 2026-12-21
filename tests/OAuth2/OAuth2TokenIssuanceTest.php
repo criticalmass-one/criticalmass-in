@@ -11,7 +11,7 @@ use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
 /**
  * PoC für den Forward-Port des OAuth2-Authorization-Servers (league/oauth2-server-bundle)
- * auf Symfony 7.2. Verifiziert headless (in-memory persistence, kein DB/Browser),
+ * auf Symfony 7.2. Verifiziert headless (ohne Browser),
  * dass der Server unter SF7 ein signiertes JWT-Access-Token am /token-Endpunkt ausgibt.
  */
 final class OAuth2TokenIssuanceTest extends WebTestCase
@@ -23,7 +23,9 @@ final class OAuth2TokenIssuanceTest extends WebTestCase
         /** @var ClientManagerInterface $clientManager */
         $clientManager = static::getContainer()->get(ClientManagerInterface::class);
 
-        $oauthClient = new Client('MCP PoC', 'mcp-poc', self::hashedSecret('poc-secret'));
+        // Eindeutig je Lauf: die Clients liegen in der Testdatenbank.
+        $clientId = 'mcp-poc-' . bin2hex(random_bytes(6));
+        $oauthClient = new Client('MCP PoC', $clientId, self::hashedSecret('poc-secret'));
         $oauthClient->setActive(true);
         $oauthClient->setGrants(new Grant('client_credentials'));
         $oauthClient->setScopes(new Scope('ride:read'), new Scope('track:read'));
@@ -31,7 +33,7 @@ final class OAuth2TokenIssuanceTest extends WebTestCase
 
         $client->request('POST', '/token', [
             'grant_type' => 'client_credentials',
-            'client_id' => 'mcp-poc',
+            'client_id' => $clientId,
             'client_secret' => 'poc-secret',
             'scope' => 'ride:read track:read',
         ]);
