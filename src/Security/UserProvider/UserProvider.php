@@ -2,7 +2,6 @@
 
 namespace App\Security\UserProvider;
 
-use App\Criticalmass\Profile\Username\UsernameGuard;
 use App\Entity\User;
 use Doctrine\ORM\EntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -12,6 +11,7 @@ use HWI\Bundle\OAuthBundle\OAuth\Response\UserResponseInterface;
 use HWI\Bundle\OAuthBundle\Security\Core\Exception\AccountNotLinkedException;
 use HWI\Bundle\OAuthBundle\Security\Core\User\OAuthAwareUserProviderInterface;
 use Symfony\Component\PropertyAccess\PropertyAccess;
+use Symfony\Component\Security\Core\Exception\CustomUserMessageAuthenticationException;
 use Symfony\Component\Security\Core\Exception\UnsupportedUserException;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Component\Security\Core\User\UserInterface;
@@ -38,7 +38,6 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
         ManagerRegistry $registry,
         array $properties,
         ?string $managerName = null,
-        private readonly ?UsernameGuard $usernameGuard = null,
     ) {
         $this->em = $registry->getManager($managerName);
         $this->properties = array_merge($this->properties, $properties);
@@ -102,6 +101,9 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
         return $this->loadUserByIdentifier($username);
     }
 
+    /**
+     * @throws CustomUserMessageAuthenticationException wenn kein Konto verknuepft ist
+     */
     public function loadUserByOAuthUserResponse(UserResponseInterface $response): ?UserInterface
     {
         $resourceOwnerName = $response->getResourceOwner()->getName();
@@ -112,8 +114,21 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
 
         $username = method_exists($response, 'getUserIdentifier') ? $response->getUserIdentifier() : $response->getUsername();
 
-        if (null === $user = $this->findUser([$this->properties[$resourceOwnerName] => $username])) {
-            $user = $this->createUser($response, $resourceOwnerName, $username);
+        $user = $this->findUser([$this->properties[$resourceOwnerName] => $username]);
+
+        // Neue Konten entstehen nur noch ueber den Anmeldelink (Fund F37).
+        //
+        // Die Mailadresse ist die Kennung des Anmeldelinks: Wer per Link mit
+        // dieser Adresse kommt, landet in dem Konto. Facebook sagt nicht
+        // verlaesslich, ob die gelieferte Adresse bestaetigt ist. Mit ihr als
+        // Kennung koennte jemand vorab ein Konto auf die Adresse eines anderen
+        // anlegen und behielte ueber Facebook den Zugang, sobald der andere
+        // sich per Link anmeldet. Ohne Adresse wiederum kaeme das neue Konto gar
+        // nicht hinein (leere Kennung). Bestehende verknuepfte Konten melden
+        // sich weiter an; eine Adresse kommt nur ueber den bestaetigten
+        // Mailwechsel ins Konto.
+        if (null === $user) {
+            throw new CustomUserMessageAuthenticationException('Über Facebook oder Strava entstehen keine neuen Konten mehr. Melde dich bitte mit deiner E-Mail-Adresse an.');
         }
 
         $this->storeAccountIdentifier($user);
@@ -184,58 +199,5 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
         $exception->setUserIdentifier($username);
 
         return $exception;
-    }
-
-    private function createUser(UserResponseInterface $response, string $resourceOwnerName, string $username): User
-    {
-        $user = new User();
-
-        $accessor = PropertyAccess::createPropertyAccessor();
-        $accessor->setValue($user, $this->properties[$resourceOwnerName], $username);
-
-        $nickname = $response->getNickname();
-
-        // Der Name aus Facebook/Strava darf kein bestehendes Konto nachahmen (F36);
-        // dann bleibt es beim voreingestellten Namen, aendern geht im Profil.
-        if (!empty($nickname)) {
-            $user->setUsername($this->isUsableNickname($nickname) ? $nickname : User::DEFAULT_USERNAME);
-        }
-
-        $user->setEnabled(true);
-
-        $email = $response->getEmail();
-
-        // Die Adresse ist die Kennung der Anmeldung und darf nur ein Konto bezeichnen.
-        if ($email && !$this->isEmailTaken($email)) {
-            $user->setEmail($email);
-        }
-
-        $this->em->persist($user);
-        $this->em->flush();
-
-        return $user;
-    }
-
-    private function isUsableNickname(string $nickname): bool
-    {
-        if (null === $this->usernameGuard) {
-            return true;
-        }
-
-        return !$this->usernameGuard->isReserved($nickname)
-            && !$this->usernameGuard->isConfusable($nickname)
-            && !$this->usernameGuard->isTaken($nickname);
-    }
-
-    private function isEmailTaken(string $email): bool
-    {
-        $repository = $this->repository();
-
-        return $repository instanceof EntityRepository && 0 < (int) $repository->createQueryBuilder('u')
-            ->select('COUNT(u.id)')
-            ->where('LOWER(u.email) = :email')
-            ->setParameter('email', mb_strtolower($email))
-            ->getQuery()
-            ->getSingleScalarResult();
     }
 }

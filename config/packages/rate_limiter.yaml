@@ -161,6 +161,24 @@ framework:
             limit: 1000
             rate: { interval: '1 minute', amount: 200 }
 
+        # Dynamische Client-Registrierung (/oauth2/register, anonym, RFC 7591)
+        # je IP. Ein MCP-Connector registriert sich einmal je Verbindung; wer
+        # Dutzende Clients je Stunde anlegt, fuellt nur die Tabelle.
+        oauth2_register:
+            policy: sliding_window
+            limit: 20
+            interval: '1 hour'
+
+        # Dieselbe Registrierung insgesamt, gegen viele IPs auf einmal. Der
+        # Eimer ist mit Absicht weit: Wer ihn leert, sperrt auch echte
+        # Connectoren aus (429 bis zum Ende des Fensters). 2000 am Tag braucht
+        # rund 100 IPs; die Zeilen in oauth2_client bleiben dabei klein.
+        # Im Notfall zuruecksetzen: Schluessel „global“ im Pool cache.rate_limiter.
+        oauth2_register_global:
+            policy: sliding_window
+            limit: 2000
+            interval: '1 day'
+
         # Datenexport pro Nutzer: drei ZIPs am Tag reichen, jedes liest alle Tracks.
         data_export:
             policy: sliding_window
