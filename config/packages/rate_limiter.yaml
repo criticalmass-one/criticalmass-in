@@ -34,6 +34,15 @@ framework:
             limit: 150
             rate: { interval: '1 minute', amount: 10 }
 
+        # Zuschneiden und Zeitverschieben eigener Tracks, pro Nutzer. Jede Aenderung liest
+        # die ganze GPX-Datei (bei 200.000 Punkten rund 2,5 s), das Verschieben schreibt sie
+        # zusaetzlich neu. Wer seinen Track bearbeitet, braucht ein paar Versuche, keine
+        # Hunderte.
+        track_edit:
+            policy: token_bucket
+            limit: 20
+            rate: { interval: '1 minute', amount: 5 }
+
         # Statusbeitraege pro Nutzer. Kommentare und Forenantworten sind davon
         # ausgenommen: Wer mitdiskutiert, schreibt schnell mehrere hintereinander.
         status_post:

@@ -179,6 +179,61 @@ class TrackRideMatcherTest extends TestCase
         self::assertSame($ride, $result->best()?->ride);
     }
 
+    public function testRecordingsSpanningMoreThanAWeekAreParkedWithoutScoringEveryRide(): void
+    {
+        $this->ride(self::RIDE_START, self::MEETING_POINT);
+
+        $points = $this->path([self::HOME, self::MEETING_POINT, ...self::ROUTE], self::RIDE_START - 35 * 60);
+        // Ein einzelner Punkt Wochen später holte sonst jede Tour dazwischen als Kandidat.
+        $points[] = new TrackPoint(self::HOME[0], self::HOME[1], self::RIDE_START + TrackRideMatcher::MAX_TRACK_SPAN_SECONDS);
+
+        $result = $this->matcher()->match($points);
+
+        self::assertSame(MatchResult::REVIEW, $result->status);
+        self::assertSame([], $result->matches);
+    }
+
+    public function testManyPointsPerSecondAcrossManyRidesStayFast(): void
+    {
+        // Fund G1/G4: 200.000 Punkte, alle im Startfenster von 150 Touren derselben Nacht.
+        for ($i = 0; $i < 150; ++$i) {
+            $this->ride(self::RIDE_START + $i * 10, [self::MEETING_POINT[0] + $i * 0.01, self::MEETING_POINT[1]]);
+        }
+
+        $points = [];
+
+        for ($i = 0; $i < 200_000; ++$i) {
+            $points[] = new TrackPoint(self::MEETING_POINT[0] + ($i % 100) * 0.0001, self::MEETING_POINT[1], self::RIDE_START + intdiv($i, 100));
+        }
+
+        $start = microtime(true);
+        $this->matcher()->match($points);
+
+        self::assertLessThan(5.0, microtime(true) - $start);
+    }
+
+    public function testReferenceRoutesWithHugeJumpsAreNotDensified(): void
+    {
+        $ride = $this->ride(self::RIDE_START, self::MEETING_POINT);
+
+        // Eine präparierte Strecke springt 2.000-mal zwischen Hamburg und Sydney hin und her;
+        // aufgefüllt im 75-m-Raster wären das Milliarden Punkte.
+        $jumps = [];
+
+        for ($i = 0; $i < 2_000; ++$i) {
+            $jumps[] = 0 === $i % 2 ? self::MEETING_POINT : [-33.8688, 151.2093];
+        }
+
+        $this->routes[spl_object_id($ride)] = [$jumps];
+
+        $points = $this->path([self::MEETING_POINT, ...self::ROUTE], self::RIDE_START + 10 * 60);
+
+        $start = microtime(true);
+        $this->matcher()->match($points);
+
+        self::assertLessThan(2.0, microtime(true) - $start);
+    }
+
     private function matcher(): TrackRideMatcher
     {
         $rides = &$this->rides;

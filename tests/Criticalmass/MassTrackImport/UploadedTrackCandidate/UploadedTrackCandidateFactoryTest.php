@@ -5,12 +5,11 @@ namespace Tests\Criticalmass\MassTrackImport\UploadedTrackCandidate;
 use App\Criticalmass\Geo\TcxService\TcxToGpxConverter;
 use App\Criticalmass\MassTrackImport\Matching\GpxTrackReader;
 use App\Criticalmass\Geo\FitService\FitToGpxConverter;
-use App\Criticalmass\Geo\GpxService\GpxService;
+use App\Criticalmass\Geo\TrackFile\TrackFileNormalizer;
 use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\UploadedTrackCandidateFactory;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 
 class UploadedTrackCandidateFactoryTest extends TestCase
 {
@@ -19,10 +18,8 @@ class UploadedTrackCandidateFactoryTest extends TestCase
     private function factory(): UploadedTrackCandidateFactory
     {
         return new UploadedTrackCandidateFactory(
-            new GpxService($this->createMock(ParameterBagInterface::class)),
-            new FitToGpxConverter(),
+            new TrackFileNormalizer(new FitToGpxConverter(), new TcxToGpxConverter()),
             new GpxTrackReader(),
-            new TcxToGpxConverter(),
         );
     }
 

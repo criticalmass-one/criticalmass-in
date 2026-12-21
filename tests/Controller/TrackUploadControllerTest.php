@@ -5,6 +5,9 @@ namespace Tests\Controller;
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
 use App\Entity\Track;
+use App\Event\Track\TrackUploadedEvent;
+use App\Criticalmass\Geo\TrackFile\TrackFileLimits;
+use Tests\Criticalmass\Geo\FitService\FitFileBuilder;
 use Symfony\Component\DomCrawler\Field\FileFormField;
 use Symfony\Component\DomCrawler\Form;
 
@@ -556,5 +559,99 @@ class TrackUploadControllerTest extends AbstractControllerTestCase
         $this->assertNotEquals(302, $client->getResponse()->getStatusCode());
         $this->assertEquals($trackCountBefore, $this->countTracksForRide($ride->getId()));
         $this->assertStringContainsString('zu wenige Koordinaten', (string) $client->getResponse()->getContent());
+    }
+
+    /**
+     * Fund G1: Eine .fit.gz von wenigen hundert Byte hielt einen Worker über eine Minute
+     * fest, und /addtrack parste sie zweimal (Validator und Controller).
+     */
+    public function testCraftedFitGzIsRejectedQuickly(): void
+    {
+        $start = microtime(true);
+
+        [$client, $ride, $trackCountBefore] = $this->submitNamedFile((string) gzencode(FitFileBuilder::tinyRecords(TrackFileLimits::MAX_POINTS + 1), 9), 'evil.fit.gz');
+
+        $this->assertLessThan(3.0, microtime(true) - $start);
+        $this->assertNotEquals(302, $client->getResponse()->getStatusCode());
+        $this->assertEquals($trackCountBefore, $this->countTracksForRide($ride->getId()));
+        $this->assertStringContainsString('zu viele Punkte', (string) $client->getResponse()->getContent());
+    }
+
+    /**
+     * Fund F35: /addtrack lief am Upload-Begrenzer vorbei. Er teilt sich jetzt den Eimer
+     * mit /upload/file.
+     */
+    public function testTrackUploadIsRateLimited(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $ride = $this->getPastRideForCity('hamburg');
+        $this->assertNotNull($ride);
+
+        $limiter = static::getContainer()->get('limiter.upload')->create('user-' . $this->getUser('testuser@criticalmass.in')->getId());
+        $gpxFile = $this->generateGpxFile(53.55, 9.99, '2024-06-01T19:00:00Z');
+
+        try {
+            $crawler = $client->request('GET', $this->buildRideUrl($ride) . '/addtrack');
+            $this->assertResponseIsSuccessful('Viewing the form does not count.');
+
+            $form = $crawler->selectButton('Track hochladen')->form();
+            $this->uploadFileToForm($form, $gpxFile);
+
+            // Den Eimer leeren, als hätte der Nutzer gerade sehr viele Dateien hochgeladen.
+            while ($limiter->consume()->isAccepted()) {
+            }
+
+            $trackCountBefore = $this->countTracksForRide($ride->getId());
+            $client->submit($form);
+
+            $this->assertEquals(429, $client->getResponse()->getStatusCode());
+            $this->assertStringContainsString('Zu viele Uploads', (string) $client->getResponse()->getContent());
+            $this->assertEquals($trackCountBefore, $this->countTracksForRide($ride->getId()));
+        } finally {
+            $limiter->reset();
+            @unlink($gpxFile);
+        }
+    }
+
+    /**
+     * Review zu G1: Scheiterte die Auswertung nach dem Speichern, blieb ein halber Track
+     * ohne Strecke und Polylinien stehen. Jetzt wird alles zurückgerollt, auch die Datei.
+     */
+    public function testFailedProcessingLeavesNoHalfTrack(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $ride = $this->getPastRideForCity('hamburg');
+        $this->assertNotNull($ride);
+
+        $trackDirectory = (string) static::getContainer()->getParameter('upload_destination.track');
+        $filesBefore = glob($trackDirectory . '/*') ?: [];
+        $trackCountBefore = $this->countTracksForRide($ride->getId());
+        $gpxFile = $this->generateGpxFile(53.55, 9.99, '2024-06-01T19:00:00Z');
+
+        // Nach dem TrackEventSubscriber, also wenn der Track schon gespeichert ist.
+        static::getContainer()->get('event_dispatcher')->addListener(TrackUploadedEvent::NAME, static function (): void {
+            throw new \RuntimeException('Auswertung gescheitert');
+        }, -100);
+
+        try {
+            $crawler = $client->request('GET', $this->buildRideUrl($ride) . '/addtrack');
+            $form = $crawler->selectButton('Track hochladen')->form();
+            $this->uploadFileToForm($form, $gpxFile);
+
+            $client->submit($form);
+        } finally {
+            @unlink($gpxFile);
+        }
+
+        $this->assertEquals(500, $client->getResponse()->getStatusCode());
+
+        static::getContainer()->get('doctrine')->resetManager();
+        $this->assertEquals($trackCountBefore, $this->countTracksForRide($ride->getId()));
+        $this->assertEquals($filesBefore, glob($trackDirectory . '/*') ?: [], 'The stored file is removed again.');
     }
 }

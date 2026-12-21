@@ -6,6 +6,7 @@ use App\Criticalmass\Geo\GpxService\GpxServiceInterface;
 use App\Entity\Track;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
+use phpGPX\Models\Point;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -130,7 +131,7 @@ class TrackReprocessRangeCommandTest extends KernelTestCase
     public function testFailureLeavesNothingHalfSaved(): void
     {
         $gpxService = $this->gpxService(19.7);
-        $gpxService->method('generateLatLngList')->willThrowException(new \RuntimeException('GPX kaputt'));
+        $gpxService->method('generateLatLngListFromPoints')->willThrowException(new \RuntimeException('GPX kaputt'));
 
         // Wie im Browser: Das Formular hat den neuen Bereich nur in die Entity
         // geschrieben. Ohne Transaktion speicherte ihn der Zwischen-Flush des
@@ -177,6 +178,14 @@ class TrackReprocessRangeCommandTest extends KernelTestCase
         $gpxService->method('getStartDateTime')->willReturn(new \DateTime('2026-12-04 17:45:00', new \DateTimeZone('UTC')));
         $gpxService->method('getEndDateTime')->willReturn(new \DateTime('2026-12-04 20:10:00', new \DateTimeZone('UTC')));
 
+        // Der Subscriber liest die Punkte beim Beschneiden einmal und rechnet mit ihnen weiter.
+        $gpxService->method('getPointsInRange')->willReturn([
+            self::point('2026-12-04 17:45:00'),
+            self::point('2026-12-04 20:10:00'),
+        ]);
+        $gpxService->method('calculateDistanceFromPoints')->willReturn($rangeKilometers);
+        $gpxService->method('generatePolylineFromPoints')->willReturn(self::POLYLINE);
+
         static::getContainer()->set(GpxServiceInterface::class, $gpxService);
 
         return $gpxService;
@@ -193,6 +202,16 @@ class TrackReprocessRangeCommandTest extends KernelTestCase
         $tester->execute($input);
 
         return $tester;
+    }
+
+    private static function point(string $time): Point
+    {
+        $point = new Point(Point::TRACKPOINT);
+        $point->latitude = 53.55;
+        $point->longitude = 9.99;
+        $point->time = new \DateTime($time, new \DateTimeZone('UTC'));
+
+        return $point;
     }
 
     private function storedDistance(): float
