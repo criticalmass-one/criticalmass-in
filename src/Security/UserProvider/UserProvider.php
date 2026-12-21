@@ -2,6 +2,7 @@
 
 namespace App\Security\UserProvider;
 
+use App\Criticalmass\Profile\Username\UsernameGuard;
 use App\Entity\User;
 use Doctrine\ORM\EntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -33,8 +34,12 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
      * @param string                $class      User entity class to load
      * @param array<string, string> $properties Mapping of resource owners to properties
      */
-    public function __construct(ManagerRegistry $registry, array $properties, ?string $managerName = null)
-    {
+    public function __construct(
+        ManagerRegistry $registry,
+        array $properties,
+        ?string $managerName = null,
+        private readonly ?UsernameGuard $usernameGuard = null,
+    ) {
         $this->em = $registry->getManager($managerName);
         $this->properties = array_merge($this->properties, $properties);
     }
@@ -111,7 +116,25 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
             $user = $this->createUser($response, $resourceOwnerName, $username);
         }
 
+        $this->storeAccountIdentifier($user);
+
         return $user;
+    }
+
+    /**
+     * Konten ohne Adresse melden sich mit `account:<Handle>` an
+     * (User::getUserIdentifier()). Der Handle muss vor der Anmeldung in der
+     * Datenbank stehen, sonst bekaeme das Konto bei jedem Aufruf eine neue
+     * Kennung, und Sitzung wie Remember-me-Cookie passten nicht mehr.
+     */
+    private function storeAccountIdentifier(UserInterface $user): void
+    {
+        if (!$user instanceof User || $user->hasMailLogin() || null !== $user->getWebauthnUserHandle()) {
+            return;
+        }
+
+        $user->ensureWebauthnUserHandle();
+        $this->em->flush();
     }
 
     public function refreshUser(UserInterface $user): UserInterface
@@ -172,8 +195,10 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
 
         $nickname = $response->getNickname();
 
+        // Der Name aus Facebook/Strava darf kein bestehendes Konto nachahmen (F36);
+        // dann bleibt es beim voreingestellten Namen, aendern geht im Profil.
         if (!empty($nickname)) {
-            $user->setUsername($nickname);
+            $user->setUsername($this->isUsableNickname($nickname) ? $nickname : User::DEFAULT_USERNAME);
         }
 
         $user->setEnabled(true);
@@ -189,6 +214,17 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
         $this->em->flush();
 
         return $user;
+    }
+
+    private function isUsableNickname(string $nickname): bool
+    {
+        if (null === $this->usernameGuard) {
+            return true;
+        }
+
+        return !$this->usernameGuard->isReserved($nickname)
+            && !$this->usernameGuard->isConfusable($nickname)
+            && !$this->usernameGuard->isTaken($nickname);
     }
 
     private function isEmailTaken(string $email): bool

@@ -15,10 +15,21 @@ use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Form\Extension\Core\Type\EmailType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
+use Symfony\Component\Form\Extension\Validator\ValidatorExtension;
 use Symfony\Component\Form\Test\TypeTestCase;
+use Symfony\Component\Validator\Validation;
 
 final class SimpleFormTypesTest extends TypeTestCase
 {
+    /**
+     * Die Formulare setzen Validierungsregeln (constraints); ohne die
+     * Validator-Erweiterung kennt der Formular-Typ diese Option nicht.
+     */
+    protected function getExtensions(): array
+    {
+        return [new ValidatorExtension(Validation::createValidator())];
+    }
+
     #[Test]
     public function loginFormAsksForEmailAndSubmit(): void
     {
@@ -56,7 +67,9 @@ final class SimpleFormTypesTest extends TypeTestCase
 
         $form->submit(['estimatedParticipants' => '250']);
 
-        self::assertSame('250', $form->getData()['estimatedParticipants']);
+        // IntegerType seit F12: Text wie "abc" endete vorher als TypeError im Setter.
+        self::assertSame(250, $form->getData()['estimatedParticipants']);
+        self::assertSame(\App\Entity\RideEstimate::MAX_ESTIMATED_PARTICIPANTS, $form->get('estimatedParticipants')->getConfig()->getOption('attr')['max']);
     }
 
     #[Test]

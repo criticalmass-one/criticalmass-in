@@ -4,6 +4,7 @@ namespace App\Controller\Photo;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
+use App\Criticalmass\Image\PhotoManipulator\CensorAreaList;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulatorInterface;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Entity\Photo;
@@ -14,10 +15,12 @@ use App\Repository\PhotoRepository;
 use App\Repository\TrackRepository;
 use Knp\Component\Pager\PaginatorInterface;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -200,9 +203,16 @@ class PhotoManagementController extends AbstractController
 
     #[IsGranted('edit', 'photo')]
     #[Route('/photo/{id}/rotate', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_rotate', methods: ['POST'], priority: 170)]
-    public function rotateAction(Request $request, Photo $photo, PhotoManipulatorInterface $photoManipulator): Response
-    {
+    public function rotateAction(
+        Request $request,
+        Photo $photo,
+        PhotoManipulatorInterface $photoManipulator,
+        #[Target] RateLimiterFactoryInterface $photoRotateLimiter,
+    ): Response {
         $this->denyUnlessCsrfTokenValid($request, 'photo_rotate_', $photo);
+        // Gleicher teurer Pfad wie Zensieren (ganzes Bild dekodieren, alle Fassungen
+        // neu bauen), das Token ist wiederverwendbar (F31).
+        $this->throttle($photoRotateLimiter);
         $this->saveReferer($request);
 
         // The template forms post direction=left|right; rotate right (clockwise)
@@ -224,10 +234,11 @@ class PhotoManagementController extends AbstractController
         Request $request,
         Photo $photo,
         PhotoManipulatorInterface $photoManipulator,
+        #[Target] RateLimiterFactoryInterface $photoCensorLimiter,
         ?UserInterface $user = null
     ): Response {
         if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->censorPostAction($request, $photo, $photoManipulator, $user);
+            return $this->censorPostAction($request, $photo, $photoManipulator, $photoCensorLimiter, $user);
         }
 
         return $this->censorGetAction($photo, $photoManipulator, $user);
@@ -247,23 +258,36 @@ class PhotoManagementController extends AbstractController
         Request $request,
         Photo $photo,
         PhotoManipulatorInterface $photoManipulator,
+        RateLimiterFactoryInterface $photoCensorLimiter,
         ?UserInterface $user = null
     ): Response {
-        $areaDataList = json_decode($request->getContent(), true);
+        // Der Koerper ist JSON, das Token kommt deshalb als Kopfzeile oder in der
+        // Adresse (F31). Ohne Token loeste jede Seite derselben Site das Zensieren aus.
+        $token = (string) ($request->headers->get('X-CSRF-Token') ?? $request->query->get('_token', ''));
 
-        if (!is_array($areaDataList) || 0 === count($areaDataList)) {
+        if (!$this->isCsrfTokenValid('photo_censor_' . $photo->getId(), $token)) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+
+        $displayWidth = $request->query->getInt('width');
+
+        try {
+            $areaDataList = json_decode($request->getContent(), true, 4, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
             return new Response(null, Response::HTTP_BAD_REQUEST);
         }
 
-        $displayWidth = (int) $request->query->get('width');
+        $areas = CensorAreaList::parse($areaDataList, $displayWidth);
 
-        if ($displayWidth <= 0) {
+        if (null === $areas) {
             return new Response(null, Response::HTTP_BAD_REQUEST);
         }
+
+        $this->throttle($photoCensorLimiter);
 
         $newFilename = $photoManipulator
             ->open($photo)
-            ->censor($areaDataList, $displayWidth)
+            ->censor($areas, $displayWidth)
             ->save();
 
         return new Response($newFilename);

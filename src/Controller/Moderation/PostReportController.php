@@ -5,6 +5,7 @@ namespace App\Controller\Moderation;
 use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Controller\AbstractController;
 use App\Criticalmass\Captcha\CaptchaInterface;
+use App\Criticalmass\Mail\EmailNormalizer;
 use App\Criticalmass\Moderation\ModerationMailer;
 use App\Criticalmass\Router\PostUrlGenerator;
 use App\Entity\Post;
@@ -25,6 +26,13 @@ use Symfony\Component\Routing\Attribute\Route;
  *
  * Melden kann jeder, auch ohne Konto (Art. 16 DSA). Gaeste hinterlassen eine
  * Adresse und loesen ein Captcha.
+ *
+ * Die Adresse eines Gastes ist unbestaetigt, jede Meldung schickt ihr aber eine
+ * Mail (Sicherheitspruefung F19). Deshalb: je Adresse und Beitrag nur eine
+ * offene Meldung, Eingangsbestaetigungen je Adresse gedrosselt (report_receipt)
+ * und ohne fremden Text (ModerationMailer). Die Admins hoeren je Beitrag und
+ * Grund nur von der ersten offenen Meldung: Kommt zu einer offenen Spam-Meldung
+ * eine wegen rechtswidriger Inhalte hinzu, erfahren sie davon.
  */
 class PostReportController extends AbstractController
 {
@@ -34,7 +42,8 @@ class PostReportController extends AbstractController
         private readonly PostUrlGenerator $postUrlGenerator,
         private readonly ModerationMailer $mailer,
         private readonly CaptchaInterface $captcha,
-        #[Target] private readonly RateLimiterFactoryInterface $postReportLimiter
+        #[Target] private readonly RateLimiterFactoryInterface $postReportLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $reportReceiptLimiter,
     ) {
         parent::__construct($managerRegistry);
     }
@@ -84,11 +93,31 @@ class PostReportController extends AbstractController
                 return $this->redirect($postUrl);
             }
 
+            $guestEmail = null === $user ? (string) $report->getReporterEmail() : null;
+
+            if (null !== $guestEmail && $this->reportRepository->hasOpenGuestReportByEmail($post, $guestEmail)) {
+                $this->addFlash('info', 'Zu diesem Beitrag liegt deine Meldung schon vor. Wir melden uns, sobald wir entschieden haben.');
+
+                return $this->redirect($postUrl);
+            }
+
+            $adminsKnow = null !== $report->getReason()
+                && $this->reportRepository->hasOpenReportWithReason($post, $report->getReason());
+
             $em = $this->managerRegistry->getManager();
             $em->persist($report);
             $em->flush();
 
-            $this->mailer->reportReceived($report);
+            if (!$adminsKnow) {
+                $this->mailer->notifyAdmins($report);
+            }
+
+            // Konten haben eine bestaetigte Adresse; die eines Gastes bekommt nur
+            // ein paar Bestaetigungen am Tag, egal wer meldet.
+            if (null === $guestEmail
+                || $this->reportReceiptLimiter->create(EmailNormalizer::limiterKey($guestEmail))->consume()->isAccepted()) {
+                $this->mailer->confirmReceipt($report);
+            }
 
             $this->addFlash('success', 'Danke für deine Meldung. Ein Mensch aus unserem Team schaut sich den Beitrag an.');
 

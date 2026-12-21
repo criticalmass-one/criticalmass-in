@@ -104,6 +104,12 @@ class PostController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function showAction(Post $post): JsonResponse
     {
+        // Zurueckgezogene oder von der Moderation entfernte Beitraege gibt es nicht
+        // mehr — auch nicht unter ihrer ID (F14). Die Liste filtert dasselbe.
+        if (!$post->isPubliclyVisible()) {
+            throw $this->createNotFoundException();
+        }
+
         return $this->createStandardResponse($post, ['groups' => ['post-list']]);
     }
 

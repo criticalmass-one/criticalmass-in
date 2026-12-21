@@ -2,6 +2,7 @@
 
 namespace App\Controller\Ride;
 
+use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Event\RideEstimate\RideEstimateCreatedEvent;
 use App\Event\RideEstimate\RideEstimateDeletedEvent;
@@ -14,6 +15,8 @@ use App\Form\Type\RideEstimateEditType;
 use App\Form\Type\RideEstimateType;
 use App\Repository\RideEstimateRepository;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -67,6 +70,8 @@ class RideEstimateController extends AbstractController
         RideEstimateRepository $rideEstimateRepository,
         EventDispatcherInterface $eventDispatcher,
         ObjectRouterInterface $objectRouter,
+        #[Target] RateLimiterFactoryInterface $rideEstimateGuestLimiter,
+        #[Target] RateLimiterFactoryInterface $rideEstimateGuestRideLimiter,
         ?UserInterface $user = null
     ): Response {
         [$rideEstimate, $isUpdate] = $this->findOrCreateEstimate($rideEstimateRepository, $ride, $this->getUser());
@@ -78,6 +83,30 @@ class RideEstimateController extends AbstractController
         $estimateForm->handleRequest($request);
 
         if ($estimateForm->isSubmitted() && $estimateForm->isValid()) {
+            // Jede Gast-Abgabe ist eine eigene Zeile im Mittelwert der Tour (F12).
+            // Angemeldete Konten haben je Tour nur eine Schaetzung und brauchen das nicht.
+            if (!$this->getUser() instanceof User) {
+                $ip = ClientNetwork::of($request);
+                $hourly = $rideEstimateGuestLimiter->create('ip-' . $ip);
+
+                // Erst nachsehen, ob der Stundeneimer noch etwas hergibt, und nur dann
+                // die Marke der Tour verbrauchen — sonst kostete eine abgelehnte Abgabe
+                // die Tagesmarke, ohne dass etwas gespeichert wurde.
+                if ($hourly->consume(0)->getRemainingTokens() < 1) {
+                    $this->addFlash('danger', 'Von hier aus wurden in der letzten Stunde schon viele Schätzungen abgegeben. Bitte versuche es später noch einmal.');
+
+                    return $this->redirect($objectRouter->generate($ride));
+                }
+
+                if (!$rideEstimateGuestRideLimiter->create(sprintf('ip-%s-ride-%d', $ip, $ride->getId()))->consume()->isAccepted()) {
+                    $this->addFlash('danger', 'Von hier aus wurden für diese Tour heute schon Schätzungen abgegeben. Bitte versuche es morgen noch einmal.');
+
+                    return $this->redirect($objectRouter->generate($ride));
+                }
+
+                $hourly->consume();
+            }
+
             $manager = $this->managerRegistry->getManager();
             $manager->persist($estimateForm->getData());
             $manager->flush();

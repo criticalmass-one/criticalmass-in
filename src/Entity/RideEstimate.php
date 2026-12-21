@@ -13,6 +13,14 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Index(fields: ['dateTime'], name: 'ride_estimate_date_time_index')]
 class RideEstimate
 {
+    /**
+     * Obergrenze einer einzelnen Schaetzung (F12). Die Spalte ist ein smallint
+     * (bis 32767), alles darueber endete als Datenbankfehler mit 500. Keine Critical
+     * Mass in der Datenbank kam auch nur in die Naehe; eine Schaetzung darueber
+     * verschiebt nur den Mittelwert.
+     */
+    public const int MAX_ESTIMATED_PARTICIPANTS = 30000;
+
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
     #[ORM\GeneratedValue(strategy: 'AUTO')]
@@ -43,6 +51,7 @@ class RideEstimate
     protected ?float $longitude = null;
 
     #[Assert\Regex('/^([0-9]{1,6})$/')]
+    #[Assert\Range(min: 0, max: self::MAX_ESTIMATED_PARTICIPANTS, notInRangeMessage: 'Bitte gib eine Teilnehmerzahl zwischen {{ min }} und {{ max }} an.')]
     #[ORM\Column(type: 'smallint', nullable: true)]
     #[Groups(['estimate'])]
     protected ?int $estimatedParticipants = null;

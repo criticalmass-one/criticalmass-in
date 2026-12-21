@@ -21,6 +21,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class SocialNetworkManagementController extends AbstractController
 {
     #[IsGranted('ROLE_USER')]
+    #[IsGranted('edit', 'socialNetworkProfile')]
     #[Route(
         '/socialnetwork/{id}/edit',
         requirements: ['id' => '\d+'],
@@ -31,7 +32,9 @@ class SocialNetworkManagementController extends AbstractController
         Request $request,
         SocialNetworkProfile $socialNetworkProfile,
         ObjectRouterInterface $objectRouter,
-        SocialNetworkHelperInterface $socialNetworkHelper
+        SocialNetworkHelperInterface $socialNetworkHelper,
+        FeedsApiClientInterface $feedsApiClient,
+        LoggerInterface $logger,
     ): Response {
         $form = $this->createForm(
             SocialNetworkProfileEditType::class,
@@ -39,17 +42,25 @@ class SocialNetworkManagementController extends AbstractController
         );
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->editPostAction($request, $form, $objectRouter, $socialNetworkHelper);
+            $before = [$socialNetworkProfile->getIdentifier(), $socialNetworkProfile->getNetwork()];
+
+            return $this->editPostAction($request, $form, $objectRouter, $socialNetworkHelper, $feedsApiClient, $logger, $before);
         }
 
         return $this->editGetAction($request, $form, $objectRouter, $socialNetworkHelper);
     }
 
+    /**
+     * @param array{?string, ?string} $before Kennung und Netzwerk vor dem Absenden
+     */
     protected function editPostAction(
         Request $request,
         FormInterface $form,
         ObjectRouterInterface $objectRouter,
-        SocialNetworkHelperInterface $socialNetworkHelper
+        SocialNetworkHelperInterface $socialNetworkHelper,
+        FeedsApiClientInterface $feedsApiClient,
+        LoggerInterface $logger,
+        array $before,
     ): Response {
         $form->handleRequest($request);
 
@@ -59,6 +70,27 @@ class SocialNetworkManagementController extends AbstractController
 
         /** @var SocialNetworkProfile $socialNetworkProfile */
         $socialNetworkProfile = $form->getData();
+
+        // Die Freigabe fuer feeds gilt einer bestimmten Kennung (F10). Biegt ein
+        // gewoehnliches Konto Kennung oder Netzwerk um, wird das Profil bei feeds
+        // geloest und braucht eine neue Freigabe per migrate-to-feeds --id.
+        $changed = [$socialNetworkProfile->getIdentifier(), $socialNetworkProfile->getNetwork()] !== $before;
+
+        if ($changed && null !== $socialNetworkProfile->getFeedsProfileId() && !$this->isGranted('ROLE_ADMIN')) {
+            try {
+                $feedsApiClient->deleteProfile($socialNetworkProfile->getFeedsProfileId());
+            } catch (\Exception $e) {
+                $logger->error('Failed to delete profile from Feeds API: ' . $e->getMessage());
+            }
+
+            $socialNetworkProfile->setFeedsProfileId(null);
+
+            $logger->info('Social network profile {id} changed to {network} "{identifier}" and awaits approval for feeds again.', [
+                'id' => $socialNetworkProfile->getId(),
+                'network' => $socialNetworkProfile->getNetwork(),
+                'identifier' => $socialNetworkProfile->getIdentifier(),
+            ]);
+        }
 
         $this->managerRegistry->getManager()->persist($socialNetworkProfile);
         $this->managerRegistry->getManager()->flush();
@@ -89,6 +121,7 @@ class SocialNetworkManagementController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
+    #[IsGranted('disable', 'socialNetworkProfile')]
     #[Route(
         '/socialnetwork/{id}/disable',
         requirements: ['id' => '\d+'],

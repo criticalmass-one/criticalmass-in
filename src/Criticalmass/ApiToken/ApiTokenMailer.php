@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\ApiToken;
 
+use App\Criticalmass\Mail\MailText;
 use App\Entity\ApiToken;
 use App\Notifier\ModerationNotification;
 use App\Repository\UserRepository;
@@ -26,16 +27,25 @@ class ApiTokenMailer
     ) {
     }
 
+    /**
+     * Sagt den Admins Bescheid, dass ein Antrag wartet.
+     *
+     * Ohne Text aus dem Antrag (Sicherheitspruefung G17): Name und Zweck schreibt
+     * der Antragsteller, und die Mail ginge unter unserem Namen an jedes
+     * Admin-Konto. Betreff und Text sind fest, alles Weitere steht auf der
+     * Freigabeseite.
+     */
     public function requested(ApiToken $apiToken): void
     {
         $notification = new ModerationNotification(
-            sprintf('API-Token beantragt: %s', $apiToken->getName()),
+            'Neuer Antrag auf ein API-Token',
             'Ein API-Token wartet auf Freigabe',
             [
-                sprintf('Konto: %s', (string) $apiToken->getUser()->getUsername()),
+                sprintf('Konto Nr. %d hat ein API-Token beantragt.', (int) $apiToken->getUser()->getId()),
                 sprintf('Gewünschte Rechte: %s', $this->labels($apiToken->getRequestedScopes())),
+                'Name, Zweck und Konto siehst du auf der Freigabeseite.',
             ],
-            $apiToken->getPurpose(),
+            null,
             'Zur Freigabe',
             $this->urlGenerator->generate('caldera_criticalmass_moderation_api_tokens', [], UrlGeneratorInterface::ABSOLUTE_URL),
             $this->senderAddress,
@@ -49,11 +59,16 @@ class ApiTokenMailer
     public function decided(ApiToken $apiToken): void
     {
         $granted = $apiToken->getGrantedScopes();
+        $paragraphs = [sprintf('Es geht um dein API-Token „%s“.', MailText::excerpt($apiToken->getName(), 100))];
+
+        if ([] !== $granted) {
+            $paragraphs[] = sprintf('Freigegebene Rechte: %s', $this->labels($granted));
+        }
 
         $this->send(new ModerationNotification(
-            sprintf('Dein API-Token „%s“', $apiToken->getName()),
+            'Dein Antrag auf ein API-Token',
             [] === $granted ? 'Dein API-Token wurde nicht freigegeben' : 'Dein API-Token wurde freigegeben',
-            [] === $granted ? [] : [sprintf('Freigegebene Rechte: %s', $this->labels($granted))],
+            $paragraphs,
             null,
             'Zu deinen API-Tokens',
             $this->urlGenerator->generate('criticalmass_user_profile_api_token_list', [], UrlGeneratorInterface::ABSOLUTE_URL),
