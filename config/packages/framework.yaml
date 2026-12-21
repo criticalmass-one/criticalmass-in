@@ -27,6 +27,12 @@ framework:
             # auf criticalmass.in fragt dort nach einer Stadt; ohne Gedaechtnis
             # fragt derselbe Unsinn jedes Mal neu nach. Eine Woche ist
             # reichlich: Staedte ziehen nicht um.
+            # Verbrauchte Anmeldelinks (security.yaml, login_link.max_uses). Muss
+            # allen PHP-Prozessen gemeinsam sein; die Einträge verfallen mit dem Link.
+            cache.login_link:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 600
+
             cache.nominatim:
                 adapter: cache.adapter.filesystem
                 default_lifetime: 604800

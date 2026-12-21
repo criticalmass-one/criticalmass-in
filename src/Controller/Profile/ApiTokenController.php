@@ -30,6 +30,8 @@ class ApiTokenController extends AbstractController
     private const int LOG_PER_PAGE = 50;
     private const string SESSION_KEY = 'api_token_plain';
 
+    // Hier entstehen Tokens (dauerhafter API-Zugang): nur mit frischer Anmeldung.
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[Route('/profile/api-tokens', name: 'criticalmass_user_profile_api_token_list', methods: ['GET', 'POST'], priority: 180)]
     public function listAction(
         Request $request,

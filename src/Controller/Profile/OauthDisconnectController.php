@@ -5,6 +5,7 @@ namespace App\Controller\Profile;
 use App\Controller\AbstractController;
 use App\Entity\User;
 use App\Repository\WebauthnCredentialRepository;
+use App\Security\Session\OtherDevicesSignOut;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -15,8 +16,11 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 /**
  * Trennt ein Konto von Facebook oder Strava. Nur wer danach noch hineinkommt
  * (Anmeldelink an eine echte Adresse oder ein Passkey), darf trennen.
+ *
+ * Aendert die Anmeldewege, deshalb nur mit frischer Anmeldung. Danach enden die
+ * Sitzungen anderer Geraete, etwa solche, die ueber das getrennte Konto liefen.
  */
-#[IsGranted('ROLE_USER')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
 class OauthDisconnectController extends AbstractController
 {
     private const array NAMES = ['facebook' => 'Facebook', 'strava' => 'Strava'];
@@ -34,6 +38,7 @@ class OauthDisconnectController extends AbstractController
         #[CurrentUser] User $user,
         WebauthnCredentialRepository $credentialRepository,
         EntityManagerInterface $entityManager,
+        OtherDevicesSignOut $otherDevicesSignOut,
     ): Response {
         if (!$this->isCsrfTokenValid('oauth_disconnect_'.$service, $request->request->getString('_token'))) {
             throw $this->createAccessDeniedException();
@@ -52,6 +57,7 @@ class OauthDisconnectController extends AbstractController
         }
 
         $entityManager->flush();
+        $otherDevicesSignOut->signOut($user, $request);
 
         $this->addFlash('success', sprintf('Die Verbindung zu %s ist getrennt.', self::NAMES[$service]));
 

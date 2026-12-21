@@ -6,6 +6,7 @@ use App\Controller\AbstractController;
 use App\Entity\User;
 use App\Entity\WebauthnCredential;
 use App\Repository\WebauthnCredentialRepository;
+use App\Security\Session\OtherDevicesSignOut;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,7 +23,11 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  */
 class PasskeyController extends AbstractController
 {
-    #[IsGranted('ROLE_USER')]
+    /**
+     * Von hier aus wird ein Passkey angelegt (dauerhafter Zugang). Wie
+     * /passkey/register (security.yaml) nur mit frischer Anmeldung.
+     */
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[Route(
         '/profile/passkeys',
         name: 'criticalmass_user_profile_passkey_list',
@@ -85,7 +90,9 @@ class PasskeyController extends AbstractController
     public function deleteAction(
         Request $request,
         WebauthnCredentialRepository $credentialRepository,
-        WebauthnCredential $credential
+        OtherDevicesSignOut $otherDevicesSignOut,
+        WebauthnCredential $credential,
+        ?UserInterface $user = null
     ): Response {
         if (!$this->isCsrfTokenValid('passkey-delete-' . $credential->getId(), (string) $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
@@ -94,6 +101,9 @@ class PasskeyController extends AbstractController
         $name = $credential->getName();
 
         $credentialRepository->remove($credential);
+
+        // Wer mit dem geloeschten Passkey angemeldet war, ist es danach nicht mehr.
+        $otherDevicesSignOut->signOut($this->requireUser($user), $request);
 
         $this->addFlash('success', sprintf('Der Passkey %s wurde gelöscht.', $name));
 

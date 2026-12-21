@@ -7,6 +7,7 @@ use App\Criticalmass\EmailChange\EmailChanger;
 use App\Entity\User;
 use App\Form\Type\ConfirmEmailType;
 use App\Form\Type\UserEmailType;
+use App\Security\Session\OtherDevicesSignOut;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\Request;
@@ -16,7 +17,11 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
-#[IsGranted('ROLE_USER')]
+/**
+ * Die Adresse ist der Zugang zum Konto (Anmeldelink). Aendern nur mit frischer
+ * Anmeldung, ein Remember-me-Cookie allein genuegt nicht.
+ */
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
 class EmailChangeController extends AbstractController
 {
     #[Route('/profile/email', name: 'criticalmass_user_usermanagement_editemail', methods: ['GET', 'POST'], priority: 180)]
@@ -60,6 +65,7 @@ class EmailChangeController extends AbstractController
         Request $request,
         #[CurrentUser] User $user,
         EmailChanger $emailChanger,
+        OtherDevicesSignOut $otherDevicesSignOut,
         string $token,
     ): Response {
         $pending = $emailChanger->find($user, $token);
@@ -68,7 +74,8 @@ class EmailChangeController extends AbstractController
         $form->handleRequest($request);
 
         if (null !== $pending && $form->isSubmitted() && $form->isValid() && $emailChanger->confirm($user, $token)) {
-            $request->getSession()->migrate(true);
+            // Alte Remember-me-Cookies und Sitzungen anderer Geraete enden.
+            $otherDevicesSignOut->signOut($user, $request);
             $this->addFlash('success', sprintf('Deine neue E-Mail-Adresse ist %s.', $pending->newEmail));
 
             return $this->redirectToRoute('criticalmass_user_usermanagement');

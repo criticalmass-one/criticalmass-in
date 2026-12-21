@@ -31,7 +31,7 @@ class LoginThrottlingTest extends WebTestCase
         $query = ['user' => $email, 'expires' => time() + 600, 'hash' => 'geraten'];
 
         for ($attempt = 1; $attempt <= 5; ++$attempt) {
-            $client->request('GET', '/login_check', $query);
+            $client->request('POST', '/login_check', $query);
 
             self::assertTrue($client->getResponse()->isRedirection());
             self::assertNotInstanceOf(
@@ -41,7 +41,7 @@ class LoginThrottlingTest extends WebTestCase
             );
         }
 
-        $client->request('GET', '/login_check', $query);
+        $client->request('POST', '/login_check', $query);
 
         self::assertTrue($client->getResponse()->isRedirection());
         self::assertInstanceOf(TooManyLoginAttemptsAuthenticationException::class, $this->lastError($client));

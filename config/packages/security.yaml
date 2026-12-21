@@ -43,11 +43,25 @@ security:
             login_link:
                 check_route: login_check
                 signature_properties: [ 'email' ]
+                # Der Link aus der Mail öffnet nur eine Bestätigungsseite (GET); erst
+                # deren Formular meldet an (POST, mit CSRF-Token, siehe
+                # LoginLinkCsrfSubscriber). So verbrauchen Linkprüfer der Mailanbieter
+                # den Link nicht, und eine fremde Seite kann niemanden per Link in ein
+                # anderes Konto schieben.
+                check_post_only: true
+                # Zehn Minuten, genau einmal einlösbar. Verbrauchte Links merkt sich
+                # der Pool cache.login_link (framework.yaml).
+                lifetime: 600
+                max_uses: 1
+                used_link_cache: cache.login_link
             remember_me:
                 secret: '%kernel.secret%'
-                # Konten haben kein Passwort (Login per Magic Link oder OAuth), daher
-                # signiert das Cookie wie der login_link über die E-Mail-Adresse.
-                signature_properties: [ 'email' ]
+                # Konten haben kein Passwort (Login per Magic Link oder OAuth). Das
+                # Cookie hängt an der E-Mail-Adresse und am Sicherheitsstempel des
+                # Kontos (User::getRememberMeFingerprint()): Mailwechsel, gelöschter
+                # Passkey oder „Auf anderen Geräten abmelden“ machen alte Cookies
+                # ungültig.
+                signature_properties: [ 'rememberMeFingerprint' ]
                 lifetime: 31536000 # ein Jahr
                 secure: auto
                 samesite: lax
@@ -80,8 +94,12 @@ security:
             provider: users
             pattern: .*
             context: user
+            # Abmelden nur per POST-Formular mit CSRF-Token (Menü), damit keine
+            # fremde Seite per Link abmelden kann. Die Route nimmt nur POST an.
             logout:
+                path: logout
                 invalidate_session: true
+                enable_csrf: true
             oauth:
                 resource_owners:
                     facebook: '/login/check-facebook'
@@ -121,7 +139,9 @@ security:
         # Authenticator auf ein fremdes Konto legen. Zweite Absicherung ist der
         # CurrentUserEntityGuesser in webauthn.yaml, der den Kontobezug aus der Sitzung
         # nimmt statt aus dem Request-Body.
-        - { path: ^/passkey/register, role: ROLE_USER }
+        # Verlangt eine frische Anmeldung, ein Remember-me-Cookie allein genügt nicht:
+        # ein angehängter Passkey wäre ein dauerhafter Zugang.
+        - { path: ^/passkey/register, role: IS_AUTHENTICATED_FULLY }
 
         # OAuth2 / MCP
         - { path: '^/\.well-known/oauth', role: PUBLIC_ACCESS }

@@ -106,9 +106,9 @@ class LoginController extends AbstractController
     }
 
     /**
-     * Der Magic Link wird per GET aufgerufen, es gibt also kein Formularfeld mehr, aus
-     * dem die Firewall den Wunsch ablesen könnte. Der Parameter reist deshalb in der
-     * Query des Links mit; consumeLoginLink() wertet nur user, expires und hash aus.
+     * Der Wunsch, angemeldet zu bleiben, reist in der Query des Links mit; die
+     * Bestätigungsseite (check()) gibt ihn als Formularfeld an die Firewall weiter.
+     * consumeLoginLink() wertet nur user, expires und hash aus.
      */
     private function rememberLogin(LoginLinkDetails $loginLinkDetails): LoginLinkDetails
     {
@@ -118,13 +118,59 @@ class LoginController extends AbstractController
         return new LoginLinkDetails($url, $loginLinkDetails->getExpiresAt());
     }
 
-    #[Route('/login_check', name: 'login_check', priority: 200)]
-    public function check(): never
+    /**
+     * Der Link aus der Mail landet hier (GET) und meldet noch nicht an. Linkprüfer
+     * der Mailanbieter rufen ihn sonst vorab auf und verbrauchen ihn, und ein
+     * untergeschobener Link würde ohne Zutun in ein fremdes Konto führen. Erst das
+     * Formular (POST mit CSRF-Token) löst den Link ein; das übernimmt die Firewall
+     * (login_link.check_post_only), dieser Code läuft dann nicht.
+     */
+    #[Route('/login_check', name: 'login_check', methods: ['GET', 'POST'], priority: 200)]
+    public function check(Request $request): Response
     {
-        throw new \LogicException('This code should never be reached');
+        // Alles aus dem Link reist mit, auch zusaetzlich signierte Parameter
+        // (hash_parameters); nur der Remember-me-Wunsch wird eigens behandelt.
+        $fields = array_filter(
+            $request->query->all(),
+            static fn (mixed $value, string|int $name): bool => \is_string($value) && '_remember_me' !== $name,
+            \ARRAY_FILTER_USE_BOTH,
+        );
+
+        if (!isset($fields['user'], $fields['expires'], $fields['hash'])) {
+            return $this->redirectToRoute('login');
+        }
+
+        $response = $this->render('security/login_link_confirm.html.twig', [
+            'fields' => $fields,
+            'email' => $fields['user'],
+            'remember_me' => $request->query->getBoolean('_remember_me'),
+        ]);
+
+        // Der Link steckt in Adresse und Formular: nicht zwischenspeichern.
+        $response->headers->set('Cache-Control', 'no-store, private');
+
+        return $response;
     }
 
-    #[Route('/logout', name: 'logout', priority: 200)]
+    /**
+     * Wer /logout als Link aufruft (Lesezeichen, alte Templates), bekommt den
+     * Abmeldeknopf statt einer Abmeldung. Abgemeldet wird nur per POST (logout()).
+     */
+    #[Route('/logout', name: 'logout_confirm', methods: ['GET'], priority: 200)]
+    public function logoutConfirm(): Response
+    {
+        if (null === $this->getUser()) {
+            return $this->redirectToRoute('login');
+        }
+
+        return $this->render('security/logout_confirm.html.twig');
+    }
+
+    /**
+     * Nur POST mit CSRF-Token (security.yaml, logout.enable_csrf). Das Formular steht
+     * im Benutzermenü (Template/Menu/bootstrap5.html.twig).
+     */
+    #[Route('/logout', name: 'logout', methods: ['POST'], priority: 200)]
     public function logout(): never
     {
         throw new \LogicException('This code should never be reached');

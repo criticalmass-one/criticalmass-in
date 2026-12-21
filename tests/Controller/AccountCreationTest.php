@@ -56,7 +56,7 @@ final class AccountCreationTest extends AbstractControllerTestCase
 
     public function testOpeningTheLinkCreatesAnEnabledAccountAndSignsIn(): void
     {
-        $this->client->request('GET', $this->requestLink($this->email));
+        $this->consumeLoginLink($this->client, $this->requestLink($this->email));
 
         self::assertResponseRedirects();
         $accounts = $this->accounts($this->email);
@@ -73,8 +73,9 @@ final class AccountCreationTest extends AbstractControllerTestCase
     {
         $link = $this->requestLink($this->email);
 
-        $this->client->request('GET', $link);
-        $this->client->request('GET', $link);
+        $this->consumeLoginLink($this->client, $link);
+        $this->client->getCookieJar()->clear();
+        $this->consumeLoginLink($this->client, $link);
 
         self::assertCount(1, $this->accounts($this->email));
     }
@@ -85,7 +86,7 @@ final class AccountCreationTest extends AbstractControllerTestCase
         $link = str_replace($this->email, $other, $this->requestLink($this->email), $replaced);
         self::assertSame(1, $replaced, 'der Link traegt die Adresse');
 
-        $this->client->request('GET', $link);
+        $this->consumeLoginLink($this->client, $link);
 
         self::assertCount(0, $this->accounts($other));
         self::assertCount(0, $this->accounts($this->email));
@@ -98,7 +99,7 @@ final class AccountCreationTest extends AbstractControllerTestCase
         $handler = self::getContainer()->get('security.authenticator.login_link_handler.main');
         $link = $handler->createLoginLink(User::forEmail($this->email), null, -60)->getUrl();
 
-        $this->client->request('GET', $link);
+        $this->consumeLoginLink($this->client, $link);
 
         self::assertCount(0, $this->accounts($this->email));
     }
@@ -109,7 +110,7 @@ final class AccountCreationTest extends AbstractControllerTestCase
         $em->persist(User::forEmail($this->email));
         $em->flush();
 
-        $this->client->request('GET', $this->requestLink($this->email));
+        $this->consumeLoginLink($this->client, $this->requestLink($this->email));
 
         $accounts = $this->accounts($this->email);
         self::assertCount(1, $accounts);
