@@ -21,6 +21,7 @@ class PhotoBackupExposureTest extends AbstractApiControllerTestCase
 
     private Photo $pastPhoto;
     private ?Photo $currentPhoto = null;
+    private ?Ride $createdRide = null;
     private string $backupName;
     private ?string $previousBackupName;
 
@@ -56,6 +57,15 @@ class PhotoBackupExposureTest extends AbstractApiControllerTestCase
         }
 
         $this->entityManager->flush();
+
+        if ($this->createdRide) {
+            $ride = $this->entityManager->find(Ride::class, $this->createdRide->getId());
+
+            if ($ride) {
+                $this->entityManager->remove($ride);
+                $this->entityManager->flush();
+            }
+        }
 
         parent::tearDown();
     }
@@ -95,7 +105,35 @@ class PhotoBackupExposureTest extends AbstractApiControllerTestCase
     #[TestDox('GET /api/ride?extended=true gibt die Sicherung der Tourfotos nicht aus')]
     public function testExtendedRideList(): void
     {
-        $this->request('/api/ride?citySlug=hamburg&extended=true&size=100');
+        $ride = $this->pastPhoto->getRide();
+        self::assertInstanceOf(Ride::class, $ride);
+        $date = $ride->getDateTime();
+
+        $this->request(sprintf(
+            '/api/ride?citySlug=hamburg&extended=true&size=100&year=%s&month=%s&day=%s',
+            $date->format('Y'),
+            $date->format('n'),
+            $date->format('j'),
+        ));
+
+        $rides = array_values(array_filter($this->json(), static fn (mixed $item): bool => is_array($item) && ($item['id'] ?? null) === $ride->getId()));
+        self::assertCount(1, $rides, 'Die Tour des Fotos muss in der Liste stehen');
+
+        // Die Gruppe extended-ride-list gibt je Foto nur den Ort aus, keine
+        // ID. Geprueft wird deshalb, dass die Fotos der Tour (darunter das mit
+        // Sicherung) ausgegeben werden und keines interne Felder traegt.
+        $photos = $rides[0]['photos'] ?? null;
+        self::assertIsArray($photos);
+        self::assertCount(count($ride->getVisiblePhotos()), $photos);
+        self::assertContains($this->pastPhoto, $ride->getVisiblePhotos());
+
+        foreach ($photos as $item) {
+            self::assertIsArray($item);
+
+            foreach (self::INTERNAL_PHOTO_KEYS as $key) {
+                self::assertArrayNotHasKey($key, $item);
+            }
+        }
     }
 
     /**
@@ -113,7 +151,17 @@ class PhotoBackupExposureTest extends AbstractApiControllerTestCase
         $ride = $rideRepository->findCurrentRideForCity($city);
 
         if (!$ride) {
-            self::markTestSkipped('Die Fixtures haben keine aktuelle Hamburger Tour.');
+            // Nicht ueberspringen: Ohne aktuelle Tour in den Fixtures fiele
+            // der einzige Weg ohne Gruppen sonst still aus der Pruefung.
+            $ride = new Ride();
+            $ride->setCity($city);
+            $ride->setTitle('F2 aktuelle Tour');
+            $ride->setDateTime(new \DateTime('+1 day', new \DateTimeZone('UTC')));
+            $this->entityManager->persist($ride);
+            $this->entityManager->flush();
+            $this->createdRide = $ride;
+
+            self::assertSame($ride->getId(), $rideRepository->findCurrentRideForCity($city)?->getId());
         }
 
         $user = $this->entityManager->getRepository(User::class)->findOneBy([]);
@@ -124,6 +172,7 @@ class PhotoBackupExposureTest extends AbstractApiControllerTestCase
         $photo->setUser($user);
         $photo->setImageName(sprintf('f2-current-%s.jpg', bin2hex(random_bytes(6))));
         $photo->setBackupName($this->backupName);
+        $ride->addPhoto($photo);
         $this->entityManager->persist($photo);
         $this->entityManager->flush();
         $this->currentPhoto = $photo;

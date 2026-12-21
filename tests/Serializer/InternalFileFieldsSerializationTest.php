@@ -27,6 +27,10 @@ class InternalFileFieldsSerializationTest extends TestCase
     ];
 
     /**
+     * Nur 'ohne Gruppen' war vor dem Fix rot: Die Sicherungsfelder trugen keine
+     * Gruppe und fehlten in gruppierten Kontexten schon immer. Die uebrigen
+     * Faelle sichern gegen eine kuenftige Gruppe an diesen Feldern ab.
+     *
      * @return array<string, array{array<string, mixed>}>
      */
     public static function contextProvider(): array
