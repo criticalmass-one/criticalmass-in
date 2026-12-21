@@ -153,7 +153,7 @@ final class FitReader
         $end = min($headerSize + $dataSize, $length);
         $position = $headerSize;
 
-        /** @var array<int, array{bigEndian: bool, global: int, fields: list<array{0: int, 1: int, 2: int}>, size: int, timestamp: array{0: int, 1: int, 2: int}|null}> $definitions */
+        /** @var array<int, array{bigEndian: bool, global: int, fields: array<int, array{0: int, 1: int, 2: int}>, size: int, timestamp: array{0: int, 1: int, 2: int}|null}> $definitions */
         $definitions = [];
         /** @var array<string, array<int, float|int>> $records */
         $records = [];
@@ -199,17 +199,20 @@ final class FitReader
                     break;
                 }
 
-                $fields = [];
+                // Nur die gelesenen Felder werden mit ihrem Versatz gemerkt, höchstens eines je
+                // Feldnummer. Eine Definition darf 255 Felder der Größe 0 erklären; ihre
+                // Datennachrichten sind dann ein Byte lang. Liefe jede davon über alle erklärten
+                // Felder, kostete eine 1-KB-Datei Sekunden.
+                /** @var array<int, array{0: int, 1: int, 2: int}> $readFields */
+                $readFields = [];
                 $messageSize = 0;
-                $timestampField = null;
 
                 for ($i = 0; $i < $fieldCount; ++$i) {
                     $fieldNumber = ord($content[$position]);
                     $fieldSize = ord($content[$position + 1]);
-                    $fields[] = [$fieldNumber, $fieldSize, ord($content[$position + 2])];
 
-                    if (self::FIELD_TIMESTAMP === $fieldNumber) {
-                        $timestampField = [$messageSize, $fieldSize, ord($content[$position + 2])];
+                    if (self::FIELD_TIMESTAMP === $fieldNumber || isset(self::RECORD_FIELDS[$fieldNumber]) || self::SESSION_FIELD_SPORT === $fieldNumber) {
+                        $readFields[$fieldNumber] = [$messageSize, $fieldSize, ord($content[$position + 2])];
                     }
 
                     $messageSize += $fieldSize;
@@ -235,6 +238,22 @@ final class FitReader
                     }
                 }
 
+                $timestampField = $readFields[self::FIELD_TIMESTAMP] ?? null;
+
+                if (self::MESG_RECORD === $global) {
+                    $fields = [];
+
+                    foreach ($readFields as $fieldNumber => $field) {
+                        if (isset(self::RECORD_FIELDS[$fieldNumber])) {
+                            $fields[$fieldNumber] = $field;
+                        }
+                    }
+                } elseif (self::MESG_SESSION === $global && isset($readFields[self::SESSION_FIELD_SPORT])) {
+                    $fields = [self::SESSION_FIELD_SPORT => $readFields[self::SESSION_FIELD_SPORT]];
+                } else {
+                    $fields = [];
+                }
+
                 $definitions[$localType] = ['bigEndian' => $bigEndian, 'global' => $global, 'fields' => $fields, 'size' => $messageSize, 'timestamp' => $timestampField];
 
                 continue;
@@ -257,25 +276,24 @@ final class FitReader
 
                 $values = [];
                 $timestamp = null;
-                $fieldPosition = $position;
 
-                foreach ($definition['fields'] as [$number, $fieldSize, $baseType]) {
-                    if (self::FIELD_TIMESTAMP === $number) {
-                        $raw = self::decode($content, $fieldPosition, $fieldSize, $baseType, $definition['bigEndian']);
+                if (null !== $definition['timestamp']) {
+                    [$fieldOffset, $fieldSize, $baseType] = $definition['timestamp'];
+                    $raw = self::decode($content, $position + $fieldOffset, $fieldSize, $baseType, $definition['bigEndian']);
 
-                        if (null !== $raw) {
-                            $timestamp = $raw + self::FIT_EPOCH_OFFSET;
-                        }
-                    } elseif (isset(self::RECORD_FIELDS[$number])) {
-                        $raw = self::decode($content, $fieldPosition, $fieldSize, $baseType, $definition['bigEndian']);
-
-                        if (null !== $raw) {
-                            [$name, $scale, $offset] = self::RECORD_FIELDS[$number];
-                            $values[$name] = 1 === $scale && 0 === $offset ? $raw : $raw / $scale - $offset;
-                        }
+                    if (null !== $raw) {
+                        $timestamp = $raw + self::FIT_EPOCH_OFFSET;
                     }
+                }
 
-                    $fieldPosition += $fieldSize;
+                // Höchstens die zehn bekannten Record-Felder, gleich wie viele die Definition erklärt.
+                foreach ($definition['fields'] as $number => [$fieldOffset, $fieldSize, $baseType]) {
+                    $raw = self::decode($content, $position + $fieldOffset, $fieldSize, $baseType, $definition['bigEndian']);
+
+                    if (null !== $raw) {
+                        [$name, $scale, $offset] = self::RECORD_FIELDS[$number];
+                        $values[$name] = 1 === $scale && 0 === $offset ? $raw : $raw / $scale - $offset;
+                    }
                 }
 
                 if (null !== $compressedOffset && null !== $lastTimestamp) {
@@ -304,19 +322,13 @@ final class FitReader
 
                     $records[$name][$timestamp] = $value;
                 }
-            } elseif (self::MESG_SESSION === $definition['global'] && null === $sport) {
-                $fieldPosition = $position;
+            } elseif (self::MESG_SESSION === $definition['global'] && null === $sport && isset($definition['fields'][self::SESSION_FIELD_SPORT])) {
+                // Ein einziges Feld je Session-Nachricht, nicht alle erklärten.
+                [$fieldOffset, $fieldSize, $baseType] = $definition['fields'][self::SESSION_FIELD_SPORT];
+                $raw = self::decode($content, $position + $fieldOffset, $fieldSize, $baseType, $definition['bigEndian']);
 
-                foreach ($definition['fields'] as [$number, $fieldSize, $baseType]) {
-                    if (self::SESSION_FIELD_SPORT === $number) {
-                        $raw = self::decode($content, $fieldPosition, $fieldSize, $baseType, $definition['bigEndian']);
-
-                        if (null !== $raw) {
-                            $sport = self::SPORTS[$raw] ?? 'unknown';
-                        }
-                    }
-
-                    $fieldPosition += $fieldSize;
+                if (null !== $raw) {
+                    $sport = self::SPORTS[$raw] ?? 'unknown';
                 }
             } elseif (null !== $definition['timestamp']) {
                 // Andere Nachrichten mit Zeitstempel (Events, Laps) setzen die Basis für verkürzte Zeitstempel.

@@ -103,6 +103,63 @@ class FitReaderTest extends TestCase
         self::assertLessThan(1.0, microtime(true) - $start);
     }
 
+    /**
+     * Review zu G1: Eine Definition mit 255 Feldern der Größe 0 machte jede Datennachricht
+     * ein Byte lang, aber 255 Schleifendurchläufe teuer. Eine Million Session-Nachrichten
+     * (ohne Sportart, also ohne frühes Ende) kosteten so rund 6 s — aus einer 1-KB-Datei.
+     */
+    public function testSessionMessagesWithManyZeroSizeFieldsAreCheap(): void
+    {
+        $content = FitFileBuilder::zeroSizeFields(18, FitReader::MAX_MESSAGES - 1);
+        self::assertLessThan(2_000, strlen((string) gzencode($content, 9)));
+
+        $start = microtime(true);
+        $activity = (new FitReader())->read($content);
+
+        self::assertLessThan(1.0, microtime(true) - $start);
+        self::assertNull($activity->sport);
+        self::assertSame([], $activity->records);
+    }
+
+    public function testRecordsWithManyZeroSizeFieldsAreCheap(): void
+    {
+        $content = FitFileBuilder::zeroSizeFields(20, TrackFileLimits::MAX_POINTS);
+
+        $start = microtime(true);
+        $activity = (new FitReader())->read($content);
+
+        self::assertLessThan(0.5, microtime(true) - $start);
+        self::assertSame([], $activity->records);
+    }
+
+    public function testSportIsFoundBehindManyOtherSessionFields(): void
+    {
+        $fields = array_fill(0, 254, [2, 0, 0x84]);
+        $fields[] = [5, 1, 0x00];
+
+        $content = (new FitFileBuilder())
+            ->definition(2, 18, $fields)
+            ->data(2, chr(2))
+            ->build();
+
+        self::assertSame('Cycling', (new FitReader())->read($content)->sport);
+    }
+
+    public function testRecordFieldsAreReadWhateverTheirPositionInTheDefinition(): void
+    {
+        // Unbekannte Felder vor, zwischen und nach den gelesenen verschieben deren Versatz.
+        $content = (new FitFileBuilder())
+            ->definition(0, 20, [[100, 3, 0x0D], [253, 4, 0x86], [101, 0, 0x02], [3, 1, 0x02], [102, 2, 0x84], [7, 2, 0x84], [103, 1, 0x02]])
+            ->data(0, "\x01\x02\x03" . pack('V', 1_000_000_000) . chr(130) . "\xFF\xFF" . pack('v', 250) . "\x09")
+            ->build();
+
+        $records = (new FitReader())->read($content)->records;
+        $timestamp = 1_000_000_000 + FitFileBuilder::FIT_EPOCH_OFFSET;
+
+        self::assertSame([$timestamp => 130], $records['heart_rate']);
+        self::assertSame([$timestamp => 250], $records['power']);
+    }
+
     public function testFileAboveTheSizeLimitIsRejectedBeforeReading(): void
     {
         $path = FitFileBuilder::write(str_repeat("\x00", TrackFileLimits::maxContentBytes('fit') + 1));

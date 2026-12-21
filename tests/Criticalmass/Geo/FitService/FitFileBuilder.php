@@ -72,6 +72,20 @@ final class FitFileBuilder
     }
 
     /**
+     * Die Datei aus dem Review zu G1: eine Definition mit 255 Feldern der Größe 0, danach
+     * $messages Datennachrichten zu je einem Byte. Gezippt etwa 1 KB.
+     *
+     * @param int $fieldNumber Nummer der 255 Felder — 2 ist bei Records die Höhe, bei Sessions unbekannt
+     */
+    public static function zeroSizeFields(int $globalMessage, int $messages, int $fieldNumber = 2): string
+    {
+        return (new self())
+            ->definition(0, $globalMessage, array_fill(0, 255, [$fieldNumber, 0, 0x84]))
+            ->raw(str_repeat("\x00", $messages))
+            ->build();
+    }
+
+    /**
      * Records mit Zeit und Lage, eine Sekunde und gut 100 m auseinander.
      */
     public static function positionRecords(int $records, int $startUnix = 1717268400): string
