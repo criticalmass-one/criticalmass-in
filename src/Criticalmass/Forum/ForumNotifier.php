@@ -11,8 +11,10 @@ use App\Repository\ForumSubscriptionRepository;
 use App\Repository\PostRepository;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Notifier\NotifierInterface;
 use Symfony\Component\Notifier\Recipient\Recipient;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
@@ -27,6 +29,12 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * - Wer über mehrere Ebenen zugleich abonniert hat, bekommt trotzdem nur eine.
  * - Wer den Beitrag selbst geschrieben hat, bekommt keine.
  * - Wer den Hauptschalter im Konto ausgeschaltet hat, bekommt keine.
+ *
+ * Und zwei, wann ueberhaupt Mails rausgehen:
+ * - Nie fuer zurueckgezogene Themen oder Beitraege.
+ * - Je Verfasser hoechstens so oft, wie der Ratenbegrenzer forum_notification
+ *   erlaubt. Darueber hinaus wird der Beitrag gespeichert, aber niemand per
+ *   Mail darauf hingewiesen (Sicherheitspruefung F26/G9).
  */
 class ForumNotifier
 {
@@ -37,7 +45,8 @@ class ForumNotifier
         private readonly ObjectRouterInterface $objectRouter,
         private readonly UrlGeneratorInterface $urlGenerator,
         private readonly LoggerInterface $logger,
-        #[Autowire('%notification.mail.sender_address%')] private readonly string $senderAddress
+        #[Autowire('%notification.mail.sender_address%')] private readonly string $senderAddress,
+        #[Target] private readonly RateLimiterFactoryInterface $forumNotificationLimiter,
     ) {
     }
 
@@ -45,7 +54,24 @@ class ForumNotifier
     {
         $thread = $post->getThread();
 
-        if (null === $thread) {
+        if (null === $thread || !$thread->getEnabled() || !$post->getEnabled()) {
+            return;
+        }
+
+        $recipients = $this->recipients($post);
+
+        if ([] === $recipients) {
+            return;
+        }
+
+        $authorKey = null !== $post->getUser()?->getId() ? 'user-' . $post->getUser()->getId() : 'anonymous';
+
+        if (!$this->forumNotificationLimiter->create($authorKey)->consume()->isAccepted()) {
+            $this->logger->warning('Forums-Benachrichtigung gedrosselt', [
+                'user' => $post->getUser()?->getId(),
+                'post' => $post->getId(),
+            ]);
+
             return;
         }
 
@@ -57,7 +83,7 @@ class ForumNotifier
             $this->senderAddress
         );
 
-        foreach ($this->recipients($post) as $user) {
+        foreach ($recipients as $user) {
             try {
                 $this->notifier->send($notification, new Recipient((string) $user->getEmail()));
             } catch (\Throwable $exception) {

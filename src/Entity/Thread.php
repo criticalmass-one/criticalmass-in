@@ -28,6 +28,7 @@ class Thread implements RouteableInterface, PostableInterface
     protected ?City $city = null;
 
     #[Assert\NotBlank]
+    #[Assert\Length(max: 200)]
     #[ORM\Column(type: 'text', nullable: true)]
     protected ?string $title = null;
 
