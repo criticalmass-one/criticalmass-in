@@ -52,4 +52,46 @@ final class EmailChangerTest extends TestCase
         self::assertSame(['alt@example.com'], $revoked);
         self::assertSame('neu@example.com', $user->getEmail());
     }
+
+    /**
+     * Konten ohne Adresse tragen OAuth2-Tokens auf ihre Ersatzkennung. Auch die
+     * werden widerrufen — und nur die: Eine leere Kennung haette alle Tokens ohne
+     * Nutzer (Client-Credentials) getroffen.
+     */
+    public function testAccountWithoutAddressRevokesTokensOfItsOwnIdentifier(): void
+    {
+        $user = (new User())->setWebauthnUserHandle('11111111-2222-4333-8444-555555555555');
+        (new \ReflectionProperty(User::class, 'id'))->setValue($user, 43);
+
+        $token = null;
+        $mailer = $this->createMock(EmailChangeMailer::class);
+        $mailer->method('sendConfirmation')->willReturnCallback(
+            static function (string $email, string $generated) use (&$token): void {
+                $token = $generated;
+            },
+        );
+        $mailer->expects(self::never())->method('sendChanged');
+
+        $revoked = [];
+        $revoker = $this->createMock(CredentialsRevokerInterface::class);
+        $revoker->expects(self::once())->method('revokeCredentialsForUser')->willReturnCallback(
+            static function (UserInterface $user) use (&$revoked): void {
+                $revoked[] = $user->getUserIdentifier();
+            },
+        );
+
+        $changer = new EmailChanger(
+            new ArrayAdapter(),
+            $this->createStub(UserRepository::class),
+            $this->createStub(EntityManagerInterface::class),
+            $mailer,
+            $revoker,
+        );
+
+        $changer->request($user, 'neu@example.com');
+        self::assertTrue($changer->confirm($user, (string) $token));
+
+        self::assertSame(['account:11111111-2222-4333-8444-555555555555'], $revoked);
+        self::assertSame('neu@example.com', $user->getUserIdentifier());
+    }
 }

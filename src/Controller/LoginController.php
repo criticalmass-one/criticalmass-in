@@ -67,7 +67,15 @@ class LoginController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             $data = $form->getData();
-            $email = $data['email'];
+            $email = (string) $data['email'];
+
+            // Anmeldelinks gibt es nur fuer Adressen, nie fuer die Ersatzkennung
+            // eines Kontos ohne Adresse (User::getUserIdentifier()).
+            if (!str_contains($email, '@')) {
+                $this->addFlash('error', 'Bitte gib eine gültige E-Mail-Adresse an.');
+
+                return $this->redirectToRoute('login');
+            }
 
             // Pro-E-Mail-Drosselung gegen Magic-Link-Spam/Mailbomb auf fremde Adressen.
             if (false === $loginEmailLimiter->create($email)->consume()->isAccepted()) {
