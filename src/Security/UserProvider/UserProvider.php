@@ -178,28 +178,17 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
 
         $user->setEnabled(true);
 
-        $email = $response->getEmail();
-
-        // Die Adresse ist die Kennung der Anmeldung und darf nur ein Konto bezeichnen.
-        if ($email && !$this->isEmailTaken($email)) {
-            $user->setEmail($email);
-        }
+        // Die Adresse des Anbieters wird bewusst nicht uebernommen (Fund F37).
+        // Sie ist die Kennung des Anmeldelinks: Wer per Mail-Link mit dieser
+        // Adresse kommt, landet in diesem Konto. Facebook sagt nicht verlaesslich,
+        // ob die Adresse bestaetigt ist; ein Angreifer koennte sonst vorab ein
+        // Konto mit der Adresse des Opfers anlegen und behielte ueber Facebook
+        // den Zugang, sobald das Opfer sich per Link anmeldet. Eine Adresse kommt
+        // nur ueber den Mailwechsel mit Bestaetigungslink ins Konto.
 
         $this->em->persist($user);
         $this->em->flush();
 
         return $user;
-    }
-
-    private function isEmailTaken(string $email): bool
-    {
-        $repository = $this->repository();
-
-        return $repository instanceof EntityRepository && 0 < (int) $repository->createQueryBuilder('u')
-            ->select('COUNT(u.id)')
-            ->where('LOWER(u.email) = :email')
-            ->setParameter('email', mb_strtolower($email))
-            ->getQuery()
-            ->getSingleScalarResult();
     }
 }

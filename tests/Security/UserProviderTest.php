@@ -167,4 +167,29 @@ class UserProviderTest extends KernelTestCase
 
         self::assertNull($user->getEmail());
     }
+
+    /**
+     * Fund F37: Auch eine freie Adresse des Anbieters wird nicht uebernommen.
+     * Sonst koennte jemand mit einem Facebook-Konto auf die (unbestaetigte)
+     * Adresse eines anderen vorab ein Konto anlegen, in dem der andere spaeter
+     * per Anmeldelink landet.
+     */
+    public function testOAuthLoginDoesNotAdoptTheProviderEmailAddress(): void
+    {
+        $owner = $this->createStub(ResourceOwnerInterface::class);
+        $owner->method('getName')->willReturn('facebook');
+        $response = $this->createStub(PathUserResponse::class);
+        $response->method('getResourceOwner')->willReturn($owner);
+        $response->method('getUserIdentifier')->willReturn('fb-' . uniqid());
+        $response->method('getNickname')->willReturn('Neues Konto');
+        $response->method('getEmail')->willReturn(uniqid('frei-', true) . '@beispiel.test');
+
+        self::assertInstanceOf(OAuthAwareUserProviderInterface::class, $this->provider);
+        $user = $this->provider->loadUserByOAuthUserResponse($response);
+        self::assertInstanceOf(User::class, $user);
+        $this->angelegte[] = (int) $user->getId();
+
+        self::assertNull($user->getEmail());
+        self::assertFalse($user->hasMailLogin());
+    }
 }
