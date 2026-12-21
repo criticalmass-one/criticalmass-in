@@ -94,18 +94,20 @@ framework:
             limit: 10
             interval: '1 day'
 
-        # Teilnehmerschaetzungen von Gaesten, pro IP (F12). Jede Gast-Abgabe ist eine
+        # Teilnehmerschaetzungen von Gaesten, pro IP bzw. IPv6-/64 (F12). Jede Gast-Abgabe ist eine
         # eigene Zeile im Mittelwert; angemeldete Konten haben je Tour nur eine.
         ride_estimate_guest:
             policy: sliding_window
             limit: 10
             interval: '1 hour'
 
-        # Dieselbe Tour von derselben IP nur einmal am Tag (F12): Eine Schleife
-        # gegen eine einzige Tour verschoebe sonst deren Mittelwert beliebig.
+        # Dieselbe Tour von derselben IP (IPv6: /64) hoechstens dreimal am Tag (F12):
+        # Eine Schleife gegen eine einzige Tour verschoebe sonst deren Mittelwert
+        # beliebig. Drei statt einer, weil sich Gaeste hinter Mobilfunk-NAT oder im
+        # selben WLAN eine Adresse teilen.
         ride_estimate_guest_ride:
             policy: fixed_window
-            limit: 1
+            limit: 3
             interval: '1 day'
 
         # Foto zensieren, pro Konto (F31). Jeder Bereich kopiert das ganze Bild.

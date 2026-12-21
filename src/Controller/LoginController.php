@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Criticalmass\Util\ClientIpKey;
 use App\Criticalmass\Captcha\CaptchaInterface;
 use App\Entity\User;
 use App\Form\Type\LoginType;
@@ -48,7 +49,7 @@ class LoginController extends AbstractController
         #[Target] RateLimiterFactoryInterface $loginEmailLimiter,
         #[Autowire('%notification.mail.sender_address%')] string $senderAddress
     ): Response {
-        $limiter = $loginLimiter->create($request->getClientIp());
+        $limiter = $loginLimiter->create(ClientIpKey::fromRequest($request));
 
         if (false === $limiter->consume()->isAccepted()) {
             $this->addFlash('error', 'Zu viele Login-Versuche. Bitte versuche es später erneut.');

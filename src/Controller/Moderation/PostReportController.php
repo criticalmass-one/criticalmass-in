@@ -2,6 +2,7 @@
 
 namespace App\Controller\Moderation;
 
+use App\Criticalmass\Util\ClientIpKey;
 use App\Controller\AbstractController;
 use App\Criticalmass\Captcha\CaptchaInterface;
 use App\Criticalmass\Moderation\ModerationMailer;
@@ -75,7 +76,7 @@ class PostReportController extends AbstractController
                 return $this->render('Moderation/report.html.twig', ['post' => $post, 'postUrl' => $postUrl, 'form' => $form]);
             }
 
-            $limiterKey = null !== $user ? 'user-' . $user->getId() : 'ip-' . $request->getClientIp();
+            $limiterKey = null !== $user ? 'user-' . $user->getId() : 'ip-' . ClientIpKey::fromRequest($request);
 
             if (!$this->postReportLimiter->create($limiterKey)->consume()->isAccepted()) {
                 $this->addFlash('danger', 'Du hast in der letzten Stunde schon viele Beiträge gemeldet. Bitte versuche es später noch einmal.');

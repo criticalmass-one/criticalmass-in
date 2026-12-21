@@ -2,6 +2,7 @@
 
 namespace App\Controller\Ride;
 
+use App\Criticalmass\Util\ClientIpKey;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Event\RideEstimate\RideEstimateCreatedEvent;
 use App\Event\RideEstimate\RideEstimateDeletedEvent;
@@ -85,14 +86,25 @@ class RideEstimateController extends AbstractController
             // Jede Gast-Abgabe ist eine eigene Zeile im Mittelwert der Tour (F12).
             // Angemeldete Konten haben je Tour nur eine Schaetzung und brauchen das nicht.
             if (!$this->getUser() instanceof User) {
-                $ip = (string) $request->getClientIp();
+                $ip = ClientIpKey::fromRequest($request);
+                $hourly = $rideEstimateGuestLimiter->create('ip-' . $ip);
 
-                if (!$rideEstimateGuestRideLimiter->create(sprintf('ip-%s-ride-%d', $ip, $ride->getId()))->consume()->isAccepted()
-                    || !$rideEstimateGuestLimiter->create('ip-' . $ip)->consume()->isAccepted()) {
-                    $this->addFlash('danger', 'Von hier aus wurde schon eine Schätzung abgegeben. Bitte versuche es später noch einmal.');
+                // Erst nachsehen, ob der Stundeneimer noch etwas hergibt, und nur dann
+                // die Marke der Tour verbrauchen — sonst kostete eine abgelehnte Abgabe
+                // die Tagesmarke, ohne dass etwas gespeichert wurde.
+                if ($hourly->consume(0)->getRemainingTokens() < 1) {
+                    $this->addFlash('danger', 'Von hier aus wurden in der letzten Stunde schon viele Schätzungen abgegeben. Bitte versuche es später noch einmal.');
 
                     return $this->redirect($objectRouter->generate($ride));
                 }
+
+                if (!$rideEstimateGuestRideLimiter->create(sprintf('ip-%s-ride-%d', $ip, $ride->getId()))->consume()->isAccepted()) {
+                    $this->addFlash('danger', 'Von hier aus wurden für diese Tour heute schon Schätzungen abgegeben. Bitte versuche es morgen noch einmal.');
+
+                    return $this->redirect($objectRouter->generate($ride));
+                }
+
+                $hourly->consume();
             }
 
             $manager = $this->managerRegistry->getManager();
