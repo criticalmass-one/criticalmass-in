@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Security\Core\Exception\UnsupportedUserException;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\PasswordUpgraderInterface;
+use Symfony\Component\Uid\Uuid;
 
 class UserRepository extends ServiceEntityRepository implements PasswordUpgraderInterface
 {
@@ -66,6 +67,43 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
+    }
+
+    /**
+     * Gegenstueck zu User::getUserIdentifier(): findet das Konto zu einer Kennung
+     * aus Sitzung, Remember-me-Cookie, Passkey oder OAuth2-Token.
+     *
+     * Eine Ersatzkennung (`account:<Handle>`) gilt nur, solange das Konto keine
+     * Adresse hat — danach ist die Adresse seine Kennung, und alte Cookies oder
+     * Tokens auf die Ersatzkennung enden. So bezeichnet jede Kennung hoechstens
+     * ein Konto, und jedes Konto hat genau eine.
+     */
+    public function findOneByUserIdentifier(string $identifier): ?User
+    {
+        if ('' === trim($identifier)) {
+            return null;
+        }
+
+        if (User::isAccountIdentifier($identifier)) {
+            $handle = substr($identifier, \strlen(User::ACCOUNT_IDENTIFIER_PREFIX));
+
+            if (!Uuid::isValid($handle)) {
+                return null;
+            }
+
+            $user = $this->findOneBy(['webauthnUserHandle' => $handle]);
+
+            return $user instanceof User && !$user->hasMailLogin() ? $user : null;
+        }
+
+        // Adressen ohne '@' sind keine Kennung (User::hasMailLogin()).
+        if (!str_contains($identifier, '@')) {
+            return null;
+        }
+
+        $user = $this->findOneBy(['email' => $identifier]);
+
+        return $user instanceof User && $user->hasMailLogin() ? $user : null;
     }
 
     public function isEmailTaken(string $email, ?User $except = null): bool

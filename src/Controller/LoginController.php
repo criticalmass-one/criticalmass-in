@@ -79,6 +79,14 @@ class LoginController extends AbstractController
         if ($form->isSubmitted()) {
             $data = $form->getData();
             $typed = trim((string) $data['email']);
+
+            // Anmeldelinks gibt es nur fuer Adressen, nie fuer die Ersatzkennung
+            // eines Kontos ohne Adresse (User::getUserIdentifier()).
+            if (!str_contains($typed, '@')) {
+                $this->addFlash('error', 'Bitte gib eine gültige E-Mail-Adresse an.');
+
+                return $this->redirectToRoute('login');
+            }
             $email = EmailNormalizer::normalize($typed);
             $limiterKey = EmailNormalizer::limiterKey($email);
 

@@ -14,6 +14,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\LoginLink\Exception\InvalidLoginLinkException;
 use Symfony\Component\Security\Http\LoginLink\LoginLinkDetails;
 use Symfony\Component\Security\Http\LoginLink\LoginLinkHandlerInterface;
+use Symfony\Component\Security\Http\ParameterBagUtils;
 
 /**
  * Legt ein neues Konto erst an, wenn der Link aus der Mail geoeffnet wird. Das
@@ -34,20 +35,34 @@ class AccountCreatingLoginLinkHandler implements LoginLinkHandlerInterface
      */
     public function createLoginLink(UserInterface $user, ?Request $request = null, ?int $lifetime = null, array $parameters = []): LoginLinkDetails
     {
+        // Ein Anmeldelink geht an eine Adresse. Konten ohne Adresse (Facebook/
+        // Strava) haben eine Ersatzkennung, fuer die es nie einen Link gibt.
+        if (!$user instanceof User || !$user->hasMailLogin()) {
+            throw new \LogicException('Login links are only issued for accounts with an e-mail address.');
+        }
+
         // @phpstan-ignore arguments.count ($parameters steht im Interface bisher nur als Kommentar)
         return $this->inner->createLoginLink($user, $request, $lifetime, $parameters);
     }
 
     public function consumeLoginLink(Request $request): UserInterface
     {
+        $identifier = ParameterBagUtils::getRequestParameterValue($request, 'user');
+
+        // Nur Adressen: Die Ersatzkennung eines Kontos ohne Adresse loest der
+        // Provider zwar auf, ein Anmeldelink darf aber nie darauf fuehren.
+        if (!\is_string($identifier) || !str_contains($identifier, '@')) {
+            throw new InvalidLoginLinkException('Invalid or expired login link.');
+        }
+
         try {
-            return $this->inner->consumeLoginLink($request);
+            $user = $this->inner->consumeLoginLink($request);
         } catch (InvalidLoginLinkException $exception) {
             $userNotFound = $exception->getPrevious();
 
             // Symfony prueft Signatur und Ablauf, bevor es das Konto sucht: Fehlt
             // nur das Konto, stammt der Link von uns und ist noch gueltig.
-            if (!$userNotFound instanceof UserNotFoundException || !$userNotFound->getUserIdentifier()) {
+            if (!$userNotFound instanceof UserNotFoundException || $userNotFound->getUserIdentifier() !== $identifier) {
                 throw $exception;
             }
 
@@ -64,8 +79,14 @@ class AccountCreatingLoginLinkHandler implements LoginLinkHandlerInterface
             $this->entityManager->persist(User::forEmail($email));
             $this->entityManager->flush();
 
-            return $this->inner->consumeLoginLink($request);
+            $user = $this->inner->consumeLoginLink($request);
         }
+
+        if (!$user instanceof User || !$user->hasMailLogin()) {
+            throw new InvalidLoginLinkException('Invalid or expired login link.');
+        }
+
+        return $user;
     }
 
     private function isAcceptableNewAccountEmail(string $email): bool
