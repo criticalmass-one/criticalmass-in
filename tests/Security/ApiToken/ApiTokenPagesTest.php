@@ -159,13 +159,17 @@ final class ApiTokenPagesTest extends AbstractApiTokenTestCase
         $mails = $this->requestToken('Sicherheitswarnung: Admin-Login prüfen', 'Bitte sofort anmelden: https://phish.example/admin');
 
         self::assertResponseRedirects('/profile/api-tokens');
-        self::assertCount(1, $mails);
-        self::assertSame('Neuer Antrag auf ein API-Token', $mails[0]->getSubject());
-        self::assertStringContainsString('hat ein API-Token beantragt', (string) $mails[0]->getHtmlBody());
+        // Eine Mail je Admin-Konto; wie viele es gibt, haengt von den Fixtures ab.
+        self::assertNotEmpty($mails);
 
-        foreach ([(string) $mails[0]->getSubject(), (string) $mails[0]->getHtmlBody(), (string) $mails[0]->getTextBody()] as $part) {
-            self::assertStringNotContainsString('Sicherheitswarnung', $part);
-            self::assertStringNotContainsString('phish.example', $part);
+        foreach ($mails as $mail) {
+            self::assertSame('Neuer Antrag auf ein API-Token', $mail->getSubject());
+            self::assertStringContainsString('hat ein API-Token beantragt', (string) $mail->getHtmlBody());
+
+            foreach ([(string) $mail->getSubject(), (string) $mail->getHtmlBody(), (string) $mail->getTextBody()] as $part) {
+                self::assertStringNotContainsString('Sicherheitswarnung', $part);
+                self::assertStringNotContainsString('phish.example', $part);
+            }
         }
     }
 
