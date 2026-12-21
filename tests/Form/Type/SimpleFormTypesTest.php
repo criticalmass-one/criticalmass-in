@@ -56,7 +56,9 @@ final class SimpleFormTypesTest extends TypeTestCase
 
         $form->submit(['estimatedParticipants' => '250']);
 
-        self::assertSame('250', $form->getData()['estimatedParticipants']);
+        // IntegerType seit F12: Text wie "abc" endete vorher als TypeError im Setter.
+        self::assertSame(250, $form->getData()['estimatedParticipants']);
+        self::assertSame(\App\Entity\RideEstimate::MAX_ESTIMATED_PARTICIPANTS, $form->get('estimatedParticipants')->getConfig()->getOption('attr')['max']);
     }
 
     #[Test]
