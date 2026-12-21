@@ -2,7 +2,7 @@
 
 namespace App\Controller\Ride;
 
-use App\Criticalmass\Util\ClientIpKey;
+use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Event\RideEstimate\RideEstimateCreatedEvent;
 use App\Event\RideEstimate\RideEstimateDeletedEvent;
@@ -86,7 +86,7 @@ class RideEstimateController extends AbstractController
             // Jede Gast-Abgabe ist eine eigene Zeile im Mittelwert der Tour (F12).
             // Angemeldete Konten haben je Tour nur eine Schaetzung und brauchen das nicht.
             if (!$this->getUser() instanceof User) {
-                $ip = ClientIpKey::fromRequest($request);
+                $ip = ClientNetwork::of($request);
                 $hourly = $rideEstimateGuestLimiter->create('ip-' . $ip);
 
                 // Erst nachsehen, ob der Stundeneimer noch etwas hergibt, und nur dann

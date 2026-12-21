@@ -5,15 +5,20 @@ namespace Tests\Criticalmass\Imagine\DataLoader;
 use App\Criticalmass\Imagine\DataLoader\AccessPolicy\ImageAccessPolicyInterface;
 use App\Criticalmass\Imagine\DataLoader\AccessPolicy\PhotoImageAccessPolicy;
 use App\Criticalmass\Imagine\DataLoader\GuardedImageLoader;
+use App\Criticalmass\Imagine\DataLoader\ImageRejectedException;
 use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Repository\PhotoRepository;
 use Liip\ImagineBundle\Binary\Loader\LoaderInterface;
+use Liip\ImagineBundle\Model\Binary;
+use Tests\Criticalmass\Image\Guard\ImageBombGuardTest;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 use PHPUnit\Framework\TestCase;
 
 class GuardedImageLoaderTest extends TestCase
 {
+    private const string ONE_PIXEL_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
     public function testRefusedPathNeverReachesTheStorage(): void
     {
         $inner = $this->createMock(LoaderInterface::class);
@@ -21,19 +26,52 @@ class GuardedImageLoaderTest extends TestCase
 
         $loader = new GuardedImageLoader($inner, $this->policy([]));
 
-        $this->expectException(NotLoadableException::class);
-        $loader->find('backup.jpg');
+        try {
+            $loader->find('backup.jpg');
+            self::fail('Der Pfad haette abgelehnt werden muessen.');
+        } catch (NotLoadableException $exception) {
+            // Eine Ablehnung durch die Zugriffsregel ist kein Bildfehler (Einwand zu #1674).
+            self::assertNotInstanceOf(ImageRejectedException::class, $exception);
+        }
     }
 
     public function testAllowedPathIsLoadedWithoutLeadingSlash(): void
     {
         $inner = $this->createMock(LoaderInterface::class);
-        $inner->expects(self::once())->method('find')->with('photo.jpg')->willReturn('binary');
+        $binary = new Binary(base64_decode(self::ONE_PIXEL_PNG), 'image/png', 'png');
+        $inner->expects(self::once())->method('find')->with('photo.jpg')->willReturn($binary);
 
         $loader = new GuardedImageLoader($inner, $this->policy(['photo.jpg']));
 
         // PhotoCache und der Twig-Filter reichen den Pfad mit Schraegstrich weiter.
-        self::assertSame('binary', $loader->find('/photo.jpg'));
+        self::assertSame($binary, $loader->find('/photo.jpg'));
+    }
+
+    /**
+     * Fund G2: Die anonyme Resolve-Route reichte jede Datei an ImageMagick weiter,
+     * auch eine Bildbombe. Jetzt endet sie vorher mit "nicht ladbar" (404).
+     */
+    public function testAnImageBombIsNotHandedToImageMagick(): void
+    {
+        $inner = $this->createMock(LoaderInterface::class);
+        $inner->method('find')->willReturn(new Binary(ImageBombGuardTest::png(100_000, 100_000), 'image/png', 'png'));
+
+        $loader = new GuardedImageLoader($inner, $this->policy(['bomb.png']));
+
+        // Nur diese Unterklasse merkt sich das RenditionGate als Bildfehler.
+        $this->expectException(ImageRejectedException::class);
+        $loader->find('bomb.png');
+    }
+
+    public function testAManyFrameGifIsNotHandedToImageMagickEither(): void
+    {
+        $inner = $this->createMock(LoaderInterface::class);
+        $inner->method('find')->willReturn(ImageBombGuardTest::gif(1000));
+
+        $loader = new GuardedImageLoader($inner, $this->policy(['anim.gif']));
+
+        $this->expectException(NotLoadableException::class);
+        $loader->find('anim.gif');
     }
 
     public function testEmptyPathIsRefused(): void

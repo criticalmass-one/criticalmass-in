@@ -2,7 +2,10 @@
 
 namespace App\Criticalmass\Imagine\DataLoader;
 
+use App\Criticalmass\Image\Guard\ImageBombGuard;
+use App\Criticalmass\Image\Guard\UnsafeImageException;
 use App\Criticalmass\Imagine\DataLoader\AccessPolicy\ImageAccessPolicyInterface;
+use Liip\ImagineBundle\Binary\BinaryInterface;
 use Liip\ImagineBundle\Binary\Loader\LoaderInterface;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 
@@ -17,13 +20,20 @@ use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
  *
  * Gefragt wird die Datenbank erst hier, also nur, wenn Liip die Fassung noch
  * nicht im Cache hat; ausgelieferte Cache-Dateien kosten nichts.
+ *
+ * Ausserdem gibt er nur Bilder heraus, die ImageBombGuard durchlaesst (Fund G2
+ * vom 21.12.2026): Eine Bildbombe, die vor den Upload-Grenzen in den Bestand
+ * kam, wird so gar nicht erst an ImageMagick gereicht.
  */
 final class GuardedImageLoader implements LoaderInterface
 {
     public function __construct(
         private readonly LoaderInterface $inner,
         private readonly ImageAccessPolicyInterface $policy,
+        private ?ImageBombGuard $guard = null,
     ) {
+        // Fuer den Bestand gelten die weiteren Grenzen (ImageLimits::rendering()).
+        $this->guard ??= ImageBombGuard::forRendering();
     }
 
     /**
@@ -37,7 +47,15 @@ final class GuardedImageLoader implements LoaderInterface
             throw new NotLoadableException(sprintf('Source image "%s" is not available.', $path));
         }
 
-        return $this->inner->find($name);
+        $binary = $this->inner->find($name);
+
+        try {
+            $this->guard?->inspect($binary instanceof BinaryInterface ? $binary->getContent() : (string) $binary);
+        } catch (UnsafeImageException $exception) {
+            throw new ImageRejectedException(sprintf('Source image "%s" exceeds the processing limits: %s', $path, $exception->getMessage()), 0, $exception);
+        }
+
+        return $binary;
     }
 
     /**

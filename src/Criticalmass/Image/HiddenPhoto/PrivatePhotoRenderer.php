@@ -2,7 +2,13 @@
 
 namespace App\Criticalmass\Image\HiddenPhoto;
 
+use App\Criticalmass\Image\Guard\ImageBombGuard;
+use App\Criticalmass\Image\Guard\UnsafeImageException;
+use App\Criticalmass\Imagine\DataLoader\ImageRejectedException;
+use App\Criticalmass\Imagine\Rendition\RenditionBusyException;
+use App\Criticalmass\Imagine\Rendition\RenditionGate;
 use App\Entity\Photo;
+use Liip\ImagineBundle\Binary\BinaryInterface;
 use Liip\ImagineBundle\Binary\Loader\LoaderInterface;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 use Liip\ImagineBundle\Imagine\Filter\FilterManager;
@@ -37,6 +43,7 @@ class PrivatePhotoRenderer
         #[Autowire(service: 'liip_imagine.filter.manager', lazy: true)]
         private readonly FilterManager $filterManager,
         private readonly LoggerInterface $logger,
+        private readonly RenditionGate $renditionGate,
     ) {
     }
 
@@ -59,14 +66,32 @@ class PrivatePhotoRenderer
         }
 
         try {
-            $binary = $this->photoLoader->find($name);
-            $filtered = $this->filterManager->applyFilter($binary, $filter);
+            // Wie bei den oeffentlichen Fassungen (Fund G2): Bildbomben nicht an
+            // ImageMagick reichen, Fehlschlaege merken, parallel nur einmal rechnen.
+            $stored = $this->renditionGate->render('private:' . $filter, $name, function () use ($name, $filter, $target): ?string {
+                if (is_file($target)) {
+                    return $target;
+                }
 
-            $stored = $this->hiddenPhotoCache->storePrivateRendition($filter, $name, $filtered->getContent());
+                $binary = $this->photoLoader->find($name);
+
+                try {
+                    ImageBombGuard::forRendering()->inspect($binary instanceof BinaryInterface ? $binary->getContent() : (string) $binary);
+                } catch (UnsafeImageException $exception) {
+                    throw new ImageRejectedException($exception->getMessage(), 0, $exception);
+                }
+
+                $filtered = $this->filterManager->applyFilter($binary, $filter);
+
+                return $this->hiddenPhotoCache->storePrivateRendition($filter, $name, $filtered->getContent());
+            });
 
             if (null !== $stored) {
                 return $stored;
             }
+        } catch (RenditionBusyException $exception) {
+            // Alle Rechenplaetze belegt: 503 mit Retry-After statt eines Fehlers im Log.
+            throw $exception;
         } catch (NotLoadableException) {
             // Kein Original mehr — eine andere private Fassung kann es ersetzen.
         } catch (\Throwable $exception) {

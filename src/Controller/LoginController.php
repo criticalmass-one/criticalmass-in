@@ -2,7 +2,7 @@
 
 namespace App\Controller;
 
-use App\Criticalmass\Util\ClientIpKey;
+use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Criticalmass\Captcha\CaptchaInterface;
 use App\Criticalmass\Mail\EmailNormalizer;
 use App\Entity\User;
@@ -54,7 +54,7 @@ class LoginController extends AbstractController
         LoggerInterface $logger,
         #[Autowire('%notification.mail.sender_address%')] string $senderAddress
     ): Response {
-        $limiter = $loginLimiter->create(ClientIpKey::fromRequest($request));
+        $limiter = $loginLimiter->create(ClientNetwork::of($request));
 
         if (false === $limiter->consume()->isAccepted()) {
             $this->addFlash('error', 'Zu viele Login-Versuche. Bitte versuche es später erneut.');
@@ -95,7 +95,7 @@ class LoginController extends AbstractController
             // fremder Adresse Links anfordert, erschoepft nur seinen eigenen Zaehler,
             // nicht den des Kontoinhabers. Gezaehlt werden nur Anfragen, die bis zum
             // Versand kommen (IP-Drossel, Captcha und Formular liegen davor).
-            if (false === $loginEmailLimiter->create($limiterKey . '|' . $request->getClientIp())->consume()->isAccepted()) {
+            if (false === $loginEmailLimiter->create($limiterKey . '|' . ClientNetwork::of($request))->consume()->isAccepted()) {
                 $this->addFlash('error', 'Zu viele Anmeldelinks für diese E-Mail. Bitte versuche es später erneut.');
 
                 return $this->redirectToRoute('login');

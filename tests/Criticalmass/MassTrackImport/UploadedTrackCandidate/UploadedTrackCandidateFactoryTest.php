@@ -103,6 +103,44 @@ class UploadedTrackCandidateFactoryTest extends TestCase
         }
     }
 
+    /**
+     * Einwand zu #1674 (G3): Zwei Punkte, 2000 und 2030, spannten ein
+     * Zeitfenster von dreissig Jahren auf, das die Pruefseite bei jedem Aufruf
+     * nach Touren absuchte.
+     */
+    public function testATrackEndingInTheFutureIsRejected(): void
+    {
+        $gpx = '<?xml version="1.0"?><gpx version="1.1" creator="test"><trk><trkseg>'
+            . '<trkpt lat="53.5" lon="10.0"><time>2000-01-02T00:00:00Z</time></trkpt>'
+            . sprintf('<trkpt lat="53.6" lon="10.1"><time>%s</time></trkpt>', (new \DateTimeImmutable('+5 years'))->format('Y-m-d\\TH:i:s\\Z'))
+            . '</trkseg></trk></gpx>';
+
+        $file = tempnam(sys_get_temp_dir(), 'gpx_future_');
+        file_put_contents($file, $gpx);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Zukunft');
+
+        try {
+            $this->factory()->createFromUpload($file, 'route.gpx', $this->createMock(User::class));
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function testATrackEndingNowIsAccepted(): void
+    {
+        $gpxFile = $this->generateGpxFile(53.55, 9.99, (new \DateTimeImmutable('-1 hour', new \DateTimeZone('UTC')))->format('Y-m-d\\TH:i:s\\Z'), 20);
+
+        try {
+            $parsed = $this->factory()->createFromUpload($gpxFile, 'heute.gpx', $this->createMock(User::class));
+        } finally {
+            @unlink($gpxFile);
+        }
+
+        self::assertSame(19 * 120, $parsed->getCandidate()->getElapsedTime());
+    }
+
     public function testReadsAGzippedFitFileWithItsSport(): void
     {
         $packed = tempnam(sys_get_temp_dir(), 'fit_gz_');

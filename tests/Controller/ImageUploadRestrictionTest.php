@@ -40,6 +40,19 @@ class ImageUploadRestrictionTest extends AbstractControllerTestCase
         $this->assertCount(1, $validator->validatePropertyValue($class, 'imageFile', $this->file('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"/>', 'bild.png')));
     }
 
+    /**
+     * Fund G2: Eine Bildbombe hat einen gueltigen MIME-Typ; erst SafeImage
+     * sieht, dass sie 100.000 × 100.000 Pixel hat.
+     */
+    #[DataProvider('entities')]
+    public function testImageBombsAreRejected(string $class): void
+    {
+        $validator = static::getContainer()->get('validator');
+
+        $this->assertCount(1, $validator->validatePropertyValue($class, 'imageFile', $this->file(\Tests\Criticalmass\Image\Guard\ImageBombGuardTest::png(100_000, 100_000), 'bild.png')));
+        $this->assertCount(1, $validator->validatePropertyValue($class, 'imageFile', $this->file(\Tests\Criticalmass\Image\Guard\ImageBombGuardTest::gif(1000), 'bild.gif')));
+    }
+
     public function testProfilePhotoFormRejectsHtmlWithoutBreakingTheSession(): void
     {
         $client = static::createClient();

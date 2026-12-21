@@ -50,7 +50,8 @@ framework:
             limit: 60
             rate: { interval: '1 minute', amount: 20 }
 
-        # Track-Uploads pro User (Bulk = eine Anfrage je Datei). Großzügig, damit
+        # Uploads pro User (Tracks und Fotos: /upload/file, /addtrack, /addphoto,
+        # Profilfoto; Bulk = eine Anfrage je Datei). Großzügig, damit
         # legitime Bulk-Importe durchgehen, aber Missbrauch gedrosselt wird.
         upload:
             policy: token_bucket
@@ -126,10 +127,28 @@ framework:
             limit: 10
             interval: '1 hour'
 
-        # Schreibende API-Endpunkte pro Client-IP (die /api-Firewall ist anonym).
+                # Schreibende API-Anfragen ohne Token, je Client-Netz (IPv4-Adresse,
+        # IPv6 je /64, siehe ClientNetwork). Wer ein Nutzer-Token schickt,
+        # zaehlt nicht hier, sondern nach der Anmeldung in api_write_token —
+        # sonst leerten anonyme Versuche den Eimer berechtigter Tokens hinter
+        # derselben IP (Fund G16).
         api_write:
             policy: sliding_window
             limit: 120
+            interval: '15 minutes'
+
+        # Schreibende API-Anfragen mit gueltigem Nutzer-Token, je Token.
+        api_write_token:
+            policy: sliding_window
+            limit: 120
+            interval: '15 minutes'
+
+        # Fehlgeschlagene Anmeldungen mit einem Nutzer-Token (falsch oder
+        # widerrufen), je Client-Netz. Ist der Eimer leer, wird ein Token gar
+        # nicht erst geprueft.
+        api_token_failure:
+            policy: sliding_window
+            limit: 30
             interval: '15 minutes'
 
         # Fuer die eigenen Hintergrundlaeufe, die sich mit dem vereinbarten
@@ -206,7 +225,18 @@ framework:
         # Sekunde. Genau das steht hier: ein Eimer fuer 60 Anfragen, der sich
         # mit einer je Sekunde fuellt. Ist er leer, unterbleibt die Anfrage und
         # die Seite kommt ohne Stadtvorschlag -- was sie ohnehin kann.
+        #
+        # Seit Fund G12 (21.12.2026) deutlich unter dieser Grenze: Der Eimer
+        # ist global und liess sich anonym dauerhaft leer halten, die
+        # Server-IP teilen sich mehrere Seiten. Davor sitzt nominatim_client.
         nominatim:
             policy: token_bucket
-            limit: 60
-            rate: { interval: '1 second', amount: 1 }
+            limit: 10
+            rate: { interval: '3 seconds', amount: 1 }
+
+        # Nominatim-Anfragen je Besucher (Client-Netz). Ein Crawler mit
+        # Zufallspfaden leert sonst den globalen Eimer fuer alle.
+        nominatim_client:
+            policy: sliding_window
+            limit: 10
+            interval: '1 hour'

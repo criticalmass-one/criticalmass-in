@@ -261,10 +261,10 @@ class UnifiedReviewController extends AbstractController
             throw new NotFoundHttpException();
         }
 
-        $bytes = $photoCandidateFilesystem->read($storagePath);
-        $thumbnail = $thumbnailer->thumbnail($bytes);
+        // Computed once per staged file (finding G10); the staged name is content-addressed.
+        $thumbnail = $thumbnailer->cachedThumbnail($storagePath, static fn (): string => $photoCandidateFilesystem->read($storagePath));
 
-        return new Response($thumbnail ?? $bytes, Response::HTTP_OK, [
+        return new Response($thumbnail ?? $photoCandidateFilesystem->read($storagePath), Response::HTTP_OK, [
             'Content-Type' => $thumbnail !== null ? 'image/jpeg' : ($candidate->getMimeType() ?? 'application/octet-stream'),
             'Cache-Control' => 'private, max-age=300',
         ]);
