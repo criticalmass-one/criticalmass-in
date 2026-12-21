@@ -12,6 +12,14 @@ namespace App\Criticalmass\MassTrackImport\Matching;
  */
 final class ProximityGrid
 {
+    /**
+     * Längere Lücken zwischen zwei Stützpunkten werden nicht aufgefüllt. Sie sind keine
+     * gemeinsam gefahrene Strecke, sondern Aufzeichnungslücken oder GPS-Sprünge — und
+     * eine präparierte Strecke mit Sprüngen um die halbe Erde ergäbe sonst Hunderttausende
+     * Füllpunkte je Abschnitt, bei jedem Abgleich mit der Tour.
+     */
+    private const float MAX_FILL_METERS = 5_000.0;
+
     /** @var array<string, list<array{0: float, 1: float}>> */
     private array $cells = [];
 
@@ -32,7 +40,7 @@ final class ProximityGrid
         foreach ($route as $point) {
             if (null !== $previous) {
                 $distance = TrackRideMatcher::meters($previous[0], $previous[1], $point[0], $point[1]);
-                $steps = (int) floor($distance / ($this->radiusMeters / 2));
+                $steps = $distance <= self::MAX_FILL_METERS ? (int) floor($distance / ($this->radiusMeters / 2)) : 0;
 
                 for ($step = 1; $step < $steps; ++$step) {
                     $fraction = $step / $steps;

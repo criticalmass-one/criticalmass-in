@@ -43,6 +43,13 @@ class TrackRideMatcher
     /** Liegt kein Treffpunkt näher, braucht die Datei niemand zu prüfen. */
     private const float NEARBY_METERS = 50_000.0;
 
+    /**
+     * Längere Aufzeichnungen werden nicht automatisch zugeordnet, sondern zur Prüfung
+     * abgelegt: Mit der Spanne wächst die Zahl der infrage kommenden Touren, und jede wird
+     * gegen den Track gerechnet.
+     */
+    public const int MAX_TRACK_SPAN_SECONDS = 7 * 24 * 60 * 60;
+
     private const array NON_CYCLING_SPORTS = [
         'running', 'run', 'trail_running', 'walking', 'walk', 'hiking', 'hike', 'swimming', 'swim',
         'virtualrun', 'alpineski', 'backcountryski', 'nordicski', 'rowing', 'kayaking', 'canoeing',
@@ -65,12 +72,20 @@ class TrackRideMatcher
             return new MatchResult(MatchResult::NOT_CYCLING);
         }
 
+        // Für die Zuordnung genügt ein Punkt je Sekunde; das begrenzt die Punkte im
+        // Zeitfenster einer Tour, auch wenn eine Datei Tausende Punkte auf dieselbe Zeit legt.
+        $points = self::onePerSecond($points);
+
         if (count($points) < 2) {
             return new MatchResult(MatchResult::NO_RIDE_NEARBY);
         }
 
         $first = $points[0]->timestamp;
         $last = $points[count($points) - 1]->timestamp;
+
+        if ($last - $first > self::MAX_TRACK_SPAN_SECONDS) {
+            return new MatchResult(MatchResult::REVIEW);
+        }
 
         // Eine Tour kommt infrage, wenn ihr Startfenster den Track berührt oder der Track
         // in den Stunden nach ihrer Abfahrt läuft (Dazustoßen unterwegs).
@@ -133,11 +148,12 @@ class TrackRideMatcher
         $reachedIndex = null;
         $reachedDistance = null;
         $leftAfterReaching = false;
+        $count = count($points);
 
-        foreach ($points as $index => $point) {
-            if ($point->timestamp < $start - self::WINDOW_BEFORE_SECONDS) {
-                continue;
-            }
+        // Erst per binärer Suche an den Anfang des Startfensters springen, statt für jede
+        // Tour alle Punkte davor durchzugehen.
+        for ($index = self::firstIndexFrom($points, $start - self::WINDOW_BEFORE_SECONDS); $index < $count; ++$index) {
+            $point = $points[$index];
 
             if ($point->timestamp > $start + self::WINDOW_AFTER_SECONDS) {
                 break;
@@ -252,18 +268,20 @@ class TrackRideMatcher
         }
 
         $shared = 0.0;
-        $previousIndex = null;
+        $previousIndex = 0;
         $previousNear = false;
+        $count = count($points);
 
-        foreach ($points as $index => $point) {
-            if ($point->timestamp < $start || $point->timestamp > $start + self::SHARED_ROUTE_SECONDS) {
-                $previousIndex = null;
-                continue;
+        for ($index = self::firstIndexFrom($points, $start); $index < $count; ++$index) {
+            $point = $points[$index];
+
+            if ($point->timestamp > $start + self::SHARED_ROUTE_SECONDS) {
+                break;
             }
 
             $near = $grid->isNear($point->latitude, $point->longitude);
 
-            if ($near && $previousNear && null !== $previousIndex) {
+            if ($near && $previousNear) {
                 $shared += $cumulative[$index] - $cumulative[$previousIndex];
             }
 
@@ -357,6 +375,49 @@ class TrackRideMatcher
         }
 
         return $cumulative;
+    }
+
+    /**
+     * Index des ersten Punkts mit einem Zeitstempel ab $timestamp (Punkte der Zeit nach sortiert).
+     *
+     * @param list<TrackPoint> $points
+     */
+    private static function firstIndexFrom(array $points, int $timestamp): int
+    {
+        $low = 0;
+        $high = count($points);
+
+        while ($low < $high) {
+            $middle = intdiv($low + $high, 2);
+
+            if ($points[$middle]->timestamp < $timestamp) {
+                $low = $middle + 1;
+            } else {
+                $high = $middle;
+            }
+        }
+
+        return $low;
+    }
+
+    /**
+     * @param list<TrackPoint> $points der Zeit nach sortiert
+     *
+     * @return list<TrackPoint>
+     */
+    private static function onePerSecond(array $points): array
+    {
+        $result = [];
+        $lastTimestamp = null;
+
+        foreach ($points as $point) {
+            if ($point->timestamp !== $lastTimestamp) {
+                $result[] = $point;
+                $lastTimestamp = $point->timestamp;
+            }
+        }
+
+        return $result;
     }
 
     public static function meters(float $latitude1, float $longitude1, float $latitude2, float $longitude2): float
