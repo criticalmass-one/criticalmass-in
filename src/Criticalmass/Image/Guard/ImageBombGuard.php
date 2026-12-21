@@ -138,7 +138,16 @@ final class ImageBombGuard
                 continue;
             }
 
-            if (0x2C !== $marker || $position + 10 > $length) {
+            // ImageMagick ueberspringt jedes andere Byte zwischen den Bloecken und
+            // liest danach weiter (coders/gif.c: `if (c != ',') continue;`). Wer
+            // hier abbraeche, saehe die Einzelbilder hinter einem Fuellbyte nicht.
+            if (0x2C !== $marker) {
+                ++$position;
+
+                continue;
+            }
+
+            if ($position + 10 > $length) {
                 break;
             }
 
