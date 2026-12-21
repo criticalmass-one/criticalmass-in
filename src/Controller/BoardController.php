@@ -355,7 +355,9 @@ class BoardController extends AbstractController
      */
     protected function uniqueThreadSlug(string $title, Thread $thread, ThreadRepository $threadRepository): string
     {
-        $base = $this->slugger->slug($title)->lower()->toString();
+        // Umlaute werden zu zwei Zeichen (ae), ein Titel mit 200 Zeichen ergibt so
+        // bis zu 400. Die Spalte fasst 255, Platz bleibt fuer den Zaehler.
+        $base = rtrim($this->slugger->slug($title)->lower()->truncate(240)->toString(), '-');
         $slug = $base;
         $suffix = 1;
 
@@ -378,7 +380,9 @@ class BoardController extends AbstractController
     ): Response {
         $board = $board ?? $city;
 
-        if (!$board instanceof BoardInterface || ($board instanceof Board && !$board->getEnabled())) {
+        // Board und City haben beide einen Schalter; abgeschaltete Foren nehmen
+        // keine Themen an (F26), sonst gingen Mails an deren Abonnenten.
+        if (!($board instanceof Board || $board instanceof City) || !$board->getEnabled()) {
             throw $this->createNotFoundException('Dieses Forum gibt es nicht.');
         }
 
@@ -448,7 +452,9 @@ class BoardController extends AbstractController
             $thread->setTitle($data['title']);
             $thread->setFirstPost($post);
             $thread->setLastPost($post);
-            $thread->setSlug($this->slugger->slug($data['title'])->lower()->toString());
+            /** @var ThreadRepository $threadRepository */
+            $threadRepository = $this->managerRegistry->getRepository(Thread::class);
+            $thread->setSlug($this->uniqueThreadSlug((string) $data['title'], $thread, $threadRepository));
 
             $board->setLastThread($thread);
             $board->incPostNumber();

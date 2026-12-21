@@ -103,10 +103,11 @@ class PostController extends AbstractController
         ObjectRouterInterface $objectRouter,
         #[MapEntity(mapping: ['threadSlug' => 'slug'])] ?Thread $thread = null
     ): Response {
-        // Ein zurueckgezogenes Thema nimmt keine Antworten an -- sonst gingen dazu
+        // Ein zurueckgezogenes Thema, oder eines in einem abgeschalteten Board oder
+        // einer abgeschalteten Stadt, nimmt keine Antworten an -- sonst gingen dazu
         // weiter Mails an alle Abonnenten (Sicherheitspruefung F26). 404 wie auf
         // der Themenseite (BoardController::denyWithdrawnThread()).
-        if (null === $thread || !$thread->getEnabled()) {
+        if (null === $thread || !$thread->isOpenForPosts()) {
             throw $this->createNotFoundException('Dieses Thema gibt es nicht mehr.');
         }
 

@@ -2,6 +2,9 @@
 
 namespace Tests\Controller;
 
+use App\Entity\Board;
+use App\Entity\City;
+use App\Entity\CitySlug;
 use App\Entity\Post;
 use App\Entity\Thread;
 use App\Notifier\ForumPostNotification;
@@ -164,7 +167,56 @@ class ForumMailAbuseTest extends AbstractControllerTestCase
         self::assertNull($this->openThread($client, str_repeat('Lang ', 50)));
     }
 
-    public function testThreadsInADisabledBoardCannotBeOpened(): void
+    /**
+     * Umlaute verdoppeln sich im Slug; ein erlaubter Titel darf die Slug-Spalte
+     * (255 Zeichen) trotzdem nicht sprengen.
+     */
+    public function testAMaximumLengthTitleWithUmlautsFitsTheSlug(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::AUTHOR);
+        $title = str_repeat('Ä', 187) . uniqid();
+
+        $thread = $this->openThread($client, $title);
+
+        self::assertNotNull($thread);
+        self::assertLessThanOrEqual(255, mb_strlen((string) $thread->getSlug()));
+    }
+
+    /**
+     * Aeltere Themen mit laengerem Titel: Bearbeiten verlangt einen kuerzeren
+     * Titel, statt am Slug zu scheitern.
+     */
+    public function testEditingAnOldThreadWithAnOverlongTitleAsksForAShorterOne(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::AUTHOR);
+        $thread = $this->openThread($client, 'Kurz vorher ' . uniqid());
+        self::assertNotNull($thread);
+
+        $longTitle = str_repeat('Alter langer Titel ', 15) . uniqid();
+        $doctrine = static::getContainer()->get('doctrine');
+        $doctrine->getManager()->clear();
+        $stored = $doctrine->getRepository(Thread::class)->find($thread->getId());
+        $stored->setTitle($longTitle);
+        $doctrine->getManager()->flush();
+
+        $crawler = $client->request('GET', '/thread/edit/' . $stored->getSlug());
+        $form = $crawler->selectButton('Speichern')->form();
+        $form['thread[title]'] = $longTitle . ' bearbeitet';
+        $client->submit($form);
+
+        self::assertLessThan(500, $client->getResponse()->getStatusCode());
+        self::assertFalse($client->getResponse()->isRedirect());
+
+        $form = $client->getCrawler()->selectButton('Speichern')->form();
+        $form['thread[title]'] = 'Gekuerzt ' . uniqid();
+        $client->submit($form);
+
+        self::assertResponseRedirects();
+    }
+
+    public function testThreadsInAMissingBoardCannotBeOpened(): void
     {
         $client = static::createClient();
         $this->loginAs($client, self::AUTHOR);
@@ -172,6 +224,88 @@ class ForumMailAbuseTest extends AbstractControllerTestCase
         $client->request('GET', '/boards/gibt-es-nicht-' . uniqid() . '/addthread');
 
         self::assertResponseStatusCodeSame(404);
+    }
+
+    /**
+     * Schaltet Board oder Stadt ab, fuehrt $test aus und schaltet sie wieder an --
+     * die Test-Datenbank ueberdauert den Test.
+     *
+     * @param class-string $class
+     * @param array<string, mixed> $criteria
+     */
+    private function whileDisabled(string $class, array $criteria, callable $test): void
+    {
+        $doctrine = static::getContainer()->get('doctrine');
+        $doctrine->getManager()->clear();
+        $forum = $doctrine->getRepository($class)->findOneBy($criteria);
+        self::assertNotNull($forum);
+        $forum->setEnabled(false);
+        $doctrine->getManager()->flush();
+
+        try {
+            $test();
+        } finally {
+            $doctrine->getManager()->clear();
+            $forum = $doctrine->getRepository($class)->findOneBy($criteria);
+            $forum->setEnabled(true);
+            $doctrine->getManager()->flush();
+        }
+    }
+
+    public function testThreadsInADisabledBoardCannotBeOpened(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::AUTHOR);
+
+        $client->request('GET', '/boards/general/addthread');
+        self::assertResponseIsSuccessful();
+
+        $this->whileDisabled(Board::class, ['slug' => 'general'], static function () use ($client): void {
+            $client->request('GET', '/boards/general/addthread');
+            self::assertResponseStatusCodeSame(404);
+
+            $client->request('POST', '/boards/general/addthread', ['form' => ['title' => 'Trotzdem', 'message' => 'Text']]);
+            self::assertResponseStatusCodeSame(404);
+        });
+    }
+
+    public function testThreadsInADisabledCityCannotBeOpened(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::AUTHOR);
+
+        $client->request('GET', '/hamburg/addthread');
+        self::assertResponseIsSuccessful();
+
+        $cityId = static::getContainer()->get('doctrine')->getRepository(CitySlug::class)->findOneBy(['slug' => 'hamburg'])->getCity()->getId();
+
+        $this->whileDisabled(City::class, ['id' => $cityId], static function () use ($client): void {
+            $client->request('GET', '/hamburg/addthread');
+            self::assertResponseStatusCodeSame(404);
+        });
+    }
+
+    public function testThreadsInADisabledBoardTakeNoReplies(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::AUTHOR);
+        $slug = (string) $this->openThread($client, 'Board gleich aus ' . uniqid())?->getSlug();
+
+        $this->loginAs($client, self::READER);
+        $client->request('GET', '/post/write/thread/' . $slug);
+        self::assertResponseIsSuccessful();
+
+        $this->whileDisabled(Board::class, ['slug' => 'general'], function () use ($client, $slug): void {
+            $before = $this->postCount($slug);
+
+            $client->request('GET', '/post/write/thread/' . $slug);
+            self::assertResponseStatusCodeSame(404);
+
+            $client->request('POST', '/post/write/thread/' . $slug, ['post' => ['text' => 'Ins abgeschaltete Board']]);
+            self::assertResponseStatusCodeSame(404);
+
+            self::assertSame($before, $this->postCount($slug));
+        });
     }
 
     public function testSubscribersGetAMailWithFixedSubjectAndWithoutLinks(): void

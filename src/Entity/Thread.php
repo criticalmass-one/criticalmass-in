@@ -27,6 +27,8 @@ class Thread implements RouteableInterface, PostableInterface
     #[ORM\JoinColumn(name: 'city_id', referencedColumnName: 'id')]
     protected ?City $city = null;
 
+    // Gilt auch beim Bearbeiten: Der Slug entsteht aus dem Titel und hat nur
+    // 255 Zeichen Platz (BoardController::uniqueThreadSlug()).
     #[Assert\NotBlank]
     #[Assert\Length(max: 200)]
     #[ORM\Column(type: 'text', nullable: true)]
@@ -117,6 +119,18 @@ class Thread implements RouteableInterface, PostableInterface
     public function getEnabled(): bool
     {
         return $this->enabled ?? true;
+    }
+
+    /**
+     * Nimmt das Thema Beitraege an, und gehen dazu Mails an die Abonnenten?
+     * Nur, wenn weder das Thema noch sein Board oder seine Stadt abgeschaltet
+     * ist (Sicherheitspruefung F26).
+     */
+    public function isOpenForPosts(): bool
+    {
+        return $this->getEnabled()
+            && (null === $this->board || $this->board->getEnabled())
+            && (null === $this->city || $this->city->getEnabled());
     }
 
     public function setCity(?City $city = null): Thread

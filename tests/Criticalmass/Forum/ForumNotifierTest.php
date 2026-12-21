@@ -4,6 +4,8 @@ namespace Tests\Criticalmass\Forum;
 
 use App\Criticalmass\Forum\ForumNotifier;
 use App\Criticalmass\Router\ObjectRouterInterface;
+use App\Entity\Board;
+use App\Entity\City;
 use App\Entity\Post;
 use App\Entity\Thread;
 use App\Entity\User;
@@ -146,6 +148,28 @@ class ForumNotifierTest extends TestCase
             ->notifyAboutPost($this->postIn($thread, $this->user('autor@example.org')));
 
         self::assertSame(0, $sent, 'Zu zurueckgezogenen Themen gehen keine Mails mehr raus (F26).');
+    }
+
+    public function testThreadsInADisabledBoardSendNoMail(): void
+    {
+        $sent = 0;
+        $thread = (new Thread())->setBoard((new Board())->setEnabled(false));
+
+        $this->notifier([$this->user('leser@example.org')], $this->countingNotifier($sent))
+            ->notifyAboutPost($this->postIn($thread, $this->user('autor@example.org')));
+
+        self::assertSame(0, $sent, 'Aus abgeschalteten Boards gehen keine Mails raus (F26).');
+    }
+
+    public function testThreadsInADisabledCitySendNoMail(): void
+    {
+        $sent = 0;
+        $thread = (new Thread())->setCity((new City())->setEnabled(false));
+
+        $this->notifier([$this->user('leser@example.org')], $this->countingNotifier($sent))
+            ->notifyAboutPost($this->postIn($thread, $this->user('autor@example.org')));
+
+        self::assertSame(0, $sent);
     }
 
     public function testWithdrawnPostsSendNoMail(): void

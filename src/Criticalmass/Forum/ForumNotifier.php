@@ -31,7 +31,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * - Wer den Hauptschalter im Konto ausgeschaltet hat, bekommt keine.
  *
  * Und zwei, wann ueberhaupt Mails rausgehen:
- * - Nie fuer zurueckgezogene Themen oder Beitraege.
+ * - Nie fuer zurueckgezogene Themen oder Beitraege, und nie aus abgeschalteten
+ *   Boards oder Staedten.
  * - Je Verfasser hoechstens so oft, wie der Ratenbegrenzer forum_notification
  *   erlaubt. Darueber hinaus wird der Beitrag gespeichert, aber niemand per
  *   Mail darauf hingewiesen (Sicherheitspruefung F26/G9).
@@ -54,7 +55,7 @@ class ForumNotifier
     {
         $thread = $post->getThread();
 
-        if (null === $thread || !$thread->getEnabled() || !$post->getEnabled()) {
+        if (null === $thread || !$thread->isOpenForPosts() || !$post->getEnabled()) {
             return;
         }
 
