@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Entity\CityCycle;
 use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
 use App\Repository\CityCycleRepository;
@@ -70,6 +71,6 @@ final class UpdateCycleTool extends AbstractWriteTool
         $this->validateEntity($cycle);
         $this->flush();
 
-        return $this->serializer->serialize($cycle, 'json', []);
+        return $this->serializer->serialize($cycle, 'json', ['groups' => CityCycle::API_GROUPS]);
     }
 }

@@ -117,9 +117,7 @@ class CityController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function showAction(City $city): JsonResponse
     {
-        $groups = ['ride-list'];
-
-        return $this->createStandardResponse($city, $groups);
+        return $this->createStandardResponse($city, ['groups' => City::DETAIL_GROUPS]);
     }
 
     /**

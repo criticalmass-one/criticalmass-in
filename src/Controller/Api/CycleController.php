@@ -57,7 +57,7 @@ class CycleController extends BaseController
 
         $cycleList = $this->managerRegistry->getRepository(CityCycle::class)->findForApi($city, $region, $validFrom, $validUntil, $validNow, $dayOfWeek, $weekOfMonth);
 
-        return $this->createStandardResponse($cycleList);
+        return $this->createStandardResponse($cycleList, ['groups' => CityCycle::API_GROUPS]);
     }
 
     /**
@@ -72,7 +72,7 @@ class CycleController extends BaseController
     {
         $cycleList = $cityCycleRepository->findByCity($city);
 
-        return $this->createStandardResponse($cycleList);
+        return $this->createStandardResponse($cycleList, ['groups' => CityCycle::API_GROUPS]);
     }
 
     /**
@@ -111,7 +111,7 @@ class CycleController extends BaseController
         $manager->persist($newCycle);
         $manager->flush();
 
-        return $this->createStandardResponse($newCycle);
+        return $this->createStandardResponse($newCycle, ['groups' => CityCycle::API_GROUPS]);
     }
 
     /**
@@ -153,7 +153,7 @@ class CycleController extends BaseController
         $manager = $this->managerRegistry->getManager();
         $manager->flush();
 
-        return $this->createStandardResponse($cycle);
+        return $this->createStandardResponse($cycle, ['groups' => CityCycle::API_GROUPS]);
     }
 
     /**

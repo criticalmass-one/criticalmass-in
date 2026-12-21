@@ -34,7 +34,7 @@
                                     class="btn btn-success btn-sm"
                                     data-controller="hint-modal"
                                     data-modal-hint-title="{{ 'hint_modal.gallery.photo_upload_button.title'|trans }}"
-                                    data-modal-hint-text="{{ 'hint_modal.gallery.photo_upload_button.text'|trans({'%city%': ride.city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
+                                    data-modal-hint-text="{{ 'hint_modal.gallery.photo_upload_button.text'|hint_trans({'%city%': ride.city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
                                     data-modal-hint-size="md">
                                 <i class="far fa-camera me-1"></i>
                                 Fotos hochladen

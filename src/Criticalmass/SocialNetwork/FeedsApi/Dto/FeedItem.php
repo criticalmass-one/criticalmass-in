@@ -2,6 +2,8 @@
 
 namespace App\Criticalmass\SocialNetwork\FeedsApi\Dto;
 
+use App\Criticalmass\Util\SafeUrl;
+
 class FeedItem
 {
     public function __construct(
@@ -73,7 +75,9 @@ class FeedItem
         return new self(
             id: $data['id'],
             uniqueIdentifier: $data['uniqueIdentifier'],
-            permalink: $data['permalink'] ?? null,
+            // Der Permalink stammt aus fremden Feeds (RSS <link>, Mastodon url) und
+            // landet in einem href: nur http(s) uebernehmen (Sicherheitsbericht F8).
+            permalink: SafeUrl::sanitize(is_string($data['permalink'] ?? null) ? $data['permalink'] : null),
             title: $data['title'] ?? null,
             text: $data['text'],
             dateTime: new \DateTimeImmutable($data['dateTime']),

@@ -74,7 +74,7 @@ class EstimateController extends BaseController
 
         $this->eventDispatcher->dispatch(new RideEstimateCreatedEvent($rideEstimation), RideEstimateCreatedEvent::NAME);
 
-        return $this->createStandardResponse($rideEstimation);
+        return $this->createStandardResponse($rideEstimation, ['groups' => ['estimate']]);
     }
 
     /**
@@ -126,7 +126,7 @@ class EstimateController extends BaseController
 
         $this->eventDispatcher->dispatch(new RideEstimateCreatedEvent($rideEstimation), RideEstimateCreatedEvent::NAME);
 
-        return $this->createStandardResponse($rideEstimation);
+        return $this->createStandardResponse($rideEstimation, ['groups' => ['estimate']]);
     }
 
     /**
@@ -210,7 +210,7 @@ class EstimateController extends BaseController
 
         $this->eventDispatcher->dispatch(new RideEstimateUpdatedEvent($rideEstimate), RideEstimateUpdatedEvent::NAME);
 
-        return $this->createStandardResponse($rideEstimate);
+        return $this->createStandardResponse($rideEstimate, ['groups' => ['estimate']]);
     }
 
     /**
@@ -270,7 +270,7 @@ class EstimateController extends BaseController
             $this->eventDispatcher->dispatch(new RideEstimateUpdatedEvent($rideEstimate), RideEstimateUpdatedEvent::NAME);
         }
 
-        return $this->createStandardResponse($rideEstimate);
+        return $this->createStandardResponse($rideEstimate, ['groups' => ['estimate']]);
     }
 
     protected function createRideEstimate(CreateEstimateModel $model, ?Ride $ride = null): ?RideEstimate

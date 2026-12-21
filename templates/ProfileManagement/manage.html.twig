@@ -74,12 +74,19 @@
 
                             {% if canDisconnect %}
                                 {% for service, name in oauthServices %}
-                                    <form method="post" action="{{ path('criticalmass_user_oauth_disconnect', {service: service}) }}">
-                                        <input type="hidden" name="_token" value="{{ csrf_token('oauth_disconnect_' ~ service) }}">
-                                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                                    {% if is_granted('IS_AUTHENTICATED_FULLY') %}
+                                        <form method="post" action="{{ path('criticalmass_user_oauth_disconnect', {service: service}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('oauth_disconnect_' ~ service) }}">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                                <i class="far fa-unlink me-1"></i>Verbindung zu {{ name }} trennen
+                                            </button>
+                                        </form>
+                                    {% else %}
+                                        {# Trennen verlangt eine frische Anmeldung, der Weg fuehrt ueber /login und zurueck. #}
+                                        <a class="btn btn-outline-danger btn-sm" href="{{ path('criticalmass_user_reauthenticate', {target: 'profile'}) }}">
                                             <i class="far fa-unlink me-1"></i>Verbindung zu {{ name }} trennen
-                                        </button>
-                                    </form>
+                                        </a>
+                                    {% endif %}
                                 {% endfor %}
                             {% endif %}
                         </div>
@@ -321,6 +328,24 @@
                                        href="{{ path('criticalmass_user_profile_api_token_list') }}">
                                         <i class="far fa-code me-1"></i>API-Tokens verwalten
                                     </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="card border-0 shadow-sm h-100">
+                            <div class="card-header bg-white">
+                                <i class="far fa-sign-out text-danger me-2"></i>Andere Geräte
+                            </div>
+                            <div class="card-body d-flex flex-column">
+                                <div class="mt-auto text-center">
+                                    <form method="post" action="{{ path('criticalmass_user_sign_out_other_devices') }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('sign_out_other_devices') }}">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                                            <i class="far fa-sign-out me-1"></i>Auf allen anderen Geräten abmelden
+                                        </button>
+                                    </form>
                                 </div>
                             </div>
                         </div>

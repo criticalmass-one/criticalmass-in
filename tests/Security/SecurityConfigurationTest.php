@@ -77,6 +77,50 @@ final class SecurityConfigurationTest extends TestCase
         self::assertSame(5, $main['login_throttling']['max_attempts']);
     }
 
+    public function testOAuthLoginChecksTheState(): void
+    {
+        $owners = $this->yaml('config/packages/hwi_oauth.yaml')['hwi_oauth']['resource_owners'];
+
+        foreach (['facebook', 'strava'] as $owner) {
+            self::assertTrue($owners[$owner]['options']['csrf'] ?? null, $owner);
+        }
+
+        // Ohne eigene state-Pruefung keine Konto-Verknuepfung ueber das Bundle.
+        self::assertArrayNotHasKey('connect', $this->yaml('config/packages/hwi_oauth.yaml')['hwi_oauth']);
+    }
+
+    public function testLoginLinkIsSingleUseAndNeedsAPost(): void
+    {
+        $main = $this->yaml('config/packages/security.yaml')['security']['firewalls']['main'];
+
+        self::assertSame(1, $main['login_link']['max_uses']);
+        self::assertTrue($main['login_link']['check_post_only']);
+        self::assertSame(600, $main['login_link']['lifetime']);
+        self::assertSame('cache.login_link', $main['login_link']['used_link_cache']);
+
+        // Verbrauchte Links ueberstehen einen Deploy: nicht unter var/cache, das
+        // cache:clear austauscht, und kein Pool von framework.cache.
+        self::assertArrayNotHasKey('cache.login_link', $this->yaml('config/packages/framework.yaml')['framework']['cache']['pools']);
+        $pool = $this->yaml('config/services.yaml')['services']['cache.login_link'];
+        self::assertSame('Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter', $pool['class']);
+        self::assertSame('%kernel.project_dir%/var/login_link/%kernel.environment%', $pool['arguments']['$directory']);
+        self::assertSame(600, $pool['arguments']['$defaultLifetime']);
+    }
+
+    public function testLogoutNeedsACsrfToken(): void
+    {
+        $main = $this->yaml('config/packages/security.yaml')['security']['firewalls']['main'];
+
+        self::assertTrue($main['logout']['enable_csrf']);
+    }
+
+    public function testRememberMeDependsOnTheSecurityStamp(): void
+    {
+        $main = $this->yaml('config/packages/security.yaml')['security']['firewalls']['main'];
+
+        self::assertSame(['rememberMeFingerprint'], $main['remember_me']['signature_properties']);
+    }
+
     public function testEnvDistCarriesNoRealOAuthSecrets(): void
     {
         $env = (string) file_get_contents(self::PROJECT_DIR . '/.env.dist');

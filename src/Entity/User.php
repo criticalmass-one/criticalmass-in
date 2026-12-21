@@ -92,6 +92,17 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
     #[Ignore]
     protected ?\DateTime $lastLogin = null;
 
+    /**
+     * Zufallswert, der sich bei sicherheitsrelevanten Kontoaenderungen erneuert
+     * (Mailwechsel, Passkey geloescht, OAuth getrennt, „Auf anderen Geraeten
+     * abmelden“). Er steckt in der Signatur der Remember-me-Cookies und steht als
+     * Passwort in der Sitzung: Danach gilt kein altes Cookie und keine andere
+     * Sitzung mehr. NULL, bis er das erste Mal erneuert wird.
+     */
+    #[ORM\Column(name: 'security_stamp', type: 'string', length: 64, nullable: true)]
+    #[Ignore]
+    private ?string $securityStamp = null;
+
     #[ORM\Column(name: 'facebook_id', type: 'string', length: 255, nullable: true)]
     #[Ignore]
     protected ?string $facebookId = null;
@@ -643,15 +654,47 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
         return $this;
     }
 
+    /**
+     * Konten haben kein Passwort. Symfony vergleicht beim Auffrischen der Sitzung
+     * aber das Passwort des gespeicherten mit dem des frisch geladenen Kontos
+     * (ContextListener::hasUserChanged()) — deshalb steht hier der
+     * Sicherheitsstempel: Erneuert er sich, enden alle anderen Sitzungen.
+     */
     #[Ignore]
     public function getPassword(): string
     {
-        return '';
+        return $this->securityStamp ?? '';
     }
 
     public function setPassword(string $password): self
     {
         return $this;
+    }
+
+    #[Ignore]
+    public function getSecurityStamp(): ?string
+    {
+        return $this->securityStamp;
+    }
+
+    public function renewSecurityStamp(): self
+    {
+        $this->securityStamp = bin2hex(random_bytes(32));
+
+        return $this;
+    }
+
+    /**
+     * Signatur der Remember-me-Cookies (security.yaml). Solange der Stempel nie
+     * erneuert wurde, ist das genau die Adresse — so bleiben die Cookies von vor
+     * der Einfuehrung des Stempels gueltig.
+     */
+    #[Ignore]
+    public function getRememberMeFingerprint(): string
+    {
+        $email = (string) $this->email;
+
+        return null === $this->securityStamp ? $email : $email."\n".$this->securityStamp;
     }
 
     public function isEnabled(): bool

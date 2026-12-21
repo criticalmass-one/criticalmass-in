@@ -39,6 +39,14 @@ class ApiTokenController extends AbstractController
         ApiTokenMailer $mailer,
         PaginatorInterface $paginator,
     ): Response {
+        // Hier entstehen Tokens (dauerhafter API-Zugang): nur mit frischer Anmeldung.
+        // Ansehen und widerrufen geht auch mit Remember-me.
+        if ($request->isMethod('POST')) {
+            $this->denyAccessUnlessGranted('IS_AUTHENTICATED_FULLY');
+        }
+
+        $fresh = $this->isGranted('IS_AUTHENTICATED_FULLY');
+
         $apiToken = new ApiToken($user);
         $form = $this->createForm(ApiTokenType::class, $apiToken);
         $form->handleRequest($request);
@@ -71,7 +79,7 @@ class ApiTokenController extends AbstractController
         }
 
         $response = $this->render('ApiToken/list.html.twig', [
-            'form' => $form->createView(),
+            'form' => $fresh ? $form->createView() : null,
             'apiTokens' => $apiTokens,
             'revokeForms' => $revokeForms,
             'plainToken' => $request->getSession()->remove(self::SESSION_KEY),
