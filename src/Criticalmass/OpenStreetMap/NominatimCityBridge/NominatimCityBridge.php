@@ -2,12 +2,20 @@
 
 namespace App\Criticalmass\OpenStreetMap\NominatimCityBridge;
 
+use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Entity\City;
 use App\Entity\Region;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
 
 class NominatimCityBridge extends AbstractNominatimCityBridge
 {
+    /** Teile von Pfaden, die Scanner abklappern und die nie eine Stadt sind. */
+    private const array SCANNERWOERTER = [
+        'admin', 'administrator', 'wp', 'wordpress', 'phpmyadmin', 'pma', 'php', 'cgi', 'bin', 'xmlrpc',
+        'login', 'backup', 'config', 'env', 'git', 'api', 'vendor', 'shell', 'console', 'debug', 'test',
+        'sitemap', 'robots', 'favicon', 'autodiscover', 'owa', 'ecp', 'actuator', 'solr', 'jenkins',
+    ];
+
     /**
      * Schlaegt eine Stadt bei Nominatim nach -- hoechstens.
      *
@@ -29,6 +37,12 @@ class NominatimCityBridge extends AbstractNominatimCityBridge
      *   unsinnige Pfad fragt sonst jedes Mal neu nach. Abgelehnte oder
      *   gescheiterte Anfragen merkt er sich dagegen nicht.
      *
+     *   Seit Fund G12 (21.12.2026) zusaetzlich: Gefragt wird nur nach
+     *   Pfaden, die wie ein Ortsname aussehen, in normalisierter Schreibweise
+     *   (/Hamburg, /hamburg und /hamburg- teilen sich einen Eintrag). Vor dem
+     *   globalen Eimer steht einer je Besucher, damit ein einzelner Crawler
+     *   mit Zufallspfaden nicht das ganze Kontingent der Server-IP leert.
+     *
      *   Und scheitert es doch -- 429, Zeitueberschreitung, Wartung --, gibt
      *   es null statt einer Ausnahme. Die Vorlage kennt diesen Fall laengst
      *   und schreibt dann "wir konnten keine Stadt zu deiner Suche finden",
@@ -36,6 +50,12 @@ class NominatimCityBridge extends AbstractNominatimCityBridge
      */
     public function lookupCity(string $citySlug): ?City
     {
+        $citySlug = self::normalisieren($citySlug);
+
+        if (null === $citySlug) {
+            return null;
+        }
+
         $rohdaten = $this->rohdatenHolen($citySlug);
 
         return null === $rohdaten ? null : $this->createCity($rohdaten);
@@ -76,6 +96,17 @@ class NominatimCityBridge extends AbstractNominatimCityBridge
      */
     private function beiNominatimFragen(string $citySlug): ?array
     {
+        $request = $this->requestStack?->getMainRequest();
+
+        if (null !== $request && null !== $this->nominatimClientLimiter
+            && !$this->nominatimClientLimiter->create(ClientNetwork::of($request))->consume()->isAccepted()) {
+            $this->logger->info('Nominatim nicht gefragt: Kontingent dieses Besuchers erschoepft.', [
+                'stadt' => $citySlug,
+            ]);
+
+            throw new NominatimUnavailableException('Nominatim-Kontingent des Besuchers erschoepft.');
+        }
+
         if (!$this->nominatimLimiter->create()->consume()->isAccepted()) {
             $this->logger->warning('Nominatim nicht gefragt: eigenes Kontingent erschoepft.', [
                 'stadt' => $citySlug,
@@ -112,6 +143,43 @@ class NominatimCityBridge extends AbstractNominatimCityBridge
         $erster = array_shift($result);
 
         return is_array($erster) ? $erster : null;
+    }
+
+    /**
+     * Ortsnamenartige Schreibweise eines Pfades, sonst null.
+     *
+     * Erlaubt sind Buchstaben (auch Umlaute und Akzente), Leerzeichen,
+     * Bindestriche, Unterstriche, Punkte und Apostrophe, hoechstens 60
+     * Zeichen und fuenf Woerter. Ziffern und typische Scannerpfade
+     * (wp-admin, phpmyadmin, …) loesen keine Anfrage aus.
+     */
+    public static function normalisieren(string $citySlug): ?string
+    {
+        $name = mb_strtolower(trim(rawurldecode($citySlug)));
+        $name = (string) preg_replace('/[\s_\-+]+/u', ' ', $name);
+        $name = trim($name, " .'");
+
+        if ('' === $name || mb_strlen($name) < 2 || mb_strlen($name) > 60) {
+            return null;
+        }
+
+        if (1 !== preg_match("/^\\p{L}[\\p{L}\\p{M} .']*$/u", $name)) {
+            return null;
+        }
+
+        $woerter = explode(' ', $name);
+
+        if (\count($woerter) > 5) {
+            return null;
+        }
+
+        foreach ($woerter as $wort) {
+            if (\in_array($wort, self::SCANNERWOERTER, true)) {
+                return null;
+            }
+        }
+
+        return $name;
     }
 
     /**
