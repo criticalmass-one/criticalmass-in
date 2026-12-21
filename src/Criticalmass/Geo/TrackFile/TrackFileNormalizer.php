@@ -15,7 +15,8 @@ use Symfony\Contracts\Service\ResetInterface;
  * Der einzige Weg, auf dem hochgeladene Track-Dateien gelesen werden — vom Einzel-Upload
  * auf der Tourseite (Validator und Controller) wie vom Sammel-Upload
  * (UploadedTrackCandidateFactory). Deshalb liegen hier auch die Grenzen aus
- * TrackFileLimits: Dateigröße, entpackte Größe je Format und Zahl der Punkte. Geprüft
+ * TrackFileLimits: Dateigröße, entpackte Größe je Format, Zahl der Punkte und der
+ * XML-Knoten. Geprüft
  * wird jeweils, bevor der eigentliche Parser läuft.
  *
  * Dateien ohne erkennbare Endung gelten als GPX — so verhielt sich der Einzel-Upload
@@ -27,6 +28,13 @@ class TrackFileNormalizer implements ResetInterface
     private const string GPX_POINT_PATTERN = '/<(?:[A-Za-z_][\w.-]*:)?(?:trkpt|rtept|wpt)[\s>\/]/';
 
     private const string TCX_POINT_PATTERN = '/<(?:[A-Za-z_][\w.-]*:)?Trackpoint[\s>\/]/';
+
+    /** GPX-Elemente, aus denen phpGPX eigene Objekte baut, je mit ihrer Obergrenze. */
+    private const array GPX_CONTAINER_PATTERNS = [
+        '/<(?:[A-Za-z_][\w.-]*:)?(?:trk|rte)[\s>\/]/' => TrackFileLimits::MAX_GPX_TRACKS,
+        '/<(?:[A-Za-z_][\w.-]*:)?trkseg[\s>\/]/' => TrackFileLimits::MAX_GPX_SEGMENTS,
+        '/<(?:[A-Za-z_][\w.-]*:)?link[\s>\/]/' => TrackFileLimits::MAX_GPX_LINKS,
+    ];
 
     /**
      * Ergebnis des letzten normalize()-Aufrufs. Auf der Tourseite liest erst der Validator
@@ -101,16 +109,45 @@ class TrackFileNormalizer implements ResetInterface
     }
 
     /**
-     * Zählt die Punkte im XML, ohne es zu parsen.
+     * Prüft das XML, bevor ein Parser es anfasst: keine DTD, nicht mehr Knoten, Punkte und
+     * Track-Container als TrackFileLimits erlaubt. Gezählt wird mit substr_count() und
+     * Mustern ohne Treffer-Array — konstanter Speicher, ein paar Durchläufe über den Text.
      *
-     * @throws \RuntimeException bei mehr als TrackFileLimits::MAX_POINTS Punkten
+     * @throws \RuntimeException wenn eine Grenze überschritten ist
      */
-    public static function assertPointLimit(string $xml, string $format): void
+    public static function assertXmlLimits(string $xml, string $format): void
     {
+        // GPX und TCX haben keine DTD. Ohne sie gibt es keine Entitäten, die libxml als
+        // eigene Knoten anlegt oder aufbläht — und die Knotenzählung unten bleibt vollständig.
+        if (false !== stripos($xml, '<!DOCTYPE') || false !== stripos($xml, '<!ENTITY')) {
+            throw new \RuntimeException('Die Datei enthält eine DTD — das ist in GPX und TCX nicht vorgesehen.');
+        }
+
+        // Jeder Knoten außer Text beginnt mit „<“ (ohne die schließenden Tags „</“), jedes
+        // Attribut braucht ein „=“. Textknoten liegen zwischen zwei Tags, es gibt also nicht
+        // mehr davon als Tags.
+        $nodes = substr_count($xml, '<') - substr_count($xml, '</') + substr_count($xml, '=');
+
+        if ($nodes > TrackFileLimits::MAX_XML_NODES) {
+            throw new \RuntimeException(TrackFileLimits::tooComplexMessage());
+        }
+
         $count = preg_match_all('tcx' === $format ? self::TCX_POINT_PATTERN : self::GPX_POINT_PATTERN, $xml);
 
         if (false === $count || $count > TrackFileLimits::MAX_POINTS) {
             throw new \RuntimeException(TrackFileLimits::tooManyPointsMessage());
+        }
+
+        if ('tcx' === $format) {
+            return;
+        }
+
+        foreach (self::GPX_CONTAINER_PATTERNS as $pattern => $limit) {
+            $count = preg_match_all($pattern, $xml);
+
+            if (false === $count || $count > $limit) {
+                throw new \RuntimeException(TrackFileLimits::tooComplexMessage());
+            }
         }
     }
 
@@ -174,7 +211,7 @@ class TrackFileNormalizer implements ResetInterface
             throw new \RuntimeException('Die Datei konnte nicht gelesen werden.');
         }
 
-        self::assertPointLimit($content, $format);
+        self::assertXmlLimits($content, $format);
 
         return $content;
     }
