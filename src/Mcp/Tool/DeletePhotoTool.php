@@ -4,8 +4,10 @@ namespace App\Mcp\Tool;
 
 use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
 use App\Mcp\Support\EntityResolver;
+use App\Entity\User;
 use App\OAuth2\OAuthScope;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Bundle\SecurityBundle\Security;
 
 /**
  * Write-Tool: löscht ein Foto (Soft-Delete via deleted-Flag).
@@ -15,10 +17,12 @@ final class DeletePhotoTool implements McpToolInterface
     public function __construct(
         private readonly EntityResolver $resolver,
         private readonly ManagerRegistry $registry,
-        // Schreib-Scopes bekommen ueber MCP nur Administratoren: Was sie
-        // ausblenden, gilt als Moderationsentscheidung (F25). Die Liip-Fassungen
-        // raeumt PhotoVisibilityListener nach dem Flush weg (F16).
+        // Schreib-Scopes bekommen ueber MCP nur Administratoren: Was sie an
+        // fremden Fotos ausblenden, gilt als Moderationsentscheidung (F25); bei
+        // eigenen bleibt es ihre Entscheidung als Hochladende. Die
+        // Liip-Fassungen raeumt PhotoVisibilityListener nach dem Flush weg (F16).
         private readonly PhotoVisibilityChanger $visibilityChanger,
+        private readonly Security $security,
     ) {
     }
 
@@ -55,10 +59,17 @@ final class DeletePhotoTool implements McpToolInterface
         }
 
         $photo = $this->resolver->photo((int) $arguments['photoId']);
-        $this->visibilityChanger->setDeleted($photo, true, null, true);
+        $this->visibilityChanger->setDeleted($photo, true, $this->actor(), true);
 
         $this->registry->getManager()->flush();
 
         return json_encode(['status' => 'ok', 'deletedPhotoId' => $photo->getId()], JSON_THROW_ON_ERROR);
+    }
+
+    private function actor(): ?User
+    {
+        $user = $this->security->getUser();
+
+        return $user instanceof User ? $user : null;
     }
 }
