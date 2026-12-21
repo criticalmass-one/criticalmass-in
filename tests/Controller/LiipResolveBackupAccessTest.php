@@ -8,8 +8,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use League\Flysystem\FilesystemOperator;
 use Liip\ImagineBundle\Binary\BinaryInterface;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
-use Liip\ImagineBundle\Binary\Loader\LoaderInterface;
-use Symfony\Component\DependencyInjection\ContainerInterface;
+use Imagine\Gd\Imagine as GdImagine;
+use Liip\ImagineBundle\Imagine\Data\DataManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -22,8 +22,12 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
  * Sicherung des unbearbeiteten Originals (backupName) — ein zensiertes Foto
  * liess sich so unzensiert abrufen.
  *
- * Die Tests laufen ueber den DataManager, also ueber genau den Loader, den
- * jeder Filter nutzt; ein Rendern braucht dafuer kein Imagick.
+ * Die Tests laufen ueber Liips DataManager und, fuer die Route, ueber den
+ * ImagineController mit der echten Loader-Kette — also ueber genau die
+ * Loader-Registrierung, die jeder Filter in Produktion nutzt. Fehlt Imagick
+ * (lokal, frueher auch in der CI), tauscht {@see self::useGdWithoutImagick()}
+ * nur die Imagine-Implementierung gegen GD; Zugriffspruefung, Loader und
+ * Controller bleiben dieselben.
  */
 class LiipResolveBackupAccessTest extends WebTestCase
 {
@@ -42,9 +46,13 @@ class LiipResolveBackupAccessTest extends WebTestCase
     /** @var list<string> */
     private array $writtenFiles = [];
 
+    /** @var list<string> */
+    private array $renderedCacheFiles = [];
+
     protected function setUp(): void
     {
         $this->client = static::createClient();
+        $this->useGdWithoutImagick();
         $this->entityManager = static::getContainer()->get('doctrine')->getManager();
         $this->photoFilesystem = static::getContainer()->get('oneup_flysystem.flysystem_photo_photo_filesystem');
 
@@ -61,6 +69,12 @@ class LiipResolveBackupAccessTest extends WebTestCase
 
     protected function tearDown(): void
     {
+        foreach ($this->renderedCacheFiles as $file) {
+            if (is_file($file)) {
+                unlink($file);
+            }
+        }
+
         foreach ($this->writtenFiles as $name) {
             $this->photoFilesystem->delete($name);
         }
@@ -76,6 +90,12 @@ class LiipResolveBackupAccessTest extends WebTestCase
     public static function galleryFilterProvider(): array
     {
         return array_combine(self::GALLERY_FILTERS, array_map(static fn (string $filter): array => [$filter], self::GALLERY_FILTERS));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function unwatermarkedGalleryFilterProvider(): array
+    {
+        return ['gallery_photo_thumb' => ['gallery_photo_thumb'], 'gallery_photo_blurred' => ['gallery_photo_blurred']];
     }
 
     #[DataProvider('galleryFilterProvider')]
@@ -137,18 +157,44 @@ class LiipResolveBackupAccessTest extends WebTestCase
     #[DataProvider('galleryFilterProvider')]
     public function testResolveRouteAnswersBackupWith404(string $filter): void
     {
-        $this->skipWithoutImagick();
+        $this->renderedCacheFiles[] = $this->cacheFile($filter, $this->backupName);
         $this->client->request('GET', sprintf('/media/cache/resolve/%s/%s', $filter, $this->backupName));
 
         self::assertResponseStatusCodeSame(404);
+        self::assertFileDoesNotExist($this->cacheFile($filter, $this->backupName));
     }
 
     public function testResolveRouteAnswersOrphanWith404(): void
     {
-        $this->skipWithoutImagick();
+        $this->renderedCacheFiles[] = $this->cacheFile('gallery_photo_large', 'f2-orphan.jpg');
         $this->client->request('GET', '/media/cache/resolve/gallery_photo_large/f2-orphan.jpg');
 
         self::assertResponseStatusCodeSame(404);
+        self::assertFileDoesNotExist($this->cacheFile('gallery_photo_large', 'f2-orphan.jpg'));
+    }
+
+    /**
+     * Gegenprobe: Das aktuelle Bild eines aktiven Fotos muss ueber die Route
+     * weiter gerendert werden, sonst lieferte jedes noch nicht gecachte
+     * Vorschaubild auf Galerie, Startseite und Profil eine 404.
+     *
+     * Nur Filter ohne Wasserzeichen: public/images/ ist nicht versioniert, in
+     * Tests und CI fehlt criticalmass.png. Dass auch standard/large ueber den
+     * pruefenden Loader das aktuelle Bild finden, zeigt
+     * testCurrentImageOfAnActivePhotoIsLoadable ueber den DataManager.
+     */
+    #[DataProvider('unwatermarkedGalleryFilterProvider')]
+    public function testResolveRouteRendersTheCurrentImageOfAnActivePhoto(string $filter): void
+    {
+        $cacheFile = $this->cacheFile($filter, 'hamburg_ride_001.jpg');
+        self::assertFileDoesNotExist($cacheFile, 'Eine Fassung aus einem frueheren Lauf verfaelscht den Test');
+        $this->renderedCacheFiles[] = $cacheFile;
+
+        $this->client->request('GET', sprintf('/media/cache/resolve/%s/hamburg_ride_001.jpg', $filter));
+
+        self::assertResponseRedirects();
+        self::assertStringEndsWith(sprintf('/media/cache/%s/hamburg_ride_001.jpg', $filter), (string) $this->client->getResponse()->headers->get('Location'));
+        self::assertFileExists($cacheFile);
     }
 
     /**
@@ -215,42 +261,39 @@ class LiipResolveBackupAccessTest extends WebTestCase
     }
 
     /**
-     * Der Loader, den Liip fuer diesen Filter nimmt — direkt aus dem Container,
-     * denn Liips DataManager baut beim Start alle Loader und braucht dafuer
-     * Imagick (lokal oft nicht installiert).
+     * Liips DataManager: Er waehlt den Loader ueber den Namen aus dem Tag
+     * liip_imagine.binary.loader — ein falsch registrierter Loader fiele hier auf.
      */
-    private function dataManager(): object
+    private function dataManager(): DataManager
     {
-        return new class(static::getContainer()) {
-            public function __construct(private readonly ContainerInterface $container)
-            {
-            }
+        /** @var DataManager $dataManager */
+        $dataManager = static::getContainer()->get('liip_imagine.data.manager');
 
-            public function find(string $filter, string $path): BinaryInterface
-            {
-                /** @var array<string, array{data_loader: string}> $filterSets */
-                $filterSets = $this->container->getParameter('liip_imagine.filter_sets');
-                $loaderName = $filterSets[$filter]['data_loader'];
-                $serviceId = 'app.imagine.loader.' . preg_replace('/_guarded_loader$/', '', $loaderName);
-
-                /** @var LoaderInterface $loader */
-                $loader = $this->container->get($serviceId);
-                $binary = $loader->find($path);
-
-                if (!$binary instanceof BinaryInterface) {
-                    throw new \UnexpectedValueException('Kein Binary');
-                }
-
-                return $binary;
-            }
-        };
+        return $dataManager;
     }
 
-    private function skipWithoutImagick(): void
+    /**
+     * Ohne Imagick laesst sich Liips Imagine-Dienst nicht bauen, und an ihm
+     * haengen DataManager (ueber den RemoteStreamLoader) und FilterManager.
+     * Dann rendert GD; die Kette Route → DataManager → pruefender Loader bleibt
+     * unveraendert.
+     */
+    private function useGdWithoutImagick(): void
     {
-        if (!extension_loaded('imagick')) {
-            self::markTestSkipped('Die Liip-Route braucht Imagick, das hier fehlt.');
+        if (extension_loaded('imagick')) {
+            return;
         }
+
+        if (!extension_loaded('gd')) {
+            self::markTestSkipped('Weder Imagick noch GD vorhanden.');
+        }
+
+        static::getContainer()->set('liip_imagine.imagick', new GdImagine());
+    }
+
+    private function cacheFile(string $filter, string $name): string
+    {
+        return sprintf('%s/public/media/cache/%s/%s', static::getContainer()->getParameter('kernel.project_dir'), $filter, $name);
     }
 
     private function actAs(string $email): void

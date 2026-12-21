@@ -169,9 +169,8 @@ services:
 
     # Liip-Loader, die nur Dateien eines Datensatzes laden (siehe
     # GuardedImageLoader). Jeder Filter in liip_imagine.yaml nutzt einen davon,
-    # nie den rohen *_flysystem_loader — das prueft LiipResolveBackupAccessTest.
-    # Oeffentlich nur, damit die Tests sie ohne Liips DataManager erreichen: der
-    # baut alle Loader samt RemoteStreamLoader und braucht dafuer Imagick.
+    # nie den rohen *_flysystem_loader — das prueft LiipResolveBackupAccessTest,
+    # ueber Liips DataManager und die Resolve-Route, also auch die Namen im Tag.
     App\Criticalmass\Imagine\DataLoader\AccessPolicy\PhotoImageAccessPolicy: ~
 
     app.imagine.policy.user_photo:
@@ -189,7 +188,6 @@ services:
 
     app.imagine.loader.photo:
         class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
-        public: true
         arguments:
             $inner: '@liip_imagine.binary.loader.photo_flysystem_loader'
             $policy: '@App\Criticalmass\Imagine\DataLoader\AccessPolicy\PhotoImageAccessPolicy'
@@ -197,7 +195,6 @@ services:
             - { name: liip_imagine.binary.loader, loader: photo_guarded_loader }
     app.imagine.loader.user_photo:
         class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
-        public: true
         arguments:
             $inner: '@liip_imagine.binary.loader.user_photo_flysystem_loader'
             $policy: '@app.imagine.policy.user_photo'
@@ -205,7 +202,6 @@ services:
             - { name: liip_imagine.binary.loader, loader: user_photo_guarded_loader }
     app.imagine.loader.city_image:
         class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
-        public: true
         arguments:
             $inner: '@liip_imagine.binary.loader.city_image_flysystem_loader'
             $policy: '@app.imagine.policy.city_image'
@@ -213,7 +209,6 @@ services:
             - { name: liip_imagine.binary.loader, loader: city_image_guarded_loader }
     app.imagine.loader.ride_image:
         class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
-        public: true
         arguments:
             $inner: '@liip_imagine.binary.loader.ride_image_flysystem_loader'
             $policy: '@app.imagine.policy.ride_image'
@@ -221,7 +216,6 @@ services:
             - { name: liip_imagine.binary.loader, loader: ride_image_guarded_loader }
     app.imagine.loader.frontpage_teaser:
         class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
-        public: true
         arguments:
             $inner: '@liip_imagine.binary.loader.frontpage_teaser_flysystem_loader'
             $policy: '@app.imagine.policy.frontpage_teaser'
