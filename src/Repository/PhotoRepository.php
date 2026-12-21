@@ -227,6 +227,20 @@ class PhotoRepository extends ServiceEntityRepository
     }
 
     /**
+     * Schliesst Fotos aus Touren mit eingeschraenktem Fotozugriff aus
+     * (Ride::$restrictedPhotoAccess). Fuer alle Ausgaben, die fuer jeden gleich
+     * sind und Vorschaubilder zeigen — Startseite, Stadtseite, Timeline,
+     * Jahresrueckblick, API (F27).
+     */
+    public static function excludeRestrictedRides(QueryBuilder $builder, string $rideAlias): QueryBuilder
+    {
+        return $builder->andWhere(sprintf(
+            '%1$s.id IS NULL OR %1$s.restrictedPhotoAccess = false OR %1$s.restrictedPhotoAccess IS NULL',
+            $rideAlias,
+        ));
+    }
+
+    /**
      * Die öffentlich sichtbaren Fotos einer Tour. Deaktivierte bleiben draußen —
      * die Einzelansicht verweigert sie ohnehin (#1585); fürs Verwalten gibt es
      * buildQueryPhotosByUserAndRide().
@@ -325,13 +339,14 @@ class PhotoRepository extends ServiceEntityRepository
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('p.deleted', ':deleted'))
-            ->setParameter('deleted', false);
+            ->setParameter('deleted', false)
+            ->leftJoin('p.ride', 'r');
 
         $this->nurAnzeigbareBilder($builder);
+        self::excludeRestrictedRides($builder, 'r');
 
         if ($city) {
             $builder
-                ->join('p.ride', 'r')
                 ->andWhere($builder->expr()->eq('r.city', ':city'))
                 ->setParameter('city', $city);
         }
@@ -478,6 +493,9 @@ class PhotoRepository extends ServiceEntityRepository
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('p.deleted', ':deleted'))
             ->setParameter('deleted', false);
+
+        // Die Timeline ist fuer alle gleich (und gecacht) und zeigt Vorschaubilder.
+        self::excludeRestrictedRides($builder, 'r');
 
         if ($startDateTime) {
             $builder

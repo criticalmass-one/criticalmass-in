@@ -1,10 +1,10 @@
 <div class="row">
     <div class="col-md-12">
-        {% if app.user %}
+        {% if app.user and photo.enabled and not photo.deleted %}
             <button type="button" class="btn btn-success pull-right" data-bs-toggle="modal" data-bs-target="#modal-add-post">
                 Kommentar hinzufügen
             </button>
-        {% else %}
+        {% elseif not app.user %}
             <button
                     type="button"
                     class="btn btn-success pull-right"
@@ -30,7 +30,8 @@
     <div class="col-md-12">
         {{ render(controller('App\\Controller\\PostController::listAction', { 'photoId': photo.id })) }}
 
-        {% if app.getUser() %}
+        {# Ausgeblendete Fotos nehmen keine Kommentare an (F13). #}
+        {% if app.getUser() and photo.enabled and not photo.deleted %}
             {{ render(controller('App\\Controller\\PostController::writePhotoAction', { 'id': photo.id, 'noButton': true })) }}
         {% endif %}
     </div>

@@ -7,6 +7,7 @@ use App\Criticalmass\Forum\ForumNotifier;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Router\PostUrlGenerator;
 use App\Criticalmass\TextParser\TextParserInterface;
+use App\Criticalmass\Image\HiddenPhoto\PhotoViewAccess;
 use App\Entity\Photo;
 use App\EntityInterface\PostableInterface;
 use App\Criticalmass\Util\ClassUtil;
@@ -81,8 +82,16 @@ class PostController extends AbstractController
 
     #[IsGranted('ROLE_USER')]
     #[Route('/post/write/photo/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_timeline_post_write_photo', priority: 120)]
-    public function writePhotoAction(Request $request, Photo $photo, ObjectRouterInterface $objectRouter): Response
+    public function writePhotoAction(Request $request, Photo $photo, ObjectRouterInterface $objectRouter, PhotoViewAccess $photoViewAccess): Response
     {
+        // Kommentieren nur, was man sehen darf, und nie Ausgeblendetes: Ein
+        // Kommentar holte das Vorschaubild sonst auf Timeline und Startseite
+        // zurueck (F13). 404 wie bei der Fotoseite, damit nichts verraet, dass
+        // es das Foto gibt.
+        if (!$photo->isEnabled() || $photo->isDeleted() || !$photoViewAccess->mayView($photo)) {
+            throw $this->createNotFoundException();
+        }
+
         return $this->writeAction($request, $photo, $objectRouter);
     }
 
