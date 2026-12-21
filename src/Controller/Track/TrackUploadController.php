@@ -18,7 +18,9 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Doctrine\ORM\EntityManagerInterface;
 use Vich\UploaderBundle\Form\Type\VichFileType;
+use Vich\UploaderBundle\Handler\UploadHandler;
 
 class TrackUploadController extends AbstractController
 {
@@ -35,6 +37,8 @@ class TrackUploadController extends AbstractController
         Ride $ride,
         TrackFileNormalizer $trackFileNormalizer,
         #[Target] RateLimiterFactoryInterface $uploadLimiter,
+        EntityManagerInterface $entityManager,
+        UploadHandler $uploadHandler,
     ): Response {
         $track = new Track();
 
@@ -60,13 +64,13 @@ class TrackUploadController extends AbstractController
                 return $response;
             }
 
-            return $this->uploadPostAction($request, $eventDispatcher, $objectRouter, $track, $ride, $form, $trackFileNormalizer);
+            return $this->uploadPostAction($request, $eventDispatcher, $objectRouter, $track, $ride, $form, $trackFileNormalizer, $entityManager, $uploadHandler);
         }
 
         return $this->renderUploadForm($ride, $form);
     }
 
-    public function uploadPostAction(Request $request, EventDispatcherInterface $eventDispatcher, ObjectRouterInterface $objectRouter, Track $track, Ride $ride, FormInterface $form, TrackFileNormalizer $trackFileNormalizer): Response
+    public function uploadPostAction(Request $request, EventDispatcherInterface $eventDispatcher, ObjectRouterInterface $objectRouter, Track $track, Ride $ride, FormInterface $form, TrackFileNormalizer $trackFileNormalizer, EntityManagerInterface $entityManager, UploadHandler $uploadHandler): Response
     {
         $form->handleRequest($request);
 
@@ -93,11 +97,24 @@ class TrackUploadController extends AbstractController
             ->setUsername($this->getUser()->getUsername())
             ->setSource($source);
 
-        $em = $this->managerRegistry->getManager();
-        $em->persist($track);
-        $em->flush();
+        // Alles oder nichts: Der Track wird gespeichert, bevor TrackUploadedEvent die Datei
+        // auswertet. Scheiterte die Auswertung, blieb vorher ein halber Track ohne Strecke,
+        // Polylinien und Punktliste stehen, dessen Seite die Datei bei jedem Aufruf neu las.
+        // Bricht PHP ganz ab (memory_limit), schließt die Verbindung ohne COMMIT und
+        // PostgreSQL verwirft die Transaktion ebenso.
+        try {
+            $entityManager->wrapInTransaction(static function (EntityManagerInterface $entityManager) use ($track, $eventDispatcher): void {
+                $entityManager->persist($track);
+                $entityManager->flush();
 
-        $eventDispatcher->dispatch(new TrackUploadedEvent($track), TrackUploadedEvent::NAME);
+                $eventDispatcher->dispatch(new TrackUploadedEvent($track), TrackUploadedEvent::NAME);
+            });
+        } catch (\Throwable $exception) {
+            // Die Datei hat Vich beim persist() schon abgelegt; ohne Zeile gehört sie zu nichts.
+            $uploadHandler->remove($track, 'trackFile');
+
+            throw $exception;
+        }
 
         return $this->redirect($objectRouter->generate($track));
     }

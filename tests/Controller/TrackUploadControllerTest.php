@@ -5,6 +5,7 @@ namespace Tests\Controller;
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
 use App\Entity\Track;
+use App\Event\Track\TrackUploadedEvent;
 use App\Criticalmass\Geo\TrackFile\TrackFileLimits;
 use Tests\Criticalmass\Geo\FitService\FitFileBuilder;
 use Symfony\Component\DomCrawler\Field\FileFormField;
@@ -612,5 +613,45 @@ class TrackUploadControllerTest extends AbstractControllerTestCase
             $limiter->reset();
             @unlink($gpxFile);
         }
+    }
+
+    /**
+     * Review zu G1: Scheiterte die Auswertung nach dem Speichern, blieb ein halber Track
+     * ohne Strecke und Polylinien stehen. Jetzt wird alles zurückgerollt, auch die Datei.
+     */
+    public function testFailedProcessingLeavesNoHalfTrack(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $ride = $this->getPastRideForCity('hamburg');
+        $this->assertNotNull($ride);
+
+        $trackDirectory = (string) static::getContainer()->getParameter('upload_destination.track');
+        $filesBefore = glob($trackDirectory . '/*') ?: [];
+        $trackCountBefore = $this->countTracksForRide($ride->getId());
+        $gpxFile = $this->generateGpxFile(53.55, 9.99, '2024-06-01T19:00:00Z');
+
+        // Nach dem TrackEventSubscriber, also wenn der Track schon gespeichert ist.
+        static::getContainer()->get('event_dispatcher')->addListener(TrackUploadedEvent::NAME, static function (): void {
+            throw new \RuntimeException('Auswertung gescheitert');
+        }, -100);
+
+        try {
+            $crawler = $client->request('GET', $this->buildRideUrl($ride) . '/addtrack');
+            $form = $crawler->selectButton('Track hochladen')->form();
+            $this->uploadFileToForm($form, $gpxFile);
+
+            $client->submit($form);
+        } finally {
+            @unlink($gpxFile);
+        }
+
+        $this->assertEquals(500, $client->getResponse()->getStatusCode());
+
+        static::getContainer()->get('doctrine')->resetManager();
+        $this->assertEquals($trackCountBefore, $this->countTracksForRide($ride->getId()));
+        $this->assertEquals($filesBefore, glob($trackDirectory . '/*') ?: [], 'The stored file is removed again.');
     }
 }
