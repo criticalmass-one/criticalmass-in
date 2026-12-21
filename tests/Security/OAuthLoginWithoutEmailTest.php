@@ -9,6 +9,7 @@ use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Session\FlashBagAwareSessionInterface;
 use Symfony\Component\Mime\Email;
 use Tests\Controller\AbstractControllerTestCase;
 
@@ -150,12 +151,31 @@ final class OAuthLoginWithoutEmailTest extends AbstractControllerTestCase
     }
 
     /**
-     * Die Ersatzkennung ist keine Adresse: Ueber das Anmeldeformular darf mit ihr
-     * weder ein Link entstehen noch eine Mail rausgehen.
+     * @return iterable<string, array{string}>
      */
-    public function testLoginFormRefusesTheAccountIdentifier(): void
+    public static function loginInputsWithoutAddress(): iterable
+    {
+        yield 'Ersatzkennung' => ['account-identifier'];
+        // Ein leeres Feld wird zu null. Auf main fand findOneBy(['email' => null])
+        // per IS NULL ein beliebiges Konto ohne Adresse und baute ihm einen Link.
+        yield 'leer' => [''];
+        yield 'ohne @' => ['kein-at-zeichen'];
+    }
+
+    /**
+     * Die Ersatzkennung ist keine Adresse: Ueber das Anmeldeformular darf mit ihr
+     * weder ein Link entstehen noch eine Mail rausgehen. Dasselbe gilt fuer ein
+     * leeres Feld und jede Eingabe ohne '@' — waehrend ein Konto ohne Adresse
+     * existiert, das ein IS-NULL-Treffer erwischen wuerde.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('loginInputsWithoutAddress')]
+    public function testLoginFormRefusesInputWithoutAddress(string $input): void
     {
         $user = $this->createAccount('stravaId');
+
+        if ('account-identifier' === $input) {
+            $input = $user->getUserIdentifier();
+        }
 
         $client = $this->client();
         self::getContainer()->set(CaptchaInterface::class, new class implements CaptchaInterface {
@@ -166,10 +186,14 @@ final class OAuthLoginWithoutEmailTest extends AbstractControllerTestCase
         });
 
         $form = $client->request('GET', '/login')->filter('input[name="login[email]"]')->closest('form')->form();
-        $client->submit($form, ['login[email]' => $user->getUserIdentifier()]);
+        $client->submit($form, ['login[email]' => $input]);
 
         self::assertResponseRedirects('/login');
         self::assertEmailCount(0);
+        // Belegt genau diesen Zweig, nicht Captcha oder Ratenbegrenzer.
+        $session = $client->getRequest()->getSession();
+        self::assertInstanceOf(FlashBagAwareSessionInterface::class, $session);
+        self::assertSame(['Bitte gib eine gültige E-Mail-Adresse an.'], $session->getFlashBag()->peek('error'));
     }
 
     public function testNoLoginLinkIsIssuedForAnAccountWithoutEmail(): void

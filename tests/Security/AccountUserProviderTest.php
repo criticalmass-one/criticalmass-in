@@ -116,6 +116,41 @@ final class AccountUserProviderTest extends KernelTestCase
         self::assertSame($user->getId(), $this->provider->refreshUser($user)->getId());
     }
 
+    /**
+     * Konto ohne Adresse, dessen Handle nie gespeichert wurde (Altkonten vor
+     * diesem Zweig): Erst getUserIdentifier() auf dem Sitzungs-Objekt erzeugt
+     * ihn. refreshUser() muss genau diesen Handle uebernehmen und speichern,
+     * sonst saehe Symfony zwei Kennungen und meldete ab.
+     */
+    public function testRefreshKeepsAndStoresAHandleThatWasNeverSaved(): void
+    {
+        $user = (new User())
+            ->setUsername('provider-'.bin2hex(random_bytes(4)))
+            ->setEmail(null)
+            ->setStravaId((string) random_int(10_000_000, 99_999_999));
+
+        $this->entityManager->persist($user);
+        $this->entityManager->flush();
+        $this->created[] = $user;
+        self::assertNull($user->getWebauthnUserHandle());
+
+        $this->entityManager->clear();
+
+        // Kennung des Sitzungs-Objekts, Handle nur im Speicher.
+        $identifier = $user->getUserIdentifier();
+
+        $refreshed = $this->provider->refreshUser($user);
+        self::assertInstanceOf(User::class, $refreshed);
+        self::assertNotSame($user, $refreshed);
+        self::assertSame($identifier, $refreshed->getUserIdentifier(), 'Sitzungs-Objekt und frisch geladenes Konto tragen dieselbe Kennung');
+
+        $this->entityManager->clear();
+        $stored = $this->entityManager->find(User::class, $user->getId());
+        self::assertInstanceOf(User::class, $stored);
+        self::assertSame($user->getWebauthnUserHandle(), $stored->getWebauthnUserHandle(), 'Handle steht in der Datenbank');
+        self::assertSame($user->getId(), $this->load($identifier)->getId(), 'Konto ist ueber die Kennung wieder auffindbar');
+    }
+
     private function load(string $identifier): User
     {
         $user = $this->provider->loadUserByIdentifier($identifier);
