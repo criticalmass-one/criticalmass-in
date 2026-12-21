@@ -100,6 +100,9 @@ final class OAuthStateTest extends AbstractControllerTestCase
 
         $crawler = $client->followRedirect();
         self::assertStringContainsString('keine neuen Konten', $crawler->filter('body')->text());
+        // Als rote Meldung: das Layout setzt den Flash-Typ „error“ auf alert-danger um.
+        self::assertStringContainsString('keine neuen Konten', $crawler->filter('.alert-danger')->text());
+        self::assertCount(0, $crawler->filter('.alert-error'));
 
         self::assertFalse($this->isSignedIn($client));
         self::assertSame(0, $this->accounts());

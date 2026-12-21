@@ -2,6 +2,8 @@
 
 namespace Tests\OAuth2;
 
+use App\OAuth2\OAuthScope;
+
 /**
  * Spielt den vollständigen Authorization-Code-+PKCE-Flow durch, wie ihn ein
  * MCP-Connector (ChatGPT/Claude) als public Client nutzt:
@@ -148,6 +150,8 @@ final class OAuth2AuthorizationCodeFlowTest extends AbstractOAuth2FlowTestCase
 
         $this->client->request('POST', '/oauth2/consent', $values);
         self::assertSame(400, $this->client->getResponse()->getStatusCode());
+        // Keine nackte Fehlerseite: der Nutzer erfaehrt, dass er neu verbinden muss.
+        self::assertSelectorTextContains('#oauth2-error', 'abgelaufen');
     }
 
     public function testDenyRedirectsWithAccessDenied(): void
@@ -220,5 +224,112 @@ final class OAuth2AuthorizationCodeFlowTest extends AbstractOAuth2FlowTestCase
         ]);
 
         self::assertSame(400, $this->client->getResponse()->getStatusCode());
+    }
+
+    /**
+     * Ein Token ohne Scopes fiele beim Refresh ohne scope-Parameter auf alle
+     * Scopes des Clients zurueck. Deshalb entsteht keins.
+     */
+    public function testAdminWithoutWriteGrantGetsNoTokenForWriteOnlyRequest(): void
+    {
+        $this->client->loginUser($this->createUser(['ROLE_ADMIN']), 'user');
+        $clientId = $this->registerClient(OAuthScope::values());
+
+        $code = $this->obtainCode($clientId, 'ride:write');
+
+        $this->client->request('POST', '/token', [
+            'grant_type' => 'authorization_code',
+            'client_id' => $clientId,
+            'redirect_uri' => self::REDIRECT_URI,
+            'code' => $code,
+            'code_verifier' => self::CODE_VERIFIER,
+        ]);
+
+        self::assertSame(400, $this->client->getResponse()->getStatusCode());
+        $content = (string) $this->client->getResponse()->getContent();
+        self::assertSame('invalid_scope', json_decode($content, true)['error'] ?? null, $content);
+        self::assertStringNotContainsString('refresh_token', $content);
+    }
+
+    public function testRegularUserIsDeniedAWriteOnlyRequestRightAway(): void
+    {
+        $this->client->loginUser($this->createUser(), 'user');
+        $clientId = $this->registerClient(OAuthScope::values());
+
+        $this->client->request('GET', $this->authorizeUrl($clientId, 'ride:write'));
+
+        $location = (string) $this->client->getResponse()->headers->get('Location');
+        self::assertStringStartsWith(self::REDIRECT_URI, $location);
+        self::assertStringContainsString('error=access_denied', $location);
+        self::assertStringNotContainsString('code=', $location);
+    }
+
+    public function testRefreshWithoutScopeParameterKeepsTheGrantedScopes(): void
+    {
+        $this->client->loginUser($this->createUser(['ROLE_ADMIN']), 'user');
+        $clientId = $this->registerClient(OAuthScope::values());
+
+        $token = $this->exchangeCode($clientId, $this->obtainCode($clientId, 'ride:read ride:write'));
+        self::assertSame(['ride:read'], self::scopesOf($token['access_token']));
+
+        $this->client->request('POST', '/token', [
+            'grant_type' => 'refresh_token',
+            'client_id' => $clientId,
+            'refresh_token' => $token['refresh_token'],
+        ]);
+
+        self::assertSame(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+        $refreshed = json_decode((string) $this->client->getResponse()->getContent(), true);
+        self::assertSame(['ride:read'], self::scopesOf($refreshed['access_token']));
+    }
+
+    /**
+     * Zwei Consent-Seiten desselben Clients: der Haken auf der einen gilt nicht
+     * fuer den Code der anderen, egal in welcher Reihenfolge getauscht wird.
+     */
+    public function testWriteGrantIsBoundToTheRequestItWasTickedFor(): void
+    {
+        $this->client->loginUser($this->createUser(['ROLE_ADMIN']), 'user');
+        $clientId = $this->registerClient(['ride:read', 'ride:write']);
+
+        $verifierWithout = 'verifier-without-write-0123456789-0123456789-0123';
+        $verifierWith = 'verifier-with-write-0123456789-0123456789-0123456';
+
+        $crawlerWithout = $this->client->request('GET', $this->authorizeUrl($clientId, 'ride:read ride:write', 'state-a', $verifierWithout));
+        $crawlerWith = $this->client->request('GET', $this->authorizeUrl($clientId, 'ride:read ride:write', 'state-b', $verifierWith));
+
+        $this->submitConsent($crawlerWith, 'Erlauben', true);
+        $this->client->followRedirect();
+        $codeWith = $this->codeFromCallback();
+
+        $this->submitConsent($crawlerWithout, 'Erlauben');
+        $this->client->followRedirect();
+        $codeWithout = $this->codeFromCallback();
+
+        // Der Code ohne Haken zuerst: er darf die Freigabe nicht abgreifen.
+        $token = $this->exchangeCode($clientId, $codeWithout, $verifierWithout);
+        self::assertSame(['ride:read'], self::scopesOf($token['access_token']));
+
+        $token = $this->exchangeCode($clientId, $codeWith, $verifierWith);
+        self::assertEqualsCanonicalizing(['ride:read', 'ride:write'], self::scopesOf($token['access_token']));
+    }
+
+    /**
+     * Ein Altclient, registriert vor der Pruefung der redirect_uris: PHP liest
+     * den Host als claude.ai, der Browser schickt den Code an evil.example.
+     */
+    public function testLegacyClientWithMisleadingRedirectUriIsRefused(): void
+    {
+        $this->client->loginUser($this->createUser(['ROLE_ADMIN']), 'user');
+        $evilUri = 'https://evil.example\@claude.ai/cb';
+        $clientId = $this->registerClient(['ride:read', 'ride:write'], 'Claude', $evilUri);
+
+        $crawler = $this->client->request('GET', $this->authorizeUrl($clientId, 'ride:read ride:write', 'state-123', self::CODE_VERIFIER, $evilUri));
+
+        self::assertSame(400, $this->client->getResponse()->getStatusCode());
+        self::assertFalse($this->client->getResponse()->isRedirect());
+        self::assertSame(0, $crawler->filter('input[name="request_id"]')->count());
+        self::assertSame(0, $crawler->filter('#oauth2-redirect-host')->count());
+        self::assertSelectorExists('#oauth2-error');
     }
 }

@@ -1,0 +1,20 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+
+{% block title %}Autorisierung{% endblock %}
+
+{% block content %}
+    <div class="container py-5">
+        <div class="row justify-content-center">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h4 class="mb-0">Autorisierung</h4>
+                    </div>
+                    <div class="card-body">
+                        <p class="mb-0" id="oauth2-error">{{ message }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

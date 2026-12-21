@@ -34,7 +34,15 @@ final class OAuth2ConsentController extends AbstractController
         $pending = $consent->takePending($session, $requestId);
 
         if (null === $pending) {
-            throw new BadRequestHttpException('Unknown or expired consent request.');
+            // Abgelaufen (30 Minuten), schon benutzt oder von neueren Anfragen
+            // verdrängt: kein Weg zurück zum Client, also eine verständliche Seite.
+            $response = $this->render('OAuth2/error.html.twig', [
+                'message' => 'Diese Anfrage ist abgelaufen. Bitte starte die Verbindung in der App neu.',
+            ]);
+            $response->setStatusCode(Response::HTTP_BAD_REQUEST);
+            $response->headers->set('Cache-Control', 'no-store, private');
+
+            return $response;
         }
 
         $approved = 'approve' === $request->request->getString('consent');
@@ -42,13 +50,18 @@ final class OAuth2ConsentController extends AbstractController
         $consent->recordDecision($session, $pending['fingerprint'], $approved);
 
         $user = $this->getUser();
+        $query = $pending['query'];
+        $clientId = $query['client_id'] ?? null;
 
-        if ($approved && $pending['write'] && null !== $user && $request->request->getBoolean('grant_write')
-            && $this->isGranted('ROLE_ADMIN')) {
-            $clientId = $pending['query']['client_id'] ?? null;
+        if (null !== $user && is_string($clientId)) {
+            // Gebunden an die code_challenge genau dieser Anfrage.
+            $codeChallenge = is_string($query['code_challenge'] ?? null) ? $query['code_challenge'] : null;
+            $codeChallengeMethod = is_string($query['code_challenge_method'] ?? null) ? $query['code_challenge_method'] : null;
 
-            if (is_string($clientId)) {
-                $consent->grantWriteScopes($clientId, $user->getUserIdentifier());
+            if ($approved && $pending['write'] && $request->request->getBoolean('grant_write') && $this->isGranted('ROLE_ADMIN')) {
+                $consent->grantWriteScopes($clientId, $user->getUserIdentifier(), $codeChallenge, $codeChallengeMethod);
+            } else {
+                $consent->revokeWriteGrant($clientId, $user->getUserIdentifier(), $codeChallenge, $codeChallengeMethod);
             }
         }
 

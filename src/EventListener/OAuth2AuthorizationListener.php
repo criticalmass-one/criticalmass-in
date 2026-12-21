@@ -5,6 +5,7 @@ namespace App\EventListener;
 use App\Entity\User;
 use App\OAuth2\AuthorizationConsent;
 use App\OAuth2\OAuthScope;
+use App\OAuth2\RedirectUriPolicy;
 use League\Bundle\OAuth2ServerBundle\Event\AuthorizationRequestResolveEvent;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -51,8 +52,23 @@ final class OAuth2AuthorizationListener
             return;
         }
 
-        $session = $request->getSession();
         $client = $event->getClient();
+
+        // Die Adresse, an die der Code tatsächlich ginge. league hat sie schon
+        // gegen die registrierten Adressen geprüft; hier zusätzlich gegen die
+        // Regel aus der Registrierung, denn Clients von vor dieser Regel prüfte
+        // niemand (`https://evil.example\\@claude.ai/cb` zeigte sonst claude.ai an).
+        $redirectUri = $event->getRedirectUri() ?? (string) ($client->getRedirectUris()[0] ?? '');
+
+        if (!RedirectUriPolicy::isAllowed($redirectUri)) {
+            $event->setResponse($this->errorPage(
+                'Diese App ist mit einer unzulässigen Rücksprungadresse registriert und kann nicht verbunden werden.',
+            ));
+
+            return;
+        }
+
+        $session = $request->getSession();
         $scopes = array_map(strval(...), $event->getScopes());
 
         $fingerprint = $this->consent->fingerprint(
@@ -90,16 +106,22 @@ final class OAuth2AuthorizationListener
         // nur ihnen wird die Freigabe ueberhaupt angeboten.
         $offerWrite = [] !== $writeScopes && $this->security->isGranted('ROLE_ADMIN');
 
-        $requestId = $this->consent->storePending($session, $fingerprint, $request->query->all(), $offerWrite);
+        // Nichts, dem der Nutzer zustimmen koennte (nur Schreibrechte, aber kein
+        // Administrator): gleich ablehnen statt einer leeren Consent-Seite.
+        if ([] === $readScopes && !$offerWrite) {
+            $event->resolveAuthorization(false);
 
-        $redirectUri = $event->getRedirectUri() ?? (string) ($client->getRedirectUris()[0] ?? '');
+            return;
+        }
+
+        $requestId = $this->consent->storePending($session, $fingerprint, $request->query->all(), $offerWrite);
 
         $html = $this->twig->render('OAuth2/consent.html.twig', [
             'client' => $client,
             'request_id' => $requestId,
             'read_scopes' => $readScopes,
             'write_scopes' => $offerWrite ? $writeScopes : [],
-            'redirect_host' => self::hostOf($redirectUri),
+            'redirect_host' => RedirectUriPolicy::displayHost($redirectUri),
             'redirect_uri' => $redirectUri,
         ]);
 
@@ -109,16 +131,13 @@ final class OAuth2AuthorizationListener
         $event->setResponse($response);
     }
 
-    private static function hostOf(string $uri): string
+    private function errorPage(string $message): Response
     {
-        $host = parse_url($uri, PHP_URL_HOST);
+        $response = new Response($this->twig->render('OAuth2/error.html.twig', [
+            'message' => $message,
+        ]), Response::HTTP_BAD_REQUEST);
+        $response->headers->set('Cache-Control', 'no-store, private');
 
-        if (!is_string($host) || '' === $host) {
-            return $uri;
-        }
-
-        $port = parse_url($uri, PHP_URL_PORT);
-
-        return mb_strtolower($host) . (is_int($port) ? ':' . $port : '');
+        return $response;
     }
 }

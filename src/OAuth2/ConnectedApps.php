@@ -108,7 +108,7 @@ class ConnectedApps
                 $app['client']->getIdentifier(),
                 $app['client']->getName(),
                 array_values(array_unique(array_map(
-                    static fn ($uri): string => self::hostOf((string) $uri),
+                    static fn ($uri): string => RedirectUriPolicy::displayHost((string) $uri),
                     $app['client']->getRedirectUris(),
                 ))),
                 array_map(
@@ -186,12 +186,5 @@ class ConnectedApps
 
             return $count;
         });
-    }
-
-    private static function hostOf(string $uri): string
-    {
-        $host = parse_url($uri, PHP_URL_HOST);
-
-        return is_string($host) && '' !== $host ? mb_strtolower($host) : $uri;
     }
 }

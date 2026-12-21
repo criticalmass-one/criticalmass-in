@@ -3,6 +3,7 @@
 namespace App\Controller\OAuth2;
 
 use App\OAuth2\OAuthScope;
+use App\OAuth2\RedirectUriPolicy;
 use League\Bundle\OAuth2ServerBundle\Manager\ClientManagerInterface;
 use League\Bundle\OAuth2ServerBundle\Model\Client;
 use League\Bundle\OAuth2ServerBundle\ValueObject\Grant;
@@ -27,10 +28,8 @@ use Symfony\Component\Routing\Attribute\Route;
 final class OAuth2DiscoveryController extends AbstractController
 {
     private const int MAX_REDIRECT_URIS = 5;
-    private const int MAX_REDIRECT_URI_LENGTH = 512;
     private const int MAX_CLIENT_NAME_LENGTH = 100;
     private const string DEFAULT_CLIENT_NAME = 'MCP Client';
-    private const array LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
     public function __construct(
         private readonly ClientManagerInterface $clientManager,
@@ -114,7 +113,7 @@ final class OAuth2DiscoveryController extends AbstractController
         $redirectUris = array_values($redirectUris);
 
         foreach ($redirectUris as $uri) {
-            $problem = self::redirectUriProblem($uri);
+            $problem = RedirectUriPolicy::problem($uri);
 
             if (null !== $problem) {
                 return $this->registrationError('invalid_redirect_uri', $problem);
@@ -162,54 +161,6 @@ final class OAuth2DiscoveryController extends AbstractController
             'token_endpoint_auth_method' => 'none',
             'scope' => implode(' ', $scopes),
         ], JsonResponse::HTTP_CREATED);
-    }
-
-    /**
-     * Erlaubt sind https-Adressen und http nur an die eigene Maschine
-     * (Loopback, RFC 8252), jeweils ohne Fragment und ohne Zugangsdaten in
-     * der Adresse — sonst zeigte die Consent-Seite einen anderen Host an als
-     * den, der den Code bekommt.
-     */
-    private static function redirectUriProblem(mixed $uri): ?string
-    {
-        if (!is_string($uri) || '' === $uri) {
-            return 'Every redirect_uri must be a non-empty string.';
-        }
-
-        if (strlen($uri) > self::MAX_REDIRECT_URI_LENGTH) {
-            return sprintf('A redirect_uri may have at most %d characters.', self::MAX_REDIRECT_URI_LENGTH);
-        }
-
-        if (1 === preg_match('/[\x00-\x20\x7f\\\\]/', $uri)) {
-            return 'A redirect_uri must not contain whitespace, control characters or backslashes.';
-        }
-
-        $parts = parse_url($uri);
-
-        if (false === $parts || !isset($parts['scheme'], $parts['host']) || '' === $parts['host']) {
-            return 'A redirect_uri must be an absolute URL.';
-        }
-
-        if (isset($parts['fragment']) || str_contains($uri, '#')) {
-            return 'A redirect_uri must not contain a fragment.';
-        }
-
-        if (isset($parts['user']) || isset($parts['pass'])) {
-            return 'A redirect_uri must not contain credentials.';
-        }
-
-        $scheme = strtolower($parts['scheme']);
-        $host = strtolower($parts['host']);
-
-        if ('https' === $scheme) {
-            return null;
-        }
-
-        if ('http' === $scheme && in_array($host, self::LOOPBACK_HOSTS, true)) {
-            return null;
-        }
-
-        return 'A redirect_uri must use https, or http on a loopback address.';
     }
 
     private static function clientName(mixed $name): string

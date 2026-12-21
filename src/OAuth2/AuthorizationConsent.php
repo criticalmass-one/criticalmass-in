@@ -23,8 +23,9 @@ use Symfony\Component\HttpFoundation\Session\SessionInterface;
  *
  * Schreibrechte (Fund F5) gibt es nur, wenn ein Administrator sie auf der
  * Consent-Seite ausdrücklich ankreuzt. Das merkt sich ein Cache-Eintrag je
- * Client und Nutzer, den der {@see \App\EventListener\OAuth2ScopeResolveListener}
- * beim Tausch des Codes einlöst; ohne ihn fallen die Schreib-Scopes weg.
+ * Client, Nutzer und code_challenge der Anfrage, den der
+ * {@see \App\EventListener\OAuth2ScopeResolveListener} beim Tausch des Codes
+ * über den code_verifier einlöst; ohne ihn fallen die Schreib-Scopes weg.
  */
 class AuthorizationConsent
 {
@@ -139,34 +140,75 @@ class AuthorizationConsent
         return $approved;
     }
 
-    public function grantWriteScopes(string $clientId, string $userIdentifier): void
+    /**
+     * Merkt sich die ausdrückliche Freigabe der Schreibrechte für genau die
+     * angezeigte Anfrage: gebunden an Client, Nutzer und die code_challenge
+     * (PKCE) dieser Anfrage. Ein Code aus einer anderen Anfrage desselben
+     * Clients — etwa ein zweiter Tab ohne Haken — trifft den Eintrag nicht.
+     */
+    public function grantWriteScopes(string $clientId, string $userIdentifier, ?string $codeChallenge, ?string $codeChallengeMethod): void
     {
-        $item = $this->cache->getItem($this->writeGrantKey($clientId, $userIdentifier));
+        $item = $this->cache->getItem($this->writeGrantKey($clientId, $userIdentifier, ...self::challengeOf($codeChallenge, $codeChallengeMethod)));
         $item->set(true);
         $item->expiresAfter(self::WRITE_GRANT_TTL);
         $this->cache->save($item);
     }
 
     /**
-     * Löst eine ausdrückliche Freigabe der Schreibrechte ein (genau einmal).
+     * Entfernt eine Freigabe für dieselbe Anfrage, etwa wenn der Nutzer sie
+     * ein zweites Mal ohne Haken bestätigt.
      */
-    public function consumeWriteGrant(string $clientId, string $userIdentifier): bool
+    public function revokeWriteGrant(string $clientId, string $userIdentifier, ?string $codeChallenge, ?string $codeChallengeMethod): void
     {
-        $key = $this->writeGrantKey($clientId, $userIdentifier);
-        $item = $this->cache->getItem($key);
-
-        if (!$item->isHit()) {
-            return false;
-        }
-
-        $this->cache->deleteItem($key);
-
-        return true === $item->get();
+        $this->cache->deleteItem($this->writeGrantKey($clientId, $userIdentifier, ...self::challengeOf($codeChallenge, $codeChallengeMethod)));
     }
 
-    private function writeGrantKey(string $clientId, string $userIdentifier): string
+    /**
+     * Löst beim Tausch des Codes eine Freigabe ein (genau einmal). Der
+     * code_verifier aus dem Token-Request führt zur code_challenge der
+     * Anfrage zurück, für die der Haken gesetzt wurde.
+     */
+    public function consumeWriteGrant(string $clientId, string $userIdentifier, ?string $codeVerifier): bool
     {
-        return 'oauth2_write_grant_' . hash('sha256', $clientId . "\0" . mb_strtolower($userIdentifier));
+        $candidates = null === $codeVerifier || '' === $codeVerifier
+            ? [['none', '']]
+            : [
+                ['S256', rtrim(strtr(base64_encode(hash('sha256', $codeVerifier, true)), '+/', '-_'), '=')],
+                ['plain', $codeVerifier],
+            ];
+
+        foreach ($candidates as [$method, $challenge]) {
+            $key = $this->writeGrantKey($clientId, $userIdentifier, $method, $challenge);
+            $item = $this->cache->getItem($key);
+
+            if (!$item->isHit()) {
+                continue;
+            }
+
+            $this->cache->deleteItem($key);
+
+            return true === $item->get();
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array{string, string}
+     */
+    private static function challengeOf(?string $codeChallenge, ?string $codeChallengeMethod): array
+    {
+        if (null === $codeChallenge || '' === $codeChallenge) {
+            return ['none', ''];
+        }
+
+        // Ohne Angabe gilt nach RFC 7636 „plain“.
+        return ['S256' === $codeChallengeMethod ? 'S256' : 'plain', $codeChallenge];
+    }
+
+    private function writeGrantKey(string $clientId, string $userIdentifier, string $method, string $challenge): string
+    {
+        return 'oauth2_write_grant_' . hash('sha256', implode("\0", [$clientId, mb_strtolower($userIdentifier), $method, $challenge]));
     }
 
     /**

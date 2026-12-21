@@ -72,7 +72,7 @@ abstract class AbstractOAuth2FlowTestCase extends WebTestCase
     /**
      * @param list<string> $scopes
      */
-    protected function registerClient(array $scopes = ['ride:read'], string $name = 'MCP Connector'): string
+    protected function registerClient(array $scopes = ['ride:read'], string $name = 'MCP Connector', string $redirectUri = self::REDIRECT_URI): string
     {
         /** @var ClientManagerInterface $clientManager */
         $clientManager = $this->client->getContainer()->get(ClientManagerInterface::class);
@@ -81,21 +81,26 @@ abstract class AbstractOAuth2FlowTestCase extends WebTestCase
         $oauthClient = new Client($name, $identifier, null);
         $oauthClient->setActive(true);
         $oauthClient->setGrants(new Grant('authorization_code'), new Grant('refresh_token'));
-        $oauthClient->setRedirectUris(new RedirectUri(self::REDIRECT_URI));
+        $oauthClient->setRedirectUris(new RedirectUri($redirectUri));
         $oauthClient->setScopes(...array_map(static fn (string $scope): Scope => new Scope($scope), $scopes));
         $clientManager->save($oauthClient);
 
         return $identifier;
     }
 
-    protected function authorizeUrl(string $clientId, string $scope = 'ride:read', string $state = 'state-123'): string
-    {
-        $codeChallenge = rtrim(strtr(base64_encode(hash('sha256', self::CODE_VERIFIER, true)), '+/', '-_'), '=');
+    protected function authorizeUrl(
+        string $clientId,
+        string $scope = 'ride:read',
+        string $state = 'state-123',
+        string $codeVerifier = self::CODE_VERIFIER,
+        string $redirectUri = self::REDIRECT_URI,
+    ): string {
+        $codeChallenge = rtrim(strtr(base64_encode(hash('sha256', $codeVerifier, true)), '+/', '-_'), '=');
 
         return '/authorize?' . http_build_query([
             'response_type' => 'code',
             'client_id' => $clientId,
-            'redirect_uri' => self::REDIRECT_URI,
+            'redirect_uri' => $redirectUri,
             'scope' => $scope,
             'state' => $state,
             'code_challenge' => $codeChallenge,
@@ -148,14 +153,14 @@ abstract class AbstractOAuth2FlowTestCase extends WebTestCase
     /**
      * @return array<string, mixed>
      */
-    protected function exchangeCode(string $clientId, string $code): array
+    protected function exchangeCode(string $clientId, string $code, string $codeVerifier = self::CODE_VERIFIER): array
     {
         $this->client->request('POST', '/token', [
             'grant_type' => 'authorization_code',
             'client_id' => $clientId,
             'redirect_uri' => self::REDIRECT_URI,
             'code' => $code,
-            'code_verifier' => self::CODE_VERIFIER,
+            'code_verifier' => $codeVerifier,
         ]);
         self::assertSame(200, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
 

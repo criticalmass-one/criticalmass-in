@@ -6,7 +6,9 @@ use App\OAuth2\AuthorizationConsent;
 use App\OAuth2\OAuthScope;
 use League\Bundle\OAuth2ServerBundle\Event\ScopeResolveEvent;
 use League\Bundle\OAuth2ServerBundle\ValueObject\Scope;
+use League\OAuth2\Server\Exception\OAuthServerException;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Schreib-Scopes nie automatisch (Fund F5).
@@ -18,7 +20,17 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
  * Consent-Seite ausdrücklich freigegeben hat. Sonst fallen sie hier weg, ohne
  * Fehler: der Client bekommt ein Token mit den Lese-Scopes.
  *
- * Nur beim Authorization-Code-Grant. Ein Refresh kann ohnehin keine Scopes
+ * Die Freigabe gilt nur für den Code der Anfrage, bei der der Haken gesetzt
+ * wurde: der code_verifier des Token-Requests muss zu ihrer code_challenge
+ * passen.
+ *
+ * Bleibt nach dem Filtern kein Scope übrig, scheitert der Tausch mit
+ * invalid_scope. Ein Token mit leerer Scope-Liste darf nie entstehen: beim
+ * Refresh ohne scope-Parameter fiele league sonst auf alle Scopes des Clients
+ * zurück, Schreibrechte eingeschlossen (siehe auch
+ * {@see \App\OAuth2\RefreshScopeGuard}).
+ *
+ * Nur beim Authorization-Code-Grant. Ein Refresh kann keine Scopes
  * hinzufügen, die das ursprüngliche Token nicht hatte.
  */
 #[AsEventListener(event: 'league.oauth2_server.event.scope_resolve')]
@@ -26,6 +38,7 @@ final class OAuth2ScopeResolveListener
 {
     public function __construct(
         private readonly AuthorizationConsent $consent,
+        private readonly RequestStack $requestStack,
     ) {
     }
 
@@ -50,13 +63,24 @@ final class OAuth2ScopeResolveListener
         }
 
         $userIdentifier = $event->getUserIdentifier();
+        $codeVerifier = $this->requestStack->getCurrentRequest()?->request->get('code_verifier');
 
         if (null !== $userIdentifier
-            && $this->consent->consumeWriteGrant($event->getClient()->getIdentifier(), (string) $userIdentifier)) {
+            && $this->consent->consumeWriteGrant(
+                $event->getClient()->getIdentifier(),
+                (string) $userIdentifier,
+                is_string($codeVerifier) ? $codeVerifier : null,
+            )) {
             return;
         }
 
-        $event->setScopes(...array_values(array_filter($scopes, static fn (Scope $scope): bool => !self::isWrite($scope))));
+        $readScopes = array_values(array_filter($scopes, static fn (Scope $scope): bool => !self::isWrite($scope)));
+
+        if ([] === $readScopes) {
+            throw OAuthServerException::invalidScope(implode(' ', array_map(strval(...), $scopes)));
+        }
+
+        $event->setScopes(...$readScopes);
     }
 
     private static function isWrite(Scope $scope): bool
