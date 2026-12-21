@@ -1,0 +1,16 @@
+# Sperren fuer die Ratenbegrenzer und fuer das erste Berechnen einer
+# Bildfassung (Funde G2/G12 der Sicherheitspruefung vom 21.12.2026).
+#
+# Ohne Lock-Komponente zaehlten die Ratenbegrenzer nicht atomar: parallele
+# Anfragen lasen denselben Stand und liessen sich gemeinsam durch. Die
+# Rate-Limiter-Konfiguration nimmt `lock.factory` automatisch, sobald es sie
+# gibt.
+#
+# Bewusst ohne %env(LOCK_DSN)%: Die .env auf dem Server ist nicht versioniert,
+# eine fehlende Variable liesse den Container nicht starten. Ein Verzeichnis
+# unter var/ teilen sich alle FPM-Prozesse der Seite (ein privates /tmp je
+# Dienst taete das nicht fuer CLI und Web gemeinsam). `+remove` raeumt die
+# Sperrdatei beim Freigeben weg, sonst bliebe je berechneter Bildfassung eine
+# Datei liegen.
+framework:
+    lock: 'flock+remove://%kernel.project_dir%/var/lock'
