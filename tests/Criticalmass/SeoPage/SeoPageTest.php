@@ -7,11 +7,15 @@ use App\Criticalmass\SeoPage\PageMetadata;
 use App\Criticalmass\SeoPage\SeoPage;
 use App\Entity\City;
 use App\Entity\Photo;
+use App\Entity\Ride;
+use App\EntityInterface\PhotoInterface;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Yaml\Yaml;
 use Vich\UploaderBundle\Storage\StorageInterface;
 use Vich\UploaderBundle\Templating\Helper\UploaderHelper;
 
@@ -75,22 +79,71 @@ final class SeoPageTest extends TestCase
         self::assertSame('https://criticalmass.in/hamburg', $this->page->getLinkCanonical());
     }
 
-    #[Test]
-    public function previewPhotoRegistersFacebookAndTwitterImages(): void
+    /**
+     * Jede Quelle braucht Filter, deren Loader in ihrem eigenen Speicher sucht.
+     * Vorher liefen Fotos und Staedte ueber die Tour-Filter und bekamen 404.
+     *
+     * @return iterable<string, array{PhotoInterface, string, string}>
+     */
+    public static function previewSources(): iterable
     {
-        $photo = (new Photo())->setImageName('ride.jpg');
+        yield 'ride' => [(new Ride())->setImageName('ride.jpg'), 'facebook_preview_image', 'twitter_summary_large_image'];
+        yield 'city' => [(new City())->setImageName('city.jpg'), 'city_facebook_preview_image', 'city_twitter_summary_large_image'];
+        yield 'photo' => [(new Photo())->setImageName('photo.jpg'), 'gallery_photo_standard', 'gallery_photo_standard'];
+    }
 
-        $this->storage->method('resolveUri')->with($photo, 'imageFile')->willReturn('/uploads/ride.jpg');
+    #[Test]
+    #[DataProvider('previewSources')]
+    public function previewPhotoUsesTheFiltersOfItsSource(PhotoInterface $object, string $facebookFilter, string $twitterFilter): void
+    {
+        $this->storage->method('resolveUri')->with($object, 'imageFile')->willReturn('/' . $object->getImageName());
         $this->cacheManager->method('getBrowserPath')->willReturnCallback(
             static fn (string $path, string $filter): string => sprintf('https://cdn/%s%s', $filter, $path)
         );
 
-        $this->seoPage->setPreviewPhoto($photo);
+        $this->seoPage->setPreviewPhoto($object);
 
         $metas = $this->page->getMetas();
-        self::assertSame('https://cdn/facebook_preview_image/uploads/ride.jpg', $metas['property']['og:image']);
-        self::assertSame('https://cdn/twitter_summary_large_image/uploads/ride.jpg', $metas['name']['twitter:image']);
+        self::assertSame(sprintf('https://cdn/%s/%s', $facebookFilter, $object->getImageName()), $metas['property']['og:image']);
+        self::assertSame(sprintf('https://cdn/%s/%s', $twitterFilter, $object->getImageName()), $metas['name']['twitter:image']);
         self::assertSame('summary_large_image', $metas['name']['twitter:card']);
+    }
+
+    /**
+     * Die Filter muessen den Loader ihrer Quelle nutzen — sonst findet der
+     * GuardedImageLoader die Datei nicht.
+     */
+    #[Test]
+    public function previewFiltersUseTheLoaderOfTheirSource(): void
+    {
+        $config = Yaml::parseFile(__DIR__ . '/../../../config/packages/liip_imagine.yaml');
+        $filterSets = $config['liip_imagine']['filter_sets'];
+
+        $expected = [
+            'facebook_preview_image' => 'ride_image_guarded_loader',
+            'twitter_summary_large_image' => 'ride_image_guarded_loader',
+            'city_facebook_preview_image' => 'city_image_guarded_loader',
+            'city_twitter_summary_large_image' => 'city_image_guarded_loader',
+            'gallery_photo_standard' => 'photo_guarded_loader',
+        ];
+
+        foreach ($expected as $filter => $loader) {
+            self::assertSame($loader, $filterSets[$filter]['data_loader'] ?? null, $filter);
+        }
+    }
+
+    #[Test]
+    public function hiddenPhotoGetsNoPreview(): void
+    {
+        $this->cacheManager->expects(self::never())->method('getBrowserPath');
+
+        $photo = new Photo();
+        $photo->setImageName('hidden.jpg');
+        $photo->setEnabled(false);
+
+        $this->seoPage->setPreviewPhoto($photo);
+
+        self::assertArrayNotHasKey('og:image', $this->page->getMetas()['property'] ?? []);
     }
 
     #[Test]
