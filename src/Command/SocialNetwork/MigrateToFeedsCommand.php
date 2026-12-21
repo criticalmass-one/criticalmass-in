@@ -59,7 +59,7 @@ class MigrateToFeedsCommand extends Command
             }
 
             if ($dryRun) {
-                $io->info(sprintf('Would create feeds profile for #%d: %s (%s)', $profile->getId(), $profile->getIdentifier(), $profile->getNetwork()));
+                $io->info(sprintf('Would create feeds profile for #%d: %s (%s), created by %s', $profile->getId(), $profile->getIdentifier(), $profile->getNetwork(), $profile->getCreatedBy()?->getUsername() ?? 'unknown'));
                 $success++;
                 continue;
             }

@@ -21,6 +21,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class SocialNetworkManagementController extends AbstractController
 {
     #[IsGranted('ROLE_USER')]
+    #[IsGranted('edit', 'socialNetworkProfile')]
     #[Route(
         '/socialnetwork/{id}/edit',
         requirements: ['id' => '\d+'],
@@ -89,6 +90,7 @@ class SocialNetworkManagementController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
+    #[IsGranted('disable', 'socialNetworkProfile')]
     #[Route(
         '/socialnetwork/{id}/disable',
         requirements: ['id' => '\d+'],
