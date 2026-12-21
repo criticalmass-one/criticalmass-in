@@ -11,6 +11,7 @@ use App\Entity\RideEstimate;
 use App\Entity\SocialNetworkProfile;
 use App\Entity\Track;
 use App\Security\ApiToken\ApiScope;
+use App\Security\ServiceToken\ServiceToken;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -80,6 +81,51 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
 
         self::assertSame(200, $this->api('DELETE', $path, $this->token(ApiScope::PhotoWrite)));
         self::assertTrue((bool) $this->column('SELECT deleted FROM photo WHERE id = ?', $photo->getId()));
+    }
+
+    /**
+     * F25: Ein Nutzer-Token schreibt als Hochladender. Was die Moderation
+     * ausgeblendet hat, schaltet es nicht wieder ein — weder ueber `enabled`
+     * noch ueber `deleted`.
+     */
+    public function testAUserTokenCannotRevertAModerationDecision(): void
+    {
+        $photo = $this->ownedBy(Photo::class, self::USER);
+        $path = sprintf('/api/photo/%d', $photo->getId());
+        $this->connection()->executeStatement('UPDATE photo SET enabled = false, deleted = true, hiddenbymoderation = true WHERE id = ?', [$photo->getId()]);
+        $this->em()->clear();
+        $token = $this->token(ApiScope::PhotoWrite);
+
+        self::assertSame(403, $this->api('POST', $path, $token, ['enabled' => true]));
+        self::assertSame(403, $this->api('POST', $path, $token, ['deleted' => false]));
+
+        self::assertFalse((bool) $this->column('SELECT enabled FROM photo WHERE id = ?', $photo->getId()));
+        self::assertTrue((bool) $this->column('SELECT deleted FROM photo WHERE id = ?', $photo->getId()));
+        self::assertTrue((bool) $this->column('SELECT hiddenbymoderation FROM photo WHERE id = ?', $photo->getId()));
+    }
+
+    public function testAUserTokenHidingItsOwnPhotoIsNoModerationDecision(): void
+    {
+        $photo = $this->ownedBy(Photo::class, self::USER);
+        $path = sprintf('/api/photo/%d', $photo->getId());
+
+        self::assertSame(200, $this->api('DELETE', $path, $this->token(ApiScope::PhotoWrite)));
+
+        self::assertTrue((bool) $this->column('SELECT deleted FROM photo WHERE id = ?', $photo->getId()));
+        self::assertFalse((bool) $this->column('SELECT hiddenbymoderation FROM photo WHERE id = ?', $photo->getId()));
+    }
+
+    /** Ein Dienst-Token (activity, weather-fetcher, ...) schreibt als Moderation. */
+    public function testAServiceTokenHidingAPhotoIsAModerationDecision(): void
+    {
+        $photo = $this->ownedBy(Photo::class, self::USER);
+        $path = sprintf('/api/photo/%d', $photo->getId());
+
+        $this->client->request('DELETE', $path, [], [], ['HTTP_' . strtoupper(str_replace('-', '_', ServiceToken::HEADER)) => 'test-service-token']);
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+
+        self::assertTrue((bool) $this->column('SELECT deleted FROM photo WHERE id = ?', $photo->getId()));
+        self::assertTrue((bool) $this->column('SELECT hiddenbymoderation FROM photo WHERE id = ?', $photo->getId()));
     }
 
     /** @return iterable<string, array{class-string, string, ApiScope}> */

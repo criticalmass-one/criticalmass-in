@@ -8,6 +8,7 @@ use App\Entity\Photo;
 use App\Entity\Post;
 use App\Entity\Ride;
 use App\Entity\User;
+use App\EventListener\PhotoVisibilityListener;
 use App\Repository\PhotoRepository;
 use App\Repository\PostRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -178,7 +179,10 @@ class PhotoVisibilitySecurityTest extends AbstractControllerTestCase
         $this->loginAs($client, self::DISABLED_OWNER);
         $client->request('GET', $route);
         self::assertResponseIsSuccessful();
-        self::assertStringContainsString('no-store', (string) $client->getResponse()->headers->get('Cache-Control'));
+        $cacheControl = (string) $client->getResponse()->headers->get('Cache-Control');
+        self::assertStringContainsString('private', $cacheControl);
+        self::assertStringNotContainsString('public', $cacheControl);
+        self::assertStringContainsString('max-age=600', $cacheControl, 'Vorschaubilder sollen nicht bei jedem Besuch neu geladen werden');
         self::assertFileExists($privateFile);
         self::assertFileDoesNotExist($this->publicPath('gallery_photo_thumb', self::DISABLED_PHOTO));
 
@@ -188,6 +192,107 @@ class PhotoVisibilitySecurityTest extends AbstractControllerTestCase
         self::assertResponseIsSuccessful();
         self::assertCount(1, $crawler->filter(sprintf('img[src="%s"]', $route)));
         self::assertCount(0, $crawler->filter(sprintf('img[src*="media/cache"][src*="%s"]', self::DISABLED_PHOTO)));
+    }
+
+    /**
+     * Ein Resolve-Aufruf hat die Pruefung des Loaders bestanden, dann wird das
+     * Foto ausgeblendet (Flush, postFlush und zweiter Durchgang laufen durch),
+     * und erst danach legt Liip die fertige Fassung ab. Ohne den pruefenden
+     * Cache-Resolver bliebe sie dauerhaft unter public/media/cache.
+     */
+    public function testARenditionStoredAfterThePhotoWasHiddenIsMovedOutAtOnce(): void
+    {
+        $client = static::createClient();
+        $this->keepKernel($client);
+        $this->useGdWithoutImagick();
+        $this->writeOriginal(self::PUBLIC_PHOTO);
+        $public = $this->publicPath('gallery_photo_thumb', self::PUBLIC_PHOTO);
+        $this->createdFiles[] = $public;
+        $hidden = $this->hiddenRendition('gallery_photo_thumb', self::PUBLIC_PHOTO);
+        self::assertFileDoesNotExist($public, 'Rest aus einem frueheren Lauf');
+
+        $container = static::getContainer();
+        $binary = $container->get('liip_imagine.data.manager')->find('gallery_photo_thumb', self::PUBLIC_PHOTO);
+
+        $photo = $this->photo(self::PUBLIC_PHOTO);
+        $photo->setEnabled(false);
+        $this->entityManager()->flush();
+        $container->get(PhotoVisibilityListener::class)->sweepAgain();
+
+        $filtered = $container->get('liip_imagine.filter.manager')->applyFilter($binary, 'gallery_photo_thumb');
+        $container->get('liip_imagine.cache.manager')->store($filtered, self::PUBLIC_PHOTO, 'gallery_photo_thumb');
+
+        self::assertFileDoesNotExist($public, 'Die nach dem Ausblenden abgelegte Fassung blieb oeffentlich');
+        self::assertFileExists($hidden, 'Die Fassung wird verschoben, nicht geloescht');
+    }
+
+    public function testARenditionOfAPublicPhotoStaysPublic(): void
+    {
+        $client = static::createClient();
+        $this->keepKernel($client);
+        $this->useGdWithoutImagick();
+        $this->writeOriginal(self::PUBLIC_PHOTO);
+        $public = $this->publicPath('gallery_photo_thumb', self::PUBLIC_PHOTO);
+        $this->createdFiles[] = $public;
+        $this->hiddenRendition('gallery_photo_thumb', self::PUBLIC_PHOTO);
+
+        $container = static::getContainer();
+        $binary = $container->get('liip_imagine.data.manager')->find('gallery_photo_thumb', self::PUBLIC_PHOTO);
+        $filtered = $container->get('liip_imagine.filter.manager')->applyFilter($binary, 'gallery_photo_thumb');
+        $container->get('liip_imagine.cache.manager')->store($filtered, self::PUBLIC_PHOTO, 'gallery_photo_thumb');
+
+        self::assertFileExists($public);
+    }
+
+    /**
+     * Die private Route rendert oeffentliche Fotos nicht: Sonst legte jeder
+     * anonyme Aufruf eine Dublette unter var/photos-hidden an.
+     */
+    public function testThePrivateRouteSendsPublicPhotosToTheirPublicAddress(): void
+    {
+        $client = static::createClient();
+        $photo = $this->photo(self::PUBLIC_PHOTO);
+        $hidden = $this->hiddenRendition('gallery_photo_large', self::PUBLIC_PHOTO);
+
+        $client->request('GET', sprintf('/photo/%d/image/gallery_photo_large', $photo->getId()));
+
+        self::assertResponseRedirects();
+        self::assertStringContainsString('/media/cache/', (string) $client->getResponse()->headers->get('Location'));
+        self::assertStringContainsString(self::PUBLIC_PHOTO, (string) $client->getResponse()->headers->get('Location'));
+        self::assertFileDoesNotExist($hidden);
+    }
+
+    public function testAnonymousVisitorsGetNoRestrictedPhotoThroughThePrivateRoute(): void
+    {
+        $client = static::createClient();
+        $this->keepKernel($client);
+        $this->useGdWithoutImagick();
+        $this->writeOriginal(self::PUBLIC_PHOTO);
+        $photo = $this->photo(self::PUBLIC_PHOTO);
+        $this->entityManager()->getConnection()->executeStatement('UPDATE ride SET restrictedphotoaccess = true WHERE id = :id', ['id' => $photo->getRide()->getId()]);
+        $this->entityManager()->clear();
+        $hidden = $this->hiddenRendition('gallery_photo_thumb', self::PUBLIC_PHOTO);
+
+        $client->request('GET', sprintf('/photo/%d/image/gallery_photo_thumb', $photo->getId()));
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertFileDoesNotExist($hidden);
+        self::assertFileDoesNotExist($this->publicPath('gallery_photo_thumb', self::PUBLIC_PHOTO));
+    }
+
+    public function testAForeignAccountGetsNoDeletedPhotoThroughThePrivateRoute(): void
+    {
+        $client = static::createClient();
+        $photo = $this->photo(self::PUBLIC_PHOTO);
+        $this->entityManager()->getConnection()->executeStatement('UPDATE photo SET deleted = true WHERE id = :id', ['id' => $photo->getId()]);
+        $this->entityManager()->clear();
+        $hidden = $this->hiddenRendition('gallery_photo_thumb', self::PUBLIC_PHOTO);
+
+        $this->loginAs($client, self::DISABLED_OWNER);
+        $client->request('GET', sprintf('/photo/%d/image/gallery_photo_thumb', $photo->getId()));
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertFileDoesNotExist($hidden);
     }
 
     /**
@@ -356,6 +461,29 @@ class PhotoVisibilitySecurityTest extends AbstractControllerTestCase
         self::assertResponseIsSuccessful();
         $this->createdFiles[] = $this->hiddenPath('gallery_photo_thumb', self::PUBLIC_PHOTO);
         self::assertFileDoesNotExist($this->publicPath('gallery_photo_thumb', self::PUBLIC_PHOTO));
+    }
+
+    /**
+     * /api/photo filtert eingeschraenkte Touren in der Abfrage, nicht danach:
+     * Eine Seite mit size=N hat N Eintraege, solange es genug oeffentliche
+     * Fotos gibt (activity liest so den Fotowert einer Stadt).
+     */
+    public function testThePhotoApiKeepsItsPageSizeWhenRestrictedPhotosAreLeftOut(): void
+    {
+        $client = static::createClient();
+        $connection = $this->entityManager()->getConnection();
+        $firstRideId = $connection->fetchOne('SELECT ride_id FROM photo WHERE enabled = true AND deleted = false AND ride_id IS NOT NULL ORDER BY id ASC LIMIT 1');
+        $connection->executeStatement('UPDATE ride SET restrictedphotoaccess = true WHERE id = :id', ['id' => $firstRideId]);
+        $restrictedIds = array_map('intval', $connection->fetchFirstColumn('SELECT id FROM photo WHERE ride_id = :id', ['id' => $firstRideId]));
+        $visible = (int) $connection->fetchOne('SELECT count(*) FROM photo p LEFT JOIN ride r ON r.id = p.ride_id WHERE p.enabled = true AND p.deleted = false AND (r.restrictedphotoaccess IS NULL OR r.restrictedphotoaccess = false)');
+        self::assertGreaterThanOrEqual(2, $visible, 'Fixtures brauchen zwei oeffentliche Fotos');
+
+        $client->request('GET', '/api/photo?size=2&orderBy=id&orderDirection=asc');
+        self::assertResponseIsSuccessful();
+        $ids = array_column(json_decode((string) $client->getResponse()->getContent(), true), 'id');
+
+        self::assertCount(2, $ids);
+        self::assertSame([], array_intersect($ids, $restrictedIds));
     }
 
     // ---------------------------------------------------------------- helpers
