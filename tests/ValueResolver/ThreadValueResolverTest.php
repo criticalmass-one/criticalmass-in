@@ -23,8 +23,8 @@ final class ThreadValueResolverTest extends TestCase
         $this->thread = (new Thread())->setSlug('my-thread');
 
         $repository = $this->createMock(ThreadRepository::class);
-        $repository->method('__call')->willReturnCallback(
-            fn (string $method, array $arguments): ?Thread => 'findOneBySlug' === $method && 'my-thread' === $arguments[0] ? $this->thread : null
+        $repository->method('findOneBySlugOldestFirst')->willReturnCallback(
+            fn (string $slug): ?Thread => 'my-thread' === $slug ? $this->thread : null
         );
 
         $registry = $this->createMock(ManagerRegistry::class);

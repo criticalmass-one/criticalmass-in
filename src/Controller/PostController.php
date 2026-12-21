@@ -100,7 +100,7 @@ class PostController extends AbstractController
     public function writeThreadAction(
         Request $request,
         ObjectRouterInterface $objectRouter,
-        #[MapEntity(mapping: ['threadSlug' => 'slug'])] ?Thread $thread = null
+        ?Thread $thread = null
     ): Response {
         return $this->writeAction($request, $thread, $objectRouter);
     }
