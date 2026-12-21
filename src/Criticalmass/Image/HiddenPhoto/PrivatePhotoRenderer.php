@@ -4,6 +4,8 @@ namespace App\Criticalmass\Image\HiddenPhoto;
 
 use App\Criticalmass\Image\Guard\ImageBombGuard;
 use App\Criticalmass\Image\Guard\UnsafeImageException;
+use App\Criticalmass\Imagine\DataLoader\ImageRejectedException;
+use App\Criticalmass\Imagine\Rendition\RenditionBusyException;
 use App\Criticalmass\Imagine\Rendition\RenditionGate;
 use App\Entity\Photo;
 use Liip\ImagineBundle\Binary\BinaryInterface;
@@ -76,7 +78,7 @@ class PrivatePhotoRenderer
                 try {
                     ImageBombGuard::forRendering()->inspect($binary instanceof BinaryInterface ? $binary->getContent() : (string) $binary);
                 } catch (UnsafeImageException $exception) {
-                    throw new NotLoadableException($exception->getMessage(), 0, $exception);
+                    throw new ImageRejectedException($exception->getMessage(), 0, $exception);
                 }
 
                 $filtered = $this->filterManager->applyFilter($binary, $filter);
@@ -87,6 +89,9 @@ class PrivatePhotoRenderer
             if (null !== $stored) {
                 return $stored;
             }
+        } catch (RenditionBusyException $exception) {
+            // Alle Rechenplaetze belegt: 503 mit Retry-After statt eines Fehlers im Log.
+            throw $exception;
         } catch (NotLoadableException) {
             // Kein Original mehr — eine andere private Fassung kann es ersetzen.
         } catch (\Throwable $exception) {

@@ -52,7 +52,7 @@ final class GuardedImageLoader implements LoaderInterface
         try {
             $this->guard?->inspect($binary instanceof BinaryInterface ? $binary->getContent() : (string) $binary);
         } catch (UnsafeImageException $exception) {
-            throw new NotLoadableException(sprintf('Source image "%s" exceeds the processing limits: %s', $path, $exception->getMessage()), 0, $exception);
+            throw new ImageRejectedException(sprintf('Source image "%s" exceeds the processing limits: %s', $path, $exception->getMessage()), 0, $exception);
         }
 
         return $binary;

@@ -2,12 +2,16 @@
 
 namespace Tests\Criticalmass\Imagine\Rendition;
 
+use App\Criticalmass\Imagine\DataLoader\ImageRejectedException;
 use App\Criticalmass\Imagine\Rendition\GuardedFilterService;
+use App\Criticalmass\Imagine\Rendition\RenditionBusyException;
 use App\Criticalmass\Imagine\Rendition\RenditionGate;
 use Imagine\Exception\RuntimeException as ImagineRuntimeException;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 use Liip\ImagineBundle\Service\FilterService;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Lock\LockFactory;
@@ -20,9 +24,9 @@ use Symfony\Component\Lock\Store\InMemoryStore;
  */
 final class RenditionGateTest extends TestCase
 {
-    private function gate(?ArrayAdapter $failures = null, ?LockFactory $locks = null): RenditionGate
+    private function gate(?ArrayAdapter $failures = null, ?LockFactory $locks = null, ?LoggerInterface $logger = null, float $wait = RenditionGate::WAIT_SECONDS): RenditionGate
     {
-        return new RenditionGate($failures ?? new ArrayAdapter(), $locks ?? new LockFactory(new InMemoryStore()), new NullLogger());
+        return new RenditionGate($failures ?? new ArrayAdapter(), $locks ?? new LockFactory(new InMemoryStore()), $logger ?? new NullLogger(), RenditionGate::MAX_PARALLEL_RENDERS, $wait);
     }
 
     /**
@@ -87,7 +91,7 @@ final class RenditionGateTest extends TestCase
         $gate = $this->gate();
 
         try {
-            $gate->render('thumb', 'photo.jpg', self::failing(new NotLoadableException('kaputt')));
+            $gate->render('thumb', 'photo.jpg', self::failing(new ImageRejectedException('kaputt')));
         } catch (NotLoadableException) {
         }
 
@@ -127,7 +131,7 @@ final class RenditionGateTest extends TestCase
         $inner = $this->createMock(FilterService::class);
         $inner->expects(self::once())
             ->method('getUrlOfFilteredImage')
-            ->willThrowException(new NotLoadableException('Bildbombe'));
+            ->willThrowException(new ImageRejectedException('Bildbombe'));
 
         $service = new GuardedFilterService($inner, $this->gate());
 
@@ -145,7 +149,7 @@ final class RenditionGateTest extends TestCase
         $gate = $this->gate();
         $inner = $this->createMock(FilterService::class);
         $inner->method('getUrlOfFilteredImage')->willReturnOnConsecutiveCalls(
-            self::throwException(new NotLoadableException('kaputt')),
+            self::throwException(new ImageRejectedException('kaputt')),
             '/media/cache/thumb/photo.jpg',
         );
         $inner->method('bustCache')->willReturn(true);
@@ -159,5 +163,103 @@ final class RenditionGateTest extends TestCase
 
         $service->bustCache('photo.jpg', 'thumb');
         self::assertSame('/media/cache/thumb/photo.jpg', $service->getUrlOfFilteredImage('photo.jpg', 'thumb'));
+    }
+
+    /**
+     * Einwand zu #1674: Die Zugriffsregel (verborgenes Foto, Zufallspfad) und ein
+     * fehlendes Original werfen dieselbe NotLoadableException. Gemerkt, bekam ein
+     * wieder eingeblendetes Foto einen Tag lang keine Fassung, und jeder
+     * Zufallspfad legte eine Datei im Pool an und schrieb eine Warnung.
+     */
+    public function testARefusalByTheAccessPolicyIsNotRemembered(): void
+    {
+        $failures = new ArrayAdapter();
+        $logger = new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $messages = [];
+
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                $this->messages[] = (string) $message;
+            }
+        };
+        $gate = $this->gate($failures, logger: $logger);
+
+        foreach (['verborgen.jpg', 'gibt-es-nicht-' . bin2hex(random_bytes(4)) . '.jpg'] as $path) {
+            try {
+                $gate->render('gallery_photo_large', $path, self::failing(new NotLoadableException(sprintf('Source image "%s" is not available.', $path))));
+            } catch (NotLoadableException) {
+            }
+
+            self::assertFalse($gate->hasFailed('gallery_photo_large', $path));
+        }
+
+        self::assertSame([], array_filter($failures->getValues(), static fn ($value): bool => null !== $value), 'Abgelehnte Pfade duerfen den Pool nicht fuellen.');
+        self::assertSame([], $logger->messages);
+
+        // Wieder eingeblendet: Die Fassung entsteht sofort.
+        self::assertSame('ok', $gate->render('gallery_photo_large', 'verborgen.jpg', static fn (): string => 'ok'));
+    }
+
+    public function testARejectedImageIsRemembered(): void
+    {
+        $gate = $this->gate();
+
+        try {
+            $gate->render('thumb', 'bomb.png', self::failing(new ImageRejectedException('zu gross')));
+        } catch (NotLoadableException) {
+        }
+
+        self::assertTrue($gate->hasFailed('thumb', 'bomb.png'));
+    }
+
+    /**
+     * Einwand zu #1674: Verschiedene Fassungen rechneten unbegrenzt parallel.
+     */
+    public function testOnlyALimitedNumberOfRenditionsAreComputedAtOnce(): void
+    {
+        $locks = new LockFactory(new InMemoryStore());
+        $held = [];
+
+        for ($slot = 0; $slot < RenditionGate::MAX_PARALLEL_RENDERS; ++$slot) {
+            $held[] = $lock = $locks->createLock('rendition-slot-' . $slot);
+            self::assertTrue($lock->acquire(false));
+        }
+
+        $gate = $this->gate(locks: $locks, wait: 0.2);
+        $called = false;
+
+        $exception = self::thrownBy(static function () use ($gate, &$called): void {
+            $gate->render('thumb', 'photo.jpg', static function () use (&$called): string {
+                $called = true;
+
+                return 'ok';
+            });
+        });
+
+        self::assertInstanceOf(RenditionBusyException::class, $exception);
+        self::assertSame(503, $exception->getStatusCode());
+        self::assertArrayHasKey('Retry-After', $exception->getHeaders());
+        self::assertFalse($called);
+        self::assertFalse($gate->hasFailed('thumb', 'photo.jpg'), 'Volle Plaetze sind kein Bildfehler.');
+
+        $held[0]->release();
+        self::assertSame('ok', $gate->render('thumb', 'photo.jpg', static fn (): string => 'ok'));
+
+        $probe = $locks->createLock('rendition-slot-0');
+        self::assertTrue($probe->acquire(false), 'Nach dem Rechnen ist der Platz wieder frei.');
+    }
+
+    public function testWaitingForTheSameRenditionIsBounded(): void
+    {
+        $locks = new LockFactory(new InMemoryStore());
+        $other = $locks->createLock('rendition-' . hash('xxh128', "thumb\0photo.jpg"));
+        self::assertTrue($other->acquire(false));
+
+        $gate = $this->gate(locks: $locks, wait: 0.2);
+        $started = microtime(true);
+
+        self::assertInstanceOf(RenditionBusyException::class, self::thrownBy(static fn () => $gate->render('thumb', 'photo.jpg', static fn (): string => 'ok')));
+        self::assertLessThan(2.0, microtime(true) - $started);
     }
 }

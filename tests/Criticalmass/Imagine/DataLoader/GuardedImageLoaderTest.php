@@ -5,6 +5,7 @@ namespace Tests\Criticalmass\Imagine\DataLoader;
 use App\Criticalmass\Imagine\DataLoader\AccessPolicy\ImageAccessPolicyInterface;
 use App\Criticalmass\Imagine\DataLoader\AccessPolicy\PhotoImageAccessPolicy;
 use App\Criticalmass\Imagine\DataLoader\GuardedImageLoader;
+use App\Criticalmass\Imagine\DataLoader\ImageRejectedException;
 use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Repository\PhotoRepository;
@@ -25,8 +26,13 @@ class GuardedImageLoaderTest extends TestCase
 
         $loader = new GuardedImageLoader($inner, $this->policy([]));
 
-        $this->expectException(NotLoadableException::class);
-        $loader->find('backup.jpg');
+        try {
+            $loader->find('backup.jpg');
+            self::fail('Der Pfad haette abgelehnt werden muessen.');
+        } catch (NotLoadableException $exception) {
+            // Eine Ablehnung durch die Zugriffsregel ist kein Bildfehler (Einwand zu #1674).
+            self::assertNotInstanceOf(ImageRejectedException::class, $exception);
+        }
     }
 
     public function testAllowedPathIsLoadedWithoutLeadingSlash(): void
@@ -52,7 +58,8 @@ class GuardedImageLoaderTest extends TestCase
 
         $loader = new GuardedImageLoader($inner, $this->policy(['bomb.png']));
 
-        $this->expectException(NotLoadableException::class);
+        // Nur diese Unterklasse merkt sich das RenditionGate als Bildfehler.
+        $this->expectException(ImageRejectedException::class);
         $loader->find('bomb.png');
     }
 
