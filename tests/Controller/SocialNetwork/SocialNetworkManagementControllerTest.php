@@ -3,6 +3,8 @@
 namespace Tests\Controller\SocialNetwork;
 
 use App\Criticalmass\SocialNetwork\FeedsApi\Dto\Network;
+use App\Criticalmass\SocialNetwork\FeedsApi\Dto\Profile;
+use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
 use App\Criticalmass\SocialNetwork\Network\NetworkInterface;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Entity\Ride;
@@ -44,6 +46,43 @@ class SocialNetworkManagementControllerTest extends AbstractControllerTestCase
             }
         });
 
+        // Eine geaenderte Kennung wird bei feeds neu angemeldet; nie den echten Dienst fragen.
+        static::getContainer()->set(FeedsApiClientInterface::class, new class implements FeedsApiClientInterface {
+            public function getNetworks(): array
+            {
+                return [];
+            }
+
+            public function createProfile(string $identifier, string $networkIdentifier): Profile
+            {
+                return Profile::fromApiResponse(['id' => 779001, 'identifier' => $identifier]);
+            }
+
+            public function deleteProfile(int $feedsProfileId): void
+            {
+            }
+
+            public function getProfile(int $feedsProfileId): ?Profile
+            {
+                return null;
+            }
+
+            public function getProfiles(?string $networkIdentifier = null): array
+            {
+                return [];
+            }
+
+            public function getTimelineItems(?int $limit = null, ?\DateTimeInterface $since = null, ?\DateTimeInterface $until = null, ?string $networkIdentifier = null, ?array $profileIds = null, string $orderDirection = 'desc'): array
+            {
+                return [];
+            }
+
+            public function getItems(?array $profileIds = null, int $page = 1, string $orderDirection = 'desc'): array
+            {
+                return [];
+            }
+        });
+
         return $client;
     }
 
@@ -79,8 +118,8 @@ class SocialNetworkManagementControllerTest extends AbstractControllerTestCase
     public function testInvalidEditShowsFormAgain(): void
     {
         $client = $this->createClientWithNetworks();
-        // Das Profil hat die Administration angelegt; nur sie und der Ersteller duerfen es aendern (F10).
-        $this->loginAs($client, 'admin@criticalmass.in');
+        // Das Profil hat die Administration angelegt; aendern darf es trotzdem jedes Konto.
+        $this->loginAs($client, 'testuser@criticalmass.in');
 
         $profile = $this->getHamburgTwitterProfile();
 
@@ -106,8 +145,8 @@ class SocialNetworkManagementControllerTest extends AbstractControllerTestCase
     public function testEditCityProfileRedirectsToCityList(): void
     {
         $client = $this->createClientWithNetworks();
-        // Das Profil hat die Administration angelegt; nur sie und der Ersteller duerfen es aendern (F10).
-        $this->loginAs($client, 'admin@criticalmass.in');
+        // Das Profil hat die Administration angelegt; aendern darf es trotzdem jedes Konto.
+        $this->loginAs($client, 'testuser@criticalmass.in');
 
         $profile = $this->getHamburgTwitterProfile();
         $profileId = $profile->getId();

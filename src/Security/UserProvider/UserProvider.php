@@ -2,7 +2,10 @@
 
 namespace App\Security\UserProvider;
 
+use App\Criticalmass\Mail\EmailNormalizer;
+use App\Criticalmass\Profile\Username\UsernameGuard;
 use App\Entity\User;
+use App\Repository\UserRepository;
 use Doctrine\ORM\EntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
@@ -10,8 +13,8 @@ use Doctrine\Persistence\ObjectRepository;
 use HWI\Bundle\OAuthBundle\OAuth\Response\UserResponseInterface;
 use HWI\Bundle\OAuthBundle\Security\Core\Exception\AccountNotLinkedException;
 use HWI\Bundle\OAuthBundle\Security\Core\User\OAuthAwareUserProviderInterface;
+use Symfony\Component\Mime\Address;
 use Symfony\Component\PropertyAccess\PropertyAccess;
-use Symfony\Component\Security\Core\Exception\CustomUserMessageAuthenticationException;
 use Symfony\Component\Security\Core\Exception\UnsupportedUserException;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Component\Security\Core\User\UserInterface;
@@ -31,12 +34,29 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
     ];
 
     /**
+     * Anbieter, deren Mailadresse ein neues Konto uebernimmt (Fund F37,
+     * Entscheidung des Nutzers vom 21.12.2026).
+     *
+     * ANNAHME, nicht belegt: Meta dokumentiert fuer das Feld `email` nur, dass es
+     * fehlt, wenn keine gueltige Adresse vorliegt. Dass eine gelieferte Adresse
+     * bestaetigt ist, ist gaengige Praxis, aber nicht ausdruecklich zugesagt.
+     * Liefert Facebook je eine unbestaetigte Adresse, ist die Vorab-Uebernahme
+     * (jemand legt ein Konto mit fremder Adresse an, bevor deren Inhaberin sich
+     * registriert) wieder moeglich. Gemildert dadurch, dass nur freie Adressen
+     * uebernommen werden: ein bestehendes Konto ist nie betroffen.
+     *
+     * Strava liefert keine Adresse; kaeme dort je eine, waere ihr Status unbekannt.
+     */
+    private const array EMAIL_TRUSTED_RESOURCE_OWNERS = ['facebook'];
+
+    /**
      * @param string                $class      User entity class to load
      * @param array<string, string> $properties Mapping of resource owners to properties
      */
     public function __construct(
         ManagerRegistry $registry,
         array $properties,
+        private readonly UsernameGuard $usernameGuard,
         ?string $managerName = null,
     ) {
         $this->em = $registry->getManager($managerName);
@@ -101,9 +121,6 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
         return $this->loadUserByIdentifier($username);
     }
 
-    /**
-     * @throws CustomUserMessageAuthenticationException wenn kein Konto verknuepft ist
-     */
     public function loadUserByOAuthUserResponse(UserResponseInterface $response): ?UserInterface
     {
         $resourceOwnerName = $response->getResourceOwner()->getName();
@@ -112,23 +129,15 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
             throw new \RuntimeException(sprintf("No property defined for entity for resource owner '%s'.", $resourceOwnerName));
         }
 
-        $username = method_exists($response, 'getUserIdentifier') ? $response->getUserIdentifier() : $response->getUsername();
+        $username = (string) (method_exists($response, 'getUserIdentifier') ? $response->getUserIdentifier() : $response->getUsername());
 
-        $user = $this->findUser([$this->properties[$resourceOwnerName] => $username]);
+        // Ohne Kennung des Anbieters landeten alle solchen Anmeldungen im selben Konto.
+        if ('' === trim($username)) {
+            throw $this->createUserNotFoundException($username, sprintf("No user identifier from resource owner '%s'.", $resourceOwnerName));
+        }
 
-        // Neue Konten entstehen nur noch ueber den Anmeldelink (Fund F37).
-        //
-        // Die Mailadresse ist die Kennung des Anmeldelinks: Wer per Link mit
-        // dieser Adresse kommt, landet in dem Konto. Facebook sagt nicht
-        // verlaesslich, ob die gelieferte Adresse bestaetigt ist. Mit ihr als
-        // Kennung koennte jemand vorab ein Konto auf die Adresse eines anderen
-        // anlegen und behielte ueber Facebook den Zugang, sobald der andere
-        // sich per Link anmeldet. Ohne Adresse wiederum kaeme das neue Konto gar
-        // nicht hinein (leere Kennung). Bestehende verknuepfte Konten melden
-        // sich weiter an; eine Adresse kommt nur ueber den bestaetigten
-        // Mailwechsel ins Konto.
-        if (null === $user) {
-            throw new CustomUserMessageAuthenticationException('Über Facebook oder Strava entstehen keine neuen Konten mehr. Melde dich bitte mit deiner E-Mail-Adresse an.');
+        if (null === $user = $this->findUser([$this->properties[$resourceOwnerName] => $username])) {
+            $user = $this->createUser($response, $resourceOwnerName, $username);
         }
 
         $this->storeAccountIdentifier($user);
@@ -191,6 +200,92 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
         }
 
         return $this->repository;
+    }
+
+    /**
+     * Neues Konto fuer eine Facebook- oder Strava-Kennung, die noch keinem Konto
+     * gehoert.
+     *
+     * Die Adresse ist die Kennung des Anmeldelinks: Wer per Link mit ihr kommt,
+     * landet in diesem Konto. Uebernommen wird sie deshalb nur von Facebook (nach
+     * gaengiger Praxis bestaetigt, nicht zugesagt, siehe
+     * EMAIL_TRUSTED_RESOURCE_OWNERS), nur wenn sie gueltig ist und nur, wenn
+     * kein anderes Konto sie in irgendeiner Schreibweise traegt. Sonst entsteht
+     * das Konto ohne Adresse und meldet sich mit `account:<Handle>` an; eine
+     * Adresse kommt dann ueber den Mailwechsel mit Bestaetigungslink dazu.
+     */
+    private function createUser(UserResponseInterface $response, string $resourceOwnerName, string $identifier): User
+    {
+        $user = new User();
+
+        $accessor = PropertyAccess::createPropertyAccessor();
+        $accessor->setValue($user, $this->properties[$resourceOwnerName], $identifier);
+
+        // Der Name des Anbieters darf kein bestehendes Konto, keine Funktion und
+        // nicht die Plattform nachahmen (F36); sonst der voreingestellte Name,
+        // aendern geht im Profil.
+        $nickname = trim((string) $response->getNickname());
+        $user->setUsername('' !== $nickname && $this->isUsableNickname($nickname) ? $nickname : User::DEFAULT_USERNAME);
+
+        $user->setEnabled(true);
+
+        $email = $this->adoptableEmail($response, $resourceOwnerName);
+
+        if (null !== $email) {
+            $user->setEmail($email);
+        } else {
+            // Kennung `account:<Handle>` steht vor der Anmeldung in der Datenbank.
+            $user->ensureWebauthnUserHandle();
+        }
+
+        $this->em->persist($user);
+        $this->em->flush();
+
+        return $user;
+    }
+
+    private function adoptableEmail(UserResponseInterface $response, string $resourceOwnerName): ?string
+    {
+        if (!\in_array($resourceOwnerName, self::EMAIL_TRUSTED_RESOURCE_OWNERS, true)) {
+            return null;
+        }
+
+        $email = EmailNormalizer::normalize((string) $response->getEmail());
+
+        if ('' === $email || !str_contains($email, '@')) {
+            return null;
+        }
+
+        try {
+            new Address($email);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $this->userRepository()->isEmailTaken($email) ? null : $email;
+    }
+
+    private function isUsableNickname(string $nickname): bool
+    {
+        // Dieselben Grenzen wie User::$username: Spalte mit 255 Zeichen, keine URL.
+        if (mb_strlen($nickname) > 255 || 1 === preg_match('/https?\:\/\//', $nickname)) {
+            return false;
+        }
+
+        return !$this->usernameGuard->isReserved($nickname)
+            && !$this->usernameGuard->isConfusable($nickname)
+            && !$this->usernameGuard->isTaken($nickname);
+    }
+
+    private function userRepository(): UserRepository
+    {
+        $repository = $this->repository();
+
+        if (!$repository instanceof UserRepository) {
+            throw new \LogicException(sprintf('Expected %s, got %s.', UserRepository::class, get_debug_type($repository)));
+        }
+
+        return $repository;
     }
 
     private function createUserNotFoundException(string $username, string $message): UserNotFoundException

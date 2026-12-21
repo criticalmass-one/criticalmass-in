@@ -42,7 +42,7 @@ class WeatherRepository extends ServiceEntityRepository
 
         $result = $query->getOneOrNullResult();
 
-        return $result;
+        return $result?->isFromNullIsland() ? null : $result;
     }
 }
 

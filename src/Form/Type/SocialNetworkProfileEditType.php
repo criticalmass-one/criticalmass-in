@@ -10,13 +10,22 @@ class SocialNetworkProfileEditType extends SocialNetworkProfileType
 {
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        /** @var \ArrayObject<string, string> $unchanged */
+        $unchanged = new \ArrayObject();
+
         $builder
             ->add('identifier', TextType::class, [
                 'required' => true,
                 'empty_data' => '',
+                // Getrimmt wird im Normalisierer; eine unveraenderte Bestandskennung
+                // bleibt dort Zeichen fuer Zeichen erhalten.
+                'trim' => false,
+                'constraints' => $this->identifierConstraints($unchanged),
             ])
             ->add('network', ChoiceType::class, [
                 'choices' => $this->getNetworkList(),
             ]);
+
+        $this->addIdentifierNormalizer($builder, $unchanged);
     }
 }
