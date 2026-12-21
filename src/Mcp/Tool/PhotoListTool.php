@@ -49,13 +49,4 @@ final class PhotoListTool extends AbstractDataQueryTool
     {
         return ['photo-details'];
     }
-
-    /**
-     * Wie GET /api/photo: keine Fotos aus Touren mit eingeschraenktem
-     * Fotozugriff (F27). enabled/deleted filtert DataQuery schon selbst.
-     */
-    protected function filterResult(array $result): array
-    {
-        return array_values(array_filter($result, static fn (object $photo): bool => $photo instanceof Photo && $photo->isPubliclyVisible()));
-    }
 }

@@ -122,13 +122,10 @@ class PhotoController extends BaseController
     {
         $queryParameterList = RequestToListConverter::convert($request);
 
-        // DataQuery filtert enabled/deleted ueber die Entity-Attribute, kennt
-        // aber die Tour nicht. Fotos aus Touren mit eingeschraenktem
-        // Fotozugriff fallen deshalb hier heraus (F27).
-        $photoList = array_values(array_filter(
-            $dataQueryManager->query($queryParameterList, Photo::class),
-            static fn (mixed $photo): bool => $photo instanceof Photo && $photo->isPubliclyVisible(),
-        ));
+        // Fotos aus Touren mit eingeschraenktem Fotozugriff nimmt
+        // PublicPhotoQuery schon in der Abfrage heraus (F27), damit `size`
+        // und das Blaettern stimmen.
+        $photoList = $dataQueryManager->query($queryParameterList, Photo::class);
 
         return $this->createStandardResponse($photoList, ['groups' => ['photo-details']]);
     }
