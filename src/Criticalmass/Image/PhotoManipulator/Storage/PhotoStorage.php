@@ -22,6 +22,13 @@ class PhotoStorage extends AbstractPhotoStorage
         if (!$photo->getBackupName()) {
             $newFilename = sprintf('%s.jpg', bin2hex(random_bytes(16)));
 
+            // Die Liip-Fassungen unter dem bisherigen Namen zeigen das
+            // unbearbeitete Original und liegen oeffentlich unter
+            // media/cache/<filter>/<name>, wo nginx sie ohne Rueckfrage
+            // ausliefert. Sie muessen weg, bevor der Name zur Sicherung wird —
+            // sonst bliebe ein zensiertes Gesicht dort weiter sichtbar.
+            $this->photoCache->clearImageCache($photo);
+
             $photo->setBackupName($photo->getImageName());
 
             $photo->setImageName($newFilename);
