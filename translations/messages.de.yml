@@ -118,6 +118,7 @@ hint_modal:
 
 track_privacy:
     hint: 'Hochgeladene Tracks sind sofort öffentlich sichtbar. Beginnt oder endet deine Aufzeichnung zu Hause, kürze Start und Ende danach unter „Bearbeiten“ → „Beschneiden“:'
+    hint_candidate: 'Übernommene Tracks sind sofort öffentlich sichtbar. Beginnt oder endet deine Aufzeichnung zu Hause, kürze Start und Ende danach unter „Bearbeiten“ → „Beschneiden“:'
     hint_link: Meine Tracks
     flash: 'Dein Track ist jetzt öffentlich sichtbar. Beginnt oder endet die Aufzeichnung zu Hause, kürze Start und Ende:'
     flash_link: Track beschneiden

@@ -1,7 +1,7 @@
-{# Eine Flash-Meldung ist ein Text oder ein Feld mit Übersetzungsschlüssel und Link
-   (text, url, linkText), siehe AbstractController::addLinkFlash(). #}
-{%- if message is iterable -%}
-    {{ message.text|trans }} <a href="{{ message.url }}" class="alert-link">{{ message.linkText|trans }}</a>
+{# Eine Flash-Meldung ist ein Text oder ein LinkFlashMessage (text, url, linkText; schon
+   übersetzt), siehe AbstractController::addLinkFlash(). #}
+{%- if message.url is defined -%}
+    {{ message.text }} <a href="{{ message.url }}" class="alert-link">{{ message.linkText }}</a>
 {%- else -%}
     {{ message }}
 {%- endif -%}

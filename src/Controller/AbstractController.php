@@ -2,12 +2,14 @@
 
 namespace App\Controller;
 
+use App\Criticalmass\Flash\LinkFlashMessage;
 use App\Entity\Track;
 use App\Entity\User;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController as AbstractFrameworkController;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 abstract class AbstractController extends AbstractFrameworkController
 {
@@ -34,13 +36,23 @@ abstract class AbstractController extends AbstractFrameworkController
         }
     }
 
+    public static function getSubscribedServices(): array
+    {
+        return array_merge(parent::getSubscribedServices(), [
+            'translator' => '?' . TranslatorInterface::class,
+        ]);
+    }
+
     /**
-     * Flash-Meldung mit Link. Text und Linktext sind Übersetzungsschlüssel; ausgegeben
-     * wird sie von Flash/_message.html.twig.
+     * Flash-Meldung mit Link. Text und Linktext sind Übersetzungsschlüssel. Gespeichert wird
+     * ein Stringable-Objekt statt eines Arrays, damit auch Rahmen, die nur {{ message }}
+     * ausgeben, lesbaren Text zeigen; Flash/_message.html.twig setzt den Link.
      */
     protected function addLinkFlash(string $type, string $text, string $url, string $linkText): void
     {
-        $this->addFlash($type, ['text' => $text, 'url' => $url, 'linkText' => $linkText]);
+        $translator = $this->container->get('translator');
+
+        $this->addFlash($type, new LinkFlashMessage($translator->trans($text), $url, $translator->trans($linkText)));
     }
 
     /**
