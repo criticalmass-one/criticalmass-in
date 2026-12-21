@@ -10,7 +10,7 @@ use phpGPX\Models\Point;
 use phpGPX\Models\Segment;
 use phpGPX\Models\Track as GpxTrack;
 use phpGPX\phpGPX;
-use PointReduction\Algorithms\RadialDistance;
+use App\Criticalmass\Geo\PointReduction\RadialDistance;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 
 class GpxService implements GpxServiceInterface
@@ -42,13 +42,26 @@ class GpxService implements GpxServiceInterface
      */
     public function getPoints(Track $track): array
     {
-        $gpxFile = $this->loadFromTrack($track);
+        return $this->getPointsFromGpxFile($this->loadFromTrack($track));
+    }
 
+    /**
+     * Alle Punkte aller Tracks und Segmente, in der Reihenfolge der Datei.
+     *
+     * Bewusst nicht über phpGPX' Track::getPoints(): Das hängt die Segmente per
+     * array_merge() aneinander und braucht bei vielen Segmenten quadratische Zeit.
+     *
+     * @return Point[]
+     */
+    public function getPointsFromGpxFile(GpxFile $gpxFile): array
+    {
         $points = [];
 
         foreach ($gpxFile->tracks as $gpxTrack) {
-            foreach ($gpxTrack->getPoints() as $point) {
-                $points[] = $point;
+            foreach ($gpxTrack->segments as $segment) {
+                foreach ($segment->points as $point) {
+                    $points[] = $point;
+                }
             }
         }
 
@@ -127,18 +140,12 @@ class GpxService implements GpxServiceInterface
 
     public function generatePolylineAtResolution(Track $track, PolylineResolution $resolution): string
     {
-        $points = $this->getPointsInRange($track);
-        $pointList = $this->pointsToArray($points);
+        return $this->generatePolylineFromPoints($this->getPointsInRange($track), $resolution);
+    }
 
-        $reducer = new RadialDistance($pointList);
-        $reducedPointList = $reducer->reduce($resolution->tolerance());
-
-        $reducedList = [];
-        foreach ($reducedPointList as $point) {
-            $reducedList[] = [$point->x, $point->y];
-        }
-
-        return \Polyline::Encode($reducedList);
+    public function generatePolylineFromPoints(array $points, PolylineResolution $resolution): string
+    {
+        return \Polyline::Encode(RadialDistance::reduce($this->pointsToArray($points), $resolution->tolerance()));
     }
 
     /**
@@ -146,7 +153,12 @@ class GpxService implements GpxServiceInterface
      */
     public function calculateDistance(Track $track): float
     {
-        $points = $this->getPointsInRange($track);
+        return $this->calculateDistanceFromPoints($this->getPointsInRange($track));
+    }
+
+    public function calculateDistanceFromPoints(array $points): float
+    {
+        $points = array_values($points);
 
         if (count($points) <= 1) {
             return 0.0;
@@ -175,10 +187,13 @@ class GpxService implements GpxServiceInterface
      */
     public function generateLatLngList(Track $track, int $sampleWidth = self::LAT_LNG_LIST_SAMPLE_WIDTH): string
     {
-        $points = $this->getPointsInRange($track);
+        return $this->generateLatLngListFromPoints($this->getPointsInRange($track), $sampleWidth);
+    }
 
+    public function generateLatLngListFromPoints(array $points, int $sampleWidth = self::LAT_LNG_LIST_SAMPLE_WIDTH): string
+    {
         $result = [];
-        foreach ($points as $index => $point) {
+        foreach (array_values($points) as $index => $point) {
             if ($index % $sampleWidth === 0) {
                 $result[] = sprintf('[%s,%s]', $point->latitude, $point->longitude);
             }
@@ -192,7 +207,6 @@ class GpxService implements GpxServiceInterface
      */
     public function getStartDateTime(Track $track): ?\DateTime
     {
-        $gpxFile = $this->loadFromTrack($track);
         $points = $this->getPointsInRange($track);
 
         if (empty($points)) {

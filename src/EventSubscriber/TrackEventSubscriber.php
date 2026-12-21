@@ -20,6 +20,7 @@ use App\Event\Track\TrackUpdatedEvent;
 use App\Event\Track\TrackUploadedEvent;
 use Doctrine\Persistence\ManagerRegistry;
 use phpGPX\Models\GpxFile;
+use phpGPX\Models\Point;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 class TrackEventSubscriber implements EventSubscriberInterface
@@ -88,12 +89,16 @@ class TrackEventSubscriber implements EventSubscriberInterface
     public function onTrackUploaded(TrackUploadedEvent $trackUploadedEvent): void
     {
         $track = $trackUploadedEvent->getTrack();
-        $gpxFile = $this->gpxService->loadFromTrack($track);
 
-        $this->loadTrackProperties($track, $gpxFile);
+        // Die Datei wird einmal gelesen; Polylinien und Punktliste rechnen mit denselben
+        // Punkten. Nach dem Upload umfasst der Bereich alle Punkte.
+        $gpxFile = $this->gpxService->loadFromTrack($track);
+        $points = $this->gpxService->getPointsFromGpxFile($gpxFile);
+
+        $this->loadTrackProperties($track, $gpxFile, count($points));
         $this->addRideEstimate($track, $track->getRide());
-        $this->updateLatLngList($track);
-        $this->updatePolyline($track);
+        $this->updateLatLngList($track, $points);
+        $this->updatePolyline($track, $points);
 
         $this->registry->getManager()->flush();
 
@@ -106,13 +111,16 @@ class TrackEventSubscriber implements EventSubscriberInterface
 
         $this->removeEstimateFromTrack($track);
 
-        $this->updatePolyline($track);
+        // Einmal lesen statt je Auflösung, Punktliste, Zeit und Länge erneut.
+        $points = $this->gpxService->getPointsInRange($track);
 
-        $this->updateLatLngList($track);
+        $this->updatePolyline($track, $points);
 
-        $this->updateTrackProperties($track);
+        $this->updateLatLngList($track, $points);
 
-        $this->calculateTrackDistance($track);
+        $this->updateTrackPropertiesFromPoints($track, $points);
+
+        $track->setDistance($this->gpxService->calculateDistanceFromPoints($points));
 
         $this->updateEstimates($track);
 
@@ -128,10 +136,13 @@ class TrackEventSubscriber implements EventSubscriberInterface
             ->calculateEstimates();
     }
 
-    protected function updatePolyline(Track $track): void
+    /**
+     * @param Point[] $points die Punkte im Bereich des Tracks
+     */
+    protected function updatePolyline(Track $track, array $points): void
     {
         foreach (PolylineResolution::cases() as $resolution) {
-            $polylineString = $this->gpxService->generatePolylineAtResolution($track, $resolution);
+            $polylineString = $this->gpxService->generatePolylineFromPoints($points, $resolution);
             $numPoints = (int) (count(\Polyline::Decode($polylineString)) / 2);
 
             // Vorhandene Zeile ueberschreiben statt ersetzen: Doctrine fuehrt beim
@@ -151,20 +162,21 @@ class TrackEventSubscriber implements EventSubscriberInterface
         }
     }
 
-    protected function updateLatLngList(Track $track): void
+    /**
+     * @param Point[] $points die Punkte im Bereich des Tracks
+     */
+    protected function updateLatLngList(Track $track, array $points): void
     {
-        $track->setLatLngList($this->gpxService->generateLatLngList($track));
+        $track->setLatLngList($this->gpxService->generateLatLngListFromPoints($points));
     }
 
-    protected function loadTrackProperties(Track $track, GpxFile $gpxFile): void
+    protected function loadTrackProperties(Track $track, GpxFile $gpxFile, int $pointCounter): void
     {
-        $pointCounter = 0;
         $totalDistance = 0.0;
         $startedAt = null;
         $finishedAt = null;
 
         foreach ($gpxFile->tracks as $gpxTrack) {
-            $pointCounter += count($gpxTrack->getPoints());
             $gpxStats = $gpxTrack->stats;
 
             if (null === $gpxStats) {
@@ -195,10 +207,21 @@ class TrackEventSubscriber implements EventSubscriberInterface
         ;
     }
 
-    protected function calculateTrackDistance(Track $track): void
+    /**
+     * @param Point[] $points
+     */
+    protected function updateTrackPropertiesFromPoints(Track $track, array $points): void
     {
-        $distance = $this->gpxService->calculateDistance($track);
-        $track->setDistance($distance);
+        $first = reset($points);
+        $last = end($points);
+
+        if (false !== $first && $first->time) {
+            $track->setStartDateTime(\DateTime::createFromInterface($first->time));
+        }
+
+        if (false !== $last && $last->time) {
+            $track->setEndDateTime(\DateTime::createFromInterface($last->time));
+        }
     }
 
     protected function updateTrackProperties(Track $track): void
