@@ -17,7 +17,6 @@ final class ImagickResourceLimits
     private const int MEMORY_BYTES = 256 * 1024 * 1024;
     private const int MAP_BYTES = 512 * 1024 * 1024;
     private const int DISK_BYTES = 1024 * 1024 * 1024;
-    private const int TIME_SECONDS = 60;
     /** Wie die policy.xml des Servers und ImageLimits::rendering(). */
     private const int MAX_SIDE = 16_000;
     /** Ab dieser Flaeche lagert ImageMagick den Pixelcache auf die Platte aus. */
@@ -25,6 +24,29 @@ final class ImagickResourceLimits
     private const int MAX_LIST_LENGTH = 100;
 
     private static bool $applied = false;
+
+    /**
+     * Bewusst ohne RESOURCETYPE_TIME: ImageMagick misst diese Grenze nicht je
+     * Bild, sondern ab dem ersten Pixelcache des Prozesses (cache.c,
+     * cache_epoch) und beendet ihn danach mit einem fatalen
+     * TimeLimitExceeded. Ein FPM-Prozess, der laenger als die Grenze lebt,
+     * stuerbe bei seiner naechsten Bildoperation. Die Laufzeit begrenzen
+     * max_execution_time und request_terminate_timeout von FPM.
+     *
+     * @return array<string, int> Name der Imagick-Konstante => Grenze
+     */
+    public static function limits(): array
+    {
+        return [
+            'RESOURCETYPE_MEMORY' => self::MEMORY_BYTES,
+            'RESOURCETYPE_MAP' => self::MAP_BYTES,
+            'RESOURCETYPE_AREA' => self::AREA_PIXELS,
+            'RESOURCETYPE_DISK' => self::DISK_BYTES,
+            'RESOURCETYPE_WIDTH' => self::MAX_SIDE,
+            'RESOURCETYPE_HEIGHT' => self::MAX_SIDE,
+            'RESOURCETYPE_LISTLENGTH' => self::MAX_LIST_LENGTH,
+        ];
+    }
 
     public static function apply(): void
     {
@@ -34,18 +56,7 @@ final class ImagickResourceLimits
 
         self::$applied = true;
 
-        $limits = [
-            'RESOURCETYPE_MEMORY' => self::MEMORY_BYTES,
-            'RESOURCETYPE_MAP' => self::MAP_BYTES,
-            'RESOURCETYPE_AREA' => self::AREA_PIXELS,
-            'RESOURCETYPE_DISK' => self::DISK_BYTES,
-            'RESOURCETYPE_TIME' => self::TIME_SECONDS,
-            'RESOURCETYPE_WIDTH' => self::MAX_SIDE,
-            'RESOURCETYPE_HEIGHT' => self::MAX_SIDE,
-            'RESOURCETYPE_LISTLENGTH' => self::MAX_LIST_LENGTH,
-        ];
-
-        foreach ($limits as $name => $value) {
+        foreach (self::limits() as $name => $value) {
             // WIDTH, HEIGHT und LISTLENGTH kennt Imagick nur mit neueren ImageMagick-Versionen.
             if (!\defined(\Imagick::class . '::' . $name)) {
                 continue;
