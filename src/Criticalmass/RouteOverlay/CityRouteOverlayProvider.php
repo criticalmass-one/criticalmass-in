@@ -3,12 +3,17 @@
 namespace App\Criticalmass\RouteOverlay;
 
 use App\Criticalmass\CriticalMaps\CriticalMapsTraceClient;
+use App\Criticalmass\Geo\PointReduction\PointCap;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Entity\City;
 use App\Entity\Ride;
 use App\Entity\Track;
 use App\Enum\PolylineResolution;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Contracts\Cache\CacheInterface;
+use Symfony\Contracts\Cache\ItemInterface;
 
 /**
  * Alle Routen einer Stadt zum Übereinanderlegen: je Tour höchstens ein Track
@@ -21,11 +26,47 @@ class CityRouteOverlayProvider
 
     private const string CRITICAL_MAPS_SINCE = '2025-07-01';
 
+    /**
+     * Ab dieser Laenge wird eine gespeicherte Polylinie vor der Auslieferung
+     * ausgeduennt. Neue grobe Polylinien haben hoechstens
+     * PolylineResolution::COARSE->maxPoints() Punkte (rund 6 Zeichen je Punkt);
+     * aeltere Tracks koennen laenger sein (Fund G11).
+     */
+    private const int MAX_POLYLINE_LENGTH = 20_000;
+
+    private const int CACHE_TTL = 3600;
+
+    private readonly CacheInterface $cache;
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly CriticalMapsTraceClient $criticalMapsTraceClient,
         private readonly ObjectRouterInterface $objectRouter,
+        #[Autowire(service: 'cache.route_overlay')]
+        ?CacheInterface $cache = null,
     ) {
+        $this->cache = $cache ?? new ArrayAdapter();
+    }
+
+    /**
+     * Die Daten der anonymen Overlay-Seite, je Stadt, Jahr und Quelle eine
+     * Stunde zwischengespeichert: Vorher lud jeder Aufruf alle Tracks der Stadt
+     * samt Polylinien neu (Fund G11).
+     *
+     * @param list<string> $sources
+     *
+     * @return list<array{rideId: int, url: string, date: string, title: string, source: string, polyline: string}>
+     */
+    public function lines(City $city, ?int $year, array $sources): array
+    {
+        sort($sources);
+        $key = sprintf('route_overlay_%d_%s_%s', (int) $city->getId(), $year ?? 'all', implode('-', $sources));
+
+        return $this->cache->get($key, function (ItemInterface $item) use ($city, $year, $sources): array {
+            $item->expiresAfter(self::CACHE_TTL);
+
+            return $this->computeLines($city, $year, $sources);
+        });
     }
 
     /**
@@ -33,7 +74,7 @@ class CityRouteOverlayProvider
      *
      * @return list<array{rideId: int, url: string, date: string, title: string, source: string, polyline: string}>
      */
-    public function lines(City $city, ?int $year, array $sources): array
+    private function computeLines(City $city, ?int $year, array $sources): array
     {
         $timezone = new \DateTimeZone($city->getTimezone() ?: 'Europe/Berlin');
         [$start, $end] = $this->bounds($year, $timezone);
@@ -45,7 +86,7 @@ class CityRouteOverlayProvider
                 $polyline = $track->getPolylineString(PolylineResolution::COARSE);
 
                 if ($polyline) {
-                    $lines[] = $this->line($track->getRide(), self::SOURCE_TRACKS, $polyline, $timezone);
+                    $lines[] = $this->line($track->getRide(), self::SOURCE_TRACKS, self::bounded($polyline), $timezone);
                 }
             }
         }
@@ -146,10 +187,24 @@ class CityRouteOverlayProvider
                 continue;
             }
 
-            $lines[] = $this->line($ride, self::SOURCE_CRITICAL_MAPS, (string) $traces[$ride->getId()]->routePolyline, $timezone);
+            $lines[] = $this->line($ride, self::SOURCE_CRITICAL_MAPS, self::bounded((string) $traces[$ride->getId()]->routePolyline), $timezone);
         }
 
         return $lines;
+    }
+
+    /**
+     * Duennt eine zu lange Polylinie auf PolylineResolution::COARSE->maxPoints() aus.
+     */
+    public static function bounded(string $polyline): string
+    {
+        if (\strlen($polyline) <= self::MAX_POLYLINE_LENGTH) {
+            return $polyline;
+        }
+
+        $points = \Polyline::pair(\Polyline::decode($polyline));
+
+        return \Polyline::encode(PointCap::cap($points, PolylineResolution::COARSE->maxPoints()));
     }
 
     /**

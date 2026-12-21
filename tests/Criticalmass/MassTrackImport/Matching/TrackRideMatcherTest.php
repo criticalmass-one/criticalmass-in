@@ -27,6 +27,8 @@ class TrackRideMatcherTest extends TestCase
     /** @var array<int, list<list<array{0: float, 1: float}>>> */
     private array $routes = [];
 
+    private int $routeLookups = 0;
+
     public function testARideFromHomeToTheMeetingPointAndBackIsMatched(): void
     {
         $ride = $this->ride(self::RIDE_START, self::MEETING_POINT);
@@ -234,10 +236,61 @@ class TrackRideMatcherTest extends TestCase
         self::assertLessThan(2.0, microtime(true) - $start);
     }
 
+    /**
+     * Fund G3: Jede Tour im Zeitfenster kostete eine Abfrage nach den Strecken der
+     * anderen Teilnehmer, auch wenn sie am anderen Ende der Welt startete. Touren
+     * ausserhalb des Gebiets der Aufzeichnung fragen jetzt gar nicht erst.
+     */
+    public function testRidesFarAwayFromTheRecordingAreNotLookedAt(): void
+    {
+        $ride = $this->ride(self::RIDE_START, self::MEETING_POINT);
+
+        for ($i = 0; $i < 200; ++$i) {
+            // Dieselbe Nacht, aber in Muenchen, Sydney, Lima ...
+            $this->ride(self::RIDE_START + $i * 10, [48.1374 - ($i % 50), 11.5755 + $i * 0.5], 'Critical Mass Anderswo', [48.1374 - ($i % 50), 11.5755 + $i * 0.5]);
+        }
+
+        $points = $this->path([self::HOME, self::MEETING_POINT], self::RIDE_START - 35 * 60);
+        $points = $this->wait($points, self::RIDE_START + 5 * 60);
+        $points = $this->continue($points, self::ROUTE);
+
+        $result = $this->matcher()->match($points);
+
+        self::assertSame(MatchResult::MATCHED, $result->status);
+        self::assertSame($ride, $result->best()?->ride);
+        self::assertLessThanOrEqual(1, $this->routeLookups, 'Nur die Tour in der Naehe darf Strecken nachladen.');
+    }
+
+    /**
+     * Eine Critical Mass dauert Stunden, keinen Tag. Eine Aufzeichnung ueber mehr
+     * als 24 Stunden geht in die Pruefung, statt die Touren mehrerer Tage zu laden.
+     */
+    public function testRecordingsSpanningMoreThanADayAreParked(): void
+    {
+        $this->ride(self::RIDE_START, self::MEETING_POINT);
+
+        $points = $this->path([self::HOME, self::MEETING_POINT, ...self::ROUTE], self::RIDE_START - 35 * 60);
+        $points[] = new TrackPoint(self::HOME[0], self::HOME[1], self::RIDE_START + 26 * 3600);
+
+        $result = $this->matcher()->match($points);
+
+        self::assertSame(MatchResult::REVIEW, $result->status);
+        self::assertSame([], $result->matches);
+    }
+
+    public function testTheBoundingBoxCopesWithTheDateLine(): void
+    {
+        $box = TrackRideMatcher::boundingBox([new TrackPoint(0.0, 179.99, 0), new TrackPoint(0.0, -179.99, 60)], 1000.0);
+
+        self::assertTrue(TrackRideMatcher::insideBoundingBox($box, 0.0, 179.995));
+        self::assertTrue(TrackRideMatcher::insideBoundingBox($box, 0.0, -179.995));
+    }
+
     private function matcher(): TrackRideMatcher
     {
         $rides = &$this->rides;
         $routes = &$this->routes;
+        $lookups = &$this->routeLookups;
 
         $finder = new class($rides) implements CandidateRideFinderInterface {
             /** @param list<Ride> $rides */
@@ -254,14 +307,16 @@ class TrackRideMatcherTest extends TestCase
             }
         };
 
-        $provider = new class($routes) implements ReferenceRouteProviderInterface {
+        $provider = new class($routes, $lookups) implements ReferenceRouteProviderInterface {
             /** @param array<int, list<list<array{0: float, 1: float}>>> $routes */
-            public function __construct(private array &$routes)
+            public function __construct(private array &$routes, private int &$lookups)
             {
             }
 
             public function routesForRide(Ride $ride, array $excludeTrackIds = []): array
             {
+                ++$this->lookups;
+
                 return $this->routes[spl_object_id($ride)] ?? [];
             }
         };

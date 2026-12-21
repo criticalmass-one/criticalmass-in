@@ -2,6 +2,9 @@
 
 namespace App\Criticalmass\MassTrackImport\UploadedTrackCandidate;
 
+use App\Criticalmass\Geo\PointReduction\PointCap;
+use App\Criticalmass\Geo\PointReduction\RadialDistance;
+use App\Enum\PolylineResolution;
 use App\Criticalmass\MassTrackImport\Matching\GpxTrackReader;
 use App\Criticalmass\MassTrackImport\Matching\TrackPoint;
 use App\Criticalmass\Geo\Coord\Coord;
@@ -22,6 +25,8 @@ class UploadedTrackCandidateFactory
 {
     /** 01.01.2000 UTC; alles davor ist keine echte Aufzeichnung. */
     private const int EARLIEST_RECORDING = 946684800;
+
+    public const int PREVIEW_MAX_POINTS = 5_000;
 
     private const MINIMUM_POINTS = 2;
 
@@ -122,6 +127,11 @@ class UploadedTrackCandidateFactory
             $coordinates[] = [$point->latitude, $point->longitude];
         }
 
-        return \Polyline::Encode($coordinates);
+        // Nur fuer die Vorschaukarte auf der Pruefseite: ausgeduennt (10 m) und auf
+        // PREVIEW_MAX_POINTS begrenzt, statt bis zu 200.000 Punkte in die Seite zu
+        // schreiben (Fund G11).
+        $reduced = RadialDistance::reduce($coordinates, PolylineResolution::MEDIUM->tolerance());
+
+        return \Polyline::Encode(PointCap::cap($reduced, self::PREVIEW_MAX_POINTS));
     }
 }

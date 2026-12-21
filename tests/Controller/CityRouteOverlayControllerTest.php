@@ -2,10 +2,12 @@
 
 namespace Tests\Controller;
 
+use App\Criticalmass\RouteOverlay\CityRouteOverlayProvider;
 use App\Entity\Ride;
 use App\Entity\Track;
 use App\Enum\PolylineResolution;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
@@ -151,5 +153,34 @@ class CityRouteOverlayControllerTest extends AbstractControllerTestCase
         $client->request('GET', '/hamburg/statistic');
 
         self::assertSelectorExists('#route-overlay-link[href="/hamburg/routen"]');
+    }
+
+    /**
+     * Fund G11: Jeder anonyme Abruf lud alle Tracks der Stadt samt Polylinien.
+     * Der zweite Abruf derselben Auswahl kommt aus dem Zwischenspeicher. (Ueber
+     * zwei Requests laesst sich das im Test nicht zeigen: der Kernel setzt die
+     * Pools zwischen Requests zurueck.)
+     */
+    public function testARepeatedRequestDoesNotLoadTheTracksAgain(): void
+    {
+        static::createClient();
+        $city = $this->rideWithTracks()->getCity();
+
+        /** @var CityRouteOverlayProvider $provider */
+        $provider = static::getContainer()->get(CityRouteOverlayProvider::class);
+
+        $first = $provider->lines($city, null, [CityRouteOverlayProvider::SOURCE_TRACKS]);
+        self::assertNotEmpty($first);
+
+        /** @var DebugDataHolder $queries */
+        $queries = static::getContainer()->get('doctrine.debug_data_holder');
+        $queries->reset();
+
+        self::assertSame($first, $provider->lines($city, null, [CityRouteOverlayProvider::SOURCE_TRACKS]));
+        self::assertSame([], array_merge(...array_values($queries->getData())), 'Der zweite Abruf fragt die Datenbank nicht.');
+
+        // Ein anderes Jahr ist ein eigener Eintrag und fragt wieder.
+        $provider->lines($city, 2020, [CityRouteOverlayProvider::SOURCE_TRACKS]);
+        self::assertNotSame([], array_merge(...array_values($queries->getData())));
     }
 }
