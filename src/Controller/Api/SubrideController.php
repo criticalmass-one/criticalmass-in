@@ -31,7 +31,7 @@ class SubrideController extends BaseController
     {
         $subrideList = $this->managerRegistry->getRepository(Subride::class)->findByRide($ride);
 
-        return $this->createStandardResponse($subrideList);
+        return $this->createStandardResponse($subrideList, ['groups' => ['subride-list']]);
     }
 
     /**
@@ -46,7 +46,7 @@ class SubrideController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function showSubrideAction(Subride $subride): JsonResponse
     {
-        return $this->createStandardResponse($subride);
+        return $this->createStandardResponse($subride, ['groups' => ['subride-list']]);
     }
 
     /**

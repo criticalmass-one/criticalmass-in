@@ -141,6 +141,21 @@ docker-compose up -d      # MariaDB (port 8002), Redis, Memcached, Mailcatcher (
 - **`ValueResolver/`** — Symfony argument resolvers for `City`, `Region`, `Ride`, `Thread` (resolved from route slugs)
 - **`Twig/Extension/`** — 9 custom extensions (Router, DateTime, Seo, SocialNetwork, etc.)
 
+### API-Serialisierung nur mit Gruppen
+
+`CriticalSerializer` verweigert jede Entity ohne Serialisierungsgruppen (`UngroupedSerializationException`,
+Fund F3 vom 21.12.2026): ohne Gruppen gab der ObjectNormalizer alle Getter samt Relationen aus, so gingen
+gelöschte Tracks über `Ride::$tracks` hinaus. Jeder `createStandardResponse()`/`serialize()`-Aufruf nennt deshalb
+seine Gruppen; `CriticalSerializerInterface::ALLOW_UNGROUPED` ist nur für Tests (ein Test prüft `src/`).
+Relationen gehen nur gefiltert hinaus: `Ride::getVisibleTracks()`/`getVisiblePosts()`/
+`getVisibleSocialNetworkProfiles()`, `City::getVisibleSocialNetworkProfiles()`; `City::getCurrentRide()` ist
+`#[Ignore]`. Feste Gruppensätze: `City::DETAIL_GROUPS` (`/api/{citySlug}`), `CityCycle::API_GROUPS` (`/api/cycles`,
+liefert dem ride-generator Rechenregel und Sondertage), `socialnetwork-profile` (nur die beiden
+socialnetwork-profiles-Endpunkte, aktive Profile, mit `additional_data` — feeds importiert ohne Token und setzt das
+Feld sonst auf null), `estimate`, `city-activity`, `location`, `subride-list`. Abrufstatus, Abruffehler und
+`feeds_profile_id` stehen in `SocialNetworkProfile::INTERNAL_GROUP`; die GET-Endpunkte geben sie nur bei gültigem
+`X-Criticalmass-Token` oder einem API-Token mit `socialnetwork:read` aus, unabhängig von `API_SCOPES_ENFORCED`.
+
 ### Custom Entity Router
 
 Notable pattern: entities are annotated with `#[Routing\DefaultRoute]` and `#[Routing\RouteParameter]` attributes. The `DelegatedRouterManager` in `src/Criticalmass/Router/` generates canonical URLs for any entity by introspecting these attributes. Used extensively in Twig via `RouterTwigExtension`.

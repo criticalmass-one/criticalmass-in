@@ -67,6 +67,6 @@ final class CreateCycleTool extends AbstractWriteTool
         $this->persist($cycle);
         $this->flush();
 
-        return $this->serializer->serialize($cycle, 'json', []);
+        return $this->serializer->serialize($cycle, 'json', ['groups' => CityCycle::API_GROUPS]);
     }
 }

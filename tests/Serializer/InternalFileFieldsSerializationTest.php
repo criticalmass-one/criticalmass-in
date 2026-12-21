@@ -10,6 +10,7 @@ use App\Entity\Ride;
 use App\Entity\Track;
 use App\Entity\User;
 use App\Serializer\CriticalSerializer;
+use App\Serializer\CriticalSerializerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
@@ -36,7 +37,9 @@ class InternalFileFieldsSerializationTest extends TestCase
     public static function contextProvider(): array
     {
         return [
-            'ohne Gruppen' => [[]],
+            // Ohne Gruppen verweigert der Serializer Entities seit F3; die
+            // Entities selbst muessen trotzdem dicht sein.
+            'ohne Gruppen' => [[CriticalSerializerInterface::ALLOW_UNGROUPED => true]],
             'photo-details' => [['groups' => ['photo-details']]],
             'ride-details' => [['groups' => ['ride-details']]],
             'ride-list' => [['groups' => ['ride-list']]],
@@ -107,13 +110,13 @@ class InternalFileFieldsSerializationTest extends TestCase
         $track->setTrackFile($file);
 
         foreach ([$user, $city, $ride, $teaser, $track] as $entity) {
-            $json = $serializer->serialize($entity, 'json');
+            $json = $serializer->serialize($entity, 'json', [CriticalSerializerInterface::ALLOW_UNGROUPED => true]);
 
             self::assertStringNotContainsString(basename(__FILE__), $json, $entity::class);
             self::assertStringNotContainsString('pathname', $json, $entity::class);
         }
 
-        $teaserData = json_decode($serializer->serialize($teaser, 'json'), true);
+        $teaserData = json_decode($serializer->serialize($teaser, 'json', [CriticalSerializerInterface::ALLOW_UNGROUPED => true]), true);
         self::assertArrayNotHasKey('image_size', $teaserData);
         self::assertArrayNotHasKey('image_mime_type', $teaserData);
         self::assertArrayNotHasKey('updated_at', $teaserData);
