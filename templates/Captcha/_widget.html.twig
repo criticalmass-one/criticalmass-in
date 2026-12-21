@@ -1,15 +1,19 @@
 {#
-  Eigenes Captcha (captcha.maltehuebner.dev). Das Widget holt beim Laden eine
-  Aufgabe, löst sie im Hintergrund und schreibt die Lösung in `captcha-solution`;
-  geprüft wird sie in App\Criticalmass\Captcha\CaptchaClient. Bis dahin sind die
-  Absende-Knöpfe des Formulars gesperrt.
+  Eigenes Captcha (captcha.maltehuebner.dev). Das Widget holt seine Aufgabe erst,
+  wenn jemand das Formular bedient (data-captcha-start="focus"), damit Crawler auf
+  /login weder rechnen noch in der Statistik auftauchen. Es löst sie im Hintergrund
+  und schreibt die Lösung in `captcha-solution`; geprüft wird sie in
+  App\Criticalmass\Captcha\CaptchaClient. Wird vorher abgeschickt, hält das Widget
+  das Absenden an und schickt das Formular selbst ab, sobald die Lösung fertig ist.
+  Das ?v=2 löst alte Fassungen des Widgets in den Zwischenspeichern ab.
 #}
 <div class="captcha-widget mb-3"
      data-captcha
      data-lang="de"
+     data-captcha-start="focus"
      data-sitekey="{{ captcha_site_key }}"
      data-server-url="{{ captcha_server_url }}">
     <input type="hidden" name="captcha-solution" data-captcha-solution>
     <div class="form-text" data-captcha-status aria-live="polite"></div>
 </div>
-<script src="{{ captcha_server_url|trim('/', 'right') }}/js/captcha-widget.js" defer></script>
+<script src="{{ captcha_server_url|trim('/', 'right') }}/js/captcha-widget.js?v=2" defer></script>
