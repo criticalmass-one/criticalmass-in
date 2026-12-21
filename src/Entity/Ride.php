@@ -623,7 +623,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function getVisiblePosts(): array
     {
         return $this->posts
-            ->filter(fn (Post $post): bool => $post->getEnabled())
+            ->filter(fn (Post $post): bool => $post->isPubliclyVisible())
             ->getValues();
     }
 
