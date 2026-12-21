@@ -7,6 +7,7 @@ use App\Entity\RideEstimate;
 use App\Entity\Track;
 use App\Entity\User;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 class RideEstimateControllerTest extends AbstractControllerTestCase
 {
@@ -158,5 +159,85 @@ class RideEstimateControllerTest extends AbstractControllerTestCase
             $this->findParticipantEstimates($ride, $user)
         );
         $this->assertContains(4321, $values);
+    }
+
+    private function countGuestEstimates(Ride $ride): int
+    {
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $em->clear();
+
+        return (int) $em->getRepository(RideEstimate::class)
+            ->createQueryBuilder('e')
+            ->select('COUNT(e.id)')
+            ->where('e.ride = :ride')
+            ->andWhere('e.user IS NULL')
+            ->setParameter('ride', $ride->getId())
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    private function resetGuestLimiters(Ride $ride): void
+    {
+        /** @var RateLimiterFactoryInterface $perIp */
+        $perIp = static::getContainer()->get('limiter.ride_estimate_guest');
+        $perIp->create('ip-127.0.0.1')->reset();
+
+        /** @var RateLimiterFactoryInterface $perRide */
+        $perRide = static::getContainer()->get('limiter.ride_estimate_guest_ride');
+        $perRide->create(sprintf('ip-127.0.0.1-ride-%d', $ride->getId()))->reset();
+    }
+
+    private function postGuestEstimate(KernelBrowser $client, Ride $ride, string $participants): void
+    {
+        $crawler = $client->request('GET', $this->buildRideUrl($ride) . '/anonymousestimate');
+        $values = $crawler->filter('form[name="ride_estimate"]')->form()->getPhpValues();
+        $values['ride_estimate']['estimatedParticipants'] = $participants;
+
+        $client->request('POST', $this->buildRideUrl($ride) . '/anonymousestimate', $values);
+    }
+
+    /**
+     * F12: Gaeste konnten dieselbe Tour in einer Schleife mit Schaetzungen
+     * fluten und so ihren Mittelwert beliebig verschieben.
+     */
+    public function testGuestEstimatesAreThrottledPerRide(): void
+    {
+        $client = static::createClient();
+        $ride = $this->getFirstRideForCity('kiel') ?? $this->getFirstRideForCity('hamburg');
+        $this->assertNotNull($ride);
+        $this->resetGuestLimiters($ride);
+
+        $before = $this->countGuestEstimates($ride);
+
+        for ($i = 0; $i < 5; ++$i) {
+            $this->postGuestEstimate($client, $ride, '500');
+            $this->assertEquals(302, $client->getResponse()->getStatusCode());
+        }
+
+        $this->assertSame($before + 1, $this->countGuestEstimates($ride));
+
+        $this->resetGuestLimiters($ride);
+    }
+
+    /**
+     * F12: Werte ueber dem smallint endeten mit 500; jetzt lehnt das Formular
+     * alles ueber der Obergrenze ab.
+     */
+    public function testGuestEstimateAboveLimitIsRejectedWithoutServerError(): void
+    {
+        $client = static::createClient();
+        $ride = $this->getFirstRideForCity('hamburg');
+        $this->assertNotNull($ride);
+        $this->resetGuestLimiters($ride);
+
+        $before = $this->countGuestEstimates($ride);
+
+        foreach (['32768', '999999', '30001', 'abc'] as $value) {
+            $this->postGuestEstimate($client, $ride, $value);
+            $this->assertEquals(200, $client->getResponse()->getStatusCode(), sprintf('Wert %s', $value));
+        }
+
+        $this->assertSame($before, $this->countGuestEstimates($ride));
+        $this->resetGuestLimiters($ride);
     }
 }

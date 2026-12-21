@@ -14,6 +14,8 @@ use App\Form\Type\RideEstimateEditType;
 use App\Form\Type\RideEstimateType;
 use App\Repository\RideEstimateRepository;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -67,6 +69,8 @@ class RideEstimateController extends AbstractController
         RideEstimateRepository $rideEstimateRepository,
         EventDispatcherInterface $eventDispatcher,
         ObjectRouterInterface $objectRouter,
+        #[Target] RateLimiterFactoryInterface $rideEstimateGuestLimiter,
+        #[Target] RateLimiterFactoryInterface $rideEstimateGuestRideLimiter,
         ?UserInterface $user = null
     ): Response {
         [$rideEstimate, $isUpdate] = $this->findOrCreateEstimate($rideEstimateRepository, $ride, $this->getUser());
@@ -78,6 +82,19 @@ class RideEstimateController extends AbstractController
         $estimateForm->handleRequest($request);
 
         if ($estimateForm->isSubmitted() && $estimateForm->isValid()) {
+            // Jede Gast-Abgabe ist eine eigene Zeile im Mittelwert der Tour (F12).
+            // Angemeldete Konten haben je Tour nur eine Schaetzung und brauchen das nicht.
+            if (!$this->getUser() instanceof User) {
+                $ip = (string) $request->getClientIp();
+
+                if (!$rideEstimateGuestRideLimiter->create(sprintf('ip-%s-ride-%d', $ip, $ride->getId()))->consume()->isAccepted()
+                    || !$rideEstimateGuestLimiter->create('ip-' . $ip)->consume()->isAccepted()) {
+                    $this->addFlash('danger', 'Von hier aus wurde schon eine Schätzung abgegeben. Bitte versuche es später noch einmal.');
+
+                    return $this->redirect($objectRouter->generate($ride));
+                }
+            }
+
             $manager = $this->managerRegistry->getManager();
             $manager->persist($estimateForm->getData());
             $manager->flush();

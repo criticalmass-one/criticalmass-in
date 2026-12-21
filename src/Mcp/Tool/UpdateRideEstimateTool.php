@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Entity\RideEstimate;
 use App\Event\RideEstimate\RideEstimateUpdatedEvent;
 use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
@@ -38,7 +39,7 @@ final class UpdateRideEstimateTool implements McpToolInterface
             'type' => 'object',
             'properties' => [
                 'estimateId' => ['type' => 'integer', 'description' => 'ID der Schätzung (siehe list_ride_estimates).'],
-                'estimation' => ['type' => 'integer', 'description' => 'Neue geschätzte Teilnehmerzahl.', 'minimum' => 0],
+                'estimation' => ['type' => 'integer', 'description' => 'Neue geschätzte Teilnehmerzahl.', 'minimum' => 0, 'maximum' => RideEstimate::MAX_ESTIMATED_PARTICIPANTS],
                 'latitude' => ['type' => 'number', 'description' => 'Neuer Breitengrad der Schätzung.'],
                 'longitude' => ['type' => 'number', 'description' => 'Neuer Längengrad der Schätzung.'],
                 'dateTime' => ['type' => 'string', 'description' => 'Neuer Zeitpunkt der Schätzung (ISO 8601).'],
@@ -62,8 +63,8 @@ final class UpdateRideEstimateTool implements McpToolInterface
         $estimate = $this->resolver->rideEstimate((int) $arguments['estimateId']);
 
         if (array_key_exists('estimation', $arguments)) {
-            if ((int) $arguments['estimation'] < 0) {
-                throw new McpToolException('estimation muss eine nichtnegative Zahl sein.');
+            if ((int) $arguments['estimation'] < 0 || (int) $arguments['estimation'] > RideEstimate::MAX_ESTIMATED_PARTICIPANTS) {
+                throw new McpToolException(sprintf('estimation muss eine Zahl zwischen 0 und %d sein.', RideEstimate::MAX_ESTIMATED_PARTICIPANTS));
             }
             $estimate->setEstimatedParticipants((int) $arguments['estimation']);
         }

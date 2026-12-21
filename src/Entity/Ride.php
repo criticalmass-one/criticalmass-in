@@ -139,6 +139,8 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
+    // smallint: Werte darueber endeten als Datenbankfehler mit 500 (F12).
+    #[Assert\Range(min: 0, max: 32767)]
     #[ORM\Column(type: 'smallint', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?int $estimatedParticipants = null;
