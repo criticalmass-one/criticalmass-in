@@ -166,14 +166,83 @@ final class ImageBombGuardTest extends TestCase
         (new ImageBombGuard())->inspect($bytes);
     }
 
-    public function testRenderingAllowsSomewhatLargerImagesThanUpload(): void
+    public function testRenderingAllowsSomewhatLargerAnimationsThanUpload(): void
     {
-        $png = self::png(14_000, 8_000);
+        // 30 Einzelbilder zu je 2000 × 2000 = 120 Megapixel Leinwand insgesamt.
+        $gif = self::gif(30, 2000, 2000, 2000, 2000);
 
-        ImageBombGuard::forRendering()->inspect($png);
+        ImageBombGuard::forRendering()->inspect($gif);
 
         $this->expectException(UnsafeImageException::class);
-        (new ImageBombGuard())->inspect($png);
+        (new ImageBombGuard())->inspect($gif);
+    }
+
+    /**
+     * Einwand zu #1674: 12.000 px / 60 MP lehnten echte Fotos ab.
+     *
+     * @return iterable<string, array{int, int}>
+     */
+    public static function grosseKamerafotos(): iterable
+    {
+        yield 'iPhone-Panorama' => [16_000, 3_900];
+        yield 'Samsung 108 MP' => [12_000, 9_000];
+        yield 'Sony A7R V 61 MP' => [9_504, 6_336];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('grosseKamerafotos')]
+    public function testLargeCameraPhotosCanBeUploaded(int $width, int $height): void
+    {
+        $inspection = (new ImageBombGuard())->inspect(self::png($width, $height));
+
+        self::assertSame($width, $inspection->width);
+    }
+
+    public function testImagesBeyondWhatImageMagickRendersAreRejectedOnUpload(): void
+    {
+        // 200-MP-Modus (16.320 × 12.240): ueber der Seitenlaenge der policy.xml.
+        $this->expectException(UnsafeImageException::class);
+
+        (new ImageBombGuard())->inspect(self::png(16_320, 12_240));
+    }
+
+    /**
+     * Einwand zu #1674: ImageMagick ueberspringt unbekannte Bytes zwischen den
+     * Bloecken eines GIF und liest die folgenden Einzelbilder trotzdem. Brach
+     * der Waechter beim ersten Fuellbyte ab, sah er nur das erste Bild.
+     */
+    public function testJunkBetweenGifFramesDoesNotHideTheFollowingFrames(): void
+    {
+        $gif = self::gif(ImageLimits::upload()->maxFrames + 1);
+        $header = 13;
+        $frame = 8 + 10 + 5;
+        $withJunk = substr($gif, 0, $header + $frame) . "\x00" . substr($gif, $header + $frame);
+
+        $this->expectException(UnsafeImageException::class);
+        $this->expectExceptionMessage('Einzelbilder');
+
+        (new ImageBombGuard())->inspect($withJunk);
+    }
+
+    public function testAnOversizedFrameBehindAJunkByteIsRejected(): void
+    {
+        $small = self::gif(1);
+        $huge = self::gif(1, 10, 10, 65_000, 65_000);
+        // Kopf und erstes kleines Bild, ein Fuellbyte, dann das riesige Bild ohne Kopf.
+        $bytes = substr($small, 0, -1) . "\x00" . substr($huge, 13);
+
+        $this->expectException(UnsafeImageException::class);
+
+        (new ImageBombGuard())->inspect($bytes);
+    }
+
+    public function testJunkBetweenFramesStillCountsEveryFrame(): void
+    {
+        $gif = self::gif(3);
+        $header = 13;
+        $frame = 8 + 10 + 5;
+        $bytes = substr($gif, 0, $header + $frame) . "\x00\xFF" . substr($gif, $header + $frame, $frame) . "\x07" . substr($gif, $header + 2 * $frame);
+
+        self::assertSame(3, (new ImageBombGuard())->inspect($bytes)->frames);
     }
 
     public function testTheGuardIsFast(): void

@@ -11,6 +11,7 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use App\Form\Type\LegacyPhotoUploadType;
 use Flagception\Bundle\FlagceptionBundle\Attribute\Feature;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -43,9 +44,9 @@ class LegacyPhotoUploadController extends AbstractController
         }
     }
 
-    protected function uploadGetAction(Request $request, Ride $ride, PhotoUploaderInterface $photoUploader, ?UserInterface $user = null): Response
+    protected function uploadGetAction(Request $request, Ride $ride, PhotoUploaderInterface $photoUploader, ?UserInterface $user = null, ?FormInterface $form = null): Response
     {
-        $form = $this->createForm(LegacyPhotoUploadType::class, new Photo());
+        $form ??= $this->createForm(LegacyPhotoUploadType::class, new Photo());
 
         return $this->render('PhotoUpload/legacy.html.twig', [
             'ride' => $ride,
@@ -69,6 +70,17 @@ class LegacyPhotoUploadController extends AbstractController
                     ->setUser($user)
                     ->addUploadedFile($uploadedFile);
             }
+        }
+
+        // Ein abgelehntes Foto (zu gross, kein Bild) zeigt das abgeschickte
+        // Formular samt Fehler; vorher kam still ein leeres Formular zurueck.
+        if ($form->isSubmitted() && !$form->isValid()) {
+            $form->getData()?->setImageFile(null);
+
+            $response = $this->uploadGetAction($request, $ride, $photoUploader, $user, $form);
+            $response->setStatusCode(Response::HTTP_UNPROCESSABLE_ENTITY);
+
+            return $response;
         }
 
         return $this->uploadGetAction($request, $ride, $photoUploader, $user);
