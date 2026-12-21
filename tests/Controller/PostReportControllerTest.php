@@ -3,6 +3,7 @@
 namespace Tests\Controller;
 
 use App\Criticalmass\Captcha\CaptchaInterface;
+use App\Criticalmass\Mail\EmailNormalizer;
 use App\Criticalmass\Router\PostUrlGenerator;
 use App\Entity\Post;
 use App\Entity\PostReport;
@@ -279,6 +280,125 @@ class PostReportControllerTest extends AbstractControllerTestCase
         $post = $this->createPost();
         $this->submitReport($client, $post, 'SPAM');
 
+        self::assertCount(0, $this->reportsFor($post));
+    }
+
+    private int $mailOffset = 0;
+
+    /**
+     * Ohne Reboot (stubCaptcha) haelt der Mail-Logger alle Mails des Tests;
+     * gezaehlt wird nur, was seit dem letzten markMails() dazukam.
+     */
+    private function markMails(): void
+    {
+        $this->mailOffset = \count($this->getMailerMessages());
+    }
+
+    /**
+     * @return list<Email>
+     */
+    private function mailsTo(string $address): array
+    {
+        return array_values(array_filter(
+            array_slice($this->getMailerMessages(), $this->mailOffset),
+            static fn ($mail): bool => $mail instanceof Email && $address === $mail->getTo()[0]->getAddress()
+        ));
+    }
+
+    private function resetReceiptLimiter(string $email): void
+    {
+        static::getContainer()->get('limiter.report_receipt')->create(EmailNormalizer::limiterKey($email))->reset();
+    }
+
+    /**
+     * F19: Die Bestaetigung an eine unbestaetigte Adresse zitiert den Beitrag
+     * nicht. Sonst liesse sich ein selbst geschriebener Text unter unserem Namen
+     * an beliebige Adressen schicken.
+     */
+    public function testTheReceiptDoesNotQuoteThePost(): void
+    {
+        $client = static::createClient();
+        $this->stubCaptcha($client, true);
+        $this->resetLimiter('ip-127.0.0.1');
+        $guest = 'opfer.' . uniqid() . '@example.org';
+        $this->resetReceiptLimiter($guest);
+        $post = $this->createPost();
+
+        $this->markMails();
+        $this->submitReport($client, $post, 'SPAM', '', $guest);
+
+        $receipts = $this->mailsTo($guest);
+        self::assertCount(1, $receipts);
+        self::assertStringNotContainsString((string) $post->getText(), (string) $receipts[0]->getHtmlBody());
+        self::assertSame('Deine Meldung ist bei uns eingegangen', $receipts[0]->getSubject());
+        self::assertStringContainsString('Danke für deine Meldung', (string) $receipts[0]->getHtmlBody());
+    }
+
+    public function testAGuestAddressGetsOnlyAFewReceiptsPerDay(): void
+    {
+        $client = static::createClient();
+        $this->stubCaptcha($client, true);
+        $guest = 'viel.' . uniqid() . '@example.org';
+        $this->resetReceiptLimiter($guest);
+
+        for ($i = 1; $i <= 4; ++$i) {
+            // Wechselnde IPs, damit nur die Grenze je Adresse greift.
+            $client->setServerParameter('REMOTE_ADDR', '192.0.2.' . $i);
+            $this->resetLimiter('ip-192.0.2.' . $i);
+            $post = $this->createPost();
+
+            $this->markMails();
+            $this->submitReport($client, $post, 'SPAM', '', 3 === $i ? strtoupper($guest) : $guest);
+
+            self::assertCount(1, $this->reportsFor($post), 'Die Meldung selbst geht immer ein.');
+            self::assertCount($i <= 3 ? 1 : 0, $this->mailsTo(3 === $i ? strtoupper($guest) : $guest), sprintf('Meldung %d', $i));
+        }
+    }
+
+    public function testAGuestCannotReportTheSamePostTwiceWithTheSameAddress(): void
+    {
+        $client = static::createClient();
+        $this->stubCaptcha($client, true);
+        $this->resetLimiter('ip-127.0.0.1');
+        $guest = 'doppelt.' . uniqid() . '@example.org';
+        $this->resetReceiptLimiter($guest);
+        $post = $this->createPost();
+
+        $this->submitReport($client, $post, 'SPAM', '', $guest);
+        $this->markMails();
+        $this->submitReport($client, $post, 'SPAM', '', ' ' . strtoupper($guest));
+
+        self::assertCount(1, $this->reportsFor($post));
+        self::assertSame([], $this->mailsTo(strtoupper($guest)));
+    }
+
+    public function testAdminsHearOnlyOfTheFirstOpenReportOfAPost(): void
+    {
+        $client = static::createClient();
+        $this->stubCaptcha($client, true);
+        $this->resetLimiter('ip-127.0.0.1');
+        $post = $this->createPost();
+
+        $this->markMails();
+        $this->submitReport($client, $post, 'SPAM', '', 'erste.' . uniqid() . '@example.org');
+        self::assertCount(1, $this->mailsTo('admin@criticalmass.in'));
+
+        $this->markMails();
+        $this->submitReport($client, $post, 'SPAM', '', 'zweite.' . uniqid() . '@example.org');
+        self::assertCount(2, $this->reportsFor($post));
+        self::assertSame([], $this->mailsTo('admin@criticalmass.in'));
+    }
+
+    public function testAGuestAddressWithADisplayNameIsRejected(): void
+    {
+        $client = static::createClient();
+        $this->stubCaptcha($client, true);
+        $this->resetLimiter('ip-127.0.0.1');
+        $post = $this->createPost();
+
+        $this->submitReport($client, $post, 'SPAM', '', 'kontakt@adfc.example <opfer@example.com>');
+
+        self::assertResponseStatusCodeSame(422);
         self::assertCount(0, $this->reportsFor($post));
     }
 }

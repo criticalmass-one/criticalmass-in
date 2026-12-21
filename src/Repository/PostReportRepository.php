@@ -65,6 +65,30 @@ class PostReportRepository extends ServiceEntityRepository
         ]);
     }
 
+    public function hasOpenReport(Post $post): bool
+    {
+        return null !== $this->findOneBy(['post' => $post, 'status' => PostReportStatusEnum::OPEN]);
+    }
+
+    /**
+     * Offene Meldung eines Gastes zu diesem Beitrag, die Adresse ohne Ruecksicht
+     * auf Gross- und Kleinschreibung verglichen.
+     */
+    public function hasOpenGuestReportByEmail(Post $post, string $email): bool
+    {
+        return 0 < (int) $this->createQueryBuilder('r')
+            ->select('COUNT(r.id)')
+            ->where('r.post = :post')
+            ->andWhere('r.reporter IS NULL')
+            ->andWhere('LOWER(r.reporterEmail) = :email')
+            ->andWhere('r.status = :status')
+            ->setParameter('post', $post)
+            ->setParameter('email', mb_strtolower(trim($email)))
+            ->setParameter('status', PostReportStatusEnum::OPEN)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
     public function countOpen(): int
     {
         return $this->count(['status' => PostReportStatusEnum::OPEN]);

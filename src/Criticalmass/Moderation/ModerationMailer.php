@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Moderation;
 
+use App\Criticalmass\Mail\MailText;
 use App\Entity\Post;
 use App\Entity\PostReport;
 use App\Enum\PostReportStatusEnum;
@@ -22,6 +23,12 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * - Wessen Beitrag entfernt wird, bekommt eine Begruendung (Art. 17 DSA).
  *
  * Eine unzustellbare Mail bricht nichts ab; sie wird protokolliert.
+ *
+ * Die Adresse eines Gastes ist unbestaetigt. Mails an die meldende Person
+ * enthalten deshalb nichts, was jemand anders geschrieben hat -- kein Zitat des
+ * Beitrags (Sicherheitspruefung F19). Sonst liesse sich ueber eine Meldung ein
+ * selbst verfasster Text unter unserem Namen an eine beliebige Adresse schicken.
+ * Wie oft eine Adresse ueberhaupt Post bekommt, begrenzt der PostReportController.
  */
 class ModerationMailer
 {
@@ -34,17 +41,24 @@ class ModerationMailer
     ) {
     }
 
-    public function reportReceived(PostReport $report): void
+    public const int QUOTE_LENGTH = 300;
+    public const int EXPLANATION_LENGTH = 500;
+
+    /**
+     * Sagt den Admins Bescheid. Je Beitrag nur bei der ersten offenen Meldung:
+     * Weitere Meldungen zum selben Beitrag stehen gesammelt in der Moderation.
+     */
+    public function notifyAdmins(PostReport $report): void
     {
         $reason = (string) $report->getReason()?->label();
 
         $paragraphs = [sprintf('Grund: %s', $reason)];
 
         if ($report->getExplanation()) {
-            $paragraphs[] = sprintf('Erklärung: %s', $report->getExplanation());
+            $paragraphs[] = sprintf('Erklärung: %s', MailText::excerpt($report->getExplanation(), self::EXPLANATION_LENGTH));
         }
 
-        $paragraphs[] = sprintf('Der gemeldete Beitrag von %s:', $this->authorName($report->getPost()));
+        $paragraphs[] = sprintf('Der gemeldete Beitrag (Nr. %d):', (int) $report->getPost()->getId());
 
         $toAdmins = $this->notification(
             sprintf('Neue Meldung: %s', $reason),
@@ -58,15 +72,22 @@ class ModerationMailer
         foreach ($this->userRepository->findAdmins() as $admin) {
             $this->send($toAdmins, $admin->getEmail());
         }
+    }
 
+    /**
+     * Eingangsbestaetigung an die meldende Person (Art. 16 Abs. 4 DSA).
+     */
+    public function confirmReceipt(PostReport $report): void
+    {
         $this->send($this->notification(
             'Deine Meldung ist bei uns eingegangen',
             'Danke für deine Meldung',
             [
-                sprintf('Wir haben deine Meldung zu einem Beitrag auf criticalmass.in erhalten (Grund: %s).', $reason),
+                sprintf('Wir haben deine Meldung zu einem Beitrag auf criticalmass.in erhalten (Grund: %s).', (string) $report->getReason()?->label()),
                 'Ein Mensch aus unserem Team schaut sie sich an. Sobald wir entschieden haben, bekommst du eine weitere Mail.',
+                'Falls du nichts gemeldet hast, hat jemand deine Adresse angegeben. Du kannst diese Mail dann ignorieren.',
             ],
-            $this->excerpt($report->getPost()),
+            null,
             null,
             null
         ), $report->getContactEmail());
@@ -86,7 +107,7 @@ class ModerationMailer
                     : 'Wir haben uns den Beitrag angesehen und keinen Grund gefunden, ihn zu entfernen. Er bleibt deshalb sichtbar.',
                 'Wenn du die Entscheidung für falsch hältst, erreichst du uns über die Kontaktangaben im Impressum.',
             ],
-            $this->excerpt($report->getPost()),
+            null,
             null,
             null
         ), $report->getContactEmail());
@@ -132,15 +153,8 @@ class ModerationMailer
         }
     }
 
-    private function authorName(Post $post): string
-    {
-        return $post->getUser()?->getUsername() ?? 'jemandem';
-    }
-
     private function excerpt(Post $post): string
     {
-        $text = trim(preg_replace('/\s+/', ' ', (string) $post->getText()) ?? '');
-
-        return mb_strlen($text) > 300 ? mb_substr($text, 0, 300) . ' …' : $text;
+        return MailText::excerpt($post->getText(), self::QUOTE_LENGTH);
     }
 }
