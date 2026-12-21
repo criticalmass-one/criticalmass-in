@@ -5,11 +5,9 @@ namespace App\Criticalmass\MassTrackImport\UploadedTrackCandidate;
 use App\Criticalmass\MassTrackImport\Matching\GpxTrackReader;
 use App\Criticalmass\MassTrackImport\Matching\TrackPoint;
 use App\Criticalmass\Geo\Coord\Coord;
-use App\Criticalmass\Geo\FitService\FitToGpxConverterInterface;
 use App\Criticalmass\Geo\GeoUtil\GeoUtil;
-use App\Criticalmass\Geo\GpxService\GpxServiceInterface;
 use App\Criticalmass\Geo\GpxService\TrackPointSensors;
-use App\Criticalmass\Geo\TcxService\TcxToGpxConverter;
+use App\Criticalmass\Geo\TrackFile\TrackFileNormalizer;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 
@@ -28,10 +26,8 @@ class UploadedTrackCandidateFactory
     private const MINIMUM_POINTS = 2;
 
     public function __construct(
-        private readonly GpxServiceInterface $gpxService,
-        private readonly FitToGpxConverterInterface $fitToGpxConverter,
+        private readonly TrackFileNormalizer $trackFileNormalizer,
         private readonly GpxTrackReader $reader,
-        private readonly TcxToGpxConverter $tcxToGpxConverter,
     ) {
     }
 
@@ -46,22 +42,11 @@ class UploadedTrackCandidateFactory
             throw new \RuntimeException(sprintf('Das Dateiformat von „%s“ wird nicht unterstützt — bitte lade GPX-, FIT- oder TCX-Dateien hoch, auch gepackt als .gz.', $originalName));
         }
 
-        $readPath = TrackFileFormat::isCompressed($originalName) ? TrackFileFormat::decompress($filePath) : $filePath;
-
         try {
-            $gpxFile = match ($format) {
-                'fit' => $this->fitToGpxConverter->convertFileToGpxFile($readPath),
-                'tcx' => $this->tcxToGpxConverter->convertFileToGpxFile($readPath),
-                default => $this->gpxService->loadFromFile($readPath),
-            };
+            // Größe, entpackte Größe und Punktzahl prüft der Normalizer, bevor er parst.
+            $gpxFile = $this->trackFileNormalizer->loadGpxFile($filePath, $originalName);
         } catch (\Throwable $exception) {
-            // phpGPX and the FIT parser throw arbitrary exceptions on corrupt files;
-            // normalise them so callers only ever deal with the documented RuntimeException.
             throw new \RuntimeException(sprintf('Die Datei konnte nicht gelesen werden: %s', $exception->getMessage()), 0, $exception);
-        } finally {
-            if ($readPath !== $filePath) {
-                @unlink($readPath);
-            }
         }
 
         TrackPointSensors::normalize($gpxFile);

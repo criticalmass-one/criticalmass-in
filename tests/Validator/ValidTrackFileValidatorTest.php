@@ -4,6 +4,7 @@ namespace Tests\Validator;
 
 use App\Criticalmass\Geo\FitService\FitToGpxConverter;
 use App\Criticalmass\Geo\TcxService\TcxToGpxConverter;
+use App\Criticalmass\Geo\TrackFile\TrackFileLimits;
 use App\Criticalmass\Geo\TrackFile\TrackFileNormalizer;
 use App\Validator\Constraint\ValidTrackFile;
 use App\Validator\ValidTrackFileValidator;
@@ -11,6 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Validator\Test\ConstraintValidatorTestCase;
+use Tests\Criticalmass\Geo\FitService\FitFileBuilder;
 
 /**
  * @extends ConstraintValidatorTestCase<ValidTrackFileValidator>
@@ -286,5 +288,32 @@ final class ValidTrackFileValidatorTest extends ConstraintValidatorTestCase
         $this->validator->validate($this->upload(self::tcx(10), 'ride.tcx'), $constraint);
 
         $this->assertSingleViolation($constraint->notEnoughCoordsMessage);
+    }
+
+    /**
+     * Fund G1: eine präparierte .fit.gz von wenigen hundert Byte hielt einen Worker über
+     * eine Minute fest — und auf der Tourseite wurde sie zweimal geparst.
+     */
+    #[Test]
+    public function craftedFitGzIsRejectedQuickly(): void
+    {
+        $constraint = new ValidTrackFile();
+        $start = microtime(true);
+
+        $this->validator->validate($this->upload((string) gzencode(FitFileBuilder::tinyRecords(TrackFileLimits::MAX_POINTS + 1), 9), 'evil.fit.gz'), $constraint);
+
+        self::assertLessThan(1.0, microtime(true) - $start);
+        $this->assertSingleViolation($constraint->unreadableMessage);
+        self::assertSame(TrackFileLimits::tooManyPointsMessage(), $this->context->getViolations()[0]->getParameters()['{{ reason }}']);
+    }
+
+    #[Test]
+    public function oversizedGpxIsRejectedWithoutParsing(): void
+    {
+        $constraint = new ValidTrackFile();
+        $this->validator->validate($this->upload(str_repeat(' ', TrackFileLimits::maxContentBytes('gpx') + 1), 'ride.gpx'), $constraint);
+
+        $this->assertSingleViolation($constraint->unreadableMessage);
+        self::assertSame(TrackFileLimits::tooLargeMessage(TrackFileLimits::maxContentBytes('gpx')), $this->context->getViolations()[0]->getParameters()['{{ reason }}']);
     }
 }
