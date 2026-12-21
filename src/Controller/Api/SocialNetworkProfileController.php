@@ -5,6 +5,9 @@ namespace App\Controller\Api;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiScope;
+use App\Security\ApiToken\ApiTokenAuthenticator;
+use App\Security\ServiceToken\ServiceToken;
+use App\Entity\ApiToken;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
 use App\Entity\City;
 use App\Entity\SocialNetworkProfile;
@@ -18,6 +21,9 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class SocialNetworkProfileController extends BaseController
 {
+    /** Wer schreibt, hat sich ausgewiesen und sieht auch den Abrufstatus. */
+    private const array WRITE_GROUPS = ['socialnetwork-profile', SocialNetworkProfile::INTERNAL_GROUP];
+
     /**
      * Search for social network profiles with pagination.
      *
@@ -32,7 +38,7 @@ class SocialNetworkProfileController extends BaseController
     #[OA\Parameter(name: 'page', in: 'query', description: 'Page number (0-based)', schema: new OA\Schema(type: 'integer', default: 0))]
     #[OA\Parameter(name: 'size', in: 'query', description: 'Number of items per page (max 1000)', schema: new OA\Schema(type: 'integer', default: 100))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function listSocialNetworkProfilesAction(Request $request, ?City $city = null): JsonResponse
+    public function listSocialNetworkProfilesAction(Request $request, ServiceToken $serviceToken, ?City $city = null): JsonResponse
     {
         $networkIdentifier = $request->query->get('networkIdentifier');
         $autoFetch = (bool)$request->query->get('autoFetch');
@@ -49,7 +55,7 @@ class SocialNetworkProfileController extends BaseController
         $repository = $this->managerRegistry->getRepository(SocialNetworkProfile::class);
         $paginatedResult = $repository->findPaginatedByProperties($page, $size, $networkIdentifier, $autoFetch, $city, $entityClassNames);
 
-        return $this->createPaginatedResponse($paginatedResult);
+        return $this->createPaginatedResponse($paginatedResult, ['groups' => $this->readGroups($request, $serviceToken)]);
     }
 
     /**
@@ -60,11 +66,11 @@ class SocialNetworkProfileController extends BaseController
     #[OA\Tag(name: 'Social Network Profile')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function listSocialNetworkProfilesCityAction(City $city): JsonResponse
+    public function listSocialNetworkProfilesCityAction(Request $request, ServiceToken $serviceToken, City $city): JsonResponse
     {
         $profileList = $this->managerRegistry->getRepository(SocialNetworkProfile::class)->findByCity($city);
 
-        return $this->createStandardResponse($profileList);
+        return $this->createStandardResponse($profileList, ['groups' => $this->readGroups($request, $serviceToken)]);
     }
 
     /**
@@ -96,7 +102,7 @@ class SocialNetworkProfileController extends BaseController
 
         $this->managerRegistry->getManager()->flush();
 
-        return $this->createStandardResponse($socialNetworkProfile);
+        return $this->createStandardResponse($socialNetworkProfile, ['groups' => self::WRITE_GROUPS]);
     }
 
     /**
@@ -178,6 +184,7 @@ class SocialNetworkProfileController extends BaseController
         // fully successful create (feeds_profile_id is null when sync failed).
         return $this->createStandardResponse(
             $newSocialNetworkProfile,
+            ['groups' => self::WRITE_GROUPS],
             headerList: ['X-Feeds-Sync' => $feedsSynced ? 'ok' : 'failed'],
         );
     }
@@ -231,5 +238,23 @@ class SocialNetworkProfileController extends BaseController
         if (null !== $socialNetworkProfile->getUser()) {
             $this->denyForeignObject($socialNetworkProfile->getUser());
         }
+    }
+
+    /**
+     * Abrufstatus, Abruffehler und Feeds-ID bekommen nur die eigenen Dienste
+     * (X-Criticalmass-Token) und API-Tokens mit socialnetwork:read. Anonyme
+     * Leser sehen sie nicht, auch solange die Lesesperre aus ist (F3).
+     *
+     * @return list<string>
+     */
+    private function readGroups(Request $request, ServiceToken $serviceToken): array
+    {
+        $apiToken = $request->attributes->get(ApiTokenAuthenticator::REQUEST_ATTRIBUTE);
+
+        if ($serviceToken->istGueltig($request) || ($apiToken instanceof ApiToken && $apiToken->allows(ApiScope::SocialNetworkRead))) {
+            return self::WRITE_GROUPS;
+        }
+
+        return ['socialnetwork-profile'];
     }
 }

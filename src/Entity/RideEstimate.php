@@ -3,6 +3,9 @@
 namespace App\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\Ignore;
+use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Table(name: 'ride_estimate')]
@@ -13,45 +16,57 @@ class RideEstimate
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
     #[ORM\GeneratedValue(strategy: 'AUTO')]
+    #[Groups(['estimate'])]
     protected ?int $id = null;
 
     #[ORM\ManyToOne(targetEntity: 'User', fetch: 'LAZY')]
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id')]
+    #[Ignore]
     protected ?User $user = null;
 
     #[ORM\ManyToOne(targetEntity: 'Ride', inversedBy: 'estimates', fetch: 'LAZY')]
     #[ORM\JoinColumn(name: 'ride_id', referencedColumnName: 'id')]
+    #[Ignore]
     protected ?Ride $ride = null;
 
     #[ORM\OneToOne(targetEntity: 'Track', inversedBy: 'rideEstimate', cascade: ['persist'], fetch: 'LAZY')]
     #[ORM\JoinColumn(name: 'track_id', referencedColumnName: 'id')]
+    #[Ignore]
     protected ?Track $track = null;
 
     #[ORM\Column(type: 'float', nullable: true)]
+    #[Groups(['estimate'])]
     protected ?float $latitude = null;
 
     #[ORM\Column(type: 'float', nullable: true)]
+    #[Groups(['estimate'])]
     protected ?float $longitude = null;
 
     #[Assert\Regex('/^([0-9]{1,6})$/')]
     #[ORM\Column(type: 'smallint', nullable: true)]
+    #[Groups(['estimate'])]
     protected ?int $estimatedParticipants = null;
 
     #[Assert\Regex('/^([0-9]{1,2})([\.,]*)([0-9]{0,5})$/')]
     #[ORM\Column(type: 'float', nullable: true)]
+    #[Groups(['estimate'])]
     protected ?float $estimatedDistance = null;
 
     #[Assert\Regex('/^([0-9]{1,2})([\.,]*)([0-9]{0,4})$/')]
     #[ORM\Column(type: 'float', nullable: true)]
+    #[Groups(['estimate'])]
     protected ?float $estimatedDuration = null;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
+    #[Groups(['estimate'])]
     protected ?\DateTime $dateTime = null;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
+    #[Groups(['estimate'])]
     protected ?\DateTime $createdAt = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    #[Groups(['estimate'])]
     protected ?string $source = null;
 
     public function __construct()
@@ -128,6 +143,13 @@ class RideEstimate
     public function getRide(): ?Ride
     {
         return $this->ride;
+    }
+
+    #[Groups(['estimate'])]
+    #[SerializedName('ride_id')]
+    public function getRideId(): ?int
+    {
+        return $this->ride?->getId();
     }
 
     public function setRide(?Ride $ride = null): RideEstimate

@@ -87,6 +87,6 @@ final class CreateLocationTool implements McpToolInterface
         $manager->persist($location);
         $manager->flush();
 
-        return $this->serializer->serialize($location, 'json', []);
+        return $this->serializer->serialize($location, 'json', ['groups' => ['location']]);
     }
 }
