@@ -276,6 +276,52 @@ class SocialNetworkProfileAbuseTest extends AbstractControllerTestCase
         }
     }
 
+    /**
+     * Die Freigabe fuer feeds gilt einer Kennung. Biegt der Ersteller sie danach um,
+     * muss das Profil bei feeds geloest werden, sonst wird die neue Kennung nie geprueft.
+     */
+    public function testChangingIdentifierOfApprovedProfileWithdrawsFeedsRegistration(): void
+    {
+        $identifier = 'https://twitter.com/f10-umbiegen-' . bin2hex(random_bytes(3));
+        $changed = $identifier . '-neu';
+        $client = $this->client();
+        $this->loginAs($client, self::USER);
+        $this->resetAddLimiter(self::USER);
+
+        try {
+            $this->addProfile($client, $identifier);
+            $profile = $this->findByIdentifier($identifier);
+            self::assertNotNull($profile);
+
+            // Freigegeben, wie es migrate-to-feeds --id getan haette.
+            $em = static::getContainer()->get('doctrine')->getManager();
+            $em->getRepository(SocialNetworkProfile::class)->find($profile->getId())->setFeedsProfileId(4242);
+            $em->flush();
+
+            // Ohne Aenderung bleibt die Freigabe.
+            $crawler = $client->request('GET', sprintf('/socialnetwork/%d/edit', $profile->getId()));
+            self::assertResponseIsSuccessful();
+            $client->submit($crawler->filter('form[name="social_network_profile_edit"]')->form());
+            self::assertResponseRedirects();
+            self::assertSame(4242, $this->findByIdentifier($identifier)?->getFeedsProfileId());
+            self::assertSame([], self::$feedsCalls);
+
+            $crawler = $client->request('GET', sprintf('/socialnetwork/%d/edit', $profile->getId()));
+            $form = $crawler->filter('form[name="social_network_profile_edit"]')->form();
+            $form['social_network_profile_edit[identifier]'] = $changed;
+            $client->submit($form);
+            self::assertResponseRedirects();
+
+            $profile = $this->findByIdentifier($changed);
+            self::assertNotNull($profile);
+            self::assertNull($profile->getFeedsProfileId());
+            self::assertSame(['delete:4242'], self::$feedsCalls);
+        } finally {
+            $this->removeProfile($identifier);
+            $this->removeProfile($changed);
+        }
+    }
+
     public function testAddingIsRateLimitedPerUser(): void
     {
         $identifier = 'https://twitter.com/f10-drossel-' . bin2hex(random_bytes(3));

@@ -124,8 +124,9 @@ class SocialNetworkController extends AbstractController
             // Jedes Profil bei feeds loest bezahlte Abrufe aus (Bright Data rechnet je
             // Beitrag ab), und die Kennung ist frei waehlbar (F10). Direkt angemeldet
             // werden deshalb nur Profile der Administration; alle anderen bleiben ohne
-            // feeds_profile_id stehen, bis jemand sie mit
-            // criticalmass:social-network:migrate-to-feeds (erst --dry-run) freigibt.
+            // feeds_profile_id stehen, bis die Administration sie einzeln mit
+            // criticalmass:social-network:migrate-to-feeds --id=<id> freigibt; der
+            // Sammellauf ohne --id laesst sie aus.
             if ($this->isGranted('ROLE_ADMIN')) {
                 try {
                     $feedsProfile = $feedsApiClient->createProfile(
