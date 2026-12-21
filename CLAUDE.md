@@ -280,8 +280,10 @@ noch; sie zu entfernen ist ein eigener Schritt (#1390).
 angezeigte Anfrage gebunden (`App\OAuth2\AuthorizationConsent`, CSRF `oauth2_consent_<request_id>`), Rücksprung nie an eine
 Adresse aus dem Request. Schreib-Scopes kommen nur ins Token, wenn ein Admin sie ausdrücklich ankreuzt
 (`OAuth2ScopeResolveListener`). Widerruf unter `/profile/connected-apps`. Tokens tragen die Mailadresse als Kennung, Konten
-ohne Adresse bekommen keine. Facebook-/Strava-Anmeldungen übernehmen **keine** Adresse des Anbieters (F37) — eine Adresse
-kommt nur über den Mailwechsel mit Bestätigungslink ins Konto. Im Test läuft die OAuth2-Persistenz wie in Prod über Doctrine.
+ohne Adresse bekommen keine. **Über Facebook/Strava entstehen keine neuen Konten mehr** (F37, `UserProvider` wirft eine
+`CustomUserMessageAuthenticationException`, `LoginFailureMessageListener` zeigt sie auf `/login`): Die Adresse des Anbieters
+wäre ungeprüft Kennung des Anmeldelinks gewesen (Vorab-Übernahme), ohne Adresse käme ein Konto gar nicht hinein (leere
+Kennung). Verknüpfte Konten melden sich weiter an; eine Adresse kommt nur über den Mailwechsel mit Bestätigungslink ins Konto. Im Test läuft die OAuth2-Persistenz wie in Prod über Doctrine.
 
 **Passkeys (WebAuthn)** laufen über `web-auth/webauthn-symfony-bundle`. Was daran nicht
 selbsterklärend ist:
