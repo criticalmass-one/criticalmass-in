@@ -276,6 +276,13 @@ Verbindung zu trennen (`OauthDisconnectController`, POST + CSRF `oauth_disconnec
 wenn `User::hasMailLogin()` oder ein Passkey bleibt — sonst sperrt sich das Konto aus. Die Login-Buttons gibt es
 noch; sie zu entfernen ist ein eigener Schritt (#1390).
 
+**Kennung der Konten (`User::getUserIdentifier()`):** die Mailadresse, bei Konten ohne Adresse (kein `@`,
+`hasMailLogin()` falsch) `account:<webauthnUserHandle>`. Vorher war sie dort leer, und Symfony 8 ließ diese Konten
+nicht mehr hinein („Empty user identifier“). Aufgelöst wird über `UserRepository::findOneByUserIdentifier()` im
+Provider `users` (`AccountUserProvider`) und im WebAuthn-`UserEntityRepository`; die Ersatzkennung gilt nur, solange
+das Konto keine Adresse hat. Für sie entsteht **nie** ein Anmeldelink (`AccountCreatingLoginLinkHandler`). Die
+Kennung ist vertraulich (Adresse bzw. Handle) und gehört in keine Ausgabe.
+
 **Passkeys (WebAuthn)** laufen über `web-auth/webauthn-symfony-bundle`. Was daran nicht
 selbsterklärend ist:
 

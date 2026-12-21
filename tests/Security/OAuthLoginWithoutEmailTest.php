@@ -1,0 +1,261 @@
+<?php declare(strict_types=1);
+
+namespace Tests\Security;
+
+use App\Criticalmass\Captcha\CaptchaInterface;
+use App\Entity\User;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\BrowserKit\Cookie;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\JsonMockResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Mime\Email;
+use Tests\Controller\AbstractControllerTestCase;
+
+/**
+ * Konten, die per Facebook oder Strava ohne E-Mail-Adresse entstanden sind (Prod
+ * 21.12.2026: 57 Strava-Konten), kamen unter Symfony 8 nicht mehr hinein:
+ * User::getUserIdentifier() lieferte '' und Symfony warf „Empty user identifier“.
+ * Seit #1661 fordert der Mitgliederbereich genau diese Konten auf, einen Passkey
+ * oder eine Adresse zu hinterlegen — das muss also gehen.
+ */
+final class OAuthLoginWithoutEmailTest extends AbstractControllerTestCase
+{
+    private string $providerId;
+
+    protected function setUp(): void
+    {
+        $this->providerId = (string) random_int(10_000_000, 99_999_999);
+    }
+
+    protected function tearDown(): void
+    {
+        $ids = array_map(static fn (User $user): ?int => $user->getId(), [...$this->accounts('stravaId'), ...$this->accounts('facebookId')]);
+        $em = self::getContainer()->get('doctrine')->getManager();
+        $em->clear();
+
+        foreach ($ids as $id) {
+            $em->remove($em->find(User::class, $id));
+        }
+
+        $em->flush();
+
+        parent::tearDown();
+    }
+
+    public function testNewStravaAccountWithoutEmailSignsInAndSeesTheHint(): void
+    {
+        $client = $this->client();
+        $this->signInVia($client, 'strava');
+
+        $accounts = $this->accounts('stravaId');
+        self::assertCount(1, $accounts);
+        self::assertNull($accounts[0]->getEmail());
+        self::assertNotNull($accounts[0]->getWebauthnUserHandle(), 'Der Handle steht vor der Anmeldung in der Datenbank.');
+
+        $crawler = $client->request('GET', '/profile/');
+        self::assertResponseIsSuccessful();
+        $hint = $crawler->filter('#oauth-migration-hint');
+        self::assertCount(1, $hint);
+        self::assertCount(1, $hint->selectLink('Passkey einrichten'));
+        self::assertCount(1, $hint->selectLink('E-Mail-Adresse hinterlegen'));
+
+        // Die Sitzung traegt ueber mehrere Aufrufe (Auffrischen ueber den Provider).
+        $client->request('GET', '/profile/');
+        self::assertResponseIsSuccessful();
+
+        // Die Ersatzkennung erscheint nirgends auf der Seite.
+        self::assertStringNotContainsString((string) $accounts[0]->getWebauthnUserHandle(), (string) $client->getResponse()->getContent());
+    }
+
+    public function testExistingStravaAccountWithoutEmailSignsInAgain(): void
+    {
+        $this->createAccount('stravaId');
+
+        $client = $this->client();
+        $this->signInVia($client, 'strava');
+
+        self::assertCount(1, $this->accounts('stravaId'), 'Kein zweites Konto');
+        $client->request('GET', '/profile/');
+        self::assertResponseIsSuccessful();
+    }
+
+    public function testExistingFacebookAccountWithoutEmailSignsIn(): void
+    {
+        $this->createAccount('facebookId');
+
+        $client = $this->client();
+        $this->signInVia($client, 'facebook');
+
+        self::assertCount(1, $this->accounts('facebookId'));
+        $crawler = $client->request('GET', '/profile/');
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('Facebook', $crawler->filter('#oauth-migration-hint')->text());
+    }
+
+    public function testRememberMeCookieWorksForAnAccountWithoutEmail(): void
+    {
+        $client = $this->client();
+        $this->signInVia($client, 'strava', remember: true);
+
+        $cookie = $client->getCookieJar()->get('REMEMBERME');
+        self::assertInstanceOf(Cookie::class, $cookie);
+
+        $client->getCookieJar()->clear();
+        $client->getCookieJar()->set($cookie);
+        $client->request('GET', '/profile/');
+        self::assertResponseIsSuccessful('Das Cookie allein meldet an.');
+    }
+
+    public function testAccountWithoutEmailCanRequestPasskeyRegistrationOptions(): void
+    {
+        $client = $this->client();
+        $this->signInVia($client, 'strava');
+
+        $client->request('POST', '/passkey/register/options', [], [], ['CONTENT_TYPE' => 'application/json'], '{}');
+        self::assertResponseIsSuccessful();
+
+        $options = json_decode((string) $client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        $user = $this->accounts('stravaId')[0];
+
+        self::assertSame($user->getUserIdentifier(), $options['user']['name']);
+        self::assertSame($user->getWebauthnUserHandle(), $this->base64UrlDecode($options['user']['id']));
+    }
+
+    public function testAccountWithoutEmailCanAddAnAddressAndStaysSignedIn(): void
+    {
+        $client = $this->client();
+        $this->signInVia($client, 'strava');
+        $newEmail = sprintf('strava-%s@example.org', $this->providerId);
+
+        $crawler = $client->request('GET', '/profile/email');
+        self::assertResponseIsSuccessful();
+        $client->submit($crawler->selectButton('Speichern')->form(['user_email[email]' => $newEmail]));
+        self::assertResponseRedirects('/profile/');
+
+        $message = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $message);
+        self::assertSame(1, preg_match('#https?://[^/"]+(/profile/email/confirm/[0-9a-f]{64})#', (string) $message->getHtmlBody(), $match));
+
+        $crawler = $client->request('GET', $match[1]);
+        self::assertResponseIsSuccessful();
+        $client->submit($crawler->selectButton('Bestätigen')->form());
+        self::assertResponseRedirects('/profile/');
+
+        self::assertSame($newEmail, $this->accounts('stravaId')[0]->getEmail());
+
+        $crawler = $client->request('GET', '/profile/');
+        self::assertResponseIsSuccessful('Nach dem Hinterlegen bleibt das Konto angemeldet.');
+        self::assertCount(0, $crawler->filter('#oauth-migration-hint')->selectLink('E-Mail-Adresse hinterlegen'));
+    }
+
+    /**
+     * Die Ersatzkennung ist keine Adresse: Ueber das Anmeldeformular darf mit ihr
+     * weder ein Link entstehen noch eine Mail rausgehen.
+     */
+    public function testLoginFormRefusesTheAccountIdentifier(): void
+    {
+        $user = $this->createAccount('stravaId');
+
+        $client = $this->client();
+        self::getContainer()->set(CaptchaInterface::class, new class implements CaptchaInterface {
+            public function checkCaptcha(Request $request): bool
+            {
+                return true;
+            }
+        });
+
+        $form = $client->request('GET', '/login')->filter('input[name="login[email]"]')->closest('form')->form();
+        $client->submit($form, ['login[email]' => $user->getUserIdentifier()]);
+
+        self::assertResponseRedirects('/login');
+        self::assertEmailCount(0);
+    }
+
+    public function testNoLoginLinkIsIssuedForAnAccountWithoutEmail(): void
+    {
+        $user = $this->createAccount('stravaId');
+        $this->client();
+
+        $this->expectException(\LogicException::class);
+        self::getContainer()->get('security.authenticator.login_link_handler.main')->createLoginLink($user);
+    }
+
+    private function client(): KernelBrowser
+    {
+        self::ensureKernelShutdown();
+        $client = self::createClient();
+        $client->disableReboot();
+        self::getContainer()->get('cache.rate_limiter')->clear();
+
+        $providerId = $this->providerId;
+
+        self::getContainer()->set('hwi_oauth.http_client', new MockHttpClient(static function (string $method, string $url) use ($providerId): JsonMockResponse {
+            if (str_contains($url, '/oauth/token') || str_contains($url, '/oauth/access_token')) {
+                return new JsonMockResponse(['access_token' => 'token', 'token_type' => 'Bearer', 'expires_in' => 3600]);
+            }
+
+            // Beide Anbieter liefern hier keine Adresse.
+            if (str_contains($url, 'graph.facebook.com')) {
+                return new JsonMockResponse(['id' => $providerId, 'name' => 'Rad Fahrerin '.$providerId]);
+            }
+
+            return new JsonMockResponse(['id' => (int) $providerId, 'firstname' => 'Rad', 'lastname' => 'Fahrerin', 'username' => 'fahrerin-'.$providerId]);
+        }));
+
+        return $client;
+    }
+
+    private function signInVia(KernelBrowser $client, string $service, bool $remember = false): void
+    {
+        $client->request('GET', '/connect/'.$service);
+        self::assertResponseRedirects();
+        parse_str((string) parse_url((string) $client->getResponse()->headers->get('Location'), \PHP_URL_QUERY), $query);
+        self::assertIsString($query['state'] ?? null);
+
+        $parameters = ['code' => 'code', 'state' => $query['state']];
+
+        if ($remember) {
+            $parameters['_remember_me'] = '1';
+        }
+
+        $client->request('GET', '/login/check-'.$service, $parameters);
+
+        self::assertResponseRedirects();
+        self::assertStringNotContainsString('/login', (string) $client->getResponse()->headers->get('Location'), 'Anmeldung gescheitert');
+    }
+
+    private function createAccount(string $property): User
+    {
+        $user = (new User())->setUsername('ohne-mail-'.$this->providerId)->setEnabled(true);
+
+        if ('stravaId' === $property) {
+            $user->setStravaId($this->providerId);
+        } else {
+            $user->setFacebookId($this->providerId);
+        }
+
+        $this->client();
+        $em = self::getContainer()->get('doctrine')->getManager();
+        $em->persist($user);
+        $em->flush();
+
+        return $user;
+    }
+
+    /**
+     * @return list<User>
+     */
+    private function accounts(string $property): array
+    {
+        $em = self::getContainer()->get('doctrine')->getManager();
+        $em->clear();
+
+        return $em->getRepository(User::class)->findBy([$property => $this->providerId]);
+    }
+
+    private function base64UrlDecode(string $value): string
+    {
+        return (string) base64_decode(strtr($value, '-_', '+/'), true);
+    }
+}
