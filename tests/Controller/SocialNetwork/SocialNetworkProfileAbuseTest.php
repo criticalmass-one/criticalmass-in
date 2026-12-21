@@ -14,8 +14,10 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Tests\Controller\AbstractControllerTestCase;
 
 /**
- * F10: Jedes Konto legte Profile an, die sofort bezahlte Abrufe bei feeds
- * ausloesten, und konnte fremde Profile aendern oder abschalten.
+ * F10, Stand nach der Entscheidung vom 21.12.2026: Social-Media-Profile pflegt
+ * jedes angemeldete Konto (anlegen, aendern, abschalten), neue Profile gehen sofort
+ * an feeds. Gegen Missbrauch bleiben POST + CSRF, eine Drossel je Konto fuer neue
+ * und fuer geaenderte Profile.
  */
 class SocialNetworkProfileAbuseTest extends AbstractControllerTestCase
 {
@@ -120,11 +122,32 @@ class SocialNetworkProfileAbuseTest extends AbstractControllerTestCase
         }
     }
 
-    private function resetAddLimiter(string $email): void
+    private function resetLimiters(string $email): void
     {
-        /** @var RateLimiterFactoryInterface $factory */
-        $factory = static::getContainer()->get('limiter.socialnetwork_add');
-        $factory->create('user-' . $this->getUser($email)->getId())->reset();
+        foreach (['limiter.socialnetwork_add', 'limiter.socialnetwork_change'] as $id) {
+            /** @var RateLimiterFactoryInterface $factory */
+            $factory = static::getContainer()->get($id);
+            $factory->create('user-' . $this->getUser($email)->getId())->reset();
+        }
+    }
+
+    /**
+     * Stellt das Fixture-Profil der Administration wieder her, das ein Test
+     * geaendert oder abgeschaltet hat.
+     */
+    private function restoreAdminProfile(int $id): void
+    {
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $em->clear();
+
+        $profile = $em->getRepository(SocialNetworkProfile::class)->find($id);
+        self::assertNotNull($profile);
+        $profile
+            ->setIdentifier('https://twitter.com/criticalmassHH')
+            ->setNetwork('twitter')
+            ->setEnabled(true)
+            ->setFeedsProfileId(9001);
+        $em->flush();
     }
 
     private function adminProfile(): SocialNetworkProfile
@@ -139,14 +162,18 @@ class SocialNetworkProfileAbuseTest extends AbstractControllerTestCase
         return $profile;
     }
 
-    private function addProfile(KernelBrowser $client, string $identifier): void
+    private function addProfile(KernelBrowser $client, string $identifier, ?string $network = 'twitter'): void
     {
         $crawler = $client->request('GET', '/hamburg/socialnetwork/add');
         self::assertResponseIsSuccessful();
 
         $form = $crawler->filter('form[name="social_network_profile_add"]')->form();
         $form['social_network_profile_add[identifier]'] = $identifier;
-        $form['social_network_profile_add[network]'] = 'twitter';
+
+        if (null !== $network) {
+            $form['social_network_profile_add[network]'] = $network;
+        }
+
         $client->submit($form);
     }
 
@@ -169,42 +196,155 @@ class SocialNetworkProfileAbuseTest extends AbstractControllerTestCase
         $em->flush();
     }
 
-    public function testForeignProfileCannotBeEdited(): void
+    public function testOtherAccountMayEditForeignProfile(): void
     {
         $client = $this->client();
         $this->loginAs($client, self::USER);
+        $this->resetLimiters(self::USER);
         $profile = $this->adminProfile();
+        $id = (int) $profile->getId();
+        $changed = 'https://twitter.com/f10-fremd-' . bin2hex(random_bytes(3));
 
-        $client->request('GET', sprintf('/socialnetwork/%d/edit', $profile->getId()));
-        self::assertResponseStatusCodeSame(403);
+        try {
+            $crawler = $client->request('GET', '/hamburg/socialnetwork/list');
+            self::assertResponseIsSuccessful();
+            self::assertCount(1, $crawler->filter(sprintf('a[href$="/socialnetwork/%d/edit"]', $id)));
 
-        $client->request('POST', sprintf('/socialnetwork/%d/edit', $profile->getId()), [
-            'social_network_profile_edit' => ['identifier' => 'https://example.org/umgebogen', 'network' => 'homepage'],
-        ]);
-        self::assertResponseStatusCodeSame(403);
+            $crawler = $client->request('GET', sprintf('/socialnetwork/%d/edit', $id));
+            self::assertResponseIsSuccessful();
 
-        self::assertSame('https://twitter.com/criticalmassHH', $this->adminProfile()->getIdentifier());
+            $form = $crawler->filter('form[name="social_network_profile_edit"]')->form();
+            $form['social_network_profile_edit[identifier]'] = $changed;
+            $client->submit($form);
+            self::assertResponseRedirects();
+
+            $profile = $this->findByIdentifier($changed);
+            self::assertNotNull($profile);
+            self::assertSame($id, $profile->getId());
+
+            // Die alte Kennung wird bei feeds geloest, die neue sofort angemeldet.
+            self::assertSame(['delete:9001', 'create:' . $changed], self::$feedsCalls);
+            self::assertSame(777001, $profile->getFeedsProfileId());
+        } finally {
+            $this->restoreAdminProfile($id);
+        }
     }
 
-    public function testForeignProfileCannotBeDisabled(): void
+    public function testUnchangedEditKeepsFeedsRegistration(): void
     {
         $client = $this->client();
         $this->loginAs($client, self::USER);
-        $profile = $this->adminProfile();
+        $this->resetLimiters(self::USER);
+        $id = (int) $this->adminProfile()->getId();
 
-        // Das Token bekommt jedes Konto aus der eigenen Sitzung — es schuetzt nicht vor Absicht.
-        $client->request('GET', '/hamburg/socialnetwork/list');
-        self::assertResponseIsSuccessful();
-        self::assertCount(0, $client->getCrawler()->filter(sprintf('form[action$="/socialnetwork/%d/disable"]', $profile->getId())));
-        $token = $this->csrfToken($client, 'socialnetwork_disable_' . $profile->getId());
+        $crawler = $client->request('GET', sprintf('/socialnetwork/%d/edit', $id));
+        $client->submit($crawler->filter('form[name="social_network_profile_edit"]')->form());
+        self::assertResponseRedirects();
 
-        $client->request('POST', sprintf('/socialnetwork/%d/disable', $profile->getId()), ['_token' => $token]);
+        self::assertSame([], self::$feedsCalls);
+        self::assertSame(9001, $this->adminProfile()->getFeedsProfileId());
+    }
+
+    public function testOtherAccountMayDisableForeignProfile(): void
+    {
+        $client = $this->client();
+        $this->loginAs($client, self::USER);
+        $this->resetLimiters(self::USER);
+        $id = (int) $this->adminProfile()->getId();
+
+        try {
+            $crawler = $client->request('GET', '/hamburg/socialnetwork/list');
+            self::assertResponseIsSuccessful();
+            $client->submit($crawler->filter(sprintf('form[action$="/socialnetwork/%d/disable"]', $id))->form());
+            self::assertResponseRedirects();
+
+            $em = static::getContainer()->get('doctrine')->getManager();
+            $em->clear();
+            $profile = $em->getRepository(SocialNetworkProfile::class)->find($id);
+            self::assertFalse($profile->isEnabled());
+            self::assertNull($profile->getFeedsProfileId());
+            self::assertSame(['delete:9001'], self::$feedsCalls);
+        } finally {
+            $this->restoreAdminProfile($id);
+        }
+    }
+
+    public function testDisableWithoutCsrfTokenIsRejected(): void
+    {
+        $client = $this->client();
+        $this->loginAs($client, self::USER);
+        $this->resetLimiters(self::USER);
+        $id = (int) $this->adminProfile()->getId();
+
+        $client->request('POST', sprintf('/socialnetwork/%d/disable', $id), ['_token' => 'falsch']);
         self::assertResponseStatusCodeSame(403);
 
-        $profile = $this->adminProfile();
-        self::assertTrue($profile->isEnabled());
-        self::assertSame(9001, $profile->getFeedsProfileId());
+        // Per GET gibt es die Route nicht (nur POST).
+        $client->request('GET', sprintf('/socialnetwork/%d/disable', $id));
+        self::assertFalse($client->getResponse()->isSuccessful());
+        self::assertFalse($client->getResponse()->isRedirection());
+
+        self::assertTrue($this->adminProfile()->isEnabled());
         self::assertSame([], self::$feedsCalls);
+    }
+
+    public function testDisablingIsRateLimitedPerUser(): void
+    {
+        $client = $this->client();
+        $this->loginAs($client, self::USER);
+        $this->resetLimiters(self::USER);
+        $id = (int) $this->adminProfile()->getId();
+
+        /** @var RateLimiterFactoryInterface $factory */
+        $factory = static::getContainer()->get('limiter.socialnetwork_change');
+        $limiter = $factory->create('user-' . $this->getUser(self::USER)->getId());
+
+        while ($limiter->consume()->isAccepted()) {
+        }
+
+        try {
+            $client->request('GET', '/hamburg/socialnetwork/list');
+            $token = $this->csrfToken($client, 'socialnetwork_disable_' . $id);
+
+            $client->request('POST', sprintf('/socialnetwork/%d/disable', $id), ['_token' => $token]);
+            self::assertResponseRedirects();
+
+            self::assertTrue($this->adminProfile()->isEnabled());
+            self::assertSame(9001, $this->adminProfile()->getFeedsProfileId());
+            self::assertSame([], self::$feedsCalls);
+        } finally {
+            $this->resetLimiters(self::USER);
+            $this->restoreAdminProfile($id);
+        }
+    }
+
+    public function testEditingIsRateLimitedPerUser(): void
+    {
+        $client = $this->client();
+        $this->loginAs($client, self::USER);
+        $this->resetLimiters(self::USER);
+        $id = (int) $this->adminProfile()->getId();
+
+        /** @var RateLimiterFactoryInterface $factory */
+        $factory = static::getContainer()->get('limiter.socialnetwork_change');
+        $limiter = $factory->create('user-' . $this->getUser(self::USER)->getId());
+
+        while ($limiter->consume()->isAccepted()) {
+        }
+
+        try {
+            $crawler = $client->request('GET', sprintf('/socialnetwork/%d/edit', $id));
+            $form = $crawler->filter('form[name="social_network_profile_edit"]')->form();
+            $form['social_network_profile_edit[identifier]'] = 'https://twitter.com/f10-gedrosselt';
+            $client->submit($form);
+            self::assertResponseRedirects();
+
+            self::assertSame('https://twitter.com/criticalmassHH', $this->adminProfile()->getIdentifier());
+            self::assertSame([], self::$feedsCalls);
+        } finally {
+            $this->resetLimiters(self::USER);
+            $this->restoreAdminProfile($id);
+        }
     }
 
     public function testAdminMayEditForeignProfile(): void
@@ -217,21 +357,22 @@ class SocialNetworkProfileAbuseTest extends AbstractControllerTestCase
         self::assertResponseIsSuccessful();
     }
 
-    public function testProfileOfRegularUserIsNotRegisteredAtFeeds(): void
+    public function testProfileOfRegularUserIsRegisteredAtFeeds(): void
     {
         $identifier = 'https://twitter.com/f10-nutzer-' . bin2hex(random_bytes(3));
         $client = $this->client();
         $this->loginAs($client, self::USER);
-        $this->resetAddLimiter(self::USER);
+        $this->resetLimiters(self::USER);
 
         try {
             $this->addProfile($client, $identifier);
             self::assertResponseRedirects();
 
             $profile = $this->findByIdentifier($identifier);
-            self::assertNotNull($profile, 'Das Profil wird weiterhin angelegt.');
-            self::assertNull($profile->getFeedsProfileId());
-            self::assertSame([], self::$feedsCalls, 'Ohne Freigabe darf kein Abruf bei feeds entstehen.');
+            self::assertNotNull($profile);
+            self::assertSame(self::USER, $profile->getCreatedBy()?->getEmail());
+            self::assertSame(['create:' . $identifier], self::$feedsCalls);
+            self::assertSame(777001, $profile->getFeedsProfileId());
         } finally {
             $this->removeProfile($identifier);
         }
@@ -254,80 +395,12 @@ class SocialNetworkProfileAbuseTest extends AbstractControllerTestCase
         }
     }
 
-    public function testCreatorMayDisableOwnProfile(): void
-    {
-        $identifier = 'https://twitter.com/f10-eigen-' . bin2hex(random_bytes(3));
-        $client = $this->client();
-        $this->loginAs($client, self::USER);
-        $this->resetAddLimiter(self::USER);
-
-        try {
-            $this->addProfile($client, $identifier);
-            $profile = $this->findByIdentifier($identifier);
-            self::assertNotNull($profile);
-
-            $crawler = $client->request('GET', '/hamburg/socialnetwork/list');
-            $client->submit($crawler->filter(sprintf('form[action$="/socialnetwork/%d/disable"]', $profile->getId()))->form());
-            self::assertResponseRedirects();
-
-            self::assertFalse($this->findByIdentifier($identifier)?->isEnabled());
-        } finally {
-            $this->removeProfile($identifier);
-        }
-    }
-
-    /**
-     * Die Freigabe fuer feeds gilt einer Kennung. Biegt der Ersteller sie danach um,
-     * muss das Profil bei feeds geloest werden, sonst wird die neue Kennung nie geprueft.
-     */
-    public function testChangingIdentifierOfApprovedProfileWithdrawsFeedsRegistration(): void
-    {
-        $identifier = 'https://twitter.com/f10-umbiegen-' . bin2hex(random_bytes(3));
-        $changed = $identifier . '-neu';
-        $client = $this->client();
-        $this->loginAs($client, self::USER);
-        $this->resetAddLimiter(self::USER);
-
-        try {
-            $this->addProfile($client, $identifier);
-            $profile = $this->findByIdentifier($identifier);
-            self::assertNotNull($profile);
-
-            // Freigegeben, wie es migrate-to-feeds --id getan haette.
-            $em = static::getContainer()->get('doctrine')->getManager();
-            $em->getRepository(SocialNetworkProfile::class)->find($profile->getId())->setFeedsProfileId(4242);
-            $em->flush();
-
-            // Ohne Aenderung bleibt die Freigabe.
-            $crawler = $client->request('GET', sprintf('/socialnetwork/%d/edit', $profile->getId()));
-            self::assertResponseIsSuccessful();
-            $client->submit($crawler->filter('form[name="social_network_profile_edit"]')->form());
-            self::assertResponseRedirects();
-            self::assertSame(4242, $this->findByIdentifier($identifier)?->getFeedsProfileId());
-            self::assertSame([], self::$feedsCalls);
-
-            $crawler = $client->request('GET', sprintf('/socialnetwork/%d/edit', $profile->getId()));
-            $form = $crawler->filter('form[name="social_network_profile_edit"]')->form();
-            $form['social_network_profile_edit[identifier]'] = $changed;
-            $client->submit($form);
-            self::assertResponseRedirects();
-
-            $profile = $this->findByIdentifier($changed);
-            self::assertNotNull($profile);
-            self::assertNull($profile->getFeedsProfileId());
-            self::assertSame(['delete:4242'], self::$feedsCalls);
-        } finally {
-            $this->removeProfile($identifier);
-            $this->removeProfile($changed);
-        }
-    }
-
     public function testAddingIsRateLimitedPerUser(): void
     {
         $identifier = 'https://twitter.com/f10-drossel-' . bin2hex(random_bytes(3));
         $client = $this->client();
         $this->loginAs($client, self::USER);
-        $this->resetAddLimiter(self::USER);
+        $this->resetLimiters(self::USER);
 
         /** @var RateLimiterFactoryInterface $factory */
         $factory = static::getContainer()->get('limiter.socialnetwork_add');
@@ -340,9 +413,10 @@ class SocialNetworkProfileAbuseTest extends AbstractControllerTestCase
             $this->addProfile($client, $identifier);
             self::assertResponseIsSuccessful();
             self::assertNull($this->findByIdentifier($identifier));
+            self::assertSame([], self::$feedsCalls);
         } finally {
             $this->removeProfile($identifier);
-            $this->resetAddLimiter(self::USER);
+            $this->resetLimiters(self::USER);
         }
     }
 }

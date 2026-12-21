@@ -10,13 +10,12 @@ use App\Entity\SocialNetworkProfile;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * F10: Der Sammellauf von migrate-to-feeds gehoert zum Anlegen jeder neuen Stadt.
- * Er darf Profile gewoehnlicher Konten nicht ungeprueft bei feeds anmelden; die
- * brauchen eine Einzelfreigabe per --id mit Bestaetigung.
+ * Seit dem 21.12.2026 (F10 teilweise zurueckgenommen) gibt es keine Freigabe mehr:
+ * Der Sammellauf meldet jedes aktive Profil ohne Feeds-ID bei feeds an, egal wer
+ * es angelegt hat. Er holt so die Anmeldungen nach, die beim Anlegen scheiterten.
  */
 class MigrateToFeedsCommandTest extends KernelTestCase
 {
@@ -28,12 +27,19 @@ class MigrateToFeedsCommandTest extends KernelTestCase
     /** @var list<int> */
     private array $createdIds = [];
 
+    /** @var list<int> Fixture-Profile ohne Feeds-ID, die der echte Lauf mit anmeldet */
+    private array $unregisteredFixtureIds = [];
+
     protected function setUp(): void
     {
         self::bootKernel();
         $this->entityManager = static::getContainer()->get('doctrine')->getManager();
         $this->feedsCalls = [];
         $this->createdIds = [];
+        $this->unregisteredFixtureIds = array_map(
+            static fn (SocialNetworkProfile $profile): int => (int) $profile->getId(),
+            $this->entityManager->getRepository(SocialNetworkProfile::class)->findBy(['feedsProfileId' => null]),
+        );
     }
 
     protected function tearDown(): void
@@ -46,6 +52,10 @@ class MigrateToFeedsCommandTest extends KernelTestCase
             if (null !== $profile) {
                 $this->entityManager->remove($profile);
             }
+        }
+
+        foreach ($this->unregisteredFixtureIds as $id) {
+            $this->entityManager->find(SocialNetworkProfile::class, $id)?->setFeedsProfileId(null);
         }
 
         $this->entityManager->flush();
@@ -137,7 +147,7 @@ class MigrateToFeedsCommandTest extends KernelTestCase
         return $this->entityManager->find(SocialNetworkProfile::class, $id)?->getFeedsProfileId();
     }
 
-    public function testBulkRunSkipsProfilesOfRegularAccounts(): void
+    public function testBulkRunRegistersProfilesOfRegularAccounts(): void
     {
         $userProfile = $this->profile('testuser@criticalmass.in', 'nutzer');
         $adminProfile = $this->profile('admin@criticalmass.in', 'admin');
@@ -147,42 +157,22 @@ class MigrateToFeedsCommandTest extends KernelTestCase
         $display = preg_replace('/\s+/', ' ', $tester->getDisplay());
 
         self::assertStringContainsString(sprintf('Would create feeds profile for #%d:', $adminProfile->getId()), $display);
-        self::assertStringNotContainsString(sprintf('Would create feeds profile for #%d:', $userProfile->getId()), $display);
-        self::assertStringContainsString(sprintf('--id=%d', $userProfile->getId()), $display);
-
-        // Echter Lauf, beschraenkt auf die beiden Profile, aber ohne Freigabe des
-        // Nutzerprofils: --id ohne Bestaetigung (nicht interaktiv) gilt als nein.
-        $tester->execute(['--id' => [(string) $adminProfile->getId(), (string) $userProfile->getId()]], ['interactive' => false]);
-
-        self::assertSame(['create:' . $adminProfile->getIdentifier()], $this->feedsCalls);
-        self::assertSame(778001, $this->feedsProfileId((int) $adminProfile->getId()));
-        self::assertNull($this->feedsProfileId((int) $userProfile->getId()));
-    }
-
-    public function testExplicitApprovalWithConfirmationRegistersProfile(): void
-    {
-        $userProfile = $this->profile('testuser@criticalmass.in', 'freigabe');
-
-        $tester = $this->tester();
-        $tester->setInputs(['no']);
-        $tester->execute(['--id' => [(string) $userProfile->getId()]]);
+        self::assertStringContainsString(sprintf('Would create feeds profile for #%d:', $userProfile->getId()), $display);
+        self::assertStringNotContainsString('approval', $display);
         self::assertSame([], $this->feedsCalls);
-        self::assertNull($this->feedsProfileId((int) $userProfile->getId()));
 
-        $tester->setInputs(['yes']);
-        $tester->execute(['--id' => [(string) $userProfile->getId()]]);
+        $tester->execute([], ['interactive' => false]);
 
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
-        self::assertSame(['create:' . $userProfile->getIdentifier()], $this->feedsCalls);
+        self::assertContains('create:' . $userProfile->getIdentifier(), $this->feedsCalls);
+        self::assertContains('create:' . $adminProfile->getIdentifier(), $this->feedsCalls);
         self::assertSame(778001, $this->feedsProfileId((int) $userProfile->getId()));
+        self::assertSame(778001, $this->feedsProfileId((int) $adminProfile->getId()));
     }
 
-    public function testInvalidIdIsRejected(): void
+    public function testApprovalOptionIsGone(): void
     {
-        $tester = $this->tester();
-        $tester->execute(['--id' => ['12;drop']], ['interactive' => false]);
+        $this->expectException(\Symfony\Component\Console\Exception\InvalidOptionException::class);
 
-        self::assertSame(Command::INVALID, $tester->getStatusCode());
-        self::assertSame([], $this->feedsCalls);
+        $this->tester()->execute(['--id' => ['1']], ['interactive' => false]);
     }
 }
