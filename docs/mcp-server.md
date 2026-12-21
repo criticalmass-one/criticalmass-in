@@ -13,7 +13,7 @@ laufen immer im Namen des eingeloggten Users.
 | Zweck | Methode & Pfad |
 |---|---|
 | MCP-Endpunkt (JSON-RPC) | `POST /mcp` |
-| Health-Check | `GET /mcp/health` |
+| Health-Check (nur `{"status": "ok"}`, keine Kontodaten) | `GET /mcp/health` |
 | Protected-Resource-Metadata (RFC 9728) | `GET /.well-known/oauth-protected-resource` |
 | Authorization-Server-Metadata (RFC 8414) | `GET /.well-known/oauth-authorization-server` |
 | Dynamic Client Registration (RFC 7591) | `POST /oauth2/register` |
@@ -86,6 +86,29 @@ automatisch registriert.
 Mächtige Schreib-Tools (Anlage/Änderung von Rides, Städten, Cycles, Social-
 Network-Daten, Aktivitäts-Scores) sind über eigene `*:write`-Scopes abgesichert
 und damit nur mit ausdrücklicher Nutzer-Zustimmung im OAuth-Consent nutzbar.
+
+## Absicherung von Registrierung und Consent (Funde F4/F5/F30, 12/2026)
+
+- **Registrierung** (`POST /oauth2/register`) bleibt anonym, ist aber gedrosselt
+  (`oauth2_register`: 20 je IP und Stunde, `oauth2_register_global`: 300 am Tag).
+  Höchstens fünf `redirect_uris` à 512 Zeichen, nur `https` oder `http` auf
+  Loopback (`localhost`, `127.0.0.1`, `[::1]`), ohne Fragment und ohne
+  Zugangsdaten in der Adresse. `client_name` wird gesäubert und auf 100 Zeichen
+  gekürzt. Eigene URL-Schemata (z. B. `cursor://`) werden abgelehnt.
+- **Consent:** Die Seite zeigt den Ziel-Host der `redirect_uri`. Das Formular
+  trägt nur eine Kennung der angezeigten Anfrage plus CSRF-Token; die
+  Zustimmung gilt einmal und nur für dieselbe Anfrage (Client, `redirect_uri`,
+  Scopes, `state`, `code_challenge`, Nutzer). Zurück geht es immer an
+  `/authorize` mit der gespeicherten Query (`AuthorizationConsent`).
+- **Schreib-Scopes nie automatisch:** Ein Client darf sie anfragen, im Token
+  landen sie nur, wenn ein Administrator auf der Consent-Seite „Schreibrechte
+  erteilen“ ankreuzt (`OAuth2ScopeResolveListener`). Sonst bekommt der Client
+  ein Token mit den Lese-Scopes, ohne Fehler.
+- **Widerruf:** Unter `/profile/connected-apps` („Verbundene Apps“) sieht jeder
+  Nutzer die Clients mit gültigem Token und widerruft sie per POST + CSRF
+  (`oauth_app_revoke_<client_id>`). `league:oauth2-server:clear-expired-tokens`
+  nicht laufen lassen: Es trennt Refresh-Tokens von ihrem Access-Token, danach
+  sind sie keinem Nutzer mehr zuzuordnen und nicht mehr widerrufbar.
 
 ## Client einrichten
 

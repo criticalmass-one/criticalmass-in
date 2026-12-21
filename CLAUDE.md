@@ -276,6 +276,13 @@ Verbindung zu trennen (`OauthDisconnectController`, POST + CSRF `oauth_disconnec
 wenn `User::hasMailLogin()` oder ein Passkey bleibt — sonst sperrt sich das Konto aus. Die Login-Buttons gibt es
 noch; sie zu entfernen ist ein eigener Schritt (#1390).
 
+**OAuth2-Server für MCP** (`league/oauth2-server-bundle`, Doku `docs/mcp-server.md`): Die Consent-Zustimmung ist an die
+angezeigte Anfrage gebunden (`App\OAuth2\AuthorizationConsent`, CSRF `oauth2_consent_<request_id>`), Rücksprung nie an eine
+Adresse aus dem Request. Schreib-Scopes kommen nur ins Token, wenn ein Admin sie ausdrücklich ankreuzt
+(`OAuth2ScopeResolveListener`). Widerruf unter `/profile/connected-apps`. Tokens tragen die Mailadresse als Kennung, Konten
+ohne Adresse bekommen keine. Facebook-/Strava-Anmeldungen übernehmen **keine** Adresse des Anbieters (F37) — eine Adresse
+kommt nur über den Mailwechsel mit Bestätigungslink ins Konto. Im Test läuft die OAuth2-Persistenz wie in Prod über Doctrine.
+
 **Passkeys (WebAuthn)** laufen über `web-auth/webauthn-symfony-bundle`. Was daran nicht
 selbsterklärend ist:
 
