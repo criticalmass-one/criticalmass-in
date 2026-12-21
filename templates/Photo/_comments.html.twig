@@ -11,7 +11,7 @@
                     data-controller="hint-modal"
                     data-modal-hint-title="{{ 'hint_modal.photo.post_add_button.title'|trans }}"
                     {# Ohne Tour kommen Stadt und Datum vom Foto selbst. #}
-                    data-modal-hint-text="{{ 'hint_modal.photo.post_add_button.text'|trans({
+                    data-modal-hint-text="{{ 'hint_modal.photo.post_add_button.text'|hint_trans({
                         '%city%': photo.city ? photo.city.city : '',
                         '%dateTime%': (photo.ride ? photo.ride.dateTime : photo.exifCreationDate)|date('d.m.Y')
                     }) }}"
