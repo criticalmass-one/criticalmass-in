@@ -199,10 +199,24 @@ Two traps in the generator, both of which the UI still has:
 
 ### Anmeldung: passwortlos, drei Wege
 
-Die App kennt **kein Passwort** — `User::getPassword()` gibt fest `''` zurück, es gibt kein
-Passwortfeld in der Datenbank. Angemeldet wird über **Magic Link** (`login_link`, Konten
-entstehen dabei implizit in `LoginController::createNewUser()`, einen `/register`-Endpunkt
-gibt es nicht), über **OAuth** (Facebook/Strava, HWIOAuthBundle) oder über einen
+Die App kennt **kein Passwort**, es gibt kein Passwortfeld in der Datenbank.
+`User::getPassword()` liefert den **Sicherheitsstempel** (`app_user.security_stamp`, sonst `''`):
+Symfony vergleicht ihn beim Auffrischen der Sitzung, und er steckt über
+`User::getRememberMeFingerprint()` in der Signatur der Remember-me-Cookies. `OtherDevicesSignOut`
+erneuert ihn (Mailwechsel, Passkey gelöscht, OAuth getrennt, Knopf „Auf allen anderen Geräten
+abmelden“) — danach enden alle anderen Sitzungen und Cookies, das eigene Cookie wird neu ausgestellt.
+Mailwechsel, Passkeys, API-Tokens und OAuth-Trennen verlangen `IS_AUTHENTICATED_FULLY`
+(ein Remember-me-Cookie allein reicht nicht).
+
+**Anmeldelink:** Der Link aus der Mail öffnet nur eine Bestätigungsseite (GET, `LoginController::check()`);
+angemeldet wird erst per POST mit CSRF-Token `login_link` (`login_link.check_post_only`,
+`LoginLinkCsrfSubscriber`). Er gilt 10 Minuten und **genau einmal** (`max_uses: 1`, Pool `cache.login_link`).
+Zwei Links derselben Sekunde für dasselbe Konto sind identisch und werden zusammen verbraucht — Tests
+leeren deshalb `cache.login_link` im `setUp()`. **Abmelden** nur per POST mit CSRF-Token (`logout`,
+Menüeintrag als Formular). **OAuth** prüft den `state` (`csrf: true` in `hwi_oauth.yaml`).
+
+Angemeldet wird über **Magic Link** (`login_link`, Konten entstehen erst beim Einlösen im
+`AccountCreatingLoginLinkHandler`, einen `/register`-Endpunkt gibt es nicht), über **OAuth** (Facebook/Strava, HWIOAuthBundle) oder über einen
 **Passkey**.
 
 **Der Anmeldelink per Mail bleibt für jedes Konto verfügbar.** Passkeys kommen additiv
@@ -241,7 +255,7 @@ selbsterklärend ist:
   und nimmt den Benutzernamen aus dem Request-Body. Passkeys an ein bestehendes Konto
   hängen stattdessen die Controller aus `webauthn.controllers.creation` mit dem
   sitzungsbasierten `CurrentUserEntityGuesser`, zusätzlich verlangt `access_control`
-  `ROLE_USER` auf `/passkey/register`. **Keins von beidem lockern**, sonst kann sich jeder
+  `IS_AUTHENTICATED_FULLY` auf `/passkey/register`. **Keins von beidem lockern**, sonst kann sich jeder
   einen Passkey auf ein fremdes Konto legen.
 - Die Anmeldung läuft per `fetch()`, eine Server-Umleitung käme nie im Fenster an.
   `PasskeyLoginSuccessHandler` antwortet deshalb mit `redirectUrl` (dem Target Path der
