@@ -278,12 +278,68 @@ class TrackRideMatcherTest extends TestCase
         self::assertSame([], $result->matches);
     }
 
+    /**
+     * Einwand zu #1674: Der alte Test spannte mit Punkten bei ±179,99 einfach den
+     * ganzen Laengenbereich auf und pruefte den Zweig ueber die Datumsgrenze nie.
+     */
     public function testTheBoundingBoxCopesWithTheDateLine(): void
     {
-        $box = TrackRideMatcher::boundingBox([new TrackPoint(0.0, 179.99, 0), new TrackPoint(0.0, -179.99, 60)], 1000.0);
+        // Ein Punkt kurz vor der Datumsgrenze; der Rand von 1 km reicht darueber hinaus.
+        $box = TrackRideMatcher::boundingBox([new TrackPoint(0.0, 179.9999, 0)], 1000.0);
 
-        self::assertTrue(TrackRideMatcher::insideBoundingBox($box, 0.0, 179.995));
-        self::assertTrue(TrackRideMatcher::insideBoundingBox($box, 0.0, -179.995));
+        self::assertGreaterThan(180.0, $box[3], 'Der Rahmen muss die Datumsgrenze ueberschreiten.');
+        self::assertTrue(TrackRideMatcher::insideBoundingBox($box, 0.0, -179.999), 'Ein Treffpunkt jenseits der Grenze liegt 200 m entfernt.');
+        self::assertFalse(TrackRideMatcher::insideBoundingBox($box, 1.0, -179.999), 'Die Breite filtert weiter.');
+    }
+
+    public function testTheBoundingBoxExcludesFarAnchorsAwayFromTheDateLine(): void
+    {
+        $box = TrackRideMatcher::boundingBox([new TrackPoint(53.55, 9.99, 0), new TrackPoint(53.60, 10.05, 60)], 1000.0);
+
+        self::assertTrue(TrackRideMatcher::insideBoundingBox($box, 53.56, 10.0));
+        self::assertFalse(TrackRideMatcher::insideBoundingBox($box, 53.56, 10.2));
+        self::assertFalse(TrackRideMatcher::insideBoundingBox($box, 48.14, 11.58));
+    }
+
+    /**
+     * Einwand zu #1674: Zwei Punkte an entgegengesetzten Enden der Welt spannten
+     * einen Rahmen um die ganze Welt auf, und jede Tour des Tages lud wieder ihre
+     * Vergleichsstrecken.
+     */
+    public function testPointsSpreadAcrossTheWorldDoNotLoadRoutesForFarRides(): void
+    {
+        $ride = $this->ride(self::RIDE_START, self::MEETING_POINT);
+
+        for ($i = 0; $i < 200; ++$i) {
+            $this->ride(self::RIDE_START + $i * 10, [48.1374 - ($i % 50), 11.5755 + $i * 0.5], 'Critical Mass Anderswo', [48.1374 - ($i % 50), 11.5755 + $i * 0.5]);
+        }
+
+        $points = $this->path([self::HOME, self::MEETING_POINT], self::RIDE_START - 35 * 60);
+        $points = $this->wait($points, self::RIDE_START + 5 * 60);
+        $points = $this->continue($points, self::ROUTE);
+        array_unshift($points, new TrackPoint(-60.0, -179.0, $points[0]->timestamp - 60));
+        $points[] = new TrackPoint(70.0, 179.0, $points[count($points) - 1]->timestamp + 60);
+
+        $result = $this->matcher()->match($points);
+
+        self::assertLessThanOrEqual(1, $this->routeLookups, 'Nur die Tour in der Naehe darf Strecken nachladen.');
+        self::assertSame($ride, $result->best()?->ride);
+    }
+
+    public function testTooManyRidesWithinReachGoToReviewWithoutLoadingAllRoutes(): void
+    {
+        for ($i = 0; $i < TrackRideMatcher::MAX_EVALUATED_RIDES + 50; ++$i) {
+            $this->ride(self::RIDE_START + $i, self::MEETING_POINT);
+        }
+
+        $points = $this->path([self::HOME, self::MEETING_POINT], self::RIDE_START - 35 * 60);
+        $points = $this->wait($points, self::RIDE_START + 5 * 60);
+        $points = $this->continue($points, self::ROUTE);
+
+        $result = $this->matcher()->match($points);
+
+        self::assertSame(MatchResult::REVIEW, $result->status);
+        self::assertLessThanOrEqual(TrackRideMatcher::MAX_EVALUATED_RIDES, $this->routeLookups);
     }
 
     private function matcher(): TrackRideMatcher

@@ -51,6 +51,9 @@ class TrackRideMatcher
      */
     public const int MAX_TRACK_SPAN_SECONDS = 24 * 60 * 60;
 
+    /** Höchstens so viele Touren in Reichweite werden je Aufzeichnung gegen sie gerechnet. */
+    public const int MAX_EVALUATED_RIDES = 200;
+
     private const array NON_CYCLING_SPORTS = [
         'running', 'run', 'trail_running', 'walking', 'walk', 'hiking', 'hike', 'swimming', 'swim',
         'virtualrun', 'alpineski', 'backcountryski', 'nordicski', 'rowing', 'kayaking', 'canoeing',
@@ -98,6 +101,8 @@ class TrackRideMatcher
         $cumulative = $this->cumulativeKilometers($points);
         $matches = [];
         $anyNearby = false;
+        $evaluated = 0;
+        $tooMany = false;
         $bounds = self::boundingBox($points, self::NEARBY_METERS);
 
         foreach ($rides as $ride) {
@@ -110,13 +115,25 @@ class TrackRideMatcher
             // Eine Tour, deren Treffpunkt mehr als NEARBY_METERS von jedem Punkt des Tracks
             // entfernt liegt, kann weder über den Treffpunkt noch über die Strecken ihrer
             // Teilnehmer passen. Sie kostet sonst je eine Abfrage der Vergleichsstrecken —
-            // bei einem Track über viele Tage für jede Tour weltweit (Fund G3).
+            // bei einem Track über viele Tage für jede Tour weltweit (Fund G3). Erst der
+            // billige Rahmen, dann der genaue Abstand: Punkte über die ganze Welt verteilt
+            // spannen einen Rahmen um die ganze Welt auf.
             if (!self::insideBoundingBox($bounds, $anchor[0], $anchor[1])) {
                 continue;
             }
 
-            if (!$anyNearby && $this->comesWithin($points, $anchor[0], $anchor[1], self::NEARBY_METERS)) {
-                $anyNearby = true;
+            if (!$this->comesWithin($points, $anchor[0], $anchor[1], self::NEARBY_METERS)) {
+                continue;
+            }
+
+            $anyNearby = true;
+
+            // Mehr Touren in Reichweite hat keine echte Aufzeichnung eines Tages; dann
+            // entscheidet ein Mensch, statt weiter Vergleichsstrecken zu laden.
+            if (++$evaluated > self::MAX_EVALUATED_RIDES) {
+                $tooMany = true;
+
+                break;
             }
 
             $match = $this->evaluate($ride, $anchor, $points, $cumulative, $name, $excludeTrackIds);
@@ -127,6 +144,10 @@ class TrackRideMatcher
         }
 
         usort($matches, static fn (RideMatch $a, RideMatch $b): int => $b->score <=> $a->score);
+
+        if ($tooMany) {
+            return new MatchResult(MatchResult::REVIEW, $matches);
+        }
 
         if ([] === $matches) {
             return new MatchResult($anyNearby ? MatchResult::REVIEW : MatchResult::NO_RIDE_NEARBY);
