@@ -184,6 +184,13 @@ nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu f
   einzige Kopie. Aufräumen des Bestands: `criticalmass:photos:conceal-renditions [--dry-run]`.
 - `enabled`/`deleted` nur über `PhotoVisibilityChanger` ändern: Was die Moderation ausgeblendet hat
   (`hiddenByModeration`), hebt nur die Moderation wieder auf.
+- Rendert Liip eine Fassung, während das Foto gerade ausgeblendet wird, prüft
+  `PhotoVisibilityCacheResolver` nach dem Ablegen per DBAL nach und verschiebt sie sofort.
+- **Wege ohne Doctrine sieht der Listener nicht.** `ride.restrictedphotoaccess` lässt sich nur per SQL setzen
+  (kein Formular, keine API) — danach, wie nach jedem rohen SQL an `photo.enabled`/`deleted`, immer
+  `criticalmass:photos:conceal-renditions` laufen lassen.
+- `/api/photo` und MCP `list_photos` filtern eingeschränkte Touren in der Abfrage (`PublicPhotoQuery`), nicht
+  danach — sonst stimmen `size` und das Blättern nicht.
 
 ### Ride generation from city cycles
 
