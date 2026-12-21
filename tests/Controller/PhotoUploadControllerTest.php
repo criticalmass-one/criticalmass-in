@@ -295,4 +295,67 @@ class PhotoUploadControllerTest extends AbstractControllerTestCase
             $this->assertGreaterThan(0, $crawler->filter('a[href$="/addphoto-legacy"]')->count());
         }
     }
+
+    /**
+     * Fund F35: /addphoto lief am Upload-Begrenzer vorbei, den /upload/file und
+     * /addtrack nutzen. Ist das Kontingent des Nutzers leer, nimmt auch die
+     * Tourseite kein Foto mehr an.
+     */
+    public function testTheUploadLimiterAppliesToTheRidePage(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $user = $this->getUser('testuser@criticalmass.in');
+
+        $ride = $this->getPastRideForCity('hamburg');
+        $this->assertNotNull($ride);
+        $before = $this->countPhotosForRide($ride->getId());
+
+        $limiter = static::getContainer()->get('limiter.upload')->create('user-' . $user->getId());
+        $limiter->reset();
+
+        try {
+            while ($limiter->consume()->isAccepted()) {
+            }
+
+            $this->uploadPhoto($client, $ride);
+
+            self::assertSame(429, $client->getResponse()->getStatusCode());
+            self::assertSame($before, $this->countPhotosForRide($ride->getId()));
+        } finally {
+            $limiter->reset();
+        }
+    }
+
+    /**
+     * Fund G2: Ein Bild mit 100.000 × 100.000 Pixeln im Kopf wurde gespeichert
+     * und spaeter von Liip bei jeder Seitenansicht neu verarbeitet.
+     */
+    public function testAPixelFloodIsRefusedOnTheRidePage(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $ride = $this->getPastRideForCity('hamburg');
+        $this->assertNotNull($ride);
+        $before = $this->countPhotosForRide($ride->getId());
+
+        $tmpFile = (string) tempnam(sys_get_temp_dir(), 'bomb_');
+        file_put_contents($tmpFile, \Tests\Criticalmass\Image\Guard\ImageBombGuardTest::png(100_000, 100_000));
+
+        try {
+            $client->request('GET', $this->buildRideUrl($ride) . '/addphoto');
+            $session = $client->getRequest()->getSession();
+            $session->set('_csrf/photo_upload', 'test_token');
+            $session->save();
+
+            $client->request('POST', $this->buildRideUrl($ride) . '/addphoto', ['_token' => 'test_token'], ['file' => new UploadedFile($tmpFile, 'bomb.png', 'image/png', null, true)]);
+
+            self::assertSame(422, $client->getResponse()->getStatusCode());
+            self::assertSame($before, $this->countPhotosForRide($ride->getId()));
+        } finally {
+            @unlink($tmpFile);
+        }
+    }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Validator\Constraint\SafeImage;
 use App\EntityInterface\PhotoInterface;
 use App\EntityInterface\RouteableInterface;
 use App\EntityInterface\SocialNetworkProfileAble;
@@ -125,6 +126,7 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
 
     #[Vich\UploadableField(mapping: 'user_photo', fileNameProperty: 'imageName', size: 'imageSize', mimeType: 'imageMimeType')]
     #[Assert\File(maxSize: '30M', mimeTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'])]
+    #[SafeImage]
     #[Ignore]
     protected ?File $imageFile = null;
 

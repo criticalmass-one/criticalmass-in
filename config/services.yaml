@@ -86,6 +86,8 @@ services:
             # Je Speicher eine eigene Instanz, definiert weiter unten.
             - '../src/Criticalmass/Imagine/DataLoader/GuardedImageLoader.php'
             - '../src/Criticalmass/Imagine/DataLoader/AccessPolicy/RegisteredImageAccessPolicy.php'
+            # Wertobjekte der Bildpruefung, keine Dienste.
+            - '../src/Criticalmass/Image/Guard/{ImageLimits,ImageInspection,UnsafeImageException,HeifSignature,ImagickResourceLimits}.php'
 
     App\Controller\:
         resource: '../src/Controller'
@@ -93,6 +95,11 @@ services:
         tags: ['controller.service_arguments']
 
     Symfony\Component\Routing\RouteCollection: ~
+
+    # Strenge Grenzen fuer neue Uploads (ImageLimits::upload()).
+    App\Criticalmass\Image\Guard\ImageBombGuard:
+        arguments:
+            $limits: null
 
     # Defaults for the <head> of every page; controllers override per page via SeoPageInterface.
     App\Criticalmass\SeoPage\PageMetadata:
@@ -292,3 +299,9 @@ services:
             $namespace: ''
             $defaultLifetime: 600
             $directory: '%kernel.project_dir%/var/login_link/%kernel.environment%'
+
+    # Gescheiterte Bildfassungen merken, parallele Erstaufrufe sperren (Fund G2).
+    App\Criticalmass\Imagine\Rendition\GuardedFilterService:
+        decorates: liip_imagine.service.filter
+        arguments:
+            $inner: '@.inner'
