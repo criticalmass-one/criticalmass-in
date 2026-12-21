@@ -3,6 +3,8 @@
 namespace App\Controller\Upload;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\Geo\TrackFile\TrackFileLimits;
+use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\TrackFileFormat;
 use App\Criticalmass\Upload\UploadDispatcherInterface;
 use App\Entity\User;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -60,6 +62,12 @@ class UnifiedUploadController extends AbstractController
         // scheitern. Symfony kennt den Grund und formuliert ihn aus.
         if (!$uploadedFile->isValid()) {
             return $this->statusResponse('error', $uploadedFile->getErrorMessage(), Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        // Tracks: dieselbe Grenze wie auf der Tourseite, bevor irgendetwas gelesen wird.
+        // Gepackte Dateien prüft der Normalizer zusätzlich beim Entpacken.
+        if (null !== TrackFileFormat::detect($uploadedFile->getClientOriginalName()) && $uploadedFile->getSize() > TrackFileLimits::MAX_UPLOAD_BYTES) {
+            return $this->statusResponse('error', TrackFileLimits::tooLargeMessage(TrackFileLimits::MAX_UPLOAD_BYTES), Response::HTTP_REQUEST_ENTITY_TOO_LARGE);
         }
 
         try {

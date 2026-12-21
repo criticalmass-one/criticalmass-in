@@ -10,9 +10,12 @@ use Symfony\Component\Form\FormInterface;
 use App\Controller\AbstractController;
 use App\Entity\Ride;
 use App\Entity\Track;
+use App\Entity\User;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Vich\UploaderBundle\Form\Type\VichFileType;
@@ -25,8 +28,14 @@ class TrackUploadController extends AbstractController
         name: 'caldera_criticalmass_track_upload',
         priority: 270
     )]
-    public function uploadAction(Request $request, EventDispatcherInterface $eventDispatcher, ObjectRouterInterface $objectRouter, Ride $ride, TrackFileNormalizer $trackFileNormalizer): Response
-    {
+    public function uploadAction(
+        Request $request,
+        EventDispatcherInterface $eventDispatcher,
+        ObjectRouterInterface $objectRouter,
+        Ride $ride,
+        TrackFileNormalizer $trackFileNormalizer,
+        #[Target] RateLimiterFactoryInterface $uploadLimiter,
+    ): Response {
         $track = new Track();
 
         // Die Datei wird geprüft, bevor irgendetwas umgewandelt oder gespeichert wird:
@@ -39,6 +48,18 @@ class TrackUploadController extends AbstractController
             ->getForm();
 
         if ($request->isMethod(Request::METHOD_POST)) {
+            // Derselbe Begrenzer wie beim Sammel-Upload (/upload/file): Jede Datei wird
+            // gelesen, umgewandelt und ausgewertet, das kostet Rechenzeit.
+            $user = $this->getUser();
+            $limiterKey = $user instanceof User ? 'user-' . $user->getId() : 'user-' . $user?->getUserIdentifier();
+
+            if (false === $uploadLimiter->create($limiterKey)->consume()->isAccepted()) {
+                $response = $this->renderUploadForm($ride, $form, 'Zu viele Uploads in kurzer Zeit. Bitte warte einen Moment.');
+                $response->setStatusCode(Response::HTTP_TOO_MANY_REQUESTS);
+
+                return $response;
+            }
+
             return $this->uploadPostAction($request, $eventDispatcher, $objectRouter, $track, $ride, $form, $trackFileNormalizer);
         }
 
@@ -104,6 +125,9 @@ class TrackUploadController extends AbstractController
     /**
      * FIT, TCX und gepackte Dateien werden durch GPX ersetzt, damit der Rest der
      * Verarbeitung (Vich-Speicher, Auswertung) genau wie bei einem GPX-Upload läuft.
+     *
+     * Umgewandelt hat die Datei schon ValidTrackFile; der Normalizer gibt dessen Ergebnis
+     * zurück, statt sie ein zweites Mal zu parsen.
      *
      * @throws \RuntimeException wenn die Datei nicht umgewandelt werden kann
      */
