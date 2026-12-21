@@ -107,4 +107,21 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
 //            ->getOneOrNullResult()
 //        ;
 //    }
+
+    /**
+     * Loest Profiladressen (/forum/user/{username}, Statusbeitraege) eindeutig auf
+     * (F36). Bis 12/2026 waren Benutzernamen nicht eindeutig; ohne Sortierung
+     * entschied die Datenbank, welches Konto unter einem Namen erschien. Das
+     * aelteste Konto behaelt die Adresse.
+     */
+    public function findOneByUsernameOldestFirst(string $username): ?User
+    {
+        return $this->createQueryBuilder('u')
+            ->where('u.username = :username')
+            ->setParameter('username', $username)
+            ->orderBy('u.id', 'ASC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
 }
