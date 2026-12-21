@@ -70,7 +70,6 @@ final class OAuthStateTest extends AbstractControllerTestCase
     public function testOwnLoginWithStateSucceedsOnce(): void
     {
         $client = $this->client();
-        $this->linkedAccount();
         $state = $this->startLogin($client, 'strava');
 
         $client->request('GET', '/login/check-strava', ['code' => 'eigener-code', 'state' => $state]);
@@ -87,25 +86,27 @@ final class OAuthStateTest extends AbstractControllerTestCase
     }
 
     /**
-     * Fund F37: Ueber Facebook/Strava entstehen keine neuen Konten mehr; die
-     * Adresse des Anbieters waere sonst ungeprueft Kennung des Anmeldelinks.
+     * Fund F37, Entscheidung vom 21.12.2026: Ueber Strava entsteht wieder ein
+     * neues Konto. Strava gilt nicht als Quelle bestaetigter Adressen; das Konto
+     * entsteht ohne Adresse, auch wenn die Antwort eine enthaelt.
      */
-    public function testUnknownOAuthAccountCreatesNoAccount(): void
+    public function testUnknownOAuthAccountCreatesAnAccountWithoutAddress(): void
     {
         $client = $this->client();
         $state = $this->startLogin($client, 'strava');
 
         $client->request('GET', '/login/check-strava', ['code' => 'eigener-code', 'state' => $state]);
         self::assertResponseRedirects();
+        self::assertStringNotContainsString('/login', (string) $client->getResponse()->headers->get('Location'));
 
-        $crawler = $client->followRedirect();
-        self::assertStringContainsString('keine neuen Konten', $crawler->filter('body')->text());
-        // Als rote Meldung: das Layout setzt den Flash-Typ „error“ auf alert-danger um.
-        self::assertStringContainsString('keine neuen Konten', $crawler->filter('.alert-danger')->text());
-        self::assertCount(0, $crawler->filter('.alert-error'));
+        self::assertTrue($this->isSignedIn($client));
+        self::assertSame(1, $this->accounts());
 
-        self::assertFalse($this->isSignedIn($client));
-        self::assertSame(0, $this->accounts());
+        $em = self::getContainer()->get('doctrine')->getManager();
+        $user = $em->getRepository(User::class)->findOneBy(['stravaId' => $this->stravaId]);
+        self::assertInstanceOf(User::class, $user);
+        self::assertNull($user->getEmail());
+        self::assertNull($em->getRepository(User::class)->findOneBy(['email' => 'strava-'.$this->stravaId.'@example.org']));
     }
 
     public function testFacebookLoginSendsState(): void
@@ -147,7 +148,7 @@ final class OAuthStateTest extends AbstractControllerTestCase
                 return new JsonMockResponse(['access_token' => 'token', 'token_type' => 'Bearer', 'expires_in' => 3600]);
             }
 
-            // Mit Adresse: Konten ohne kommen derzeit gar nicht hinein („Empty user identifier“).
+            // Strava liefert in Wirklichkeit keine Adresse; die hier darf nicht uebernommen werden.
             return new JsonMockResponse(['id' => (int) $stravaId, 'firstname' => 'Ana', 'lastname' => 'Greifer', 'username' => 'greifer-'.$stravaId, 'email' => 'strava-'.$stravaId.'@example.org']);
         }));
 
@@ -167,22 +168,6 @@ final class OAuthStateTest extends AbstractControllerTestCase
         self::assertIsString($query['state'] ?? null, 'Der Anbieter muss einen state bekommen.');
 
         return $query['state'];
-    }
-
-    /**
-     * Ein bestehendes, mit Strava verknuepftes Konto (neue entstehen nicht mehr).
-     */
-    private function linkedAccount(): void
-    {
-        $em = self::getContainer()->get('doctrine')->getManager();
-
-        $user = new User();
-        $user->setUsername('greifer-'.$this->stravaId);
-        $user->setEmail('strava-'.$this->stravaId.'@example.org');
-        $user->setStravaId($this->stravaId);
-        $user->setEnabled(true);
-        $em->persist($user);
-        $em->flush();
     }
 
     private function tokenExchanges(): int

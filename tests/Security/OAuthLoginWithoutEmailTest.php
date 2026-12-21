@@ -24,6 +24,11 @@ final class OAuthLoginWithoutEmailTest extends AbstractControllerTestCase
 {
     private string $providerId;
 
+    /**
+     * Adresse, die der Facebook-Mock liefert; null heisst: keine.
+     */
+    private ?string $facebookEmail = null;
+
     protected function setUp(): void
     {
         $this->providerId = (string) random_int(10_000_000, 99_999_999);
@@ -45,9 +50,100 @@ final class OAuthLoginWithoutEmailTest extends AbstractControllerTestCase
     }
 
     /**
-     * Neue Konten entstehen ueber Strava nicht mehr (F37); es geht um die
-     * bestehenden Konten ohne Adresse.
+     * Neue Konten ueber Strava entstehen wieder (F37, Entscheidung vom
+     * 21.12.2026), und zwar ohne Adresse. Sie melden sich mit der Ersatzkennung
+     * an und sehen sofort den Hinweis aus #1661.
      */
+    public function testNewStravaAccountWithoutEmailSignsInAndSeesTheHint(): void
+    {
+        $client = $this->client();
+        self::assertCount(0, $this->accounts('stravaId'));
+
+        $this->signInVia($client, 'strava');
+
+        $accounts = $this->accounts('stravaId');
+        self::assertCount(1, $accounts, 'Genau ein neues Konto');
+        self::assertNull($accounts[0]->getEmail());
+        self::assertTrue($accounts[0]->isEnabled());
+        self::assertSame(User::DEFAULT_USERNAME, $accounts[0]->getUsername(), 'Strava liefert keinen Nickname.');
+        self::assertNotNull($accounts[0]->getWebauthnUserHandle(), 'Der Handle steht vor der Anmeldung in der Datenbank.');
+
+        $crawler = $client->request('GET', '/profile/');
+        self::assertResponseIsSuccessful();
+        $hint = $crawler->filter('#oauth-migration-hint');
+        self::assertCount(1, $hint);
+        self::assertCount(1, $hint->selectLink('Passkey einrichten'));
+        self::assertCount(1, $hint->selectLink('E-Mail-Adresse hinterlegen'));
+
+        // Eine zweite Anmeldung findet dasselbe Konto.
+        $this->signInVia($this->client(), 'strava');
+        self::assertCount(1, $this->accounts('stravaId'), 'Kein zweites Konto');
+    }
+
+    /**
+     * Der Kernfall von F37 ueber den echten Weg (FacebookResourceOwner, Pfad
+     * `email`): Ein neues Facebook-Konto uebernimmt die freie Adresse
+     * normalisiert, meldet sich mit ihr als Kennung an und bleibt angemeldet.
+     */
+    public function testNewFacebookAccountAdoptsAFreeAddressAndSignsIn(): void
+    {
+        $this->facebookEmail = sprintf(' Neu-%s@Beispiel.TEST ', $this->providerId);
+        $expected = sprintf('neu-%s@beispiel.test', $this->providerId);
+
+        $client = $this->client();
+        self::assertCount(0, $this->accounts('facebookId'));
+
+        $this->signInVia($client, 'facebook');
+
+        $accounts = $this->accounts('facebookId');
+        self::assertCount(1, $accounts, 'Genau ein neues Konto');
+        self::assertSame($expected, $accounts[0]->getEmail());
+        self::assertSame($expected, $accounts[0]->getUserIdentifier());
+        self::assertSame('Rad Fahrerin '.$this->providerId, $accounts[0]->getUsername());
+
+        $client->request('GET', '/profile/');
+        self::assertResponseIsSuccessful();
+        $token = self::getContainer()->get('security.token_storage')->getToken();
+        self::assertNotNull($token);
+        self::assertSame($expected, $token->getUserIdentifier());
+
+        // Die Sitzung traegt ueber mehrere Aufrufe.
+        $client->request('GET', '/profile/');
+        self::assertResponseIsSuccessful();
+
+        // Eine zweite Anmeldung findet dasselbe Konto.
+        $this->signInVia($this->client(), 'facebook');
+        self::assertCount(1, $this->accounts('facebookId'), 'Kein zweites Konto');
+    }
+
+    /**
+     * Gegenprobe: Traegt schon ein Konto die Adresse (andere Schreibweise),
+     * entsteht ein eigenes Konto ohne Adresse, und das fremde bleibt unberuehrt.
+     */
+    public function testNewFacebookAccountWithATakenAddressGetsNoneAndLeavesTheOwnerAlone(): void
+    {
+        $this->facebookEmail = 'Admin@CriticalMass.in';
+
+        $client = $this->client();
+        $this->signInVia($client, 'facebook');
+
+        $accounts = $this->accounts('facebookId');
+        self::assertCount(1, $accounts);
+        self::assertNull($accounts[0]->getEmail());
+        self::assertNotNull($accounts[0]->getWebauthnUserHandle());
+
+        $admin = self::getContainer()->get('doctrine')->getManager()->getRepository(User::class)->findOneBy(['email' => 'admin@criticalmass.in']);
+        self::assertInstanceOf(User::class, $admin);
+        self::assertNotSame($admin->getId(), $accounts[0]->getId(), 'Nie im fremden Konto');
+        self::assertNull($admin->getFacebookId(), 'Das fremde Konto bleibt unverknuepft.');
+
+        $client->request('GET', '/profile/');
+        self::assertResponseIsSuccessful();
+        $token = self::getContainer()->get('security.token_storage')->getToken();
+        self::assertNotNull($token);
+        self::assertSame($accounts[0]->getUserIdentifier(), $token->getUserIdentifier());
+    }
+
     public function testStravaAccountWithoutEmailSignsInAndSeesTheHint(): void
     {
         $this->createAccount('stravaId');
@@ -221,15 +317,16 @@ final class OAuthLoginWithoutEmailTest extends AbstractControllerTestCase
         self::getContainer()->get('cache.rate_limiter')->clear();
 
         $providerId = $this->providerId;
+        $facebookEmail = $this->facebookEmail;
 
-        self::getContainer()->set('hwi_oauth.http_client', new MockHttpClient(static function (string $method, string $url) use ($providerId): JsonMockResponse {
+        self::getContainer()->set('hwi_oauth.http_client', new MockHttpClient(static function (string $method, string $url) use ($providerId, $facebookEmail): JsonMockResponse {
             if (str_contains($url, '/oauth/token') || str_contains($url, '/oauth/access_token')) {
                 return new JsonMockResponse(['access_token' => 'token', 'token_type' => 'Bearer', 'expires_in' => 3600]);
             }
 
-            // Beide Anbieter liefern hier keine Adresse.
+            // Strava liefert nie eine Adresse, Facebook nur, wenn der Test sie setzt.
             if (str_contains($url, 'graph.facebook.com')) {
-                return new JsonMockResponse(['id' => $providerId, 'name' => 'Rad Fahrerin '.$providerId]);
+                return new JsonMockResponse(['id' => $providerId, 'name' => 'Rad Fahrerin '.$providerId] + (null !== $facebookEmail ? ['email' => $facebookEmail] : []));
             }
 
             return new JsonMockResponse(['id' => (int) $providerId, 'firstname' => 'Rad', 'lastname' => 'Fahrerin', 'username' => 'fahrerin-'.$providerId]);
