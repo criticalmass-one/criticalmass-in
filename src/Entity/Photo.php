@@ -102,6 +102,16 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
     #[Ignore]
     protected bool $deleted = false;
 
+    /**
+     * Von der Moderation ausgeblendet. Solange das gesetzt ist, darf nur ein
+     * Administrator das Foto wieder einblenden oder die Loeschung aufheben —
+     * der Hochladende teilt sich mit der Moderation sonst dasselbe Flag
+     * `enabled` und koennte ihre Entscheidung einfach umkehren (F25).
+     */
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    #[Ignore]
+    protected bool $hiddenByModeration = false;
+
     #[DataQuery\Sortable]
     #[ORM\Column(type: 'datetime')]
     #[Groups(['photo-details'])]
@@ -249,6 +259,35 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
         $this->deleted = $deleted;
 
         return $this;
+    }
+
+    public function isHiddenByModeration(): bool
+    {
+        return $this->hiddenByModeration;
+    }
+
+    public function setHiddenByModeration(bool $hiddenByModeration): Photo
+    {
+        $this->hiddenByModeration = $hiddenByModeration;
+
+        return $this;
+    }
+
+    /**
+     * Darf das Foto in oeffentliche Ausgaben (Galerien, Timeline, API und den
+     * von nginx direkt ausgelieferten Liip-Cache unter public/media/cache)?
+     *
+     * Nein, sobald es deaktiviert oder geloescht ist oder seine Tour die Fotos
+     * nur angemeldeten Personen zeigt: Was einmal unter media/cache liegt,
+     * liefert nginx ohne Rueckfrage an jeden aus.
+     */
+    public function isPubliclyVisible(): bool
+    {
+        if (!$this->enabled || $this->deleted) {
+            return false;
+        }
+
+        return !($this->ride?->getRestrictedPhotoAccess() ?? false);
     }
 
     public function getLatitude(): ?float
