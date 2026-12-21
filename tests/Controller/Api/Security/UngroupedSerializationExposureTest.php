@@ -2,6 +2,7 @@
 
 namespace Tests\Controller\Api\Security;
 
+use App\Entity\ApiToken;
 use App\Entity\City;
 use App\Entity\Ride;
 use App\Entity\SocialNetworkProfile;
@@ -11,6 +12,7 @@ use App\Entity\TrackPolyline;
 use App\Entity\User;
 use App\Enum\PolylineResolution;
 use App\Repository\RideRepository;
+use App\Security\ApiToken\ApiScope;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use Tests\Controller\Api\AbstractApiControllerTestCase;
@@ -33,8 +35,12 @@ class UngroupedSerializationExposureTest extends AbstractApiControllerTestCase
     private const USER_FACEBOOK_ID = 'facebook-konto-f3-4711';
     private const DISABLED_PROFILE = 'https://example.org/f3-abgeschaltet';
     private const FETCH_ERROR = 'f3-interner-abruffehler';
+    private const ACTIVE_FEEDS_PROFILE_ID = 7_654_321;
 
-    /** Felder, die nur die Dienste hinter /api/socialnetwork-profiles brauchen. */
+    /** Nur fuer Dienst-Token und API-Tokens mit socialnetwork:read. */
+    private const INTERNAL_KEYS = ['last_fetch_failure_error', 'last_fetch_failure_date_time', 'last_fetch_success_date_time', 'feeds_profile_id'];
+
+    /** Felder, die nur die socialnetwork-profiles-Endpunkte ausgeben. */
     private const SERVICE_ONLY_KEYS = ['last_fetch_failure_error', 'last_fetch_failure_date_time', 'last_fetch_success_date_time', 'additional_data', 'feeds_profile_id'];
 
     private City $hamburg;
@@ -92,7 +98,7 @@ class UngroupedSerializationExposureTest extends AbstractApiControllerTestCase
         // Auch ein aktives Profil darf seinen Abruffehler nur den Diensten zeigen.
         foreach ($this->hamburg->getSocialNetworkProfiles() as $profile) {
             if ($profile->isEnabled()) {
-                $profile->setLastFetchFailureError(self::FETCH_ERROR);
+                $profile->setLastFetchFailureError(self::FETCH_ERROR)->setFeedsProfileId(self::ACTIVE_FEEDS_PROFILE_ID);
             }
         }
 
@@ -219,23 +225,23 @@ class UngroupedSerializationExposureTest extends AbstractApiControllerTestCase
 
     /**
      * feeds liest id, network, identifier, auto_fetch und additional_data,
-     * activity die identifier. Abgeschaltete Profile und die Kontodaten
-     * dahinter gehen trotzdem nicht hinaus.
+     * activity die identifier. Das muss ohne Token weiter gehen, abgeschaltete
+     * Profile und Abrufstatus/Feeds-ID gehen an anonyme Leser aber nicht hinaus.
      */
-    #[TestDox('The social network profile endpoints keep the fields feeds and activity read')]
+    #[TestDox('The social network profile endpoints keep the fields feeds and activity read, without internal fields for anonymous readers')]
     public function testSocialNetworkProfileEndpointsKeepServiceFields(): void
     {
         $this->client->request('GET', $this->resolve('/api/{city}/socialnetwork-profiles'));
         $this->assertResponseIsSuccessful();
         $content = (string) $this->client->getResponse()->getContent();
         $this->assertNothingHidden($content, serviceEndpoint: true);
+        $this->assertNoInternalProfileFields($content);
 
         $profiles = json_decode($content, true);
         self::assertNotEmpty($profiles);
         foreach (['id', 'identifier', 'network', 'auto_fetch', 'city_id'] as $key) {
             self::assertArrayHasKey($key, $profiles[0]);
         }
-        self::assertContains(self::FETCH_ERROR, array_column($profiles, 'last_fetch_failure_error'));
         self::assertArrayNotHasKey('city', $profiles[0]);
         self::assertArrayNotHasKey('user', $profiles[0]);
 
@@ -243,7 +249,94 @@ class UngroupedSerializationExposureTest extends AbstractApiControllerTestCase
         $this->assertResponseIsSuccessful();
         $content = (string) $this->client->getResponse()->getContent();
         $this->assertNothingHidden($content, serviceEndpoint: true);
+        $this->assertNoInternalProfileFields($content);
         self::assertArrayHasKey('additional_data', array_merge(...json_decode($content, true)['data']));
+    }
+
+    #[TestDox('Own services see fetch status and feeds id of active profiles')]
+    public function testOwnServiceSeesInternalProfileFields(): void
+    {
+        $this->actAsOwnService();
+
+        $this->assertInternalProfileFieldsVisible();
+    }
+
+    #[TestDox('An API token with socialnetwork:read sees fetch status and feeds id of active profiles')]
+    public function testApiTokenWithScopeSeesInternalProfileFields(): void
+    {
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer ' . $this->createApiToken([ApiScope::SocialNetworkRead]));
+
+        $this->assertInternalProfileFieldsVisible();
+    }
+
+    #[TestDox('An API token without socialnetwork:read does not see internal profile fields')]
+    public function testApiTokenWithoutScopeSeesNoInternalProfileFields(): void
+    {
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer ' . $this->createApiToken([ApiScope::PhotoRead]));
+
+        $this->client->request('GET', $this->resolve('/api/{city}/socialnetwork-profiles'));
+        $this->assertResponseIsSuccessful();
+        $this->assertNoInternalProfileFields((string) $this->client->getResponse()->getContent());
+    }
+
+    #[TestDox('A wrong service token does not see internal profile fields')]
+    public function testWrongServiceTokenSeesNoInternalProfileFields(): void
+    {
+        $this->actAsOwnService('falsches-token');
+
+        $this->client->request('GET', '/api/socialnetwork-profiles?size=1000');
+        $this->assertResponseIsSuccessful();
+        $this->assertNoInternalProfileFields((string) $this->client->getResponse()->getContent());
+    }
+
+    private function assertInternalProfileFieldsVisible(): void
+    {
+        foreach ([$this->resolve('/api/{city}/socialnetwork-profiles'), '/api/socialnetwork-profiles?size=1000'] as $endpoint) {
+            $this->client->request('GET', $endpoint);
+            $this->assertResponseIsSuccessful();
+            $content = (string) $this->client->getResponse()->getContent();
+            $this->assertNothingHidden($content, serviceEndpoint: true);
+            self::assertStringNotContainsString(self::DISABLED_PROFILE, $content, 'disabled profile leaked: ' . $endpoint);
+
+            $data = json_decode($content, true);
+            $profiles = $data['data'] ?? $data;
+            self::assertContains(self::FETCH_ERROR, array_column($profiles, 'last_fetch_failure_error'), $endpoint);
+            self::assertContains(self::ACTIVE_FEEDS_PROFILE_ID, array_column($profiles, 'feeds_profile_id'), $endpoint);
+        }
+    }
+
+    private function assertNoInternalProfileFields(string $content): void
+    {
+        self::assertStringNotContainsString(self::DISABLED_PROFILE, $content, 'disabled profile leaked: ' . $this->client->getRequest()->getUri());
+        self::assertStringNotContainsString(self::FETCH_ERROR, $content, 'fetch error leaked: ' . $this->client->getRequest()->getUri());
+
+        foreach (self::INTERNAL_KEYS as $key) {
+            self::assertStringNotContainsString(sprintf('"%s"', $key), $content, sprintf('"%s" leaked: %s', $key, $this->client->getRequest()->getUri()));
+        }
+    }
+
+    /**
+     * @param list<ApiScope> $scopes
+     */
+    private function createApiToken(array $scopes): string
+    {
+        $userRepository = $this->entityManager->getRepository(User::class);
+        $owner = $userRepository->findOneBy(['email' => 'testuser@criticalmass.in']);
+        $admin = $userRepository->findOneBy(['email' => 'admin@criticalmass.in']);
+        self::assertInstanceOf(User::class, $owner);
+        self::assertInstanceOf(User::class, $admin);
+
+        $apiToken = (new ApiToken($owner))
+            ->setName('F3-Test')
+            ->setPurpose('Profile lesen')
+            ->setRequestedScopes($scopes);
+        $plainToken = $apiToken->generate();
+        $apiToken->decide($scopes, $admin);
+
+        $this->entityManager->persist($apiToken);
+        $this->entityManager->flush();
+
+        return $plainToken;
     }
 
     #[TestDox('PUT weather answers with the ride but without hidden tracks')]

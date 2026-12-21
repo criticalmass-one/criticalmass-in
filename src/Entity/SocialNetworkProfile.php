@@ -12,6 +12,9 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Entity(repositoryClass: 'App\Repository\SocialNetworkProfileRepository')]
 class SocialNetworkProfile
 {
+    /** Abrufstatus und Feeds-ID: nur fuer Dienst-Token und Tokens mit socialnetwork:read. */
+    public const string INTERNAL_GROUP = 'socialnetwork-profile-internal';
+
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
     #[ORM\GeneratedValue(strategy: 'AUTO')]
@@ -65,29 +68,33 @@ class SocialNetworkProfile
     protected bool $autoPublish = true;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
-    // Abrufstatus und Feeds-Verknuepfung: nur fuer die Dienste hinter den
-    // socialnetwork-profiles-Endpunkten, nicht in Tour- und Stadtlisten (F3).
-    #[Groups(['socialnetwork-profile'])]
+    // Abrufstatus und Feeds-Verknuepfung gehen nur an Aufrufer mit Dienst-Token
+    // oder einem API-Token mit socialnetwork:read hinaus, nie in Tour- und
+    // Stadtlisten und nie an anonyme Leser (F3).
+    #[Groups([self::INTERNAL_GROUP])]
     protected ?\DateTime $lastFetchSuccessDateTime = null;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
-    #[Groups(['socialnetwork-profile'])]
+    #[Groups([self::INTERNAL_GROUP])]
     protected ?\DateTime $lastFetchFailureDateTime = null;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    #[Groups(['socialnetwork-profile'])]
+    #[Groups([self::INTERNAL_GROUP])]
     protected ?string $lastFetchFailureError = null;
 
     #[ORM\Column(type: 'boolean')]
     #[Groups(['ride-list', 'api-write', 'socialnetwork-profile'])]
     protected $autoFetch = true;
 
+    // feeds liest additional_data beim Profil-Import ohne Token und setzt das
+    // Feld auf null, wenn es fehlt. Deshalb bleibt es in den (aktiven) Profilen
+    // der socialnetwork-profiles-Endpunkte oeffentlich, aber nicht in Listen.
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['socialnetwork-profile'])]
     protected $additionalData;
 
     #[ORM\Column(type: 'integer', nullable: true)]
-    #[Groups(['socialnetwork-profile'])]
+    #[Groups([self::INTERNAL_GROUP])]
     protected ?int $feedsProfileId = null;
 
     public function getId(): ?int

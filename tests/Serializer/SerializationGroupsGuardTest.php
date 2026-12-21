@@ -152,10 +152,15 @@ class SerializationGroupsGuardTest extends TestCase
             self::assertSame('https://instagram.com/cm', $data['identifier']);
         }
 
+        // Oeffentliche Profil-Endpunkte: additional_data fuer feeds, sonst nichts Internes.
         $data = json_decode((new CriticalSerializer())->serialize($profile, 'json', ['groups' => ['socialnetwork-profile']]), true);
+        self::assertArrayNotHasKey('last_fetch_failure_error', $data);
+        self::assertArrayNotHasKey('feeds_profile_id', $data);
+        self::assertSame(['a' => 1], $data['additional_data']);
+
+        $data = json_decode((new CriticalSerializer())->serialize($profile, 'json', ['groups' => ['socialnetwork-profile', SocialNetworkProfile::INTERNAL_GROUP]]), true);
         self::assertSame('interner Fehler', $data['last_fetch_failure_error']);
         self::assertSame(42, $data['feeds_profile_id']);
-        self::assertSame(['a' => 1], $data['additional_data']);
     }
 
     private function createRide(): Ride

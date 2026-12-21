@@ -66,6 +66,6 @@ final class CreateSocialProfileTool extends AbstractWriteTool
         $this->persist($profile);
         $this->flush();
 
-        return $this->serializer->serialize($profile, 'json', ['groups' => ['socialnetwork-profile']]);
+        return $this->serializer->serialize($profile, 'json', ['groups' => ['socialnetwork-profile', SocialNetworkProfile::INTERNAL_GROUP]]);
     }
 }

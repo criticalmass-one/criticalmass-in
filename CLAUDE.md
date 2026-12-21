@@ -150,8 +150,11 @@ seine Gruppen; `CriticalSerializerInterface::ALLOW_UNGROUPED` ist nur für Tests
 Relationen gehen nur gefiltert hinaus: `Ride::getVisibleTracks()`/`getVisiblePosts()`/
 `getVisibleSocialNetworkProfiles()`, `City::getVisibleSocialNetworkProfiles()`; `City::getCurrentRide()` ist
 `#[Ignore]`. Feste Gruppensätze: `City::DETAIL_GROUPS` (`/api/{citySlug}`), `CityCycle::API_GROUPS` (`/api/cycles`,
-liefert dem ride-generator Rechenregel und Sondertage), `socialnetwork-profile` (Abrufstatus, `additional_data`,
-`feeds_profile_id` nur für feeds/activity), `estimate`, `city-activity`, `location`, `subride-list`.
+liefert dem ride-generator Rechenregel und Sondertage), `socialnetwork-profile` (nur die beiden
+socialnetwork-profiles-Endpunkte, aktive Profile, mit `additional_data` — feeds importiert ohne Token und setzt das
+Feld sonst auf null), `estimate`, `city-activity`, `location`, `subride-list`. Abrufstatus, Abruffehler und
+`feeds_profile_id` stehen in `SocialNetworkProfile::INTERNAL_GROUP`; die GET-Endpunkte geben sie nur bei gültigem
+`X-Criticalmass-Token` oder einem API-Token mit `socialnetwork:read` aus, unabhängig von `API_SCOPES_ENFORCED`.
 
 ### Custom Entity Router
 

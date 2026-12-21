@@ -51,6 +51,6 @@ final class UpdateSocialProfileTool extends AbstractWriteTool
         $this->deserializeInto(\is_array($arguments['profile'] ?? null) ? $arguments['profile'] : [], $profile);
         $this->flush();
 
-        return $this->serializer->serialize($profile, 'json', ['groups' => ['socialnetwork-profile']]);
+        return $this->serializer->serialize($profile, 'json', ['groups' => ['socialnetwork-profile', SocialNetworkProfile::INTERNAL_GROUP]]);
     }
 }
