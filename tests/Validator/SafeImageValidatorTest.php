@@ -77,6 +77,13 @@ final class SafeImageValidatorTest extends ConstraintValidatorTestCase
         self::assertCount(1, $this->context->getViolations());
     }
 
+    public function testNonImagesAreLeftToAssertFile(): void
+    {
+        $this->validator->validate($this->file('<!DOCTYPE html><html><body>x</body></html>'), new SafeImage());
+
+        $this->assertNoViolation();
+    }
+
     /**
      * Jedes Bildfeld, das Vich hochlaedt, traegt die Bedingung.
      */

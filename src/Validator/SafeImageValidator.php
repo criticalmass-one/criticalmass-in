@@ -12,6 +12,8 @@ use Symfony\Component\Validator\Exception\UnexpectedTypeException;
 
 class SafeImageValidator extends ConstraintValidator
 {
+    private const array RASTER_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+
     public function __construct(
         private readonly ImageBombGuard $guard = new ImageBombGuard(),
     ) {
@@ -29,6 +31,12 @@ class SafeImageValidator extends ConstraintValidator
 
         if (!$value instanceof File) {
             throw new UnexpectedTypeException($value, File::class);
+        }
+
+        // Was gar kein Rasterbild ist, meldet schon Assert\File ueber den MIME-Typ;
+        // eine zweite Meldung fuer dieselbe Datei hilft niemandem.
+        if (!\in_array($value->getMimeType(), self::RASTER_MIME_TYPES, true)) {
+            return;
         }
 
         try {
