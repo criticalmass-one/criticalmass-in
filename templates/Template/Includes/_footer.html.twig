@@ -74,9 +74,13 @@
                 <ul class="list-unstyled">
                     {% for blog_article in blog_article_list %}
                         <li>
-                            <a href="{{ blog_article.permalink }}" title="zum Blog-Beitrag">
+                            {% if blog_article.permalink|safe_url %}
+                                <a href="{{ blog_article.permalink|safe_url }}" title="zum Blog-Beitrag">
+                                    {{ blog_article.title }}
+                                </a>
+                            {% else %}
                                 {{ blog_article.title }}
-                            </a>
+                            {% endif %}
 
                             <time class="text-muted">{{ blog_article.dateTime|date('d.m.Y') }}</time>
                         </li>

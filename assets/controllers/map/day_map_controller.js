@@ -1,5 +1,6 @@
 import BaseMapController from './base_map_controller';
 import L from 'leaflet';
+import { safeUrl } from '../../lib/safe_html';
 
 // Eine Farbe je Tourart — dieselbe am Marker, in der Liste und am Filter,
 // damit der Filter zugleich die Legende ist.
@@ -348,9 +349,9 @@ export default class extends BaseMapController {
 
             entry.append(this.span('day-map__popup-line', line.join(' · ')));
 
-            if (ride.url) {
+            if (safeUrl(ride.url)) {
                 const link = document.createElement('a');
-                link.href = ride.url;
+                link.href = safeUrl(ride.url);
                 link.textContent = 'Zur Tour';
                 entry.append(link);
             }

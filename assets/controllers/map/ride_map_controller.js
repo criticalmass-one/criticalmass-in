@@ -5,6 +5,7 @@ import 'leaflet-extra-markers/dist/css/leaflet.extra-markers.min.css';
 import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import polylineEncoded from 'polyline-encoded';
+import { safeUrl } from '../../lib/safe_html';
 
 // Erst holen, wenn wirklich eine Karte im Dokument steht. Ohne diese Zeile
 // landet die gesamte Kartenmaschine im Startbuendel und wird auf JEDER Seite
@@ -146,11 +147,14 @@ export default class extends BaseMapController {
                     title: photo.title || 'Foto'
                 });
 
-                if (photo.thumbnail || photo.url) {
-                    const src = photo.thumbnail || photo.url;
-                    marker.bindPopup(
-                        `<img src='${src}' alt='' style='max-width:150px;'>`
-                    );
+                const src = safeUrl(photo.thumbnail || photo.url);
+
+                if (src) {
+                    const img = document.createElement('img');
+                    img.src = src;
+                    img.alt = '';
+                    img.style.maxWidth = '150px';
+                    marker.bindPopup(img);
                 }
 
                 photoLayer.addLayer(marker);

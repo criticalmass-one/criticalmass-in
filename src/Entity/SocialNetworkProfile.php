@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\Util\SafeUrl;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Serializer\Attribute\Ignore;
@@ -200,27 +201,7 @@ class SocialNetworkProfile
     #[Groups(['socialnetwork-profile'])]
     public function getSafeUrl(): ?string
     {
-        if (null === $this->identifier) {
-            return null;
-        }
-
-        $adresse = trim($this->identifier);
-
-        if ('' === $adresse) {
-            return null;
-        }
-
-        $teile = parse_url($adresse);
-
-        if (false === $teile || !isset($teile['scheme'], $teile['host'])) {
-            return null;
-        }
-
-        if (!in_array(strtolower($teile['scheme']), ['http', 'https'], true)) {
-            return null;
-        }
-
-        return '' === $teile['host'] ? null : $adresse;
+        return SafeUrl::sanitize($this->identifier);
     }
 
     public function getNetwork(): ?string
