@@ -16,6 +16,8 @@ final class LastLoginTest extends AbstractControllerTestCase
     public function loggingInViaMagicLinkStampsLastLogin(): void
     {
         $client = static::createClient();
+        // Ein gleicher Link aus einem frueheren Test derselben Sekunde waere schon verbraucht.
+        static::getContainer()->get('cache.login_link')->clear();
         $em = static::getContainer()->get('doctrine')->getManager();
 
         $user = $em->getRepository(User::class)->findOneBy(['email' => 'testuser@criticalmass.in']);
@@ -23,7 +25,7 @@ final class LastLoginTest extends AbstractControllerTestCase
         $em->flush();
 
         $before = new \DateTime();
-        $client->request('GET', $this->loginLinkFor($user));
+        $this->consumeLoginLink($client, $this->loginLinkFor($user));
 
         self::assertTrue($client->getResponse()->isSuccessful() || $client->getResponse()->isRedirection());
 

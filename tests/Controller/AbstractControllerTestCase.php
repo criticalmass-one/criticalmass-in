@@ -22,6 +22,19 @@ abstract class AbstractControllerTestCase extends WebTestCase
         $client->loginUser($user, 'user');
     }
 
+    /**
+     * Oeffnet einen Anmeldelink wie aus der Mail und bestaetigt die Zwischenseite.
+     * Der GET allein meldet nicht an (login_link.check_post_only).
+     */
+    protected function consumeLoginLink(KernelBrowser $client, string $link): void
+    {
+        $crawler = $client->request('GET', $link);
+
+        self::assertResponseIsSuccessful();
+
+        $client->submit($crawler->selectButton('Anmelden')->form());
+    }
+
     protected function loginViaForm(KernelBrowser $client, string $username, string $password): KernelBrowser
     {
         $crawler = $client->request('GET', '/login');
