@@ -153,6 +153,28 @@ class CityCycleExecuteControllerTest extends AbstractControllerTestCase
     }
 
     /**
+     * F9: Rueckwirkend nur ab Anfang des laufenden Monats — vergangene Touren
+     * verfaelschen Statistik und Aktivitaetswert.
+     */
+    public function testPersistRejectsFromBeforeCurrentMonth(): void
+    {
+        $client = $this->client();
+        $cycle = $this->cycle('hamburg');
+        $ridesBefore = $this->countRides();
+
+        $crawler = $this->preview($client, 'hamburg', $cycle);
+        $callsAfterPreview = $this->generatorCalls;
+
+        $form = $crawler->filter('form[action*="execute-persist"]')->form();
+        $form['fromDate']->setValue((string) (new \DateTime('first day of last month midnight'))->getTimestamp());
+        $client->submit($form);
+
+        $this->assertResponseRedirects(sprintf('/hamburg/cycles/%d/execute', $cycle->getId()));
+        self::assertSame($callsAfterPreview, $this->generatorCalls);
+        self::assertSame($ridesBefore, $this->countRides());
+    }
+
+    /**
      * F9: Der Vorschau-Schritt validiert ueber das Formular dieselben Grenzen.
      */
     public function testPreviewRejectsPeriodBeyondLimits(): void

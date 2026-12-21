@@ -20,8 +20,12 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ExecutorDateTime]
 class CycleExecutable
 {
-    /** Frühester Beginn: Anfang des Monats vor zwölf Monaten. */
-    public const string EARLIEST_FROM = 'first day of -12 months midnight';
+    /**
+     * Frühester Beginn: Anfang des laufenden Monats. Rückwirkend angelegte Touren
+     * verfälschen Statistik, Jahresrückblick und Aktivitätswert; wer Vergangenes
+     * nachtragen muss, nimmt den Konsolenbefehl criticalmass:cycles:generate-rides.
+     */
+    public const string EARLIEST_FROM = 'first day of this month midnight';
 
     /** Spätestes Ende: Ende des Monats in zwölf Monaten. */
     public const string LATEST_UNTIL = 'last day of +12 months 23:59:59';
@@ -35,7 +39,7 @@ class CycleExecutable
     protected ?CityCycle $cityCycle = null;
 
     #[Assert\NotNull]
-    #[Assert\GreaterThanOrEqual(self::EARLIEST_FROM, message: 'Touren können höchstens zwölf Monate rückwirkend angelegt werden.')]
+    #[Assert\GreaterThanOrEqual(self::EARLIEST_FROM, message: 'Touren können frühestens ab Anfang dieses Monats angelegt werden.')]
     protected ?\DateTime $fromDate = null;
 
     #[Assert\NotNull]
