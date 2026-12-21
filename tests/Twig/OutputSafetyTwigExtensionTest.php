@@ -63,4 +63,13 @@ final class OutputSafetyTwigExtensionTest extends TestCase
 
         self::assertSame('/hamburg|', $twig->render('t', ['url' => '/hamburg']));
     }
+
+    public function testSafeUrlFilterAllowsContactLinksOnRequest(): void
+    {
+        $twig = $this->twig('{{ url|safe_url(true, true) }}|{{ url|safe_url(true) }}');
+
+        self::assertSame('mailto:info@criticalmass.in|', $twig->render('t', ['url' => 'mailto:info@criticalmass.in']));
+        self::assertSame('hamburg|hamburg', $twig->render('t', ['url' => 'hamburg']));
+        self::assertSame('|', $twig->render('t', ['url' => 'javascript:alert(1)']));
+    }
 }

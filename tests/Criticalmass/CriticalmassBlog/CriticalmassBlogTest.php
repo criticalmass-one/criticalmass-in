@@ -37,6 +37,10 @@ final class CriticalmassBlogTest extends TestCase
 
         $articles = (new CriticalmassBlog())->parseFeed($feed);
 
+        // Ohne diese Pruefung waere der Test auch gruen, wenn gar nichts mehr
+        // geparst wird.
+        self::assertCount(1, $articles);
+
         foreach ($articles as $article) {
             self::assertStringNotContainsString('GEHEIMNIS', $article->getTitle());
         }

@@ -8,7 +8,8 @@ namespace App\Criticalmass\Util;
  *
  * Twig maskiert Anfuehrungszeichen, laesst ein "javascript:" aber durch. Deshalb
  * gilt hier eine Positivliste: absolute Adressen nur mit http/https und Host,
- * dazu (auf Wunsch) seiteninterne Adressen, die mit "/", "?" oder "#" beginnen.
+ * dazu (auf Wunsch) seiteninterne Adressen ("/pfad", "?…", "#…" und relative
+ * Pfade ohne Schema wie "hamburg" oder "../x") sowie (auf Wunsch) mailto:/tel:.
  * Alles andere -- javascript:, data:, vbscript:, Steuerzeichen, "//host" --
  * wird verworfen.
  */
@@ -22,7 +23,7 @@ final class SafeUrl
      * Liefert die Adresse unveraendert (nur getrimmt) zurueck, wenn sie sicher
      * ist, sonst null.
      */
-    public static function sanitize(?string $url, bool $allowRelative = false): ?string
+    public static function sanitize(?string $url, bool $allowRelative = false, bool $allowContact = false): ?string
     {
         if (null === $url) {
             return null;
@@ -45,6 +46,10 @@ final class SafeUrl
             return $url;
         }
 
+        if ($allowContact && 1 === preg_match('#^(mailto|tel):[^/\\\\]#i', $url)) {
+            return $url;
+        }
+
         if (1 !== preg_match('#^https?://#i', $url)) {
             return null;
         }
@@ -62,9 +67,9 @@ final class SafeUrl
         return $url;
     }
 
-    public static function isSafe(?string $url, bool $allowRelative = false): bool
+    public static function isSafe(?string $url, bool $allowRelative = false, bool $allowContact = false): bool
     {
-        return null !== self::sanitize($url, $allowRelative);
+        return null !== self::sanitize($url, $allowRelative, $allowContact);
     }
 
     private static function isLocal(string $url): bool
@@ -75,8 +80,15 @@ final class SafeUrl
 
         // "/pfad" ja, "//host" und "/\host" nicht: Beides fuehrt Browser auf
         // einen fremden Host.
-        return str_starts_with($url, '/')
-            && !str_starts_with($url, '//')
-            && !str_starts_with($url, '/\\');
+        if (str_starts_with($url, '/')) {
+            return !str_starts_with($url, '//')
+                && !str_starts_with($url, '/\\');
+        }
+
+        // Relativer Pfad ohne Schema ("hamburg", "./x", "../x"): Das erste
+        // Segment darf weder einen Doppelpunkt (sonst waere es ein Schema wie
+        // "javascript:") noch einen Backslash enthalten (Browser lesen "\\host"
+        // wie "//host").
+        return 1 === preg_match('#^[^:/?\#\\\\]+(?:[/?\#]|$)#', $url);
     }
 }

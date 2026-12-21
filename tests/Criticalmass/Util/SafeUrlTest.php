@@ -67,6 +67,50 @@ final class SafeUrlTest extends TestCase
         self::assertNull(SafeUrl::sanitize('//evil.tld', true));
         self::assertNull(SafeUrl::sanitize('/\\evil.tld', true));
         self::assertNull(SafeUrl::sanitize('javascript:alert(1)', true));
-        self::assertNull(SafeUrl::sanitize('hamburg', true));
+        self::assertNull(SafeUrl::sanitize('hamburg'));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function relativePathsWithoutScheme(): iterable
+    {
+        yield 'Stadtslug' => ['hamburg'];
+        yield 'Unterpfad' => ['hamburg/2026-12-25'];
+        yield 'Punkt' => ['./kalender'];
+        yield 'Eltern' => ['../calendar?x=1'];
+        yield 'Abfrage' => ['hamburg?a=b:c'];
+    }
+
+    #[DataProvider('relativePathsWithoutScheme')]
+    public function testRelativePathsWithoutSchemeOnlyWhenRelativeIsAllowed(string $url): void
+    {
+        self::assertSame($url, SafeUrl::sanitize($url, true));
+        self::assertNull(SafeUrl::sanitize($url));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function unsafeEvenWhenRelativeAndContactAreAllowed(): iterable
+    {
+        yield 'javascript' => ['javascript:alert(1)'];
+        yield 'javascript mit Leerzeichen' => ['java script:alert(1)'];
+        yield 'data' => ['data:text/html,x'];
+        yield 'protokollrelativ' => ['//evil.tld'];
+        yield 'Backslash vorn' => ['\\\\evil.tld'];
+        yield 'Slash Backslash' => ['/\\evil.tld'];
+        yield 'Tab im Schema' => ["java\tscript:alert(1)"];
+        yield 'mailto mit Slashes' => ['mailto://evil.tld'];
+    }
+
+    #[DataProvider('unsafeEvenWhenRelativeAndContactAreAllowed')]
+    public function testDangerousUrlsStayRejectedInTheMostPermissiveMode(string $url): void
+    {
+        self::assertNull(SafeUrl::sanitize($url, true, true));
+    }
+
+    public function testContactUrlsOnlyWhenAllowed(): void
+    {
+        self::assertSame('mailto:info@criticalmass.in', SafeUrl::sanitize('mailto:info@criticalmass.in', false, true));
+        self::assertSame('tel:+4940123', SafeUrl::sanitize('tel:+4940123', true, true));
+        self::assertNull(SafeUrl::sanitize('mailto:info@criticalmass.in', true));
+        self::assertNull(SafeUrl::sanitize('mailto:info@criticalmass.in'));
     }
 }

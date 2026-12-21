@@ -32,9 +32,9 @@ class OutputSafetyTwigExtension extends AbstractExtension
         ];
     }
 
-    public function safeUrl(?string $url, bool $allowRelative = false): ?string
+    public function safeUrl(?string $url, bool $allowRelative = false, bool $allowContact = false): ?string
     {
-        return SafeUrl::sanitize($url, $allowRelative);
+        return SafeUrl::sanitize($url, $allowRelative, $allowContact);
     }
 
     /**
