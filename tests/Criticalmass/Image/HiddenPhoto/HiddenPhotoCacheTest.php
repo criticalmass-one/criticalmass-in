@@ -70,6 +70,24 @@ class HiddenPhotoCacheTest extends TestCase
         self::assertFileExists($this->hiddenPath('gallery_photo_thumb', 'backup.jpg'));
     }
 
+    /**
+     * Altbestand: imageName == backupName. Fuer Fotos ohne Original ist die
+     * Fassung die einzige Kopie — nach dem Wieder-Einblenden muss sie zurueck.
+     */
+    public function testRevealMovesTheRenditionsBackWhenImageAndBackupNameAreEqual(): void
+    {
+        $photo = $this->photo('same.jpg', 'same.jpg', enabled: false);
+        $this->publicFile('gallery_photo_standard', 'same.jpg', 'only-copy');
+        self::assertSame(1, $this->cache()->conceal($photo));
+        self::assertFileDoesNotExist($this->publicPath('gallery_photo_standard', 'same.jpg'));
+
+        $photo->setEnabled(true);
+
+        self::assertSame(1, $this->cache()->reveal($photo));
+        self::assertStringEqualsFile($this->publicPath('gallery_photo_standard', 'same.jpg'), 'only-copy');
+        self::assertFileDoesNotExist($this->hiddenPath('gallery_photo_standard', 'same.jpg'));
+    }
+
     public function testRevealKeepsThePrivateCopyIfAPublicOneExistsAgain(): void
     {
         $photo = $this->photo('current.jpg', null, enabled: false);

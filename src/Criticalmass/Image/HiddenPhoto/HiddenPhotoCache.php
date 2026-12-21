@@ -19,8 +19,8 @@ use Psr\Log\LoggerInterface;
  * Fuer rund 1.000 Fotos ist eine Liip-Fassung die einzige erhaltene Kopie des
  * Bildes, das Original fehlt in `public/photos`. Wird das Foto wieder
  * oeffentlich, wandern die Fassungen seines aktuellen Namens zurueck. Die
- * Fassungen der Sicherung (`backupName`) bleiben immer privat — sie zeigen das
- * unbearbeitete, womoeglich unzensierte Bild (F17).
+ * Fassungen einer abweichenden Sicherung (`backupName`) bleiben immer privat —
+ * sie zeigen das unbearbeitete, womoeglich unzensierte Bild (F17).
  *
  * Verschoben wird per rename() — auf demselben Dateisystem atomar. Liegt das
  * private Verzeichnis auf einem anderen Dateisystem, wird erst unter einem
@@ -181,10 +181,11 @@ class HiddenPhotoCache
 
         $name = self::safeName($photo->getImageName());
 
-        if (null === $name || $name === $photo->getBackupName()) {
-            // Ein aktueller Name, der zugleich Sicherung ist (Altbestand vor
-            // 05/2019), unterscheidet sich nicht vom Original; seine Fassungen
-            // entstehen bei Bedarf neu.
+        // Auch wenn imageName == backupName (Altbestand, nie bearbeitet): Dann
+        // gibt es keine abweichende, unzensierte Sicherung, und die Fassungen
+        // zeigen genau das oeffentliche Bild. Fuer Fotos ohne Original sind sie
+        // zudem die einzige Kopie und entstehen nicht neu.
+        if (null === $name) {
             return 0;
         }
 
