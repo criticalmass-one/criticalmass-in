@@ -235,7 +235,7 @@ class CityYearReviewBuilder
             $ride = $ridesById[$weather->getRide()?->getId()] ?? null;
             $temperature = $weather->getTemperatureEvening();
 
-            if (null === $ride) {
+            if (null === $ride || $weather->isFromNullIsland()) {
                 continue;
             }
 
