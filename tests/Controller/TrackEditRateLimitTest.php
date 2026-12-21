@@ -31,7 +31,13 @@ final class TrackEditRateLimitTest extends WebTestCase
             ->join('t.user', 'u')
             ->where('u.email = :email')
             ->andWhere('t.deleted = false')
+            // Nur Fixture-Tracks mit Start- und Endzeit: Andere Tests (etwa TrackAnalysisViewTest)
+            // legen Tracks ohne Zeiten an, auf denen die Formularseiten mit 500 enden. Ohne
+            // Bedingung und Sortierung hing der Test von der Reihenfolge der Suite ab.
+            ->andWhere('t.startDateTime IS NOT NULL')
+            ->andWhere('t.endDateTime IS NOT NULL')
             ->setParameter('email', 'testuser@criticalmass.in')
+            ->orderBy('t.id', 'ASC')
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
