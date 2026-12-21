@@ -15,7 +15,7 @@ class SocialNetworkProfile
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
     #[ORM\GeneratedValue(strategy: 'AUTO')]
-    #[Groups(['ride-list', 'ride-details'])]
+    #[Groups(['ride-list', 'ride-details', 'socialnetwork-profile'])]
     protected ?int $id = null;
 
     #[ORM\ManyToOne(targetEntity: 'User', inversedBy: 'socialNetworkProfiles')]
@@ -40,12 +40,12 @@ class SocialNetworkProfile
 
     #[Assert\NotBlank]
     #[ORM\Column(type: 'string', length: 255)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', 'socialnetwork-profile'])]
     protected ?string $identifier = null;
 
     #[Assert\NotBlank]
     #[ORM\Column(type: 'string', length: 255)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', 'socialnetwork-profile'])]
     protected ?string $network = null;
 
     #[ORM\Column(type: 'boolean')]
@@ -53,7 +53,7 @@ class SocialNetworkProfile
     protected bool $enabled = true;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
-    #[Groups(['ride-list'])]
+    #[Groups(['ride-list', 'socialnetwork-profile'])]
     private ?\DateTime $createdAt = null;
 
     #[ORM\ManyToOne(targetEntity: 'App\Entity\User', inversedBy: 'socialNetworkProfiles')]
@@ -61,31 +61,33 @@ class SocialNetworkProfile
     private ?User $createdBy = null;
 
     #[ORM\Column(type: 'boolean')]
-    #[Groups(['ride-list', 'api-write'])]
+    #[Groups(['ride-list', 'api-write', 'socialnetwork-profile'])]
     protected bool $autoPublish = true;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
-    #[Groups(['ride-list'])]
+    // Abrufstatus und Feeds-Verknuepfung: nur fuer die Dienste hinter den
+    // socialnetwork-profiles-Endpunkten, nicht in Tour- und Stadtlisten (F3).
+    #[Groups(['socialnetwork-profile'])]
     protected ?\DateTime $lastFetchSuccessDateTime = null;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
-    #[Groups(['ride-list'])]
+    #[Groups(['socialnetwork-profile'])]
     protected ?\DateTime $lastFetchFailureDateTime = null;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    #[Groups(['ride-list'])]
+    #[Groups(['socialnetwork-profile'])]
     protected ?string $lastFetchFailureError = null;
 
     #[ORM\Column(type: 'boolean')]
-    #[Groups(['ride-list', 'api-write'])]
+    #[Groups(['ride-list', 'api-write', 'socialnetwork-profile'])]
     protected $autoFetch = true;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    #[Groups(['ride-list'])]
+    #[Groups(['socialnetwork-profile'])]
     protected $additionalData;
 
     #[ORM\Column(type: 'integer', nullable: true)]
-    #[Groups(['ride-list'])]
+    #[Groups(['socialnetwork-profile'])]
     protected ?int $feedsProfileId = null;
 
     public function getId(): ?int
@@ -118,7 +120,7 @@ class SocialNetworkProfile
     }
 
     #[SerializedName('city_id')]
-    #[Groups(['ride-list', 'ride-details'])]
+    #[Groups(['ride-list', 'ride-details', 'socialnetwork-profile'])]
     public function getCityId(): ?int
     {
         return $this->city?->getId();
@@ -188,6 +190,7 @@ class SocialNetworkProfile
      * http und https, und nur mit einem Rechnernamen dahinter. Alles andere
      * ergibt null, und die Vorlagen zeigen dann Text statt eines Verweises.
      */
+    #[Groups(['socialnetwork-profile'])]
     public function getSafeUrl(): ?string
     {
         if (null === $this->identifier) {

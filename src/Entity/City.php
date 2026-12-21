@@ -35,6 +35,13 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
 #[ORM\Index(fields: ['coordinates'], name: 'city_coordinates_gist', flags: ['spatial'])]
 class City implements BoardInterface, PhotoInterface, RouteableInterface, AuditableInterface, SocialNetworkProfileAble, PostableInterface, CoordinateInterface
 {
+    /**
+     * Gruppen fuer GET /api/{citySlug} und das MCP-Tool get_city: die Felder
+     * der Stadtliste plus Profil, Farbe und Texte. Ausdruecklich benannt, weil
+     * die Stadt ohne Gruppen ihre naechste Tour samt Tracks mitlieferte (F3).
+     */
+    public const array DETAIL_GROUPS = ['ride-list', 'city-details'];
+
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
     #[ORM\GeneratedValue(strategy: 'AUTO')]
@@ -134,8 +141,9 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[Ignore]
     protected Collection $cycles;
 
+    // Ausgegeben wird nur getVisibleSocialNetworkProfiles() (F3, 21.12.2026).
     #[ORM\OneToMany(targetEntity: 'SocialNetworkProfile', mappedBy: 'city', cascade: ['persist', 'remove'])]
-    #[Groups(['ride-details'])]
+    #[Ignore]
     protected Collection $socialNetworkProfiles;
 
     #[DataQuery\Sortable]
@@ -279,6 +287,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
      * @deprecated
      */
     #[SerializedName('slug')]
+    #[Groups(['city-details'])]
     public function getMainSlugString(): string
     {
         return $this->getMainSlug()->getSlug();
@@ -478,6 +487,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
         return $this;
     }
 
+    #[Groups(['city-details'])]
     public function getPunchLine(): ?string
     {
         return $this->punchLine;
@@ -490,6 +500,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
         return $this;
     }
 
+    #[Groups(['city-details'])]
     public function getLongDescription(): ?string
     {
         return $this->longDescription;
@@ -504,8 +515,11 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     }
 
     /**
+     * Nie serialisieren: haengt eine ganze Tour samt Relationen an die Stadt.
+     *
      * @deprecated
      */
+    #[Ignore]
     public function getCurrentRide(): ?Ride
     {
         $currentRide = null;
@@ -658,6 +672,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
         return $this;
     }
 
+    #[Groups(['city-details'])]
     public function getPostNumber(): int
     {
         return $this->postNumber;
@@ -684,6 +699,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
         return $this;
     }
 
+    #[Groups(['city-details'])]
     public function getThreadNumber(): int
     {
         return $this->threadNumber;
@@ -835,6 +851,20 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
         return $this->socialNetworkProfiles;
     }
 
+    /**
+     * Was die API unter `social_network_profiles` ausgibt: nur aktive Profile.
+     *
+     * @return list<SocialNetworkProfile>
+     */
+    #[SerializedName('social_network_profiles')]
+    #[Groups(['ride-details', 'city-details'])]
+    public function getVisibleSocialNetworkProfiles(): array
+    {
+        return $this->socialNetworkProfiles
+            ->filter(fn (SocialNetworkProfile $profile): bool => $profile->isEnabled())
+            ->getValues();
+    }
+
     public function removeSocialNetworkProfile(SocialNetworkProfile $socialNetworkProfile): City
     {
         $this->socialNetworkProfiles->removeElement($socialNetworkProfile);
@@ -867,6 +897,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     }
 
     #[SerializedName('color')]
+    #[Groups(['city-details'])]
     public function getColor(): array
     {
         return [

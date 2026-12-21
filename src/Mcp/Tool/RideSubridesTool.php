@@ -51,6 +51,6 @@ final class RideSubridesTool implements McpToolInterface
         $ride = $this->resolver->ride((string) ($arguments['citySlug'] ?? ''), (string) ($arguments['rideIdentifier'] ?? ''));
         $subrides = $this->subrideRepository->getSubridesForRide($ride);
 
-        return $this->serializer->serialize($subrides, 'json', []);
+        return $this->serializer->serialize($subrides, 'json', ['groups' => ['subride-list']]);
     }
 }

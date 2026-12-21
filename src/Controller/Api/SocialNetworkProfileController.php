@@ -49,7 +49,7 @@ class SocialNetworkProfileController extends BaseController
         $repository = $this->managerRegistry->getRepository(SocialNetworkProfile::class);
         $paginatedResult = $repository->findPaginatedByProperties($page, $size, $networkIdentifier, $autoFetch, $city, $entityClassNames);
 
-        return $this->createPaginatedResponse($paginatedResult);
+        return $this->createPaginatedResponse($paginatedResult, ['groups' => ['socialnetwork-profile']]);
     }
 
     /**
@@ -64,7 +64,7 @@ class SocialNetworkProfileController extends BaseController
     {
         $profileList = $this->managerRegistry->getRepository(SocialNetworkProfile::class)->findByCity($city);
 
-        return $this->createStandardResponse($profileList);
+        return $this->createStandardResponse($profileList, ['groups' => ['socialnetwork-profile']]);
     }
 
     /**
@@ -96,7 +96,7 @@ class SocialNetworkProfileController extends BaseController
 
         $this->managerRegistry->getManager()->flush();
 
-        return $this->createStandardResponse($socialNetworkProfile);
+        return $this->createStandardResponse($socialNetworkProfile, ['groups' => ['socialnetwork-profile']]);
     }
 
     /**
@@ -178,6 +178,7 @@ class SocialNetworkProfileController extends BaseController
         // fully successful create (feeds_profile_id is null when sync failed).
         return $this->createStandardResponse(
             $newSocialNetworkProfile,
+            ['groups' => ['socialnetwork-profile']],
             headerList: ['X-Feeds-Sync' => $feedsSynced ? 'ok' : 'failed'],
         );
     }

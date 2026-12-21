@@ -3,6 +3,8 @@
 namespace App\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\Ignore;
 
 #[ORM\Table(name: 'city_activity')]
 #[ORM\Entity(repositoryClass: 'App\Repository\CityActivityRepository')]
@@ -12,40 +14,52 @@ class CityActivity
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
     #[ORM\GeneratedValue(strategy: 'AUTO')]
+    #[Groups(['city-activity'])]
     private ?int $id = null;
 
     #[ORM\ManyToOne(targetEntity: City::class)]
     #[ORM\JoinColumn(name: 'city_id', referencedColumnName: 'id', nullable: false)]
+    #[Ignore]
     private City $city;
 
     #[ORM\Column(type: 'float')]
+    #[Groups(['city-activity'])]
     private float $score;
 
     #[ORM\Column(type: 'float')]
+    #[Groups(['city-activity'])]
     private float $participationScore;
 
     #[ORM\Column(type: 'integer')]
+    #[Groups(['city-activity'])]
     private int $participationRawCount;
 
     #[ORM\Column(type: 'float')]
+    #[Groups(['city-activity'])]
     private float $photoScore;
 
     #[ORM\Column(type: 'integer')]
+    #[Groups(['city-activity'])]
     private int $photoRawCount;
 
     #[ORM\Column(type: 'float')]
+    #[Groups(['city-activity'])]
     private float $trackScore;
 
     #[ORM\Column(type: 'integer')]
+    #[Groups(['city-activity'])]
     private int $trackRawCount;
 
     #[ORM\Column(type: 'float')]
+    #[Groups(['city-activity'])]
     private float $socialFeedScore;
 
     #[ORM\Column(type: 'integer')]
+    #[Groups(['city-activity'])]
     private int $socialFeedRawCount;
 
     #[ORM\Column(type: 'datetime_immutable')]
+    #[Groups(['city-activity'])]
     private \DateTimeImmutable $createdAt;
 
     public function __construct()

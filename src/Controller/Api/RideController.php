@@ -55,7 +55,7 @@ class RideController extends BaseController
             return new JsonResponse([], JsonResponse::HTTP_OK, []);
         }
 
-        return $this->createStandardResponse($ride);
+        return $this->createStandardResponse($ride, ['groups' => ['ride-details']]);
     }
 
     /**

@@ -28,7 +28,7 @@ class LocationController extends BaseController
     {
         $locationList = $this->managerRegistry->getRepository(Location::class)->findLocationsByCity($city);
 
-        return $this->createStandardResponse($locationList);
+        return $this->createStandardResponse($locationList, ['groups' => ['location']]);
     }
 
     /**
@@ -42,7 +42,7 @@ class LocationController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function showLocationAction(#[MapEntity(mapping: ['slug' => 'slug'])] Location $location): JsonResponse
     {
-        return $this->createStandardResponse($location);
+        return $this->createStandardResponse($location, ['groups' => ['location']]);
     }
 
     /**
@@ -92,7 +92,7 @@ class LocationController extends BaseController
         $manager->persist($location);
         $manager->flush();
 
-        return $this->createStandardResponse($location);
+        return $this->createStandardResponse($location, ['groups' => ['location']]);
     }
 
     /**
@@ -142,7 +142,7 @@ class LocationController extends BaseController
 
         $this->managerRegistry->getManager()->flush();
 
-        return $this->createStandardResponse($location);
+        return $this->createStandardResponse($location, ['groups' => ['location']]);
     }
 
     /**
