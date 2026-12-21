@@ -21,6 +21,7 @@ use Webauthn\TrustPath\EmptyTrustPath;
 final class SessionRevocationTest extends AbstractControllerTestCase
 {
     private const string EMAIL = 'cyclist@criticalmass.in';
+    private const string NEW_EMAIL = 'cyclist-neu@criticalmass.in';
 
     private KernelBrowser $client;
 
@@ -38,7 +39,9 @@ final class SessionRevocationTest extends AbstractControllerTestCase
     {
         $em = self::getContainer()->get('doctrine')->getManager();
         $em->clear();
-        $user = $em->getRepository(User::class)->findOneBy(['email' => self::EMAIL]);
+        $user = $em->getRepository(User::class)->findOneBy(['email' => self::EMAIL])
+            ?? $em->getRepository(User::class)->findOneBy(['email' => self::NEW_EMAIL]);
+        $user->setEmail(self::EMAIL)->setStravaId(null);
 
         foreach ($em->getRepository(WebauthnCredential::class)->findBy(['userHandle' => $user->getWebauthnUserHandle()]) as $credential) {
             $em->remove($credential);
@@ -89,6 +92,116 @@ final class SessionRevocationTest extends AbstractControllerTestCase
         self::assertFalse($this->signedInWith($otherCookie));
     }
 
+    /**
+     * Bestaetigt wird auf einem Geraet, das nur ueber Remember-me angemeldet ist
+     * (die Mail kommt oft spaeter). Danach gelten fremde Cookies und Sitzungen nicht
+     * mehr, das eigene Geraet bekommt ein neues Cookie.
+     */
+    public function testConfirmingAnEmailChangeEndsOtherDevicesAndWorksWithRememberMe(): void
+    {
+        $otherCookie = $this->rememberMeCookie();
+        $otherSession = $this->sessionCookie();
+        $ownCookie = $this->rememberMeCookie();
+
+        // Beantragt mit frischer Anmeldung.
+        $this->consumeLoginLink($this->client, $this->link());
+        $crawler = $this->client->request('GET', '/profile/email');
+        self::assertResponseIsSuccessful();
+        $this->client->submit($crawler->selectButton('Speichern')->form(['user_email[email]' => self::NEW_EMAIL]));
+        self::assertResponseRedirects('/profile/');
+        $message = self::getMailerMessage();
+        self::assertInstanceOf(\Symfony\Component\Mime\Email::class, $message);
+        self::assertSame(1, preg_match('#https?://[^/"]+(/profile/email/confirm/[0-9a-f]{64})#', (string) $message->getHtmlBody(), $match));
+
+        // Bestaetigt auf dem Geraet, das nur sein Remember-me-Cookie hat.
+        $this->useOnly($ownCookie);
+        $crawler = $this->client->request('GET', $match[1]);
+        self::assertResponseIsSuccessful('Bestaetigen geht auch mit Remember-me.');
+        $this->client->submit($crawler->selectButton('Bestätigen')->form());
+        self::assertResponseRedirects('/profile/');
+
+        self::assertFalse($this->signedInWith($otherCookie));
+        self::assertFalse($this->signedInWith($otherSession));
+
+        $renewed = $this->client->getCookieJar()->get('REMEMBERME');
+        self::assertNotNull($renewed);
+        self::assertNotSame($ownCookie->getValue(), $renewed->getValue());
+        self::assertTrue($this->signedInWith($renewed), 'Das eigene Geraet bleibt angemeldet.');
+    }
+
+    public function testDisconnectingStravaEndsOtherDevices(): void
+    {
+        $em = self::getContainer()->get('doctrine')->getManager();
+        $em->getRepository(User::class)->findOneBy(['email' => self::EMAIL])->setStravaId('4711');
+        $em->flush();
+        $em->clear();
+
+        $otherCookie = $this->rememberMeCookie();
+        $otherSession = $this->sessionCookie();
+
+        $this->consumeLoginLink($this->client, $this->link(true));
+        $crawler = $this->client->request('GET', '/profile/');
+        $this->client->submit($crawler->selectButton('Verbindung zu Strava trennen')->form());
+        self::assertResponseRedirects('/profile/');
+
+        $em->clear();
+        self::assertNull($em->getRepository(User::class)->findOneBy(['email' => self::EMAIL])->getStravaId());
+        self::assertFalse($this->signedInWith($otherCookie));
+        self::assertFalse($this->signedInWith($otherSession));
+        $this->client->request('GET', '/profile/');
+        self::assertResponseIsSuccessful('Wer trennt, bleibt angemeldet.');
+    }
+
+    /**
+     * Ansehen, Widerrufen und Loeschen nehmen nur Zugang weg und bleiben mit
+     * Remember-me moeglich. Anlegen fuehrt ueber /login und zurueck.
+     */
+    public function testRememberedDeviceSeesListsButCreatesOnlyAfterAFreshLogin(): void
+    {
+        $this->createPasskey();
+        $cookie = $this->rememberMeCookie();
+        $this->useOnly($cookie);
+
+        $crawler = $this->client->request('GET', '/profile/passkeys');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('[data-action="passkey#register"]');
+        self::assertCount(1, $crawler->filter('form[action*="/delete"]'));
+        $reauth = $crawler->filter('a[href="/profile/reauthenticate/passkeys"]');
+        self::assertCount(1, $reauth);
+
+        $this->client->request('GET', '/profile/api-tokens');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('form[name="api_token"]');
+        self::assertSelectorExists('a[href="/profile/reauthenticate/api-tokens"]');
+
+        // Der Weg zur frischen Anmeldung endet wieder auf der Passkey-Seite.
+        $this->client->request('GET', '/profile/reauthenticate/passkeys');
+        self::assertResponseRedirects('/login');
+        $this->consumeLoginLink($this->client, $this->link());
+        self::assertResponseRedirects('/profile/reauthenticate/passkeys');
+        $this->client->followRedirect();
+        self::assertResponseRedirects('/profile/passkeys');
+        $this->client->followRedirect();
+        self::assertSelectorExists('[data-action="passkey#register"]');
+
+        $this->client->request('GET', '/profile/api-tokens');
+        self::assertSelectorExists('form[name="api_token"]');
+    }
+
+    public function testReauthenticateOnlyLeadsToKnownPages(): void
+    {
+        $this->consumeLoginLink($this->client, $this->link());
+
+        $this->client->request('GET', '/profile/reauthenticate/profile');
+        self::assertResponseRedirects('/profile/');
+
+        // Nur feste Ziele: Alles andere endet (nach der Schraegstrich-Umleitung) im 404.
+        $this->client->followRedirects();
+        $this->client->request('GET', '/profile/reauthenticate/https:%2F%2Fexample.org');
+        self::assertResponseStatusCodeSame(404);
+        self::assertSame('localhost', $this->client->getRequest()->getHost());
+    }
+
     public function testOldCookiesStayValidUntilTheStampIsRenewedForTheFirstTime(): void
     {
         $user = User::forEmail('stempel@example.org');
@@ -110,10 +223,10 @@ final class SessionRevocationTest extends AbstractControllerTestCase
     public static function sensitivePages(): iterable
     {
         yield 'Mailadresse aendern' => ['GET', '/profile/email'];
-        yield 'Passkeys' => ['GET', '/profile/passkeys'];
         yield 'Passkey anlegen' => ['POST', '/passkey/register/options'];
-        yield 'API-Tokens' => ['GET', '/profile/api-tokens'];
+        yield 'API-Token anlegen' => ['POST', '/profile/api-tokens'];
         yield 'OAuth trennen' => ['POST', '/profile/connection/strava/disconnect'];
+        yield 'Weg zur frischen Anmeldung' => ['GET', '/profile/reauthenticate/passkeys'];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('sensitivePages')]

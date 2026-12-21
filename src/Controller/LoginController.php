@@ -140,6 +140,14 @@ class LoginController extends AbstractController
             return $this->redirectToRoute('login');
         }
 
+        // Ein abgelaufener Link fuehrt gar nicht erst auf die Bestaetigungsseite. Die
+        // Signatur prueft weiter nur die Firewall beim Absenden.
+        if (!ctype_digit($fields['expires']) || (int) $fields['expires'] < time()) {
+            $this->addFlash('danger', 'Dieser Anmeldelink ist abgelaufen. Fordere bitte einen neuen an.');
+
+            return $this->redirectToRoute('login');
+        }
+
         $response = $this->render('security/login_link_confirm.html.twig', [
             'fields' => $fields,
             'email' => $fields['user'],

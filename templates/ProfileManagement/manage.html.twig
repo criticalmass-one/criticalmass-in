@@ -74,12 +74,19 @@
 
                             {% if canDisconnect %}
                                 {% for service, name in oauthServices %}
-                                    <form method="post" action="{{ path('criticalmass_user_oauth_disconnect', {service: service}) }}">
-                                        <input type="hidden" name="_token" value="{{ csrf_token('oauth_disconnect_' ~ service) }}">
-                                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                                    {% if is_granted('IS_AUTHENTICATED_FULLY') %}
+                                        <form method="post" action="{{ path('criticalmass_user_oauth_disconnect', {service: service}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('oauth_disconnect_' ~ service) }}">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                                <i class="far fa-unlink me-1"></i>Verbindung zu {{ name }} trennen
+                                            </button>
+                                        </form>
+                                    {% else %}
+                                        {# Trennen verlangt eine frische Anmeldung, der Weg fuehrt ueber /login und zurueck. #}
+                                        <a class="btn btn-outline-danger btn-sm" href="{{ path('criticalmass_user_reauthenticate', {target: 'profile'}) }}">
                                             <i class="far fa-unlink me-1"></i>Verbindung zu {{ name }} trennen
-                                        </button>
-                                    </form>
+                                        </a>
+                                    {% endif %}
                                 {% endfor %}
                             {% endif %}
                         </div>

@@ -24,10 +24,11 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class PasskeyController extends AbstractController
 {
     /**
-     * Von hier aus wird ein Passkey angelegt (dauerhafter Zugang). Wie
-     * /passkey/register (security.yaml) nur mit frischer Anmeldung.
+     * Ansehen, umbenennen und loeschen auch mit Remember-me. Anlegen (dauerhafter
+     * Zugang) nur mit frischer Anmeldung: Das verlangt /passkey/register
+     * (security.yaml); ohne sie fuehrt der Knopf ueber /login (ReauthenticateController).
      */
-    #[IsGranted('IS_AUTHENTICATED_FULLY')]
+    #[IsGranted('ROLE_USER')]
     #[Route(
         '/profile/passkeys',
         name: 'criticalmass_user_profile_passkey_list',

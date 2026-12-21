@@ -205,15 +205,23 @@ Symfony vergleicht ihn beim Auffrischen der Sitzung, und er steckt über
 `User::getRememberMeFingerprint()` in der Signatur der Remember-me-Cookies. `OtherDevicesSignOut`
 erneuert ihn (Mailwechsel, Passkey gelöscht, OAuth getrennt, Knopf „Auf allen anderen Geräten
 abmelden“) — danach enden alle anderen Sitzungen und Cookies, das eigene Cookie wird neu ausgestellt.
-Mailwechsel, Passkeys, API-Tokens und OAuth-Trennen verlangen `IS_AUTHENTICATED_FULLY`
-(ein Remember-me-Cookie allein reicht nicht).
+Alles, was einen dauerhaften Zugang schafft oder die Anmeldewege ändert, verlangt
+`IS_AUTHENTICATED_FULLY` (ein Remember-me-Cookie allein reicht nicht): neue Mailadresse beantragen,
+Passkey anlegen (`/passkey/register`), API-Token beantragen (POST auf `/profile/api-tokens`),
+OAuth trennen. Ansehen, Passkey löschen/umbenennen, Token widerrufen und den Mailwechsel
+**bestätigen** gehen mit Remember-me. Statt des Formulars zeigen die Seiten dann einen Link auf
+`/profile/reauthenticate/{passkeys|api-tokens|profile}` (GET, führt über `/login` und zurück; ein
+POST hinterließe kein Sprungziel).
 
 **Anmeldelink:** Der Link aus der Mail öffnet nur eine Bestätigungsseite (GET, `LoginController::check()`);
 angemeldet wird erst per POST mit CSRF-Token `login_link` (`login_link.check_post_only`,
-`LoginLinkCsrfSubscriber`). Er gilt 10 Minuten und **genau einmal** (`max_uses: 1`, Pool `cache.login_link`).
+`LoginLinkCsrfSubscriber`). Er gilt 10 Minuten und **genau einmal** (`max_uses: 1`, Pool `cache.login_link` in
+`config/services.yaml`, Verzeichnis `var/login_link/<env>` — bewusst nicht unter `var/cache`, das jeder Deploy
+austauscht). Ein abgelaufener Link führt gleich zurück auf `/login`.
 Zwei Links derselben Sekunde für dasselbe Konto sind identisch und werden zusammen verbraucht — Tests
 leeren deshalb `cache.login_link` im `setUp()`. **Abmelden** nur per POST mit CSRF-Token (`logout`,
-Menüeintrag als Formular). **OAuth** prüft den `state` (`csrf: true` in `hwi_oauth.yaml`).
+Menüeintrag als Formular). **OAuth** prüft den `state` (`csrf: true` in `hwi_oauth.yaml`), ebenso der abgeschaltete
+Strava-Track-Import (`StravaOAuthState`).
 
 Angemeldet wird über **Magic Link** (`login_link`, Konten entstehen erst beim Einlösen im
 `AccountCreatingLoginLinkHandler`, einen `/register`-Endpunkt gibt es nicht), über **OAuth** (Facebook/Strava, HWIOAuthBundle) oder über einen

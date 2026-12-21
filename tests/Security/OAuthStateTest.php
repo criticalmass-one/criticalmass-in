@@ -61,6 +61,7 @@ final class OAuthStateTest extends AbstractControllerTestCase
         $victim = $this->client();
         $victim->request('GET', '/login/check-strava', ['code' => 'code-des-angreifers', 'state' => $state]);
 
+        self::assertResponseRedirects();
         self::assertFalse($this->isSignedIn($victim));
         self::assertSame([], $this->requestedUrls);
         self::assertSame(0, $this->accounts());
@@ -76,10 +77,12 @@ final class OAuthStateTest extends AbstractControllerTestCase
         self::assertTrue($this->isSignedIn($client));
         self::assertSame(1, $this->accounts());
 
-        // Der state gilt nur einmal.
-        $client->getCookieJar()->expire('MOCKSESSID');
+        self::assertSame(1, $this->tokenExchanges());
+
+        // Der state gilt nur einmal, auch in derselben Sitzung.
         $client->request('GET', '/login/check-strava', ['code' => 'eigener-code', 'state' => $state]);
-        self::assertFalse($this->isSignedIn($client));
+        self::assertResponseRedirects();
+        self::assertSame(1, $this->tokenExchanges(), 'Ein zweites Mal wird der Code nicht eingetauscht.');
     }
 
     public function testFacebookLoginSendsState(): void
@@ -141,6 +144,11 @@ final class OAuthStateTest extends AbstractControllerTestCase
         self::assertIsString($query['state'] ?? null, 'Der Anbieter muss einen state bekommen.');
 
         return $query['state'];
+    }
+
+    private function tokenExchanges(): int
+    {
+        return count(array_filter($this->requestedUrls, static fn (string $url): bool => str_contains($url, '/oauth/token')));
     }
 
     private function isSignedIn(KernelBrowser $client): bool

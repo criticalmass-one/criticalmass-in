@@ -18,12 +18,13 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Die Adresse ist der Zugang zum Konto (Anmeldelink). Aendern nur mit frischer
- * Anmeldung, ein Remember-me-Cookie allein genuegt nicht.
+ * Die Adresse ist der Zugang zum Konto (Anmeldelink). Eine neue beantragen nur mit
+ * frischer Anmeldung, ein Remember-me-Cookie allein genuegt nicht.
  */
-#[IsGranted('IS_AUTHENTICATED_FULLY')]
+#[IsGranted('ROLE_USER')]
 class EmailChangeController extends AbstractController
 {
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[Route('/profile/email', name: 'criticalmass_user_usermanagement_editemail', methods: ['GET', 'POST'], priority: 180)]
     public function editAction(
         Request $request,
@@ -60,6 +61,12 @@ class EmailChangeController extends AbstractController
         ]);
     }
 
+    /**
+     * Bestaetigen geht auch mit Remember-me: Die Sicherheit steckt im Token aus der
+     * Mail an die neue Adresse, beantragt wurde mit frischer Anmeldung. Verlangte
+     * man hier eine, landete ein Konto ohne Adresse beim Anmeldelink an die neue
+     * Adresse in einem neuen, leeren Konto, und der Link passte nicht mehr.
+     */
     #[Route('/profile/email/confirm/{token}', name: 'criticalmass_user_usermanagement_confirmemail', requirements: ['token' => '[0-9a-f]{64}'], methods: ['GET', 'POST'], priority: 180)]
     public function confirmAction(
         Request $request,

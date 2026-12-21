@@ -6,6 +6,7 @@ use Flagception\Bundle\FlagceptionBundle\Attribute\Feature;
 use App\Controller\AbstractController;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Strava\Importer\TrackImporterInterface;
+use App\Criticalmass\Strava\OAuth\StravaOAuthState;
 use App\Criticalmass\Strava\Token\StravaTokenStorage;
 use App\Criticalmass\Util\DateTimeUtil;
 use App\Entity\Ride;
@@ -38,8 +39,8 @@ class StravaController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
-    #[Route('/{citySlug}/{rideIdentifier}/stravaauth', name: 'caldera_criticalmass_strava_auth', priority: 130)]
-    public function authAction(Request $request, Ride $ride, ObjectRouterInterface $objectRouter): Response
+    #[Route('/{citySlug}/{rideIdentifier}/stravaauth', name: 'caldera_criticalmass_strava_auth', methods: ['GET'], priority: 130)]
+    public function authAction(Request $request, Ride $ride, ObjectRouterInterface $objectRouter, StravaOAuthState $oauthState): Response
     {
         $redirect = $request->getUriForPath($objectRouter->generate($ride, 'caldera_criticalmass_strava_token'));
 
@@ -49,7 +50,7 @@ class StravaController extends AbstractController
             $redirect,
             'auto',
             'activity:read_all',
-            null
+            $oauthState->issue($request->getSession())
         );
 
         return $this->render('Strava/auth.html.twig', [
@@ -59,9 +60,14 @@ class StravaController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
-    #[Route('/{citySlug}/{rideIdentifier}/stravatoken', name: 'caldera_criticalmass_strava_token', priority: 130)]
-    public function tokenAction(Request $request, Ride $ride, ObjectRouterInterface $objectRouter, SessionInterface $session): Response
+    #[Route('/{citySlug}/{rideIdentifier}/stravatoken', name: 'caldera_criticalmass_strava_token', methods: ['GET'], priority: 130)]
+    public function tokenAction(Request $request, Ride $ride, ObjectRouterInterface $objectRouter, SessionInterface $session, StravaOAuthState $oauthState): Response
     {
+        // Nur der Code, den diese Sitzung selbst bei Strava angefordert hat (state).
+        if (!$oauthState->consume($session, $request->query->get('state'))) {
+            return $this->redirect($objectRouter->generate($ride, 'caldera_criticalmass_strava_auth'));
+        }
+
         $api = $this->createApi();
 
         $code = $request->query->get('code');

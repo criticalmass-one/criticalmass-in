@@ -99,9 +99,32 @@ final class AccountCreationTest extends AbstractControllerTestCase
         $handler = self::getContainer()->get('security.authenticator.login_link_handler.main');
         $link = $handler->createLoginLink(User::forEmail($this->email), null, -60)->getUrl();
 
-        $this->consumeLoginLink($this->client, $link);
+        // Gar nicht erst die Bestaetigungsseite, sondern zurueck zur Anmeldung.
+        $this->client->request('GET', $link);
+        self::assertResponseRedirects('/login');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.alert-danger', 'abgelaufen');
 
         self::assertCount(0, $this->accounts($this->email));
+    }
+
+    public function testAnExpiredLinkIsRejectedEvenWhenPostedDirectly(): void
+    {
+        $handler = self::getContainer()->get('security.authenticator.login_link_handler.main');
+        $valid = $handler->createLoginLink(User::forEmail($this->email))->getUrl();
+        $expired = $handler->createLoginLink(User::forEmail($this->email), null, -60)->getUrl();
+
+        // Das Formular einer gueltigen Seite, abgeschickt mit den Feldern des abgelaufenen Links.
+        $form = $this->client->request('GET', $valid)->selectButton('Anmelden')->form();
+        parse_str((string) parse_url($expired, \PHP_URL_QUERY), $fields);
+        foreach ($fields as $name => $value) {
+            $form[$name] = $value;
+        }
+        $this->client->submit($form);
+
+        self::assertCount(0, $this->accounts($this->email));
+        $this->client->request('GET', '/profile/');
+        self::assertFalse($this->client->getResponse()->isSuccessful());
     }
 
     public function testSigningInEnablesAnExistingAccount(): void

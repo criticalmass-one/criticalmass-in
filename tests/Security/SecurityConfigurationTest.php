@@ -97,7 +97,14 @@ final class SecurityConfigurationTest extends TestCase
         self::assertTrue($main['login_link']['check_post_only']);
         self::assertSame(600, $main['login_link']['lifetime']);
         self::assertSame('cache.login_link', $main['login_link']['used_link_cache']);
-        self::assertSame('cache.adapter.filesystem', $this->yaml('config/packages/framework.yaml')['framework']['cache']['pools']['cache.login_link']['adapter']);
+
+        // Verbrauchte Links ueberstehen einen Deploy: nicht unter var/cache, das
+        // cache:clear austauscht, und kein Pool von framework.cache.
+        self::assertArrayNotHasKey('cache.login_link', $this->yaml('config/packages/framework.yaml')['framework']['cache']['pools']);
+        $pool = $this->yaml('config/services.yaml')['services']['cache.login_link'];
+        self::assertSame('Symfony\\Component\\Cache\\Adapter\\FilesystemAdapter', $pool['class']);
+        self::assertSame('%kernel.project_dir%/var/login_link/%kernel.environment%', $pool['arguments']['$directory']);
+        self::assertSame(600, $pool['arguments']['$defaultLifetime']);
     }
 
     public function testLogoutNeedsACsrfToken(): void
