@@ -81,7 +81,8 @@ class TrackEventSubscriber implements EventSubscriberInterface
     {
         $track = $trackTimeEvent->getTrack();
 
-        $this->updateTrackProperties($track);
+        // Einmal lesen; vorher las getStartDateTime() und getEndDateTime() die Datei je einmal.
+        $this->updateTrackPropertiesFromPoints($track, $this->gpxService->getPointsInRange($track));
 
         $this->registry->getManager()->flush();
     }
@@ -221,20 +222,6 @@ class TrackEventSubscriber implements EventSubscriberInterface
 
         if (false !== $last && $last->time) {
             $track->setEndDateTime(\DateTime::createFromInterface($last->time));
-        }
-    }
-
-    protected function updateTrackProperties(Track $track): void
-    {
-        $startDateTime = $this->gpxService->getStartDateTime($track);
-        $endDateTime = $this->gpxService->getEndDateTime($track);
-
-        if ($startDateTime) {
-            $track->setStartDateTime($startDateTime);
-        }
-
-        if ($endDateTime) {
-            $track->setEndDateTime($endDateTime);
         }
     }
 

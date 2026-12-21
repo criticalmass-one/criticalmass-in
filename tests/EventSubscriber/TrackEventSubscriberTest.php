@@ -109,8 +109,10 @@ final class TrackEventSubscriberTest extends TestCase
         $start = new \DateTime('2024-05-31 19:00:00');
         $end = new \DateTime('2024-05-31 21:00:00');
 
-        $this->gpxService->method('getStartDateTime')->with($track)->willReturn($start);
-        $this->gpxService->method('getEndDateTime')->with($track)->willReturn($end);
+        // Die Datei wird einmal gelesen, nicht je Start und Ende.
+        $this->gpxService->expects(self::once())->method('getPointsInRange')->with($track)->willReturn([self::point('2024-05-31 19:00:00'), self::point('2024-05-31 20:00:00'), self::point('2024-05-31 21:00:00')]);
+        $this->gpxService->expects(self::never())->method('getStartDateTime');
+        $this->gpxService->expects(self::never())->method('getEndDateTime');
         $this->manager->expects(self::once())->method('flush');
 
         $this->subscriber->onTrackTime(new TrackTimeEvent($track));
@@ -126,8 +128,7 @@ final class TrackEventSubscriberTest extends TestCase
         $track = (new Track())->setRide($this->ride);
         $track->setStartDateTime($start);
 
-        $this->gpxService->method('getStartDateTime')->willReturn(null);
-        $this->gpxService->method('getEndDateTime')->willReturn(null);
+        $this->gpxService->method('getPointsInRange')->willReturn([]);
 
         $this->subscriber->onTrackTime(new TrackTimeEvent($track));
 
