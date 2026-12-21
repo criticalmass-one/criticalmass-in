@@ -6,6 +6,7 @@ use App\Criticalmass\Image\PhotoManipulator\PhotoManipulatorInterface;
 use App\Entity\Photo;
 use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
@@ -19,11 +20,15 @@ class PhotoCensorSecurityTest extends AbstractControllerTestCase
     /** @var list<int> Zahl der Bereiche je censor()-Aufruf */
     public static array $censorCalls = [];
 
+    /** @var list<int> Winkel je rotate()-Aufruf */
+    public static array $rotateCalls = [];
+
     private function client(): KernelBrowser
     {
         $client = static::createClient();
         $client->disableReboot();
         self::$censorCalls = [];
+        self::$rotateCalls = [];
 
         // Ohne Imagick und ohne echte Dateien: Der Test prueft nur, was den Manipulator erreicht.
         static::getContainer()->set(PhotoManipulatorInterface::class, new class implements PhotoManipulatorInterface {
@@ -39,6 +44,8 @@ class PhotoCensorSecurityTest extends AbstractControllerTestCase
 
             public function rotate(int $angle): PhotoManipulatorInterface
             {
+                PhotoCensorSecurityTest::$rotateCalls[] = $angle;
+
                 return $this;
             }
 
@@ -56,6 +63,10 @@ class PhotoCensorSecurityTest extends AbstractControllerTestCase
         /** @var RateLimiterFactoryInterface $factory */
         $factory = static::getContainer()->get('limiter.photo_censor');
         $factory->create('user-' . $this->getUser(self::OWNER)->getId())->reset();
+
+        /** @var RateLimiterFactoryInterface $rotate */
+        $rotate = static::getContainer()->get('limiter.photo_rotate');
+        $rotate->create('user-' . $this->getUser(self::OWNER)->getId())->reset();
 
         return $client;
     }
@@ -153,6 +164,60 @@ class PhotoCensorSecurityTest extends AbstractControllerTestCase
 
         self::assertResponseStatusCodeSame(429);
         self::assertSame([], self::$censorCalls);
+        $limiter->reset();
+    }
+
+    /**
+     * Ein gueltiges Token aus der Sitzung des Clients, wie es die Fotoverwaltung ausgibt.
+     */
+    private function csrfToken(KernelBrowser $client, string $id): string
+    {
+        $container = static::getContainer();
+        $cookie = $client->getCookieJar()->get('MOCKSESSID');
+        self::assertNotNull($cookie);
+
+        $session = $container->get('session.factory')->createSession();
+        $session->setId($cookie->getValue());
+        $session->start();
+
+        $request = new Request();
+        $request->setSession($session);
+        $container->get('request_stack')->push($request);
+
+        try {
+            return $container->get('security.csrf.token_manager')->getToken($id)->getValue();
+        } finally {
+            $session->save();
+            $container->get('request_stack')->pop();
+        }
+    }
+
+    /**
+     * Drehen fuehrt denselben teuren Pfad aus wie Zensieren und war ungedrosselt.
+     */
+    public function testRotateIsRateLimited(): void
+    {
+        $client = $this->client();
+        $photo = $this->photo();
+        // Eine Seite aufrufen, damit die Sitzung (und ihr Cookie) besteht.
+        $this->token($client, $photo);
+        $token = $this->csrfToken($client, 'photo_rotate_' . $photo->getId());
+
+        $client->request('POST', sprintf('/photo/%d/rotate', $photo->getId()), ['_token' => $token, 'direction' => 'left']);
+        self::assertResponseRedirects();
+        self::assertSame([-90], self::$rotateCalls);
+
+        /** @var RateLimiterFactoryInterface $factory */
+        $factory = static::getContainer()->get('limiter.photo_rotate');
+        $limiter = $factory->create('user-' . $this->getUser(self::OWNER)->getId());
+
+        while ($limiter->consume()->isAccepted()) {
+        }
+
+        $client->request('POST', sprintf('/photo/%d/rotate', $photo->getId()), ['_token' => $token]);
+
+        self::assertResponseStatusCodeSame(429);
+        self::assertSame([-90], self::$rotateCalls);
         $limiter->reset();
     }
 }

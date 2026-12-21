@@ -203,9 +203,16 @@ class PhotoManagementController extends AbstractController
 
     #[IsGranted('edit', 'photo')]
     #[Route('/photo/{id}/rotate', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_rotate', methods: ['POST'], priority: 170)]
-    public function rotateAction(Request $request, Photo $photo, PhotoManipulatorInterface $photoManipulator): Response
-    {
+    public function rotateAction(
+        Request $request,
+        Photo $photo,
+        PhotoManipulatorInterface $photoManipulator,
+        #[Target] RateLimiterFactoryInterface $photoRotateLimiter,
+    ): Response {
         $this->denyUnlessCsrfTokenValid($request, 'photo_rotate_', $photo);
+        // Gleicher teurer Pfad wie Zensieren (ganzes Bild dekodieren, alle Fassungen
+        // neu bauen), das Token ist wiederverwendbar (F31).
+        $this->throttle($photoRotateLimiter);
         $this->saveReferer($request);
 
         // The template forms post direction=left|right; rotate right (clockwise)

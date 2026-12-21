@@ -114,6 +114,14 @@ framework:
             limit: 10
             rate: { interval: '1 minute', amount: 2 }
 
+        # Foto drehen, pro Konto (F31): dekodiert das Bild in voller Aufloesung und
+        # baut alle Fassungen neu. Grosszuegiger als Zensieren, weil man in der
+        # Fotoverwaltung oft mehrere Bilder nacheinander dreht.
+        photo_rotate:
+            policy: token_bucket
+            limit: 30
+            rate: { interval: '1 minute', amount: 10 }
+
         # Ausgehende Anfragen an Nominatim -- nicht zum Schutz vor unseren
         # Besuchern, sondern zum Schutz von OpenStreetMap vor uns.
         #
