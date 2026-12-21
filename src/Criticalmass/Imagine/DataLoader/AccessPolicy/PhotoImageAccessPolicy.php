@@ -4,20 +4,20 @@ namespace App\Criticalmass\Imagine\DataLoader\AccessPolicy;
 
 use App\Entity\Photo;
 use App\Repository\PhotoRepository;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
-use Symfony\Component\Security\Core\Exception\AuthenticationCredentialsNotFoundException;
 
 /**
  * Welche Dateien des Fotospeichers die Galerie-Filter rendern duerfen.
  *
  * - Nur der aktuelle imageName eines Fotos. Die Sicherung des unbearbeiteten
  *   Originals (backupName) ist nie darunter, ebenso keine verwaisten Dateien.
- * - Aktive, nicht geloeschte Fotos fuer jeden.
- * - Deaktivierte Fotos nur fuer die, die das Foto bearbeiten duerfen
- *   (Eigentuemer, Administratoren, PhotoVoter::canEdit): Deren Verwaltung zeigt
- *   sie als Vorschaubild, auch bevor eine Fassung im Cache liegt.
- * - Geloeschte Fotos nie. Ihre Dateien liegen ohnehin ausserhalb von public/
- *   und werden Administratoren ueber den HiddenPhotoController gezeigt.
+ * - Nur oeffentliche Fotos (Photo::isPubliclyVisible()): aktiv, nicht
+ *   geloescht, Tour ohne eingeschraenkten Fotozugriff.
+ *
+ * Auch nicht fuer Eigentuemer oder Administratoren: Liip legt jede Fassung
+ * unter public/media/cache ab, und dort liefert nginx sie ohne Rueckfrage an
+ * jeden aus. Eine Vorschau eines deaktivierten Fotos fuer seinen Eigentuemer
+ * waere damit sofort oeffentlich (F16, F27). Nicht oeffentliche Fotos zeigt
+ * PrivatePhotoImageController aus einem Verzeichnis ausserhalb von public/.
  */
 final class PhotoImageAccessPolicy implements ImageAccessPolicyInterface
 {
@@ -25,7 +25,6 @@ final class PhotoImageAccessPolicy implements ImageAccessPolicyInterface
 
     public function __construct(
         private readonly PhotoRepository $photoRepository,
-        private readonly AuthorizationCheckerInterface $authorizationChecker,
     ) {
     }
 
@@ -35,29 +34,11 @@ final class PhotoImageAccessPolicy implements ImageAccessPolicyInterface
         $photos = $this->photoRepository->findBy(['imageName' => $name], null, self::MAX_CANDIDATES);
 
         foreach ($photos as $photo) {
-            if ($photo->isDeleted()) {
-                continue;
-            }
-
-            if ($photo->isEnabled()) {
-                return true;
-            }
-
-            if ($this->mayEdit($photo)) {
+            if ($photo->isPubliclyVisible()) {
                 return true;
             }
         }
 
         return false;
-    }
-
-    private function mayEdit(Photo $photo): bool
-    {
-        try {
-            return $this->authorizationChecker->isGranted('edit', $photo);
-        } catch (AuthenticationCredentialsNotFoundException) {
-            // Ohne Firewall (Konsole, Cache-Aufwaermen) gibt es keinen Nutzer.
-            return false;
-        }
     }
 }

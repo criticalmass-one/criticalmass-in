@@ -1,0 +1,86 @@
+<?php declare(strict_types=1);
+
+namespace App\Criticalmass\Image\HiddenPhoto;
+
+use App\Entity\Photo;
+use Liip\ImagineBundle\Binary\Loader\LoaderInterface;
+use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
+use Liip\ImagineBundle\Imagine\Filter\FilterManager;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+
+/**
+ * Berechnet Galerie-Fassungen nicht oeffentlicher Fotos ausserhalb von
+ * public/ (`<hidden>/media/cache/<filter>/<name>`), damit Eigentuemer,
+ * Administratoren und — bei Touren mit eingeschraenktem Fotozugriff —
+ * angemeldete Personen sie sehen koennen, ohne dass nginx sie jedem ausliefert.
+ *
+ * Gelesen wird ueber den rohen Flysystem-Loader: Der pruefende Loader der
+ * Filter laesst nicht oeffentliche Fotos absichtlich nicht durch. Wer das Foto
+ * sehen darf, entscheidet vorher PhotoViewAccess.
+ */
+class PrivatePhotoRenderer
+{
+    public const array FILTERS = ['gallery_photo_thumb', 'gallery_photo_standard', 'gallery_photo_large'];
+
+    /** Ersatzfassungen fuer Fotos ohne Original, deren Cache die einzige Kopie ist. */
+    private const array FALLBACKS = [
+        'gallery_photo_thumb' => ['gallery_photo_standard', 'gallery_photo_large'],
+        'gallery_photo_standard' => ['gallery_photo_large', 'gallery_photo_thumb'],
+        'gallery_photo_large' => ['gallery_photo_standard', 'gallery_photo_thumb'],
+    ];
+
+    public function __construct(
+        private readonly HiddenPhotoCache $hiddenPhotoCache,
+        #[Autowire(service: 'liip_imagine.binary.loader.photo_flysystem_loader')]
+        private readonly LoaderInterface $photoLoader,
+        #[Autowire(service: 'liip_imagine.filter.manager', lazy: true)]
+        private readonly FilterManager $filterManager,
+        private readonly LoggerInterface $logger,
+    ) {
+    }
+
+    public function render(Photo $photo, string $filter): ?string
+    {
+        $name = $photo->getImageName();
+
+        if (null === $name || !in_array($filter, self::FILTERS, true)) {
+            return null;
+        }
+
+        $target = $this->hiddenPhotoCache->privateRenditionPath($filter, $name);
+
+        if (null === $target) {
+            return null;
+        }
+
+        if (is_file($target)) {
+            return $target;
+        }
+
+        try {
+            $binary = $this->photoLoader->find($name);
+            $filtered = $this->filterManager->applyFilter($binary, $filter);
+
+            $stored = $this->hiddenPhotoCache->storePrivateRendition($filter, $name, $filtered->getContent());
+
+            if (null !== $stored) {
+                return $stored;
+            }
+        } catch (NotLoadableException) {
+            // Kein Original mehr — eine andere private Fassung kann es ersetzen.
+        } catch (\Throwable $exception) {
+            $this->logger->error('Private photo rendition could not be rendered', ['photo' => $photo->getId(), 'filter' => $filter, 'exception' => $exception]);
+        }
+
+        foreach (self::FALLBACKS[$filter] as $fallback) {
+            $candidate = $this->hiddenPhotoCache->privateRenditionPath($fallback, $name);
+
+            if (null !== $candidate && is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+}

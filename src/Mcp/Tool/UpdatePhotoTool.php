@@ -2,10 +2,13 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
 use App\Mcp\Support\EntityResolver;
+use App\Entity\User;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Bundle\SecurityBundle\Security;
 
 /**
  * Write-Tool: aktualisiert die Eigenschaften eines Fotos (per ID):
@@ -16,6 +19,12 @@ final class UpdatePhotoTool implements McpToolInterface
     public function __construct(
         private readonly EntityResolver $resolver,
         private readonly ManagerRegistry $registry,
+        // Schreib-Scopes bekommen ueber MCP nur Administratoren: Was sie an
+        // fremden Fotos ausblenden, gilt als Moderationsentscheidung (F25); bei
+        // eigenen bleibt es ihre Entscheidung als Hochladende. Die
+        // Liip-Fassungen raeumt PhotoVisibilityListener nach dem Flush weg (F16).
+        private readonly PhotoVisibilityChanger $visibilityChanger,
+        private readonly Security $security,
         private readonly CriticalSerializerInterface $serializer,
     ) {
     }
@@ -67,14 +76,14 @@ final class UpdatePhotoTool implements McpToolInterface
             if (!\is_bool($data['enabled'])) {
                 throw new McpToolException('photo.enabled muss ein Boolean sein.');
             }
-            $photo->setEnabled($data['enabled']);
+            $this->visibilityChanger->setEnabled($photo, $data['enabled'], $this->actor(), true);
         }
 
         if (array_key_exists('deleted', $data)) {
             if (!\is_bool($data['deleted'])) {
                 throw new McpToolException('photo.deleted muss ein Boolean sein.');
             }
-            $photo->setDeleted($data['deleted']);
+            $this->visibilityChanger->setDeleted($photo, $data['deleted'], $this->actor(), true);
         }
 
         if (array_key_exists('latitude', $data)) {
@@ -88,5 +97,12 @@ final class UpdatePhotoTool implements McpToolInterface
         $this->registry->getManager()->flush();
 
         return $this->serializer->serialize($photo, 'json', ['groups' => ['photo-details']]);
+    }
+
+    private function actor(): ?User
+    {
+        $user = $this->security->getUser();
+
+        return $user instanceof User ? $user : null;
     }
 }

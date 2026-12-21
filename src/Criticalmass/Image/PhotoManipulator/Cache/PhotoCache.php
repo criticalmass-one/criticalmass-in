@@ -3,6 +3,7 @@
 namespace App\Criticalmass\Image\PhotoManipulator\Cache;
 
 use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
+use App\Entity\Photo;
 use Liip\ImagineBundle\Imagine\Cache\Helper\PathHelper;
 
 class PhotoCache extends AbstractPhotoCache
@@ -23,6 +24,22 @@ class PhotoCache extends AbstractPhotoCache
         }
 
         $this->clearCachedPath($path);
+
+        if ($photo instanceof Photo) {
+            // Private Fassungen (ausserhalb von public/) zeigen den Stand vor
+            // dem Drehen oder Zensieren. Blieben sie liegen, holte das naechste
+            // Wieder-Einblenden das unzensierte Bild zurueck nach
+            // public/media/cache (F17). Das Original ist eben geschrieben
+            // worden, keine von ihnen ist also die letzte Kopie.
+            $this->hiddenPhotoCache?->discardPrivateRenditions($photo);
+
+            if (!$photo->isPubliclyVisible()) {
+                // Ein nicht oeffentliches Foto bekommt keine Fassung unter
+                // public/media/cache — nginx lieferte sie jedem aus. Die
+                // private Bildroute berechnet sie bei Bedarf neu (F16).
+                return $this;
+            }
+        }
 
         // Erzwungen neu berechnen statt nur Fehlendes zu ergaenzen: Ein
         // Resolve-Aufruf, der die Datei noch vor dem Ueberschreiben gelesen

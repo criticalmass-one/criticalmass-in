@@ -64,7 +64,7 @@ class HiddenPhotoAdminViewTest extends AbstractControllerTestCase
 
         $client->request('GET', $this->photoPath($this->photo(self::DELETED_IMAGE_NAME)));
 
-        self::assertResponseStatusCodeSame(403);
+        self::assertResponseStatusCodeSame(404);
     }
 
     public function testTheAdminSeesTheDeletedPhotoWithANotice(): void

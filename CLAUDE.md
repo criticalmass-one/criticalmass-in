@@ -185,6 +185,28 @@ Everything is confirmed on **one review page** at `/upload/review` (`UnifiedRevi
 
 **Frontend note:** the uploader is **Uppy** (`assets/controllers/unified_upload_controller.js`), no Compressor plugin so image EXIF survives. The `@uppy/*` packages are declared in `package.json`, but `package-lock.json` is **frozen** — `webpack`/`@babel/core` are not declared deps and survive only via the committed lock, so any re-resolution (`npm install`/`yarn install`) breaks the tree; use `npm ci`, and regenerate the lock deliberately when adding frontend deps. Frontend assets are **not** built in CI.
 
+### Sichtbarkeit von Fotos und der Liip-Cache
+
+nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu fragen. Deshalb gilt:
+
+- **Nur öffentliche Fotos** (`Photo::isPubliclyVisible()`: aktiv, nicht gelöscht, Tour ohne
+  `restrictedPhotoAccess`) haben Fassungen unter `public/media/cache`; nur sie rendert der Liip-Loader.
+- Fotos in Templates immer über **`photo_image_url(photo, filter)`** einbinden, nie über
+  `vich_uploader_asset(photo)|imagine_filter(...)`. Für nicht öffentliche Fotos zeigt die Adresse auf
+  `/photo/{id}/image/{filter}` (prüft `PhotoViewAccess`, rendert nach `var/photos-hidden/media/cache`).
+- `PhotoVisibilityListener` verschiebt bei jedem Flush, der ein Foto ausblendet, alle Fassungen nach
+  `var/photos-hidden` und beim Einblenden zurück. **Nie löschen** — für ~1.000 Fotos ist die Fassung die
+  einzige Kopie. Aufräumen des Bestands: `criticalmass:photos:conceal-renditions [--dry-run]`.
+- `enabled`/`deleted` nur über `PhotoVisibilityChanger` ändern: Was die Moderation ausgeblendet hat
+  (`hiddenByModeration`), hebt nur die Moderation wieder auf.
+- Rendert Liip eine Fassung, während das Foto gerade ausgeblendet wird, prüft
+  `PhotoVisibilityCacheResolver` nach dem Ablegen per DBAL nach und verschiebt sie sofort.
+- **Wege ohne Doctrine sieht der Listener nicht.** `ride.restrictedphotoaccess` lässt sich nur per SQL setzen
+  (kein Formular, keine API) — danach, wie nach jedem rohen SQL an `photo.enabled`/`deleted`, immer
+  `criticalmass:photos:conceal-renditions` laufen lassen.
+- `/api/photo` und MCP `list_photos` filtern eingeschränkte Touren in der Abfrage (`PublicPhotoQuery`), nicht
+  danach — sonst stimmen `size` und das Blättern nicht.
+
 ### Ride generation from city cycles
 
 Rides are not entered by hand — they are generated from `CityCycle` recurrence patterns by

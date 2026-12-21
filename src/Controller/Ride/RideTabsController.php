@@ -22,7 +22,9 @@ class RideTabsController extends AbstractController
         PhotoRepository $photoRepository,
         Ride $ride
     ): Response {
-        $photos = $photoRepository->findPhotosByRide($ride);
+        // Wie Galerie und Einzelansicht: Fotos einer Tour mit eingeschraenktem
+        // Fotozugriff nur fuer angemeldete Personen (F27).
+        $photos = $ride->getRestrictedPhotoAccess() && !$this->getUser() ? [] : $photoRepository->findPhotosByRide($ride);
 
         return $this->render('RideTabs/GalleryTab.html.twig', [
             'ride' => $ride,

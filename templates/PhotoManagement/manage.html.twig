@@ -34,7 +34,7 @@
                 <div class="col-md-3">
                     <div class="card border-0 shadow-sm">
                         <img loading="lazy" class="card-img-top img-fluid{% if not photo.enabled %} opacity-50{% endif %}"
-                             src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}"/>
+                             src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}"/>
 
                         <div class="card-body py-2">
                             <div class="btn-group w-100">
@@ -72,7 +72,7 @@
                                                 </button>
                                             </form>
                                         </li>
-                                    {% else %}
+                                    {% elseif not photo.hiddenByModeration or is_granted('ROLE_ADMIN') %}
                                         <li>
                                             <form method="post" action="{{ object_path(photo, 'caldera_criticalmass_photo_toggle') }}">
                                                 <input type="hidden" name="_token" value="{{ csrf_token('photo_toggle_' ~ photo.id) }}">

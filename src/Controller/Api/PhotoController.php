@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiScope;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
@@ -11,7 +12,9 @@ use App\Entity\Ride;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Routing\Attribute\Route;
 
 class PhotoController extends BaseController
@@ -27,7 +30,9 @@ class PhotoController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function listRidePhotosAction(Ride $ride): JsonResponse
     {
-        $photoList = $this->managerRegistry->getRepository(Photo::class)->findPhotosByRide($ride);
+        // Die API ist oeffentlich lesbar: Fotos einer Tour mit eingeschraenktem
+        // Fotozugriff gibt sie nicht heraus (F27).
+        $photoList = $ride->getRestrictedPhotoAccess() ? [] : $this->managerRegistry->getRepository(Photo::class)->findPhotosByRide($ride);
 
         return $this->createStandardResponse($photoList, ['groups' => ['photo-details']]);
     }
@@ -117,6 +122,9 @@ class PhotoController extends BaseController
     {
         $queryParameterList = RequestToListConverter::convert($request);
 
+        // Fotos aus Touren mit eingeschraenktem Fotozugriff nimmt
+        // PublicPhotoQuery schon in der Abfrage heraus (F27), damit `size`
+        // und das Blaettern stimmen.
         $photoList = $dataQueryManager->query($queryParameterList, Photo::class);
 
         return $this->createStandardResponse($photoList, ['groups' => ['photo-details']]);
@@ -138,7 +146,7 @@ class PhotoController extends BaseController
             'deleted' => false,
         ]);
 
-        if (!$photo) {
+        if (!$photo instanceof Photo || !$photo->isPubliclyVisible()) {
             throw new NotFoundHttpException('Photo not found');
         }
 
@@ -155,7 +163,7 @@ class PhotoController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the photo does not exist')]
     #[ApiAccess(ApiScope::PhotoWrite)]
-    public function updatePhotoAction(Request $request, int $id): JsonResponse
+    public function updatePhotoAction(Request $request, int $id, PhotoVisibilityChanger $visibilityChanger): JsonResponse
     {
         $photo = $this->managerRegistry->getRepository(Photo::class)->find($id);
 
@@ -181,14 +189,14 @@ class PhotoController extends BaseController
             if (!is_bool($payload['enabled'])) {
                 return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['enabled' => 'enabled must be a boolean.']);
             }
-            $photo->setEnabled($payload['enabled']);
+            $this->changeVisibility($visibilityChanger, $photo, 'enabled', $payload['enabled']);
         }
 
         if (array_key_exists('deleted', $payload)) {
             if (!is_bool($payload['deleted'])) {
                 return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['deleted' => 'deleted must be a boolean.']);
             }
-            $photo->setDeleted($payload['deleted']);
+            $this->changeVisibility($visibilityChanger, $photo, 'deleted', $payload['deleted']);
         }
 
         if (array_key_exists('latitude', $payload)) {
@@ -213,7 +221,7 @@ class PhotoController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the photo does not exist')]
     #[ApiAccess(ApiScope::PhotoWrite)]
-    public function deletePhotoAction(int $id): JsonResponse
+    public function deletePhotoAction(int $id, PhotoVisibilityChanger $visibilityChanger): JsonResponse
     {
         $photo = $this->managerRegistry->getRepository(Photo::class)->find($id);
 
@@ -223,9 +231,30 @@ class PhotoController extends BaseController
 
         $this->denyForeignObject($photo->getUser());
 
-        $photo->setDeleted(true);
+        $this->changeVisibility($visibilityChanger, $photo, 'deleted', true);
         $this->managerRegistry->getManager()->flush();
 
         return new JsonResponse(['status' => 'ok', 'deletedPhotoId' => $id]);
+    }
+
+    /**
+     * Ein Nutzer-Token schreibt als Hochladender, ein Dienst-Token als
+     * Moderation. Was die Moderation ausgeblendet hat, schaltet ein
+     * Nutzer-Token nicht wieder ein (F25).
+     */
+    private function changeVisibility(PhotoVisibilityChanger $visibilityChanger, Photo $photo, string $field, bool $value): void
+    {
+        $tokenUser = $this->apiTokenUser();
+        $moderator = null === $tokenUser;
+
+        try {
+            if ('enabled' === $field) {
+                $visibilityChanger->setEnabled($photo, $value, $tokenUser, $moderator);
+            } else {
+                $visibilityChanger->setDeleted($photo, $value, $tokenUser, $moderator);
+            }
+        } catch (AccessDeniedException $exception) {
+            throw new AccessDeniedHttpException($exception->getMessage(), $exception);
+        }
     }
 }

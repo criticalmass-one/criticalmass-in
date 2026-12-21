@@ -6,12 +6,11 @@ use App\Criticalmass\Imagine\DataLoader\AccessPolicy\ImageAccessPolicyInterface;
 use App\Criticalmass\Imagine\DataLoader\AccessPolicy\PhotoImageAccessPolicy;
 use App\Criticalmass\Imagine\DataLoader\GuardedImageLoader;
 use App\Entity\Photo;
+use App\Entity\Ride;
 use App\Repository\PhotoRepository;
 use Liip\ImagineBundle\Binary\Loader\LoaderInterface;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
-use Symfony\Component\Security\Core\Exception\AuthenticationCredentialsNotFoundException;
 
 class GuardedImageLoaderTest extends TestCase
 {
@@ -50,43 +49,39 @@ class GuardedImageLoaderTest extends TestCase
         $visible = $this->photo('aktuell.jpg');
         $visible->setBackupName('original.jpg');
 
-        $policy = new PhotoImageAccessPolicy(
-            $this->repository(['aktuell.jpg' => [$visible]]),
-            $this->authorizationChecker(false),
-        );
+        $policy = new PhotoImageAccessPolicy($this->repository(['aktuell.jpg' => [$visible]]));
 
         self::assertTrue($policy->isLoadable('aktuell.jpg'));
         self::assertFalse($policy->isLoadable('original.jpg'), 'Die Sicherung ist kein imageName');
         self::assertFalse($policy->isLoadable('verwaist.jpg'));
     }
 
-    public function testPhotoPolicyRefusesDeletedPhotosEvenForEditors(): void
+    public function testPhotoPolicyRefusesDeletedPhotos(): void
     {
         $deleted = $this->photo('weg.jpg')->setDeleted(true);
 
-        $policy = new PhotoImageAccessPolicy($this->repository(['weg.jpg' => [$deleted]]), $this->authorizationChecker(true));
-
-        self::assertFalse($policy->isLoadable('weg.jpg'));
+        self::assertFalse((new PhotoImageAccessPolicy($this->repository(['weg.jpg' => [$deleted]])))->isLoadable('weg.jpg'));
     }
 
-    public function testPhotoPolicyShowsDisabledPhotosOnlyToEditors(): void
+    /**
+     * F16: Auch nicht fuer Bearbeitende — jede Fassung landet unter
+     * public/media/cache, und nginx liefert sie jedem aus.
+     */
+    public function testPhotoPolicyRefusesDisabledPhotosForEveryone(): void
     {
         $disabled = $this->photo('aus.jpg')->setEnabled(false);
-        $repository = $this->repository(['aus.jpg' => [$disabled]]);
 
-        self::assertFalse((new PhotoImageAccessPolicy($repository, $this->authorizationChecker(false)))->isLoadable('aus.jpg'));
-        self::assertTrue((new PhotoImageAccessPolicy($repository, $this->authorizationChecker(true)))->isLoadable('aus.jpg'));
+        self::assertFalse((new PhotoImageAccessPolicy($this->repository(['aus.jpg' => [$disabled]])))->isLoadable('aus.jpg'));
     }
 
-    public function testPhotoPolicyWithoutFirewallRefusesDisabledPhotos(): void
+    /** F27: Touren mit eingeschraenktem Fotozugriff. */
+    public function testPhotoPolicyRefusesPhotosOfRestrictedRides(): void
     {
-        $disabled = $this->photo('aus.jpg')->setEnabled(false);
-        $checker = $this->createMock(AuthorizationCheckerInterface::class);
-        $checker->method('isGranted')->willThrowException(new AuthenticationCredentialsNotFoundException());
+        $ride = new Ride();
+        $ride->setRestrictedPhotoAccess(true);
+        $restricted = $this->photo('nur-angemeldet.jpg')->setRide($ride);
 
-        $policy = new PhotoImageAccessPolicy($this->repository(['aus.jpg' => [$disabled]]), $checker);
-
-        self::assertFalse($policy->isLoadable('aus.jpg'));
+        self::assertFalse((new PhotoImageAccessPolicy($this->repository(['nur-angemeldet.jpg' => [$restricted]])))->isLoadable('nur-angemeldet.jpg'));
     }
 
     private function photo(string $imageName): Photo
@@ -122,13 +117,5 @@ class GuardedImageLoaderTest extends TestCase
         );
 
         return $repository;
-    }
-
-    private function authorizationChecker(bool $granted): AuthorizationCheckerInterface
-    {
-        $checker = $this->createMock(AuthorizationCheckerInterface::class);
-        $checker->method('isGranted')->willReturn($granted);
-
-        return $checker;
     }
 }

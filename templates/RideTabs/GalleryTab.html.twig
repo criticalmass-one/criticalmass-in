@@ -63,7 +63,7 @@
                                 <div class="photo margin-bottom-medium text-center">
                                     <a href="{{ object_path(photo) }}">
                                         <img src="#"
-                                             data-src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}"/>
+                                             data-src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}"/>
                                     </a>
                                 </div>
                             </div>
