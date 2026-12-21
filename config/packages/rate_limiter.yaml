@@ -6,11 +6,26 @@ framework:
             limit: 5
             interval: '15 minutes'
 
-        # Login zusätzlich pro E-Mail (gegen Magic-Link-Spam/Mailbomb).
+        # Anmeldelinks je Adresse UND Client-IP (Sicherheitspruefung F24). Ein
+        # Schluessel allein aus der Adresse liess Fremde das Opfer vom Mail-Login
+        # aussperren: fuenf Anfragen mit seiner Adresse, und es bekam keinen Link
+        # mehr. Mit der IP im Schluessel trifft die Drossel nur den, der sie
+        # ausloest. Die Adresse geht normalisiert ein (klein, ohne +Zusatz).
         login_email:
             policy: sliding_window
             limit: 5
             interval: '15 minutes'
+
+        # Gegen Mailbomben auf Adressen ohne Konto: hoechstens so viele
+        # Anmeldelinks am Tag, egal von wo. Wer darueber liegt, bekommt dieselbe
+        # Antwort wie sonst, nur ohne Mail -- so verraet die Drossel nicht, ob es
+        # ein Konto gibt. Bestehende Konten deckelt bewusst nichts je Adresse:
+        # Dort wuerde die Grenze wieder zum Aussperren taugen. Sie schuetzen IP-
+        # Drossel (login) und Captcha, die jede einzelne Mail kostet.
+        login_email_new_address:
+            policy: sliding_window
+            limit: 10
+            interval: '1 day'
 
         # Wechsel der Mailadresse, je Konto und je Zieladresse: Jeder Versuch
         # verschickt eine Mail an eine frei waehlbare Adresse.
@@ -43,8 +58,9 @@ framework:
             limit: 20
             rate: { interval: '1 minute', amount: 5 }
 
-        # Statusbeitraege pro Nutzer. Kommentare und Forenantworten sind davon
-        # ausgenommen: Wer mitdiskutiert, schreibt schnell mehrere hintereinander.
+        # Statusbeitraege pro Nutzer. Kommentare sind davon ausgenommen: Wer
+        # mitdiskutiert, schreibt schnell mehrere hintereinander. Forenbeitraege
+        # drosselt forum_post.
         status_post:
             policy: sliding_window
             limit: 5
@@ -53,6 +69,51 @@ framework:
         # Meldungen pro Nutzer, bei Gaesten pro IP. Wer einen ganzen Thread
         # durchmeldet, soll das koennen; wer die Moderation zuschuetten will, nicht.
         post_report:
+            policy: sliding_window
+            limit: 10
+            interval: '1 hour'
+
+        # Eingangsbestaetigungen an die Adresse, die ein Gast angibt -- je
+        # Adresse, egal von wo (Sicherheitspruefung F19). Die Adresse ist nicht
+        # bestaetigt; ohne diese Grenze liesse sich ein fremdes Postfach mit
+        # Mails von criticalmass.in fuellen. Die Meldung selbst geht trotzdem ein.
+        report_receipt:
+            policy: sliding_window
+            limit: 3
+            interval: '1 day'
+
+        # Neue Themen und Antworten im Forum je Nutzer (Sicherheitspruefung F26).
+        # Wer mitdiskutiert, schreibt schnell mehrere; ein Skript nicht 30 in
+        # der Stunde.
+        forum_post:
+            policy: sliding_window
+            limit: 30
+            interval: '1 hour'
+
+        # Neue Themen je Nutzer, zusaetzlich zu forum_post.
+        forum_thread:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'
+
+        # Beitraege je Verfasser, zu denen die Abonnenten eine Mail bekommen
+        # (ForumNotifier). Darueber wird gespeichert, aber nicht gemailt.
+        forum_notification:
+            policy: sliding_window
+            limit: 10
+            interval: '1 hour'
+
+        # Antraege auf API-Tokens je Konto. Jeder Antrag landet in der
+        # Freigabeliste der Admins.
+        api_token_request:
+            policy: sliding_window
+            limit: 5
+            interval: '1 day'
+
+        # Mails an die Admins ueber neue Token-Antraege, ueber alle Konten
+        # zusammen (Sicherheitspruefung G17). Antraege darueber stehen trotzdem
+        # in der Freigabeliste.
+        api_token_request_mail:
             policy: sliding_window
             limit: 10
             interval: '1 hour'

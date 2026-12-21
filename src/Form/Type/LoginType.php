@@ -7,6 +7,7 @@ use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\EmailType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Validator\Constraints as Assert;
 
 class LoginType extends AbstractType
 {
@@ -16,6 +17,15 @@ class LoginType extends AbstractType
             ->add('email', EmailType::class, [
                 'label' => 'E-Mail-Adresse',
                 'help' => 'Noch kein Konto? Es wird automatisch angelegt.',
+                // EmailType prueft serverseitig nichts. Ohne diese Regeln wurde
+                // "Name <adresse>" zur Kennung eines neuen Kontos, und die Mail ging
+                // an die Adresse in den spitzen Klammern (Sicherheitspruefung F21).
+                'trim' => true,
+                'constraints' => [
+                    new Assert\NotBlank(message: 'Bitte gib deine E-Mail-Adresse an.'),
+                    new Assert\Email(message: 'Bitte gib eine gültige E-Mail-Adresse an.', mode: Assert\Email::VALIDATION_MODE_STRICT),
+                    new Assert\Length(max: 180),
+                ],
                 'attr' => [
                     // Der `webauthn`-Zusatz schaltet die Conditional UI frei: Der Browser
                     // bietet einen vorhandenen Passkey direkt im Autofill dieses Feldes

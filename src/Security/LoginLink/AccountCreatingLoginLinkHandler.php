@@ -2,10 +2,13 @@
 
 namespace App\Security\LoginLink;
 
+use App\Criticalmass\Mail\EmailNormalizer;
 use App\Entity\User;
+use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Mime\Address;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\LoginLink\Exception\InvalidLoginLinkException;
@@ -22,6 +25,7 @@ class AccountCreatingLoginLinkHandler implements LoginLinkHandlerInterface
     public function __construct(
         private readonly LoginLinkHandlerInterface $inner,
         private readonly EntityManagerInterface $entityManager,
+        private readonly UserRepository $userRepository,
     ) {
     }
 
@@ -47,10 +51,35 @@ class AccountCreatingLoginLinkHandler implements LoginLinkHandlerInterface
                 throw $exception;
             }
 
-            $this->entityManager->persist(User::forEmail($userNotFound->getUserIdentifier()));
+            $email = $userNotFound->getUserIdentifier();
+
+            // Nur eine echte Adresse wird zum Konto, und keine zweite Schreibweise
+            // einer Adresse, die schon ein Konto hat (Sicherheitspruefung F21). Neue
+            // Links tragen die Adresse ohnehin normalisiert; das faengt Links ab, die
+            // vor dieser Pruefung verschickt wurden.
+            if (!$this->isAcceptableNewAccountEmail($email)) {
+                throw $exception;
+            }
+
+            $this->entityManager->persist(User::forEmail($email));
             $this->entityManager->flush();
 
             return $this->inner->consumeLoginLink($request);
         }
+    }
+
+    private function isAcceptableNewAccountEmail(string $email): bool
+    {
+        if ($email !== EmailNormalizer::normalize($email)) {
+            return false;
+        }
+
+        try {
+            new Address($email);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return !$this->userRepository->isEmailTaken($email);
     }
 }
