@@ -11,6 +11,8 @@ use League\Bundle\OAuth2ServerBundle\ValueObject\Scope;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -24,8 +26,16 @@ use Symfony\Component\Routing\Attribute\Route;
  */
 final class OAuth2DiscoveryController extends AbstractController
 {
+    private const int MAX_REDIRECT_URIS = 5;
+    private const int MAX_REDIRECT_URI_LENGTH = 512;
+    private const int MAX_CLIENT_NAME_LENGTH = 100;
+    private const string DEFAULT_CLIENT_NAME = 'MCP Client';
+    private const array LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
     public function __construct(
         private readonly ClientManagerInterface $clientManager,
+        #[Target] private readonly RateLimiterFactoryInterface $oauth2RegisterLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $oauth2RegisterGlobalLimiter,
     ) {
     }
 
@@ -63,8 +73,33 @@ final class OAuth2DiscoveryController extends AbstractController
     #[Route('/oauth2/register', name: 'oauth2_register', methods: ['POST'], priority: 500)]
     public function register(Request $request): JsonResponse
     {
-        /** @var array<string, mixed> $payload */
-        $payload = json_decode($request->getContent(), true) ?? [];
+        // Anonym und offen (RFC 7591, MCP-Connectoren), aber gedrosselt: je IP
+        // und insgesamt, damit niemand die Tabelle oauth2_client vollschreibt.
+        foreach ([
+            $this->oauth2RegisterLimiter->create('ip-' . ($request->getClientIp() ?? 'unknown')),
+            $this->oauth2RegisterGlobalLimiter->create('global'),
+        ] as $limiter) {
+            $limit = $limiter->consume();
+
+            if (!$limit->isAccepted()) {
+                $response = $this->registrationError('too_many_requests', 'Too many client registrations, try again later.');
+                $response->setStatusCode(JsonResponse::HTTP_TOO_MANY_REQUESTS);
+                $response->headers->set('Retry-After', (string) max(1, $limit->getRetryAfter()->getTimestamp() - time()));
+
+                return $response;
+            }
+        }
+
+        try {
+            /** @var mixed $payload */
+            $payload = json_decode($request->getContent(), true, 16, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return $this->registrationError('invalid_client_metadata', 'Request body must be JSON.');
+        }
+
+        if (!is_array($payload)) {
+            return $this->registrationError('invalid_client_metadata', 'Request body must be a JSON object.');
+        }
 
         $redirectUris = $payload['redirect_uris'] ?? null;
 
@@ -72,21 +107,39 @@ final class OAuth2DiscoveryController extends AbstractController
             return $this->registrationError('invalid_redirect_uri', 'At least one redirect_uri is required.');
         }
 
+        if (count($redirectUris) > self::MAX_REDIRECT_URIS) {
+            return $this->registrationError('invalid_redirect_uri', sprintf('At most %d redirect_uris are allowed.', self::MAX_REDIRECT_URIS));
+        }
+
+        $redirectUris = array_values($redirectUris);
+
+        foreach ($redirectUris as $uri) {
+            $problem = self::redirectUriProblem($uri);
+
+            if (null !== $problem) {
+                return $this->registrationError('invalid_redirect_uri', $problem);
+            }
+        }
+
         try {
             $redirectUriObjects = array_map(
                 static fn (string $uri): RedirectUri => new RedirectUri($uri),
-                array_values($redirectUris),
+                $redirectUris,
             );
         } catch (\Throwable $exception) {
             return $this->registrationError('invalid_redirect_uri', $exception->getMessage());
         }
 
-        $clientName = is_string($payload['client_name'] ?? null) ? $payload['client_name'] : 'MCP Client';
+        $clientName = self::clientName($payload['client_name'] ?? null);
 
         $requestedScopes = is_string($payload['scope'] ?? null)
             ? OAuthScope::filterKnown(explode(' ', trim($payload['scope'])))
             : [];
-        $scopes = [] !== $requestedScopes ? $requestedScopes : OAuthScope::values();
+        // Ohne Angabe alle Scopes, damit Connectoren, die beim Autorisieren die
+        // Liste aus den Metadaten schicken, nicht an invalid_scope scheitern.
+        // Schreib-Scopes landen trotzdem nur nach ausdruecklicher Freigabe
+        // eines Administrators im Token (OAuth2ScopeResolveListener).
+        $scopes = [] !== $requestedScopes ? array_values(array_unique($requestedScopes)) : OAuthScope::values();
 
         $identifier = 'mcp_' . bin2hex(random_bytes(12));
 
@@ -103,12 +156,74 @@ final class OAuth2DiscoveryController extends AbstractController
             'client_id' => $identifier,
             'client_id_issued_at' => time(),
             'client_name' => $clientName,
-            'redirect_uris' => array_values($redirectUris),
+            'redirect_uris' => $redirectUris,
             'grant_types' => ['authorization_code', 'refresh_token'],
             'response_types' => ['code'],
             'token_endpoint_auth_method' => 'none',
             'scope' => implode(' ', $scopes),
         ], JsonResponse::HTTP_CREATED);
+    }
+
+    /**
+     * Erlaubt sind https-Adressen und http nur an die eigene Maschine
+     * (Loopback, RFC 8252), jeweils ohne Fragment und ohne Zugangsdaten in
+     * der Adresse — sonst zeigte die Consent-Seite einen anderen Host an als
+     * den, der den Code bekommt.
+     */
+    private static function redirectUriProblem(mixed $uri): ?string
+    {
+        if (!is_string($uri) || '' === $uri) {
+            return 'Every redirect_uri must be a non-empty string.';
+        }
+
+        if (strlen($uri) > self::MAX_REDIRECT_URI_LENGTH) {
+            return sprintf('A redirect_uri may have at most %d characters.', self::MAX_REDIRECT_URI_LENGTH);
+        }
+
+        if (1 === preg_match('/[\x00-\x20\x7f\\\\]/', $uri)) {
+            return 'A redirect_uri must not contain whitespace, control characters or backslashes.';
+        }
+
+        $parts = parse_url($uri);
+
+        if (false === $parts || !isset($parts['scheme'], $parts['host']) || '' === $parts['host']) {
+            return 'A redirect_uri must be an absolute URL.';
+        }
+
+        if (isset($parts['fragment']) || str_contains($uri, '#')) {
+            return 'A redirect_uri must not contain a fragment.';
+        }
+
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            return 'A redirect_uri must not contain credentials.';
+        }
+
+        $scheme = strtolower($parts['scheme']);
+        $host = strtolower($parts['host']);
+
+        if ('https' === $scheme) {
+            return null;
+        }
+
+        if ('http' === $scheme && in_array($host, self::LOOPBACK_HOSTS, true)) {
+            return null;
+        }
+
+        return 'A redirect_uri must use https, or http on a loopback address.';
+    }
+
+    private static function clientName(mixed $name): string
+    {
+        if (!is_string($name)) {
+            return self::DEFAULT_CLIENT_NAME;
+        }
+
+        // Steuerzeichen raus, Leerraum zusammenziehen, Laenge begrenzen (Spalte VARCHAR(128)).
+        $name = (string) preg_replace('/[\p{C}]+/u', '', $name);
+        $name = trim((string) preg_replace('/\s+/u', ' ', $name));
+        $name = mb_substr($name, 0, self::MAX_CLIENT_NAME_LENGTH);
+
+        return '' === $name ? self::DEFAULT_CLIENT_NAME : $name;
     }
 
     private function registrationError(string $error, string $description): JsonResponse
