@@ -19,7 +19,7 @@
                     <div class="btn-group" role="group">
                         {% for button in frontpageTeaser.buttons %}
                             <a class="btn {{ button.class }}" role="button"
-                               href="{{ button.link }}">
+                               href="{{ button.link|safe_url(true) ?: '#' }}">
                                 {% if button.icon %}
                                     <i class="fa {{ button.icon }}"></i>
                                 {% endif %}
