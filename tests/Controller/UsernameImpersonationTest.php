@@ -66,7 +66,13 @@ class UsernameImpersonationTest extends AbstractControllerTestCase
         yield 'Vollbreite' => ['ｃｙｃｌｉｓｔ'];
         yield 'Satzzeichen' => ['cy.clist'];
         yield 'Kyrillisch' => ["cycl\u{0456}st"];
+        yield 'grosses I statt l' => ['cycIist'];
+        yield 'Ziffer statt l' => ['cyc1ist'];
+        yield 'unsichtbares Hangul-Fuellzeichen' => ["cyclist\u{3164}"];
         yield 'reserviert' => ['Admin'];
+        yield 'reserviert mit Ersatzzeichen' => ['Adrnin'];
+        yield 'reserviert mit Ziffer' => ['m0derator'];
+        yield 'Plattform mit Zusatz' => ['criticalmass-in-official'];
         yield 'Plattform' => ['criticalmass.in Team'];
     }
 

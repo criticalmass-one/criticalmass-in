@@ -51,7 +51,11 @@ class UsernameGuard
         }
 
         $normalized = mb_convert_case($normalized, MB_CASE_FOLD, 'UTF-8');
-        $normalized = (string) preg_replace('/[\p{Cc}\p{Cf}]+/u', '', $normalized);
+        // Steuer- und Formatzeichen sowie alles, was Unicode als „standardmaessig
+        // ignorierbar“ fuehrt: Hangul-Fuellzeichen (U+115F, U+1160, U+3164, U+FFA0),
+        // Variantenselektoren, mongolische Selektoren. Dazu das leere Braille-Feld
+        // (U+2800), das kein DI ist, aber ebenso unsichtbar bleibt.
+        $normalized = (string) preg_replace('/[\p{Cc}\p{Cf}\p{DI}\x{2800}]+/u', '', $normalized);
         $normalized = (string) preg_replace('/\s+/u', ' ', $normalized);
 
         return trim($normalized);
@@ -78,15 +82,60 @@ class UsernameGuard
         return '' === $key ? $normalized : $key;
     }
 
+    /**
+     * Skelett fuer den Vergleich mit anderen Namen und mit reservierten Woertern:
+     * key(), dazu die deutschen Ersatzschreibungen (ue/ae/oe wie u/a/o, weil
+     * Latin-ASCII aus „ü“ ein „u“ macht) und lateinische Zeichen, die in der
+     * Systemschrift kaum zu unterscheiden sind: i, l, 1 und | gelten als l, 0 als o,
+     * rn als m, vv als w. „MaItehuebner“, „Malte Hübner“ und „Ma1te Huebner“ ergeben
+     * dasselbe Skelett, ebenso „Adrnin“, „Admln“ und „admin“.
+     *
+     * Das Skelett ist bewusst grob: Es lehnt im Zweifel einen Namen zu viel ab
+     * (etwa „Jol“ neben „Joel“), nie einen zu wenig.
+     */
+    public static function skeleton(string $username): string
+    {
+        $skeleton = self::key($username);
+        $skeleton = str_replace(['ue', 'ae', 'oe'], ['u', 'a', 'o'], $skeleton);
+        $skeleton = str_replace(['rn', 'vv'], ['m', 'w'], $skeleton);
+
+        return strtr($skeleton, ['i' => 'l', '1' => 'l', '|' => 'l', '0' => 'o']);
+    }
+
+    /**
+     * Reserviert ist ein Name, wenn ein Wort oder bis zu drei aufeinanderfolgende
+     * Woerter (auch aus CamelCase) im Skelett einem reservierten Wort oder der
+     * Plattform entsprechen. So fallen „m0derator“, „Adrnin“, „AdminTeam“ und
+     * „criticalmass-in-official“, „Badminton-Fan“ und „Critical Mass Innsbruck“
+     * dagegen nicht.
+     */
     public function isReserved(string $username): bool
     {
-        if (\in_array(self::key($username), self::RESERVED_KEYS, true)) {
+        $reserved = array_map(self::skeleton(...), [...self::RESERVED_WORDS, ...self::RESERVED_KEYS]);
+
+        if (\in_array(self::skeleton($username), $reserved, true)) {
             return true;
         }
 
-        $words = preg_split('/[^\p{L}\p{N}]+/u', self::normalize($username), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        // Normalisiert, aber noch in Originalschreibung, damit CamelCase sichtbar bleibt.
+        $folded = \Normalizer::normalize($username, \Normalizer::FORM_KC);
+        $folded = (string) preg_replace('/[\p{Cc}\p{Cf}\p{DI}\x{2800}]+/u', '', false === $folded ? $username : $folded);
+        $folded = (string) preg_replace('/(?<=\p{Ll})(?=\p{Lu})/u', ' ', $folded);
 
-        return [] !== array_intersect($words, self::RESERVED_WORDS);
+        $words = preg_split('/[^\p{L}\p{N}]+/u', $folded, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $count = \count($words);
+
+        for ($start = 0; $start < $count; ++$start) {
+            for ($length = 1; $length <= 3 && $start + $length <= $count; ++$length) {
+                $window = implode('', \array_slice($words, $start, $length));
+
+                if (\in_array(self::skeleton($window), $reserved, true)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -111,7 +160,8 @@ class UsernameGuard
     }
 
     /**
-     * Traegt ein anderes Konto einen Namen mit demselben Schluessel?
+     * Traegt ein anderes Konto einen Namen mit demselben Skelett, oder haelt der
+     * ICU-Spoofchecker beide Namen fuer verwechselbar (UTS #39)?
      *
      * Der voreingestellte Name neuer Konten ist davon ausgenommen, den tragen
      * tausende. Geprueft wird in PHP gegen alle Namen: PostgreSQL kennt zwar
@@ -120,11 +170,13 @@ class UsernameGuard
      */
     public function isTaken(string $username, ?User $except = null): bool
     {
-        $key = self::key($username);
-
-        if (self::key(User::DEFAULT_USERNAME) === $key) {
+        if (self::key(User::DEFAULT_USERNAME) === self::key($username)) {
             return false;
         }
+
+        $skeleton = self::skeleton($username);
+        $normalized = self::normalize($username);
+        $checker = class_exists(\Spoofchecker::class) ? new \Spoofchecker() : null;
 
         $rows = $this->userRepository
             ->createQueryBuilder('u')
@@ -138,7 +190,13 @@ class UsernameGuard
                 continue;
             }
 
-            if (self::key((string) $row['username']) === $key) {
+            $other = (string) $row['username'];
+
+            if (self::skeleton($other) === $skeleton) {
+                return true;
+            }
+
+            if (null !== $checker && $checker->areConfusable($normalized, self::normalize($other))) {
                 return true;
             }
         }

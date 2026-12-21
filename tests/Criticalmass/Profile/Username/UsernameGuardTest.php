@@ -32,6 +32,56 @@ final class UsernameGuardTest extends TestCase
         self::assertSame(UsernameGuard::key($a), UsernameGuard::key($b));
     }
 
+    /**
+     * Unsichtbare Fuellzeichen, die keine Format-Zeichen sind (\p{Lo}, \p{So}).
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function invisibleFillers(): iterable
+    {
+        yield 'Hangul Filler U+3164' => ["Malte\u{3164}"];
+        yield 'Hangul Jungseong Filler U+1160' => ["Mal\u{1160}te"];
+        yield 'Hangul Choseong Filler U+115F' => ["\u{115F}Malte"];
+        yield 'Halfwidth Hangul Filler U+FFA0' => ["Malte\u{FFA0}"];
+        yield 'Braille Blank U+2800' => ["Malte\u{2800}"];
+        yield 'Variantenselektor' => ["Malte\u{FE0F}"];
+        yield 'Mongolischer Selektor' => ["Ma\u{180B}lte"];
+    }
+
+    #[DataProvider('invisibleFillers')]
+    public function testInvisibleFillersAreStripped(string $username): void
+    {
+        self::assertSame('malte', UsernameGuard::normalize($username));
+        self::assertSame(UsernameGuard::key('Malte'), UsernameGuard::key($username));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function sameSkeleton(): iterable
+    {
+        yield 'grosses I statt l' => ['MaItehuebner', 'maltehuebner'];
+        yield 'Ziffer 1 statt l' => ['Ma1tehuebner', 'maltehuebner'];
+        yield 'rn statt m' => ['rnaltehuebner', 'maltehuebner'];
+        yield 'ue statt ü' => ['Malte Huebner', 'Malte Hübner'];
+        yield 'ae statt ä' => ['Jaeger', 'Jäger'];
+        yield 'oe statt ö' => ['Koeln', 'Köln'];
+        yield 'Null statt O' => ['R0land', 'Roland'];
+        yield 'vv statt w' => ['VVolfgang', 'Wolfgang'];
+    }
+
+    #[DataProvider('sameSkeleton')]
+    public function testLookalikesShareTheSkeleton(string $a, string $b): void
+    {
+        self::assertSame(UsernameGuard::skeleton($a), UsernameGuard::skeleton($b));
+    }
+
+    public function testDifferentNamesKeepDifferentSkeletons(): void
+    {
+        self::assertNotSame(UsernameGuard::skeleton('anna'), UsernameGuard::skeleton('hanna'));
+        self::assertNotSame(UsernameGuard::skeleton('Malte'), UsernameGuard::skeleton('Marta'));
+    }
+
     public function testDifferentNamesKeepDifferentKeys(): void
     {
         self::assertNotSame(UsernameGuard::key('anna'), UsernameGuard::key('hanna'));
@@ -50,6 +100,15 @@ final class UsernameGuardTest extends TestCase
         yield 'gewoehnlicher Name' => ['Radlerin Kiel', false];
         yield 'admin im Wort' => ['Badminton-Fan', false];
         yield 'Stadtgruppe' => ['Critical Mass Kiel', false];
+        yield 'Stadtgruppe mit In…' => ['Critical Mass Innsbruck', false];
+        yield 'rn statt m' => ['Adrnin', true];
+        yield 'l statt i' => ['Admln', true];
+        yield 'Null statt o' => ['m0derator', true];
+        yield 'Null am Ende' => ['Moderat0r', true];
+        yield 'Plattform mit Zusatz' => ['criticalmass-in-official', true];
+        yield 'Plattform in CamelCase' => ['CriticalMassInOfficial', true];
+        yield 'Rollenwort in CamelCase' => ['AdminTeam', true];
+        yield 'Fuellzeichen im Rollenwort' => ["Ad\u{3164}min", true];
     }
 
     #[DataProvider('reserved')]
