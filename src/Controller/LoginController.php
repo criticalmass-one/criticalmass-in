@@ -4,10 +4,12 @@ namespace App\Controller;
 
 use App\Criticalmass\Util\ClientIpKey;
 use App\Criticalmass\Captcha\CaptchaInterface;
+use App\Criticalmass\Mail\EmailNormalizer;
 use App\Entity\User;
 use App\Form\Type\LoginType;
 use App\Notifier\CriticalMassLoginLinkNotification;
 use App\Repository\UserRepository;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -47,6 +49,9 @@ class LoginController extends AbstractController
         Request $request,
         #[Target] RateLimiterFactoryInterface $loginLimiter,
         #[Target] RateLimiterFactoryInterface $loginEmailLimiter,
+        #[Target] RateLimiterFactoryInterface $loginEmailNewAddressLimiter,
+        #[Target] RateLimiterFactoryInterface $loginEmailAccountLimiter,
+        LoggerInterface $logger,
         #[Autowire('%notification.mail.sender_address%')] string $senderAddress
     ): Response {
         $limiter = $loginLimiter->create(ClientIpKey::fromRequest($request));
@@ -66,20 +71,60 @@ class LoginController extends AbstractController
             return $this->redirectToRoute('login');
         }
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $data = $form->getData();
-            $email = $data['email'];
+        if ($form->isSubmitted() && !$form->isValid()) {
+            $this->addFlash('error', 'Bitte gib eine gültige E-Mail-Adresse an.');
 
-            // Pro-E-Mail-Drosselung gegen Magic-Link-Spam/Mailbomb auf fremde Adressen.
-            if (false === $loginEmailLimiter->create($email)->consume()->isAccepted()) {
+            return $this->redirectToRoute('login');
+        }
+
+        if ($form->isSubmitted()) {
+            $data = $form->getData();
+            $typed = trim((string) $data['email']);
+
+            // Anmeldelinks gibt es nur fuer Adressen, nie fuer die Ersatzkennung
+            // eines Kontos ohne Adresse (User::getUserIdentifier()).
+            if (!str_contains($typed, '@')) {
+                $this->addFlash('error', 'Bitte gib eine gültige E-Mail-Adresse an.');
+
+                return $this->redirectToRoute('login');
+            }
+            $email = EmailNormalizer::normalize($typed);
+            $limiterKey = EmailNormalizer::limiterKey($email);
+
+            // Gedrosselt wird je Adresse UND IP (Sicherheitspruefung F24): Wer mit
+            // fremder Adresse Links anfordert, erschoepft nur seinen eigenen Zaehler,
+            // nicht den des Kontoinhabers. Gezaehlt werden nur Anfragen, die bis zum
+            // Versand kommen (IP-Drossel, Captcha und Formular liegen davor).
+            if (false === $loginEmailLimiter->create($limiterKey . '|' . $request->getClientIp())->consume()->isAccepted()) {
                 $this->addFlash('error', 'Zu viele Anmeldelinks für diese E-Mail. Bitte versuche es später erneut.');
 
                 return $this->redirectToRoute('login');
             }
 
-            // Ohne Konto geht der Link trotzdem raus. Gespeichert wird hier nichts,
-            // das Konto legt erst der AccountCreatingLoginLinkHandler an.
-            $user = $userRepository->findOneBy(['email' => $email]) ?? User::forEmail($email);
+            // Gesucht wird mit der Schreibweise, wie sie eingetippt wurde: Gibt es
+            // aeltere Konten, die sich nur in Gross- und Kleinschreibung
+            // unterscheiden, landet die exakte Schreibweise in ihrem Konto.
+            $user = $userRepository->findOneByLoginEmail($typed);
+
+            if (null === $user) {
+                // Ohne Konto gibt es niemanden auszusperren; hier schuetzt eine
+                // Tagesgrenze je Adresse fremde Postfaecher vor Mailbomben. Die Antwort
+                // bleibt dieselbe, damit sie nicht verraet, ob es ein Konto gibt.
+                if (false === $loginEmailNewAddressLimiter->create($limiterKey)->consume()->isAccepted()) {
+                    return $this->render('security/login_link_sent.html.twig');
+                }
+
+                // Gespeichert wird hier nichts, das Konto legt erst der
+                // AccountCreatingLoginLinkHandler beim Einloesen des Links an.
+                $user = User::forEmail($email);
+            } elseif (false === $loginEmailAccountLimiter->create($limiterKey)->consume()->isAccepted()) {
+                // Grosszuegige Tagesgrenze je Konto-Adresse ueber alle IPs: Wer viele
+                // Quelladressen hat, schickt dem Konto sonst so viele Links, wie er
+                // Captchas loest. Gleiche Antwort ohne Mail, damit sie nichts verraet.
+                $logger->warning('Anmeldelinks fuer ein Konto gedrosselt', ['user' => $user->getId()]);
+
+                return $this->render('security/login_link_sent.html.twig');
+            }
 
             $loginLinkDetails = $loginLinkHandler->createLoginLink($user);
 

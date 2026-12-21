@@ -40,7 +40,8 @@ class PostController extends AbstractController
         private readonly ForumNotifier $forumNotifier,
         private readonly ForumSubscriptionRepository $subscriptionRepository,
         private readonly FeatureManagerInterface $featureManager,
-        #[Target] private readonly RateLimiterFactoryInterface $statusPostLimiter
+        #[Target] private readonly RateLimiterFactoryInterface $statusPostLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $forumPostLimiter,
     ) {
         parent::__construct($managerRegistry);
     }
@@ -102,11 +103,25 @@ class PostController extends AbstractController
         ObjectRouterInterface $objectRouter,
         ?Thread $thread = null
     ): Response {
+        // Ein zurueckgezogenes Thema, oder eines in einem abgeschalteten Board oder
+        // einer abgeschalteten Stadt, nimmt keine Antworten an -- sonst gingen dazu
+        // weiter Mails an alle Abonnenten (Sicherheitspruefung F26). 404 wie auf
+        // der Themenseite (BoardController::denyWithdrawnThread()).
+        if (null === $thread || !$thread->isOpenForPosts()) {
+            throw $this->createNotFoundException('Dieses Thema gibt es nicht mehr.');
+        }
+
         return $this->writeAction($request, $thread, $objectRouter);
     }
 
-    #[Route('/post/write', name: 'caldera_criticalmass_timeline_post_write', priority: 120)]
-    public function writeAction(Request $request, PostableInterface $postable, ObjectRouterInterface $objectRouter): Response
+    /**
+     * Gemeinsamer Teil der write*Action()-Methoden, ohne eigene Route. Die fruehere
+     * Route /post/write loeste das Ziel per ?threadSlug= ueber den
+     * ThreadValueResolver auf und ging so an IsGranted und an den Pruefungen der
+     * einzelnen Aktionen vorbei (zurueckgezogene Themen, ausgeblendete Fotos,
+     * Schalter status_posts).
+     */
+    protected function writeAction(Request $request, PostableInterface $postable, ObjectRouterInterface $objectRouter): Response
     {
         $post = $this->createPostForPostable($postable);
         $form = $this->getPostForm($postable, $post);
@@ -146,6 +161,13 @@ class PostController extends AbstractController
             if (PostKindEnum::STATUS === $post->getKind()
                 && !$this->statusPostLimiter->create((string) $author->getId())->consume()->isAccepted()) {
                 $this->addFlash('danger', 'Du hast in der letzten Stunde schon einige Beiträge geschrieben. Bitte versuche es später noch einmal.');
+
+                return $this->redirect($postableUrl);
+            }
+
+            if ($postable instanceof Thread
+                && !$this->forumPostLimiter->create((string) $author->getId())->consume()->isAccepted()) {
+                $this->addFlash('danger', 'Du hast in der letzten Stunde schon viele Beiträge im Forum geschrieben. Bitte versuche es später noch einmal.');
 
                 return $this->redirect($postableUrl);
             }
