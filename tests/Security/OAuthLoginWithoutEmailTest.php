@@ -44,8 +44,13 @@ final class OAuthLoginWithoutEmailTest extends AbstractControllerTestCase
         parent::tearDown();
     }
 
-    public function testNewStravaAccountWithoutEmailSignsInAndSeesTheHint(): void
+    /**
+     * Neue Konten entstehen ueber Strava nicht mehr (F37); es geht um die
+     * bestehenden Konten ohne Adresse.
+     */
+    public function testStravaAccountWithoutEmailSignsInAndSeesTheHint(): void
     {
+        $this->createAccount('stravaId');
         $client = $this->client();
         $this->signInVia($client, 'strava');
 
@@ -96,6 +101,7 @@ final class OAuthLoginWithoutEmailTest extends AbstractControllerTestCase
 
     public function testRememberMeCookieWorksForAnAccountWithoutEmail(): void
     {
+        $this->createAccount('stravaId');
         $client = $this->client();
         $this->signInVia($client, 'strava', remember: true);
 
@@ -110,6 +116,7 @@ final class OAuthLoginWithoutEmailTest extends AbstractControllerTestCase
 
     public function testAccountWithoutEmailCanRequestPasskeyRegistrationOptions(): void
     {
+        $this->createAccount('stravaId');
         $client = $this->client();
         $this->signInVia($client, 'strava');
 
@@ -125,6 +132,7 @@ final class OAuthLoginWithoutEmailTest extends AbstractControllerTestCase
 
     public function testAccountWithoutEmailCanAddAnAddressAndStaysSignedIn(): void
     {
+        $this->createAccount('stravaId');
         $client = $this->client();
         $this->signInVia($client, 'strava');
         $newEmail = sprintf('strava-%s@example.org', $this->providerId);

@@ -213,25 +213,4 @@ class UserProviderTest extends KernelTestCase
         self::assertSame($user->getId(), $found->getId());
         self::assertSame($user->getEmail(), $found->getEmail(), 'Die Adresse des Anbieters ueberschreibt nichts.');
     }
-
-    /**
-     * F36: Der Name aus Facebook/Strava darf kein bestehendes Konto nachahmen.
-     */
-    public function testOAuthNicknameCannotImpersonateAnExistingUser(): void
-    {
-        $owner = $this->createStub(ResourceOwnerInterface::class);
-        $owner->method('getName')->willReturn('facebook');
-        $response = $this->createStub(PathUserResponse::class);
-        $response->method('getResourceOwner')->willReturn($owner);
-        $response->method('getUserIdentifier')->willReturn('kennung-' . bin2hex(random_bytes(4)));
-        $response->method('getNickname')->willReturn('ADMIN');
-        $response->method('getEmail')->willReturn(null);
-
-        self::assertInstanceOf(OAuthAwareUserProviderInterface::class, $this->provider);
-        $user = $this->provider->loadUserByOAuthUserResponse($response);
-        self::assertInstanceOf(User::class, $user);
-        $this->angelegte[] = (int) $user->getId();
-
-        self::assertSame(User::DEFAULT_USERNAME, $user->getUsername());
-    }
 }

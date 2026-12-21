@@ -2,6 +2,7 @@
 
 namespace App\Controller\OAuth2;
 
+use App\Criticalmass\RateLimit\ClientNetwork;
 use App\OAuth2\OAuthScope;
 use App\OAuth2\RedirectUriPolicy;
 use League\Bundle\OAuth2ServerBundle\Manager\ClientManagerInterface;
@@ -75,7 +76,7 @@ final class OAuth2DiscoveryController extends AbstractController
         // Anonym und offen (RFC 7591, MCP-Connectoren), aber gedrosselt: je IP
         // und insgesamt, damit niemand die Tabelle oauth2_client vollschreibt.
         foreach ([
-            $this->oauth2RegisterLimiter->create('ip-' . ($request->getClientIp() ?? 'unknown')),
+            $this->oauth2RegisterLimiter->create('ip-' . ClientNetwork::of($request)),
             $this->oauth2RegisterGlobalLimiter->create('global'),
         ] as $limiter) {
             $limit = $limiter->consume();
