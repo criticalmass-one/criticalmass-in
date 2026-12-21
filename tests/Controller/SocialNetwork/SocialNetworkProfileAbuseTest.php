@@ -8,6 +8,7 @@ use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
 use App\Criticalmass\SocialNetwork\Network\NetworkInterface;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Entity\SocialNetworkProfile;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -17,7 +18,7 @@ use Tests\Controller\AbstractControllerTestCase;
  * F10, Stand nach der Entscheidung vom 21.12.2026: Social-Media-Profile pflegt
  * jedes angemeldete Konto (anlegen, aendern, abschalten), neue Profile gehen sofort
  * an feeds. Gegen Missbrauch bleiben POST + CSRF, eine Drossel je Konto fuer neue
- * und fuer geaenderte Profile.
+ * und fuer geaenderte Profile und die Pruefung der Adresse.
  */
 class SocialNetworkProfileAbuseTest extends AbstractControllerTestCase
 {
@@ -392,6 +393,82 @@ class SocialNetworkProfileAbuseTest extends AbstractControllerTestCase
             self::assertSame(777001, $this->findByIdentifier($identifier)?->getFeedsProfileId());
         } finally {
             $this->removeProfile($identifier);
+        }
+    }
+
+    public function testAddressWithoutSchemeIsCompleted(): void
+    {
+        $handle = 'f10-ohne-schema-' . bin2hex(random_bytes(3));
+        $identifier = 'https://twitter.com/' . $handle;
+        $client = $this->client();
+        $this->loginAs($client, self::USER);
+        $this->resetLimiters(self::USER);
+
+        try {
+            $this->addProfile($client, ' twitter.com/' . $handle . ' ');
+            self::assertResponseRedirects();
+
+            $profile = $this->findByIdentifier($identifier);
+            self::assertNotNull($profile);
+            self::assertSame('twitter', $profile->getNetwork());
+            self::assertSame(['create:' . $identifier], self::$feedsCalls);
+        } finally {
+            $this->removeProfile($identifier);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidAddressProvider(): iterable
+    {
+        yield 'loopback' => ['http://127.0.0.1/admin'];
+        yield 'verkuerzte IPv4' => ['http://127.1/'];
+        yield 'hexadezimale IPv4' => ['http://0x7f.1/'];
+        yield 'IPv6' => ['http://[::1]/'];
+        yield 'localhost' => ['http://localhost:8080/'];
+        yield 'Name ohne Punkt' => ['http://intranet/'];
+        yield 'javascript' => ['javascript:alert(1)'];
+        yield 'file' => ['file:///etc/passwd'];
+        yield 'nur Handle' => ['@criticalmass'];
+        yield 'Leerzeichen' => ['https://twitter.com/a b'];
+    }
+
+    #[DataProvider('invalidAddressProvider')]
+    public function testInvalidAddressIsRejected(string $identifier): void
+    {
+        $client = $this->client();
+        $this->loginAs($client, self::USER);
+        $this->resetLimiters(self::USER);
+
+        try {
+            $this->addProfile($client, $identifier, 'homepage');
+            self::assertResponseIsSuccessful();
+            self::assertNull($this->findByIdentifier($identifier));
+            self::assertSame([], self::$feedsCalls);
+        } finally {
+            $this->removeProfile($identifier);
+        }
+    }
+
+    public function testInvalidAddressIsRejectedOnEdit(): void
+    {
+        $client = $this->client();
+        $this->loginAs($client, self::USER);
+        $this->resetLimiters(self::USER);
+        $id = (int) $this->adminProfile()->getId();
+
+        try {
+            $crawler = $client->request('GET', sprintf('/socialnetwork/%d/edit', $id));
+            $form = $crawler->filter('form[name="social_network_profile_edit"]')->form();
+            $form['social_network_profile_edit[identifier]'] = 'http://169.254.169.254/latest/meta-data/';
+            $client->submit($form);
+            self::assertResponseIsSuccessful();
+
+            self::assertSame('https://twitter.com/criticalmassHH', $this->adminProfile()->getIdentifier());
+            self::assertSame([], self::$feedsCalls);
+        } finally {
+            $this->restoreAdminProfile($id);
         }
     }
 

@@ -14,9 +14,12 @@ class SocialNetworkProfileEditType extends SocialNetworkProfileType
             ->add('identifier', TextType::class, [
                 'required' => true,
                 'empty_data' => '',
+                'constraints' => $this->identifierConstraints(),
             ])
             ->add('network', ChoiceType::class, [
                 'choices' => $this->getNetworkList(),
             ]);
+
+        $this->addIdentifierNormalizer($builder);
     }
 }
