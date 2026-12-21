@@ -3,6 +3,7 @@
 namespace Tests\Security\LoginLink;
 
 use App\Entity\User;
+use App\Repository\UserRepository;
 use App\Security\LoginLink\AccountCreatingLoginLinkHandler;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
@@ -76,7 +77,7 @@ final class AccountCreatingLoginLinkHandlerTest extends TestCase
         $entityManager->expects(self::never())->method('persist');
 
         $this->expectException(InvalidLoginLinkException::class);
-        (new AccountCreatingLoginLinkHandler($inner, $entityManager))->consumeLoginLink($this->request('jemand@example.org'));
+        (new AccountCreatingLoginLinkHandler($inner, $entityManager, $this->createStub(UserRepository::class)))->consumeLoginLink($this->request('jemand@example.org'));
     }
 
     public function testMissingAccountForTheLinkAddressIsCreated(): void
@@ -97,14 +98,14 @@ final class AccountCreatingLoginLinkHandlerTest extends TestCase
             $accounts->created = $user;
         });
 
-        $user = (new AccountCreatingLoginLinkHandler($inner, $entityManager))->consumeLoginLink($this->request('neu@example.org'));
+        $user = (new AccountCreatingLoginLinkHandler($inner, $entityManager, $this->createStub(UserRepository::class)))->consumeLoginLink($this->request('neu@example.org'));
 
         self::assertSame('neu@example.org', $user->getUserIdentifier());
     }
 
     private function handler(LoginLinkHandlerInterface $inner): AccountCreatingLoginLinkHandler
     {
-        return new AccountCreatingLoginLinkHandler($inner, $this->createStub(EntityManagerInterface::class));
+        return new AccountCreatingLoginLinkHandler($inner, $this->createStub(EntityManagerInterface::class), $this->createStub(UserRepository::class));
     }
 
     private function request(string $user): Request

@@ -36,6 +36,40 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
     }
 
     /**
+     * Das Konto zur Adresse aus dem Login-Formular.
+     *
+     * Neue Konten legen wir klein geschrieben an, aeltere stehen teils mit
+     * Grossbuchstaben in der Datenbank. Wer seine Adresse genau so eintippt, wie
+     * sie gespeichert ist, landet in diesem Konto; sonst entscheidet der Vergleich
+     * ohne Gross- und Kleinschreibung, bei mehreren Treffern das aelteste Konto.
+     *
+     * Deshalb die Eingabe nur getrimmt uebergeben, nicht klein geschrieben: Sonst
+     * traefe der exakte Vergleich nur noch klein gespeicherte Adressen.
+     */
+    public function findOneByLoginEmail(string $email): ?User
+    {
+        $email = trim($email);
+
+        if ('' === $email) {
+            return null;
+        }
+
+        $exact = $this->findOneBy(['email' => $email]);
+
+        if (null !== $exact) {
+            return $exact;
+        }
+
+        return $this->createQueryBuilder('u')
+            ->where('LOWER(u.email) = :email')
+            ->setParameter('email', mb_strtolower($email))
+            ->orderBy('u.id', 'ASC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    /**
      * Gegenstueck zu User::getUserIdentifier(): findet das Konto zu einer Kennung
      * aus Sitzung, Remember-me-Cookie, Passkey oder OAuth2-Token.
      *

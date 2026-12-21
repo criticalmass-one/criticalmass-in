@@ -47,6 +47,15 @@ abstract class AbstractApiTokenTestCase extends WebTestCase
         $this->client = static::createClient();
         $this->client->disableReboot();
         $this->connection()->beginTransaction();
+
+        // Die Antragsdrosseln ueberdauern den Testlauf (var/cache/test); die
+        // Transaktion rollt sie nicht mit zurueck.
+        $container = static::getContainer();
+        $container->get('limiter.api_token_request_mail')->create('all')->reset();
+
+        foreach ([self::USER, self::OTHER_USER, self::ADMIN] as $email) {
+            $container->get('limiter.api_token_request')->create((string) $this->user($email)->getId())->reset();
+        }
     }
 
     private function rollBack(): void
