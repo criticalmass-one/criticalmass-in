@@ -5,12 +5,10 @@ namespace App\Controller;
 use App\Entity\User;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\HttpFoundation\Request;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Http\Authentication\UserAuthenticatorInterface;
-use Symfony\Component\Security\Http\LoginLink\LoginLinkHandlerInterface;
 
 class DevLoginController extends AbstractController
 {
@@ -18,8 +16,7 @@ class DevLoginController extends AbstractController
     public function devLogin(
         string $email,
         ManagerRegistry $managerRegistry,
-        LoginLinkHandlerInterface $loginLinkHandler,
-        Request $request
+        Security $security,
     ): Response {
         if ('dev' !== $this->getParameter('kernel.environment')) {
             throw new NotFoundHttpException();
@@ -31,8 +28,10 @@ class DevLoginController extends AbstractController
             throw new NotFoundHttpException(sprintf('User with email "%s" not found.', $email));
         }
 
-        $loginLinkDetails = $loginLinkHandler->createLoginLink($user);
+        // Der Anmeldelink fuehrt seit der Bestaetigungsseite nicht mehr direkt
+        // hinein; hier, nur in dev, ohne Zwischenschritt anmelden.
+        $security->login($user, 'login_link', 'main');
 
-        return $this->redirect($loginLinkDetails->getUrl());
+        return $this->redirectToRoute('criticalmass_user_usermanagement');
     }
 }

@@ -141,6 +141,21 @@ docker-compose up -d      # MariaDB (port 8002), Redis, Memcached, Mailcatcher (
 - **`ValueResolver/`** — Symfony argument resolvers for `City`, `Region`, `Ride`, `Thread` (resolved from route slugs)
 - **`Twig/Extension/`** — 9 custom extensions (Router, DateTime, Seo, SocialNetwork, etc.)
 
+### API-Serialisierung nur mit Gruppen
+
+`CriticalSerializer` verweigert jede Entity ohne Serialisierungsgruppen (`UngroupedSerializationException`,
+Fund F3 vom 21.12.2026): ohne Gruppen gab der ObjectNormalizer alle Getter samt Relationen aus, so gingen
+gelöschte Tracks über `Ride::$tracks` hinaus. Jeder `createStandardResponse()`/`serialize()`-Aufruf nennt deshalb
+seine Gruppen; `CriticalSerializerInterface::ALLOW_UNGROUPED` ist nur für Tests (ein Test prüft `src/`).
+Relationen gehen nur gefiltert hinaus: `Ride::getVisibleTracks()`/`getVisiblePosts()`/
+`getVisibleSocialNetworkProfiles()`, `City::getVisibleSocialNetworkProfiles()`; `City::getCurrentRide()` ist
+`#[Ignore]`. Feste Gruppensätze: `City::DETAIL_GROUPS` (`/api/{citySlug}`), `CityCycle::API_GROUPS` (`/api/cycles`,
+liefert dem ride-generator Rechenregel und Sondertage), `socialnetwork-profile` (nur die beiden
+socialnetwork-profiles-Endpunkte, aktive Profile, mit `additional_data` — feeds importiert ohne Token und setzt das
+Feld sonst auf null), `estimate`, `city-activity`, `location`, `subride-list`. Abrufstatus, Abruffehler und
+`feeds_profile_id` stehen in `SocialNetworkProfile::INTERNAL_GROUP`; die GET-Endpunkte geben sie nur bei gültigem
+`X-Criticalmass-Token` oder einem API-Token mit `socialnetwork:read` aus, unabhängig von `API_SCOPES_ENFORCED`.
+
 ### Custom Entity Router
 
 Notable pattern: entities are annotated with `#[Routing\DefaultRoute]` and `#[Routing\RouteParameter]` attributes. The `DelegatedRouterManager` in `src/Criticalmass/Router/` generates canonical URLs for any entity by introspecting these attributes. Used extensively in Twig via `RouterTwigExtension`.
@@ -199,10 +214,32 @@ Two traps in the generator, both of which the UI still has:
 
 ### Anmeldung: passwortlos, drei Wege
 
-Die App kennt **kein Passwort** — `User::getPassword()` gibt fest `''` zurück, es gibt kein
-Passwortfeld in der Datenbank. Angemeldet wird über **Magic Link** (`login_link`, Konten
-entstehen dabei implizit in `LoginController::createNewUser()`, einen `/register`-Endpunkt
-gibt es nicht), über **OAuth** (Facebook/Strava, HWIOAuthBundle) oder über einen
+Die App kennt **kein Passwort**, es gibt kein Passwortfeld in der Datenbank.
+`User::getPassword()` liefert den **Sicherheitsstempel** (`app_user.security_stamp`, sonst `''`):
+Symfony vergleicht ihn beim Auffrischen der Sitzung, und er steckt über
+`User::getRememberMeFingerprint()` in der Signatur der Remember-me-Cookies. `OtherDevicesSignOut`
+erneuert ihn (Mailwechsel, Passkey gelöscht, OAuth getrennt, Knopf „Auf allen anderen Geräten
+abmelden“) — danach enden alle anderen Sitzungen und Cookies, das eigene Cookie wird neu ausgestellt.
+Alles, was einen dauerhaften Zugang schafft oder die Anmeldewege ändert, verlangt
+`IS_AUTHENTICATED_FULLY` (ein Remember-me-Cookie allein reicht nicht): neue Mailadresse beantragen,
+Passkey anlegen (`/passkey/register`), API-Token beantragen (POST auf `/profile/api-tokens`),
+OAuth trennen. Ansehen, Passkey löschen/umbenennen, Token widerrufen und den Mailwechsel
+**bestätigen** gehen mit Remember-me. Statt des Formulars zeigen die Seiten dann einen Link auf
+`/profile/reauthenticate/{passkeys|api-tokens|profile}` (GET, führt über `/login` und zurück; ein
+POST hinterließe kein Sprungziel).
+
+**Anmeldelink:** Der Link aus der Mail öffnet nur eine Bestätigungsseite (GET, `LoginController::check()`);
+angemeldet wird erst per POST mit CSRF-Token `login_link` (`login_link.check_post_only`,
+`LoginLinkCsrfSubscriber`). Er gilt 10 Minuten und **genau einmal** (`max_uses: 1`, Pool `cache.login_link` in
+`config/services.yaml`, Verzeichnis `var/login_link/<env>` — bewusst nicht unter `var/cache`, das jeder Deploy
+austauscht). Ein abgelaufener Link führt gleich zurück auf `/login`.
+Zwei Links derselben Sekunde für dasselbe Konto sind identisch und werden zusammen verbraucht — Tests
+leeren deshalb `cache.login_link` im `setUp()`. **Abmelden** nur per POST mit CSRF-Token (`logout`,
+Menüeintrag als Formular). **OAuth** prüft den `state` (`csrf: true` in `hwi_oauth.yaml`), ebenso der abgeschaltete
+Strava-Track-Import (`StravaOAuthState`).
+
+Angemeldet wird über **Magic Link** (`login_link`, Konten entstehen erst beim Einlösen im
+`AccountCreatingLoginLinkHandler`, einen `/register`-Endpunkt gibt es nicht), über **OAuth** (Facebook/Strava, HWIOAuthBundle) oder über einen
 **Passkey**.
 
 **Der Anmeldelink per Mail bleibt für jedes Konto verfügbar.** Passkeys kommen additiv
@@ -241,7 +278,7 @@ selbsterklärend ist:
   und nimmt den Benutzernamen aus dem Request-Body. Passkeys an ein bestehendes Konto
   hängen stattdessen die Controller aus `webauthn.controllers.creation` mit dem
   sitzungsbasierten `CurrentUserEntityGuesser`, zusätzlich verlangt `access_control`
-  `ROLE_USER` auf `/passkey/register`. **Keins von beidem lockern**, sonst kann sich jeder
+  `IS_AUTHENTICATED_FULLY` auf `/passkey/register`. **Keins von beidem lockern**, sonst kann sich jeder
   einen Passkey auf ein fremdes Konto legen.
 - Die Anmeldung läuft per `fetch()`, eine Server-Umleitung käme nie im Fenster an.
   `PasskeyLoginSuccessHandler` antwortet deshalb mit `redirectUrl` (dem Target Path der

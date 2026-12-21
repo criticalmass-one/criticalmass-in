@@ -56,7 +56,7 @@ class WeatherController extends BaseController
         $manager->persist($weather);
         $manager->flush();
 
-        return $this->createStandardResponse($ride, [], JsonResponse::HTTP_CREATED);
+        return $this->createStandardResponse($ride, ['groups' => ['ride-details']], JsonResponse::HTTP_CREATED);
     }
 
     /**

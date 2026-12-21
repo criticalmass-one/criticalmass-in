@@ -65,8 +65,10 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Groups(['extended-ride-list', 'ride-details'])]
     protected ?City $city = null;
 
+    // Ausgegeben wird nur getVisibleTracks(): Die Collection enthaelt auch
+    // gesperrte und geloeschte Tracks (F3, 21.12.2026).
     #[ORM\OneToMany(targetEntity: 'Track', mappedBy: 'ride', fetch: 'LAZY')]
-    #[Groups(['extended-ride-list', 'ride-details'])]
+    #[Ignore]
     protected Collection $tracks;
 
     #[ORM\OneToMany(targetEntity: 'Subride', mappedBy: 'ride', fetch: 'LAZY')]
@@ -155,7 +157,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     // EXTRA_LAZY: der Zaehler auf der Tourseite braucht nur ein COUNT statt aller Beitraege
     #[ORM\OneToMany(targetEntity: 'Post', mappedBy: 'ride', fetch: 'EXTRA_LAZY')]
-    #[Groups(['extended-ride-list', 'ride-details'])]
+    #[Ignore]
     protected Collection $posts;
 
     #[ORM\OneToMany(targetEntity: 'Photo', mappedBy: 'ride', fetch: 'LAZY')]
@@ -163,7 +165,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     protected Collection $photos;
 
     #[ORM\OneToMany(targetEntity: 'SocialNetworkProfile', mappedBy: 'ride', cascade: ['persist', 'remove'])]
-    #[Groups(['extended-ride-list', 'ride-details'])]
+    #[Ignore]
     protected ?Collection $socialNetworkProfiles = null;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
@@ -574,6 +576,22 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
         return $this->tracks;
     }
 
+    /**
+     * Was die API unter `tracks` ausgibt: nur freigegebene, nicht geloeschte
+     * Tracks. Gesperrte und geloeschte haben ihre Besitzer bewusst
+     * zurueckgezogen (F3 der Sicherheitspruefung vom 21.12.2026).
+     *
+     * @return list<Track>
+     */
+    #[SerializedName('tracks')]
+    #[Groups(['extended-ride-list', 'ride-details'])]
+    public function getVisibleTracks(): array
+    {
+        return $this->tracks
+            ->filter(fn (Track $track): bool => $track->getEnabled() && !$track->getDeleted())
+            ->getValues();
+    }
+
     public function addPost(Post $post): Ride
     {
         $this->posts->add($post);
@@ -591,6 +609,20 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function getPosts(): Collection
     {
         return $this->posts;
+    }
+
+    /**
+     * Was die API unter `posts` ausgibt: nur freigeschaltete Beitraege.
+     *
+     * @return list<Post>
+     */
+    #[SerializedName('posts')]
+    #[Groups(['extended-ride-list', 'ride-details'])]
+    public function getVisiblePosts(): array
+    {
+        return $this->posts
+            ->filter(fn (Post $post): bool => $post->getEnabled())
+            ->getValues();
     }
 
     public function addPhoto(Photo $photo): Ride
@@ -924,6 +956,24 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function getSocialNetworkProfiles(): Collection
     {
         return $this->socialNetworkProfiles;
+    }
+
+    /**
+     * Was die API unter `social_network_profiles` ausgibt: nur aktive Profile.
+     *
+     * @return list<SocialNetworkProfile>
+     */
+    #[SerializedName('social_network_profiles')]
+    #[Groups(['extended-ride-list', 'ride-details'])]
+    public function getVisibleSocialNetworkProfiles(): array
+    {
+        if (null === $this->socialNetworkProfiles) {
+            return [];
+        }
+
+        return $this->socialNetworkProfiles
+            ->filter(fn (SocialNetworkProfile $profile): bool => $profile->isEnabled())
+            ->getValues();
     }
 
     public function removeSocialNetworkProfile(SocialNetworkProfile $socialNetworkProfile): Ride

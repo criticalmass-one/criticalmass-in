@@ -20,6 +20,16 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
     public const DELETED_TRACK_REFERENCE = 'track-deleted';
     public const DISABLED_TRACK_REFERENCE = 'track-disabled';
 
+    /** Strava-Aktivitaeten der beiden Strava-Tracks: duerfen nie die API verlassen. */
+    public const HAMBURG_TRACK_2_STRAVA_ACTIVITY_ID = 11112222333;
+    public const DISABLED_TRACK_STRAVA_ACTIVITY_ID = 44445555666;
+
+    /**
+     * Gesperrte und geloeschte Tracks liegen auf einer eigenen Strecke, damit
+     * ein Test erkennt, wenn ihre Polylinie irgendwo herausgeht (F3).
+     */
+    public const HIDDEN_TRACK_OFFSET = 0.05;
+
     public function load(ObjectManager $manager): void
     {
         /** @var User $regularUser */
@@ -55,6 +65,7 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
             2.75,
             1380
         );
+        $hamburgTrack2->setStravaActivityId(self::HAMBURG_TRACK_2_STRAVA_ACTIVITY_ID);
         $this->addReference(self::HAMBURG_TRACK_2_REFERENCE, $hamburgTrack2);
         $manager->persist($hamburgTrack2);
 
@@ -89,7 +100,8 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
             Track::TRACK_SOURCE_GPX,
             14.0,
             2.0,
-            1100
+            1100,
+            self::HIDDEN_TRACK_OFFSET
         );
         $deletedTrack->setDeleted(true);
         $this->addReference(self::DELETED_TRACK_REFERENCE, $deletedTrack);
@@ -102,9 +114,11 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
             Track::TRACK_SOURCE_STRAVA,
             13.0,
             1.5,
-            900
+            900,
+            self::HIDDEN_TRACK_OFFSET
         );
         $disabledTrack->setEnabled(false);
+        $disabledTrack->setStravaActivityId(self::DISABLED_TRACK_STRAVA_ACTIVITY_ID);
         $this->addReference(self::DISABLED_TRACK_REFERENCE, $disabledTrack);
         $manager->persist($disabledTrack);
 
@@ -118,7 +132,8 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
         string $source,
         float $distance,
         float $durationHours,
-        int $points
+        int $points,
+        float $offset = 0.0
     ): Track {
         $startDateTime = clone $ride->getDateTime();
         $endDateTime = clone $startDateTime;
@@ -139,7 +154,7 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
             ->setDeleted(false)
             ->setReviewed(true);
 
-        $polylineString = $this->generateSamplePolyline($ride);
+        $polylineString = $this->generateSamplePolyline($ride, $offset);
 
         foreach (PolylineResolution::cases() as $resolution) {
             $trackPolyline = new TrackPolyline();
@@ -154,11 +169,13 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
         return $track;
     }
 
-    private function generateSamplePolyline(Ride $ride): string
+    private function generateSamplePolyline(Ride $ride, float $offset = 0.0): string
     {
-        $lat = $ride->getLatitude();
-        $lng = $ride->getLongitude();
+        return $this->generatePolyline($ride->getLatitude() + $offset, $ride->getLongitude() + $offset);
+    }
 
+    private function generatePolyline(float $lat, float $lng): string
+    {
         $points = [];
         for ($i = 0; $i < 10; $i++) {
             $points[] = [

@@ -281,3 +281,14 @@ services:
         class: App\Criticalmass\Image\Filter\FastBlurFilter
         tags:
             - { name: liip_imagine.filter.loader, loader: fast_blur_filter }
+
+    # Verbrauchte Anmeldelinks (security.yaml, login_link.max_uses). Bewusst kein
+    # Pool unter var/cache: cache:clear tauscht dieses Verzeichnis bei jedem Deploy
+    # aus, ein eben eingeloester Link galt danach ein zweites Mal. Das Verzeichnis
+    # muss allen PHP-Prozessen gemeinsam sein; die Eintraege verfallen mit dem Link.
+    cache.login_link:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments:
+            $namespace: ''
+            $defaultLifetime: 600
+            $directory: '%kernel.project_dir%/var/login_link/%kernel.environment%'
