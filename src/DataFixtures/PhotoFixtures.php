@@ -42,6 +42,11 @@ class PhotoFixtures extends Fixture implements DependentFixtureInterface
             'Start an der Moorweide',
             $hamburgRidePast->getDateTime()
         );
+        // Wie fast jedes echte Foto: mit Sicherung des Originals. Sie darf in
+        // keiner Ausgabe auftauchen (SensitiveDataExposureTest, F2).
+        $hamburgPhoto1->setBackupName('hamburg_ride_001_original.jpg');
+        $hamburgPhoto1->setBackupSize(123456);
+        $hamburgPhoto1->setBackupMimeType('image/jpeg');
         $this->addReference(self::HAMBURG_PHOTO_1_REFERENCE, $hamburgPhoto1);
         $manager->persist($hamburgPhoto1);
 

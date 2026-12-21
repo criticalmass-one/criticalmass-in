@@ -230,6 +230,38 @@ final class ReadToolsTest extends AbstractMcpTestCase
         self::assertCount(1, $result['json']);
     }
 
+    /**
+     * F2 (21.12.2026): list_ride_photos und list_photos serialisierten ohne
+     * Gruppen und gaben backup_name aus, den Namen des unzensierten Originals.
+     */
+    public function testNoPhotoToolExposesTheBackupOfTheOriginal(): void
+    {
+        $city = $this->createCity();
+        $ride = $this->createRide($city, '2026-09-01 19:00:00');
+        $photo = $this->createPhoto($ride, $city);
+        $photo->setBackupName('mcp-unzensiert-original.jpg');
+        $photo->setBackupSize(4711);
+        $photo->setBackupMimeType('image/jpeg');
+        $this->em()->flush();
+
+        $calls = [
+            ['photo:read', 'list_ride_photos', ['citySlug' => $city->getMainSlugString(), 'rideIdentifier' => '2026-09-01']],
+            ['photo:read', 'list_photos', ['citySlug' => $city->getMainSlugString(), 'size' => 100]],
+            ['photo:read', 'get_photo', ['photoId' => $photo->getId()]],
+            ['ride:read', 'get_ride', ['citySlug' => $city->getMainSlugString(), 'rideIdentifier' => '2026-09-01']],
+        ];
+
+        foreach ($calls as [$scope, $tool, $arguments]) {
+            $result = $this->callTool($this->obtainAccessToken($scope), $tool, $arguments);
+
+            self::assertFalse($result['isError'], $tool . ': ' . $result['text']);
+            self::assertStringContainsString((string) $photo->getId(), $result['text'], $tool);
+            self::assertStringNotContainsString('mcp-unzensiert-original', $result['text'], $tool);
+            self::assertStringNotContainsString('backup', $result['text'], $tool);
+            self::assertStringNotContainsString('updated_at', $result['text'], $tool);
+        }
+    }
+
     public function testGetPhoto(): void
     {
         $city = $this->createCity();

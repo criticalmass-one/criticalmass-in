@@ -95,6 +95,23 @@ class SensitiveDataExposureTest extends AbstractApiControllerTestCase
         'internalId',
         'internal_id',
 
+        // Interne Dateien (F2, 21.12.2026): Die Sicherung eines Fotos ist das
+        // unbearbeitete, ggf. unzensierte Original; Upload-Objekte verraten Pfade.
+        'backupName',
+        'backup_name',
+        'backupSize',
+        'backup_size',
+        'backupMimeType',
+        'backup_mime_type',
+        'backupFile',
+        'backup_file',
+        'imageFile',
+        'image_file',
+        'trackFile',
+        'track_file',
+        'trackFilename',
+        'track_filename',
+
         // IP & Device Information
         'ipAddress',
         'ip_address',
