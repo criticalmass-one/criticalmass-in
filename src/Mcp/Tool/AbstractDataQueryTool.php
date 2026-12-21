@@ -45,26 +45,13 @@ abstract class AbstractDataQueryTool implements McpToolInterface
     {
     }
 
-    /**
-     * Einstieg fuer Unterklassen, um Ergebnisse herauszunehmen, die DataQuery
-     * nicht ausfiltern kann.
-     *
-     * @param array<object> $result
-     *
-     * @return array<object>
-     */
-    protected function filterResult(array $result): array
-    {
-        return $result;
-    }
-
     public function call(array $arguments): string
     {
         $request = Request::create('/', 'GET', $this->toQueryParameters($arguments));
 
         try {
             $parameterList = RequestToListConverter::convert($request);
-            $result = $this->filterResult($this->dataQueryManager->query($parameterList, $this->entityClass()));
+            $result = $this->dataQueryManager->query($parameterList, $this->entityClass());
             $this->afterQuery($result);
         } catch (\Throwable $exception) {
             throw new McpToolException(sprintf('Abfrage fehlgeschlagen: %s', $exception->getMessage()));
