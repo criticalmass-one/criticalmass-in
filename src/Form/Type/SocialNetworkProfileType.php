@@ -4,11 +4,13 @@ namespace App\Form\Type;
 
 use App\Criticalmass\SocialNetwork\Network\NetworkInterface;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
-use App\Criticalmass\Util\SafeUrl;
+use App\Criticalmass\SocialNetwork\IdentifierPolicy;
+use App\Entity\SocialNetworkProfile;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
@@ -33,61 +35,50 @@ class SocialNetworkProfileType extends AbstractType
     }
 
     /**
-     * Die Kennung eines Profils ist im Webformular eine vollstaendige http(s)-Adresse
-     * mit oeffentlichem Hostnamen. Sie geht unveraendert an feeds, das sie abruft;
-     * eine IP-Adresse, "localhost" oder ein Name ohne Punkt waere dort ein Weg ins
-     * interne Netz (F10). Eine Adresse ohne Schema ("instagram.com/xyz") bekommt
-     * vorher https:// vorangestellt, damit gewoehnliche Eingaben durchgehen.
+     * Die Kennung eines Profils geht unveraendert an feeds (F10). Zulaessig ist,
+     * was IdentifierPolicy erlaubt: eine http(s)-Adresse mit Hostnamen, ein
+     * Mastodon-Handle oder (bei bluesky_profile) ein Bluesky-Handle. Eine Adresse
+     * ohne Schema ("instagram.com/xyz") bekommt vorher https:// vorangestellt.
+     * Das ist eine Plausibilitaetspruefung, kein SSRF-Schutz (siehe IdentifierPolicy).
      *
+     * Im Bearbeiten-Formular bleibt eine unveraenderte Kennung, wie sie ist, auch
+     * wenn sie aelter als diese Regel ist: Sie ist bei feeds schon angemeldet, und
+     * ein blosses Speichern darf sie weder umschreiben noch neu anmelden.
+     *
+     * @param \ArrayObject<string, string>|null $unchanged gefuellt vom Normalisierer
      * @return list<Constraint>
      */
-    protected function identifierConstraints(): array
+    protected function identifierConstraints(?\ArrayObject $unchanged = null): array
     {
         return [
             new Assert\NotBlank(),
             new Assert\Length(max: 255),
-            new Assert\Callback(static function (mixed $value, ExecutionContextInterface $context): void {
+            new Assert\Callback(static function (mixed $value, ExecutionContextInterface $context) use ($unchanged): void {
                 if (!is_string($value) || '' === $value) {
                     return;
                 }
 
-                if (!self::isPublicHttpUrl($value)) {
+                if (null !== $unchanged && isset($unchanged['identifier']) && $unchanged['identifier'] === $value) {
+                    return;
+                }
+
+                $root = $context->getRoot();
+                $network = $root instanceof FormInterface && $root->has('network') ? $root->get('network')->getData() : null;
+
+                if (!IdentifierPolicy::isAcceptable($value, is_string($network) ? $network : null)) {
                     $context->addViolation('Bitte gib eine vollständige Adresse an, zum Beispiel https://www.instagram.com/criticalmass.');
                 }
             }),
         ];
     }
 
-    public static function isPublicHttpUrl(string $url): bool
+    /**
+     * @param \ArrayObject<string, string>|null $unchanged wird im Bearbeiten-Formular
+     *        mit der alten Kennung gefuellt, wenn sie (bis auf Leerzeichen) gleich blieb
+     */
+    protected function addIdentifierNormalizer(FormBuilderInterface $builder, ?\ArrayObject $unchanged = null): void
     {
-        if (!SafeUrl::isSafe($url) || 1 === preg_match('/\s/u', $url)) {
-            return false;
-        }
-
-        $host = parse_url($url, PHP_URL_HOST);
-
-        if (!is_string($host) || '' === $host) {
-            return false;
-        }
-
-        $host = rtrim(strtolower($host), '.');
-
-        if (str_starts_with($host, '[') || false !== filter_var($host, FILTER_VALIDATE_IP)) {
-            return false;
-        }
-
-        if (!str_contains($host, '.') || 'localhost' === $host || str_ends_with($host, '.localhost')) {
-            return false;
-        }
-
-        // Nur Zahlen (dezimal, oktal, hex) zwischen den Punkten waeren eine
-        // verkappte IPv4-Adresse wie "127.1" oder "0x7f.1".
-        return 1 !== preg_match('/^(0x[0-9a-f]*|[0-9]+)(\.(0x[0-9a-f]*|[0-9]+))*$/i', $host);
-    }
-
-    protected function addIdentifierNormalizer(FormBuilderInterface $builder): void
-    {
-        $builder->addEventListener(FormEvents::PRE_SUBMIT, static function (FormEvent $event): void {
+        $builder->addEventListener(FormEvents::PRE_SUBMIT, static function (FormEvent $event) use ($unchanged): void {
             $data = $event->getData();
 
             if (!is_array($data) || !isset($data['identifier']) || !is_string($data['identifier'])) {
@@ -96,7 +87,24 @@ class SocialNetworkProfileType extends AbstractType
 
             $identifier = trim($data['identifier']);
 
-            if (1 === preg_match('#^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(/\S*)?$#i', $identifier)) {
+            if (null !== $unchanged) {
+                unset($unchanged['identifier']);
+                $profile = $event->getForm()->getData();
+                $original = $profile instanceof SocialNetworkProfile ? $profile->getIdentifier() : null;
+
+                if (null !== $original && '' !== $identifier && trim($original) === $identifier) {
+                    $unchanged['identifier'] = $original;
+                    $data['identifier'] = $original;
+                    $event->setData($data);
+
+                    return;
+                }
+            }
+
+            $network = isset($data['network']) && is_string($data['network']) ? $data['network'] : null;
+            $isBlueskyHandle = IdentifierPolicy::BLUESKY_NETWORK === $network && IdentifierPolicy::isBlueskyHandle($identifier);
+
+            if (!$isBlueskyHandle && 1 === preg_match('#^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(/\S*)?$#i', $identifier)) {
                 $identifier = 'https://' . $identifier;
             }
 

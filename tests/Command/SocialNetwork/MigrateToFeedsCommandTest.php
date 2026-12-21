@@ -63,7 +63,7 @@ class MigrateToFeedsCommandTest extends KernelTestCase
         parent::tearDown();
     }
 
-    private function profile(string $email, string $suffix): SocialNetworkProfile
+    private function profile(string $email, string $suffix, ?string $identifier = null, string $network = 'twitter'): SocialNetworkProfile
     {
         $city = $this->entityManager->getRepository(City::class)->findOneBy(['city' => 'Hamburg']);
         $user = $this->entityManager->getRepository(User::class)->findOneBy(['email' => $email]);
@@ -73,8 +73,8 @@ class MigrateToFeedsCommandTest extends KernelTestCase
         $profile = new SocialNetworkProfile();
         $profile
             ->setCity($city)
-            ->setIdentifier('https://twitter.com/f10-migrate-' . $suffix . '-' . bin2hex(random_bytes(3)))
-            ->setNetwork('twitter')
+            ->setIdentifier($identifier ?? 'https://twitter.com/f10-migrate-' . $suffix . '-' . bin2hex(random_bytes(3)))
+            ->setNetwork($network)
             ->setEnabled(true)
             ->setCreatedBy($user)
             ->setCreatedAt(new \DateTime());
@@ -174,5 +174,27 @@ class MigrateToFeedsCommandTest extends KernelTestCase
         $this->expectException(\Symfony\Component\Console\Exception\InvalidOptionException::class);
 
         $this->tester()->execute(['--id' => ['1']], ['interactive' => false]);
+    }
+
+    /**
+     * Profile aus API/MCP oder aus der Zeit vor der Adresspruefung kommen hier
+     * ungeprueft an; was die Regel des Webformulars nicht besteht, geht nicht
+     * an feeds.
+     */
+    public function testBulkRunSkipsUnacceptableAddresses(): void
+    {
+        $internal = $this->profile('testuser@criticalmass.in', 'intern', 'http://169.254.169.254/latest/meta-data/', 'homepage');
+        $handle = $this->profile('testuser@criticalmass.in', 'mastodon', '@f10' . bin2hex(random_bytes(3)) . '@mastodon.social', 'mastodon');
+
+        $tester = $this->tester();
+        $tester->execute([], ['interactive' => false]);
+        $display = preg_replace('/\s+/', ' ', $tester->getDisplay());
+
+        self::assertNotContains('create:' . $internal->getIdentifier(), $this->feedsCalls);
+        self::assertNull($this->feedsProfileId((int) $internal->getId()));
+        self::assertStringContainsString(sprintf('Profile #%d', $internal->getId()), $display);
+        self::assertStringContainsString('Rejected (address not acceptable): ', $display);
+
+        self::assertContains('create:' . $handle->getIdentifier(), $this->feedsCalls);
     }
 }

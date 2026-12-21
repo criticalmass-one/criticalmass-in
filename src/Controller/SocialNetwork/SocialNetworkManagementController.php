@@ -5,6 +5,7 @@ namespace App\Controller\SocialNetwork;
 use App\Controller\AbstractController;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
+use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileReleaser;
 use App\Criticalmass\SocialNetwork\Helper\SocialNetworkHelper;
 use App\Criticalmass\SocialNetwork\Helper\SocialNetworkHelperInterface;
 use App\Criticalmass\Util\ClassUtil;
@@ -17,6 +18,8 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\SharedLockInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -36,21 +39,35 @@ class SocialNetworkManagementController extends AbstractController
         ObjectRouterInterface $objectRouter,
         SocialNetworkHelperInterface $socialNetworkHelper,
         FeedsApiClientInterface $feedsApiClient,
+        FeedsProfileReleaser $feedsProfileReleaser,
         LoggerInterface $logger,
+        LockFactory $lockFactory,
         #[Target] RateLimiterFactoryInterface $socialnetworkChangeLimiter,
     ): Response {
-        $form = $this->createForm(
-            SocialNetworkProfileEditType::class,
-            $socialNetworkProfile
-        );
+        if (Request::METHOD_POST !== $request->getMethod()) {
+            $form = $this->createForm(SocialNetworkProfileEditType::class, $socialNetworkProfile);
 
-        if (Request::METHOD_POST === $request->getMethod()) {
-            $before = [$socialNetworkProfile->getIdentifier(), $socialNetworkProfile->getNetwork()];
-
-            return $this->editPostAction($request, $form, $objectRouter, $socialNetworkHelper, $feedsApiClient, $logger, $socialnetworkChangeLimiter, $before);
+            return $this->editGetAction($request, $form, $objectRouter, $socialNetworkHelper);
         }
 
-        return $this->editGetAction($request, $form, $objectRouter, $socialNetworkHelper);
+        $lock = $this->lockProfile($lockFactory, $socialNetworkProfile);
+
+        if (null === $lock) {
+            return $this->redirectToList($socialNetworkHelper, $socialNetworkProfile);
+        }
+
+        try {
+            // Erst unter der Sperre den Stand lesen: Eine parallele Aenderung kann
+            // die Feeds-ID inzwischen ersetzt haben.
+            $this->managerRegistry->getManager()->refresh($socialNetworkProfile);
+            $before = [$socialNetworkProfile->getIdentifier(), $socialNetworkProfile->getNetwork()];
+
+            $form = $this->createForm(SocialNetworkProfileEditType::class, $socialNetworkProfile);
+
+            return $this->editPostAction($request, $form, $objectRouter, $socialNetworkHelper, $feedsApiClient, $feedsProfileReleaser, $logger, $socialnetworkChangeLimiter, $before);
+        } finally {
+            $lock->release();
+        }
     }
 
     /**
@@ -62,6 +79,7 @@ class SocialNetworkManagementController extends AbstractController
         ObjectRouterInterface $objectRouter,
         SocialNetworkHelperInterface $socialNetworkHelper,
         FeedsApiClientInterface $feedsApiClient,
+        FeedsProfileReleaser $feedsProfileReleaser,
         LoggerInterface $logger,
         RateLimiterFactoryInterface $socialnetworkChangeLimiter,
         array $before,
@@ -75,23 +93,21 @@ class SocialNetworkManagementController extends AbstractController
         /** @var SocialNetworkProfile $socialNetworkProfile */
         $socialNetworkProfile = $form->getData();
 
-        if (!$this->consumeChange($socialnetworkChangeLimiter)) {
-            $this->managerRegistry->getManager()->refresh($socialNetworkProfile);
-
-            return $this->redirect($socialNetworkHelper->getRouteName(
-                $socialNetworkHelper->getProfileAble($socialNetworkProfile),
-                'list'
-            ));
-        }
-
         // Bei feeds haengt der Abruf an der Kennung. Wird sie oder das Netzwerk
-        // geaendert, wird das alte feeds-Profil geloest und das neue sofort
-        // angemeldet, sonst zeigte die Stadt weiter die Beitraege der alten Adresse.
-        // Schlaegt die neue Anmeldung fehl, holt migrate-to-feeds sie nach.
+        // geaendert, wird die neue Kennung sofort angemeldet und das alte
+        // feeds-Profil geloest, sonst zeigte die Stadt weiter die Beitraege der
+        // alten Adresse. Ein Speichern ohne Aenderung beruehrt feeds nicht und
+        // zaehlt auch nicht gegen die Drossel.
         $changed = [$socialNetworkProfile->getIdentifier(), $socialNetworkProfile->getNetwork()] !== $before;
 
+        if ($changed && !$this->consumeChange($socialnetworkChangeLimiter)) {
+            $this->managerRegistry->getManager()->refresh($socialNetworkProfile);
+
+            return $this->redirectToList($socialNetworkHelper, $socialNetworkProfile);
+        }
+
         if ($changed && $socialNetworkProfile->isEnabled()) {
-            $this->reregisterAtFeeds($socialNetworkProfile, $feedsApiClient, $logger);
+            $this->reregisterAtFeeds($socialNetworkProfile, $feedsApiClient, $feedsProfileReleaser, $logger);
         }
 
         $this->managerRegistry->getManager()->persist($socialNetworkProfile);
@@ -99,10 +115,7 @@ class SocialNetworkManagementController extends AbstractController
 
         $request->getSession()->getFlashBag()->add('success', 'Deine Änderungen wurden gespeichert.');
 
-        return $this->redirect($socialNetworkHelper->getRouteName(
-            $socialNetworkHelper->getProfileAble($socialNetworkProfile),
-            'list'
-        ));
+        return $this->redirectToList($socialNetworkHelper, $socialNetworkProfile);
     }
 
     protected function editGetAction(
@@ -135,42 +148,73 @@ class SocialNetworkManagementController extends AbstractController
         EntityManagerInterface $entityManager,
         SocialNetworkProfile $socialNetworkProfile,
         SocialNetworkHelper $socialNetworkHelper,
-        FeedsApiClientInterface $feedsApiClient,
-        LoggerInterface $logger,
+        FeedsProfileReleaser $feedsProfileReleaser,
+        LockFactory $lockFactory,
         #[Target] RateLimiterFactoryInterface $socialnetworkChangeLimiter,
     ): Response {
         if (!$this->isCsrfTokenValid('socialnetwork_disable_' . $socialNetworkProfile->getId(), $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
 
-        if (!$this->consumeChange($socialnetworkChangeLimiter)) {
-            return $this->redirect(
-                $socialNetworkHelper->getRouteName(
-                    $socialNetworkHelper->getProfileAble($socialNetworkProfile),
-                    'list'
-                )
-            );
+        $lock = $this->lockProfile($lockFactory, $socialNetworkProfile);
+
+        if (null === $lock) {
+            return $this->redirectToList($socialNetworkHelper, $socialNetworkProfile);
         }
 
-        if ($socialNetworkProfile->getFeedsProfileId()) {
-            try {
-                $feedsApiClient->deleteProfile($socialNetworkProfile->getFeedsProfileId());
-            } catch (\Exception $e) {
-                $logger->error('Failed to delete profile from Feeds API: ' . $e->getMessage());
+        try {
+            $entityManager->refresh($socialNetworkProfile);
+
+            if (!$socialNetworkProfile->isEnabled()) {
+                return $this->redirectToList($socialNetworkHelper, $socialNetworkProfile);
             }
+
+            if (!$this->consumeChange($socialnetworkChangeLimiter)) {
+                return $this->redirectToList($socialNetworkHelper, $socialNetworkProfile);
+            }
+
+            $feedsProfileId = $socialNetworkProfile->getFeedsProfileId();
+
+            $socialNetworkProfile->setEnabled(false);
+            $socialNetworkProfile->setFeedsProfileId(null);
+
+            if (null !== $feedsProfileId) {
+                $feedsProfileReleaser->release($feedsProfileId, $socialNetworkProfile);
+            }
+
+            $entityManager->flush();
+        } finally {
+            $lock->release();
         }
 
-        $socialNetworkProfile->setEnabled(false);
-        $socialNetworkProfile->setFeedsProfileId(null);
+        return $this->redirectToList($socialNetworkHelper, $socialNetworkProfile);
+    }
 
-        $entityManager->flush();
+    /**
+     * Aenderungen an einem Profil laufen nacheinander. Zwei gleichzeitige
+     * Aenderungen lasen sonst dieselbe Feeds-ID, meldeten je eine neue Kennung an
+     * und liessen die des Verlierers bei feeds verwaist weiterlaufen. Wer die
+     * Sperre nicht bekommt, wird ohne Wirkung zurueckgeschickt.
+     */
+    private function lockProfile(LockFactory $lockFactory, SocialNetworkProfile $socialNetworkProfile): ?SharedLockInterface
+    {
+        $lock = $lockFactory->createLock('socialnetwork_profile_' . $socialNetworkProfile->getId(), 30.0);
 
-        return $this->redirect(
-            $socialNetworkHelper->getRouteName(
-                $socialNetworkHelper->getProfileAble($socialNetworkProfile),
-                'list'
-            )
-        );
+        if ($lock->acquire(false)) {
+            return $lock;
+        }
+
+        $this->addFlash('danger', 'Das Profil wird gerade von jemand anderem geändert. Bitte versuche es gleich noch einmal.');
+
+        return null;
+    }
+
+    private function redirectToList(SocialNetworkHelperInterface $socialNetworkHelper, SocialNetworkProfile $socialNetworkProfile): Response
+    {
+        return $this->redirect($socialNetworkHelper->getRouteName(
+            $socialNetworkHelper->getProfileAble($socialNetworkProfile),
+            'list'
+        ));
     }
 
     /**
@@ -199,27 +243,28 @@ class SocialNetworkManagementController extends AbstractController
     private function reregisterAtFeeds(
         SocialNetworkProfile $socialNetworkProfile,
         FeedsApiClientInterface $feedsApiClient,
+        FeedsProfileReleaser $feedsProfileReleaser,
         LoggerInterface $logger,
     ): void {
-        if (null !== $socialNetworkProfile->getFeedsProfileId()) {
-            try {
-                $feedsApiClient->deleteProfile($socialNetworkProfile->getFeedsProfileId());
-            } catch (\Exception $e) {
-                $logger->error('Failed to delete profile from Feeds API: ' . $e->getMessage());
-            }
+        $oldFeedsProfileId = $socialNetworkProfile->getFeedsProfileId();
+        $newFeedsProfileId = null;
 
-            $socialNetworkProfile->setFeedsProfileId(null);
-        }
-
+        // Erst die neue Kennung anmelden, dann die alte loesen. Scheitert die
+        // Anmeldung, bleibt die Feeds-ID leer und migrate-to-feeds holt sie nach;
+        // die alte Adresse ist dann trotzdem die falsche und wird geloest.
         try {
-            $feedsProfile = $feedsApiClient->createProfile(
+            $newFeedsProfileId = $feedsApiClient->createProfile(
                 (string) $socialNetworkProfile->getIdentifier(),
                 (string) $socialNetworkProfile->getNetwork(),
-            );
-
-            $socialNetworkProfile->setFeedsProfileId($feedsProfile->getId());
+            )->getId();
         } catch (\Exception $e) {
             $logger->error('Failed to create profile in Feeds API: ' . $e->getMessage());
+        }
+
+        $socialNetworkProfile->setFeedsProfileId($newFeedsProfileId);
+
+        if (null !== $oldFeedsProfileId && $oldFeedsProfileId !== $newFeedsProfileId) {
+            $feedsProfileReleaser->release($oldFeedsProfileId, $socialNetworkProfile);
         }
     }
 }
