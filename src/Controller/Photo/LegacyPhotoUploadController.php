@@ -6,6 +6,9 @@ use App\Controller\AbstractController;
 use App\Criticalmass\Image\PhotoUploader\PhotoUploaderInterface;
 use App\Entity\Photo;
 use App\Entity\Ride;
+use App\Entity\User;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use App\Form\Type\LegacyPhotoUploadType;
 use Flagception\Bundle\FlagceptionBundle\Attribute\Feature;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -24,9 +27,16 @@ class LegacyPhotoUploadController extends AbstractController
         name: 'caldera_criticalmass_gallery_legacy_photos_upload_ride',
         priority: 170
     )]
-    public function uploadAction(Request $request, Ride $ride, PhotoUploaderInterface $photoUploader, ?UserInterface $user = null): Response
+    public function uploadAction(Request $request, Ride $ride, PhotoUploaderInterface $photoUploader, #[Target] RateLimiterFactoryInterface $uploadLimiter, ?UserInterface $user = null): Response
     {
         if (Request::METHOD_POST === $request->getMethod()) {
+            // Derselbe Begrenzer wie /addphoto, /addtrack und /upload/file (Fund F35).
+            $key = $user instanceof User ? 'user-' . $user->getId() : 'user-' . $user?->getUserIdentifier();
+
+            if (!$uploadLimiter->create($key)->consume()->isAccepted()) {
+                return new Response('Zu viele Uploads in kurzer Zeit. Bitte warte einen Moment.', Response::HTTP_TOO_MANY_REQUESTS);
+            }
+
             return $this->uploadPostAction($request, $ride, $photoUploader, $user);
         } else {
             return $this->uploadGetAction($request, $ride, $photoUploader, $user);

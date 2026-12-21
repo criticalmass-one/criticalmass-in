@@ -6,6 +6,8 @@ use App\Controller\AbstractController;
 use App\Entity\User;
 use App\Form\Type\UserProfilePhotoType;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -22,7 +24,7 @@ class ProfilePhotoController extends AbstractController
         name: 'criticalmass_user_profile_photo',
         priority: 180
     )]
-    public function uploadAction(Request $request, ManagerRegistry $managerRegistry, ?UserInterface $user = null): Response
+    public function uploadAction(Request $request, ManagerRegistry $managerRegistry, #[Target] RateLimiterFactoryInterface $uploadLimiter, ?UserInterface $user = null): Response
     {
         $profileUser = $managerRegistry->getRepository(User::class)->find($user->getId());
 
@@ -30,6 +32,16 @@ class ProfilePhotoController extends AbstractController
         $form->add('submit', SubmitType::class);
 
         if ($request->isMethod(Request::METHOD_POST)) {
+            // Derselbe Begrenzer wie die anderen Bild-Uploads (Fund F35).
+            if (!$uploadLimiter->create('user-' . $profileUser->getId())->consume()->isAccepted()) {
+                $this->addFlash('danger', 'Zu viele Uploads in kurzer Zeit. Bitte warte einen Moment.');
+
+                $response = $this->uploadGetAction($request, $form);
+                $response->setStatusCode(Response::HTTP_TOO_MANY_REQUESTS);
+
+                return $response;
+            }
+
             return $this->uploadPostAction($request, $form);
         }
 
