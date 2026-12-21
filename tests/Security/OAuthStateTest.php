@@ -70,6 +70,7 @@ final class OAuthStateTest extends AbstractControllerTestCase
     public function testOwnLoginWithStateSucceedsOnce(): void
     {
         $client = $this->client();
+        $this->linkedAccount();
         $state = $this->startLogin($client, 'strava');
 
         $client->request('GET', '/login/check-strava', ['code' => 'eigener-code', 'state' => $state]);
@@ -83,6 +84,25 @@ final class OAuthStateTest extends AbstractControllerTestCase
         $client->request('GET', '/login/check-strava', ['code' => 'eigener-code', 'state' => $state]);
         self::assertResponseRedirects();
         self::assertSame(1, $this->tokenExchanges(), 'Ein zweites Mal wird der Code nicht eingetauscht.');
+    }
+
+    /**
+     * Fund F37: Ueber Facebook/Strava entstehen keine neuen Konten mehr; die
+     * Adresse des Anbieters waere sonst ungeprueft Kennung des Anmeldelinks.
+     */
+    public function testUnknownOAuthAccountCreatesNoAccount(): void
+    {
+        $client = $this->client();
+        $state = $this->startLogin($client, 'strava');
+
+        $client->request('GET', '/login/check-strava', ['code' => 'eigener-code', 'state' => $state]);
+        self::assertResponseRedirects();
+
+        $crawler = $client->followRedirect();
+        self::assertStringContainsString('keine neuen Konten', $crawler->filter('body')->text());
+
+        self::assertFalse($this->isSignedIn($client));
+        self::assertSame(0, $this->accounts());
     }
 
     public function testFacebookLoginSendsState(): void
@@ -144,6 +164,22 @@ final class OAuthStateTest extends AbstractControllerTestCase
         self::assertIsString($query['state'] ?? null, 'Der Anbieter muss einen state bekommen.');
 
         return $query['state'];
+    }
+
+    /**
+     * Ein bestehendes, mit Strava verknuepftes Konto (neue entstehen nicht mehr).
+     */
+    private function linkedAccount(): void
+    {
+        $em = self::getContainer()->get('doctrine')->getManager();
+
+        $user = new User();
+        $user->setUsername('greifer-'.$this->stravaId);
+        $user->setEmail('strava-'.$this->stravaId.'@example.org');
+        $user->setStravaId($this->stravaId);
+        $user->setEnabled(true);
+        $em->persist($user);
+        $em->flush();
     }
 
     private function tokenExchanges(): int

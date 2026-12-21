@@ -3,12 +3,15 @@
 namespace Tests\Security;
 
 use App\Entity\User;
+use App\Security\UserProvider\UserProvider;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\ORM\EntityManagerInterface;
 use HWI\Bundle\OAuthBundle\OAuth\ResourceOwnerInterface;
 use HWI\Bundle\OAuthBundle\OAuth\Response\PathUserResponse;
 use HWI\Bundle\OAuthBundle\Security\Core\User\OAuthAwareUserProviderInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Security\Core\Exception\CustomUserMessageAuthenticationException;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Component\Security\Core\User\UserProviderInterface;
 
@@ -150,46 +153,64 @@ class UserProviderTest extends KernelTestCase
         $this->provider->loadUserByIdentifier('ZWILLING');
     }
 
-    public function testOAuthLoginNeverTakesOverAnExistingEmailAddress(): void
+    /**
+     * Fund F37: Ueber Facebook/Strava entsteht kein neues Konto, weder mit der
+     * Adresse eines bestehenden Kontos noch mit einer freien. Mit einer freien,
+     * aber unbestaetigten Adresse koennte jemand vorab ein Konto anlegen, in
+     * dem der Inhaber der Adresse spaeter per Anmeldelink landet.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function providerEmails(): iterable
     {
-        $owner = $this->createStub(ResourceOwnerInterface::class);
-        $owner->method('getName')->willReturn('facebook');
-        $response = $this->createStub(PathUserResponse::class);
-        $response->method('getResourceOwner')->willReturn($owner);
-        $response->method('getUserIdentifier')->willReturn('fremde-kennung');
-        $response->method('getNickname')->willReturn('Neues Konto');
-        $response->method('getEmail')->willReturn('Admin@criticalmass.in');
-
-        self::assertInstanceOf(OAuthAwareUserProviderInterface::class, $this->provider);
-        $user = $this->provider->loadUserByOAuthUserResponse($response);
-        self::assertInstanceOf(User::class, $user);
-        $this->angelegte[] = (int) $user->getId();
-
-        self::assertNull($user->getEmail());
+        yield 'Adresse eines bestehenden Kontos' => ['Admin@criticalmass.in'];
+        yield 'freie Adresse' => ['frei-' . bin2hex(random_bytes(4)) . '@beispiel.test'];
     }
 
-    /**
-     * Fund F37: Auch eine freie Adresse des Anbieters wird nicht uebernommen.
-     * Sonst koennte jemand mit einem Facebook-Konto auf die (unbestaetigte)
-     * Adresse eines anderen vorab ein Konto anlegen, in dem der andere spaeter
-     * per Anmeldelink landet.
-     */
-    public function testOAuthLoginDoesNotAdoptTheProviderEmailAddress(): void
+    #[DataProvider('providerEmails')]
+    public function testOAuthLoginCreatesNoNewAccount(string $email): void
     {
         $owner = $this->createStub(ResourceOwnerInterface::class);
         $owner->method('getName')->willReturn('facebook');
         $response = $this->createStub(PathUserResponse::class);
         $response->method('getResourceOwner')->willReturn($owner);
-        $response->method('getUserIdentifier')->willReturn('fb-' . uniqid());
+        $facebookId = 'fb-' . bin2hex(random_bytes(6));
+        $response->method('getUserIdentifier')->willReturn($facebookId);
         $response->method('getNickname')->willReturn('Neues Konto');
-        $response->method('getEmail')->willReturn(uniqid('frei-', true) . '@beispiel.test');
+        $response->method('getEmail')->willReturn($email);
+
+        self::assertInstanceOf(UserProvider::class, $this->provider);
+
+        try {
+            $this->provider->loadUserByOAuthUserResponse($response);
+            self::fail('Ein neues Konto darf ueber OAuth nicht entstehen.');
+        } catch (CustomUserMessageAuthenticationException $exception) {
+            self::assertStringContainsString('E-Mail-Adresse', $exception->getMessageKey());
+        }
+
+        $em = self::getContainer()->get('doctrine')->getManager();
+        self::assertNull($em->getRepository(User::class)->findOneBy(['facebookId' => $facebookId]));
+    }
+
+    public function testOAuthLoginStillFindsALinkedAccount(): void
+    {
+        $facebookId = 'fb-' . bin2hex(random_bytes(6));
+        $user = $this->anlegen('verknuepft' . bin2hex(random_bytes(3)));
+        $user->setFacebookId($facebookId);
+        self::getContainer()->get('doctrine')->getManager()->flush();
+
+        $owner = $this->createStub(ResourceOwnerInterface::class);
+        $owner->method('getName')->willReturn('facebook');
+        $response = $this->createStub(PathUserResponse::class);
+        $response->method('getResourceOwner')->willReturn($owner);
+        $response->method('getUserIdentifier')->willReturn($facebookId);
+        $response->method('getEmail')->willReturn('andere@beispiel.test');
 
         self::assertInstanceOf(OAuthAwareUserProviderInterface::class, $this->provider);
-        $user = $this->provider->loadUserByOAuthUserResponse($response);
-        self::assertInstanceOf(User::class, $user);
-        $this->angelegte[] = (int) $user->getId();
+        $found = $this->provider->loadUserByOAuthUserResponse($response);
 
-        self::assertNull($user->getEmail());
-        self::assertFalse($user->hasMailLogin());
+        self::assertInstanceOf(User::class, $found);
+        self::assertSame($user->getId(), $found->getId());
+        self::assertSame($user->getEmail(), $found->getEmail(), 'Die Adresse des Anbieters ueberschreibt nichts.');
     }
 }

@@ -11,6 +11,7 @@ use HWI\Bundle\OAuthBundle\OAuth\Response\UserResponseInterface;
 use HWI\Bundle\OAuthBundle\Security\Core\Exception\AccountNotLinkedException;
 use HWI\Bundle\OAuthBundle\Security\Core\User\OAuthAwareUserProviderInterface;
 use Symfony\Component\PropertyAccess\PropertyAccess;
+use Symfony\Component\Security\Core\Exception\CustomUserMessageAuthenticationException;
 use Symfony\Component\Security\Core\Exception\UnsupportedUserException;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
 use Symfony\Component\Security\Core\User\UserInterface;
@@ -97,6 +98,9 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
         return $this->loadUserByIdentifier($username);
     }
 
+    /**
+     * @throws CustomUserMessageAuthenticationException wenn kein Konto verknuepft ist
+     */
     public function loadUserByOAuthUserResponse(UserResponseInterface $response): ?UserInterface
     {
         $resourceOwnerName = $response->getResourceOwner()->getName();
@@ -107,8 +111,21 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
 
         $username = method_exists($response, 'getUserIdentifier') ? $response->getUserIdentifier() : $response->getUsername();
 
-        if (null === $user = $this->findUser([$this->properties[$resourceOwnerName] => $username])) {
-            $user = $this->createUser($response, $resourceOwnerName, $username);
+        $user = $this->findUser([$this->properties[$resourceOwnerName] => $username]);
+
+        // Neue Konten entstehen nur noch ueber den Anmeldelink (Fund F37).
+        //
+        // Die Mailadresse ist die Kennung des Anmeldelinks: Wer per Link mit
+        // dieser Adresse kommt, landet in dem Konto. Facebook sagt nicht
+        // verlaesslich, ob die gelieferte Adresse bestaetigt ist. Mit ihr als
+        // Kennung koennte jemand vorab ein Konto auf die Adresse eines anderen
+        // anlegen und behielte ueber Facebook den Zugang, sobald der andere
+        // sich per Link anmeldet. Ohne Adresse wiederum kaeme das neue Konto gar
+        // nicht hinein (leere Kennung). Bestehende verknuepfte Konten melden
+        // sich weiter an; eine Adresse kommt nur ueber den bestaetigten
+        // Mailwechsel ins Konto.
+        if (null === $user) {
+            throw new CustomUserMessageAuthenticationException('Über Facebook oder Strava entstehen keine neuen Konten mehr. Melde dich bitte mit deiner E-Mail-Adresse an.');
         }
 
         return $user;
@@ -161,34 +178,5 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
         $exception->setUserIdentifier($username);
 
         return $exception;
-    }
-
-    private function createUser(UserResponseInterface $response, string $resourceOwnerName, string $username): User
-    {
-        $user = new User();
-
-        $accessor = PropertyAccess::createPropertyAccessor();
-        $accessor->setValue($user, $this->properties[$resourceOwnerName], $username);
-
-        $nickname = $response->getNickname();
-
-        if (!empty($nickname)) {
-            $user->setUsername($nickname);
-        }
-
-        $user->setEnabled(true);
-
-        // Die Adresse des Anbieters wird bewusst nicht uebernommen (Fund F37).
-        // Sie ist die Kennung des Anmeldelinks: Wer per Mail-Link mit dieser
-        // Adresse kommt, landet in diesem Konto. Facebook sagt nicht verlaesslich,
-        // ob die Adresse bestaetigt ist; ein Angreifer koennte sonst vorab ein
-        // Konto mit der Adresse des Opfers anlegen und behielte ueber Facebook
-        // den Zugang, sobald das Opfer sich per Link anmeldet. Eine Adresse kommt
-        // nur ueber den Mailwechsel mit Bestaetigungslink ins Konto.
-
-        $this->em->persist($user);
-        $this->em->flush();
-
-        return $user;
     }
 }
