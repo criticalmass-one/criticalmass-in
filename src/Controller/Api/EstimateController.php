@@ -2,9 +2,13 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\RideEstimate\RideEstimateListPresenter;
+use App\Entity\ApiToken;
 use App\Entity\User;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiScope;
+use App\Security\ApiToken\ApiTokenAuthenticator;
+use App\Security\ServiceToken\ServiceToken;
 use Doctrine\Persistence\ManagerRegistry;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
 use MalteHuebner\DataQueryBundle\RequestParameterList\RequestParameterList;
@@ -139,6 +143,11 @@ class EstimateController extends BaseController
 
     /**
      * Lists all participant estimates of a ride, including their ids.
+     *
+     * Public entries contain the estimated number, the time and the source.
+     * Coordinates and user name are only included for the author of an
+     * estimate, administrators, our own services and API tokens with
+     * <code>estimate:read</code>.
      */
     #[Route(path: '/api/{citySlug}/{rideIdentifier}/estimates', name: 'caldera_criticalmass_rest_estimate_list', methods: ['GET'], priority: 190)]
     #[ApiAccess(ApiScope::EstimateRead)]
@@ -146,23 +155,42 @@ class EstimateController extends BaseController
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the ride\'s city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'rideIdentifier', in: 'path', description: 'Identifier of the ride', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function listRideEstimatesAction(Ride $ride, RideEstimateRepository $repository): JsonResponse
+    public function listRideEstimatesAction(Request $request, Ride $ride, RideEstimateRepository $repository, ServiceToken $serviceToken): JsonResponse
     {
+        $privileged = $this->mayReadEstimateDetails($request, $serviceToken);
+        $viewer = $this->getUser();
+        $viewer = $viewer instanceof User ? $viewer : null;
+
         $estimates = [];
 
         foreach ($repository->findEstimatesByRide($ride) as $estimate) {
-            $estimates[] = [
-                'id' => $estimate->getId(),
-                'estimation' => $estimate->getEstimatedParticipants(),
-                'latitude' => $estimate->getLatitude(),
-                'longitude' => $estimate->getLongitude(),
-                'dateTime' => $estimate->getDateTime()->format(\DateTimeInterface::ATOM),
-                'source' => $estimate->getSource(),
-                'user' => $estimate->getUser()?->getUsername(),
-            ];
+            $estimates[] = RideEstimateListPresenter::present(
+                $estimate,
+                $privileged || RideEstimateListPresenter::isOwnEstimate($estimate, $viewer),
+            );
         }
 
         return new JsonResponse(['estimates' => $estimates]);
+    }
+
+    /**
+     * Standort und Benutzername jeder Schaetzung sehen nur die eigenen Dienste
+     * (X-Criticalmass-Token), API-Tokens mit estimate:read und Administratoren
+     * mit Sitzung. Ein API-Token traegt die Rollen seines Kontos nicht (F29).
+     */
+    private function mayReadEstimateDetails(Request $request, ServiceToken $serviceToken): bool
+    {
+        if ($serviceToken->istGueltig($request)) {
+            return true;
+        }
+
+        $apiToken = $request->attributes->get(ApiTokenAuthenticator::REQUEST_ATTRIBUTE);
+
+        if ($apiToken instanceof ApiToken) {
+            return $apiToken->allows(ApiScope::EstimateRead);
+        }
+
+        return $this->isGranted('ROLE_ADMIN');
     }
 
     /**

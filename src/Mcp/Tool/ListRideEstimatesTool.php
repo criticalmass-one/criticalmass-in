@@ -2,19 +2,26 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\RideEstimate\RideEstimateListPresenter;
+use App\Entity\User;
 use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
 use App\Repository\RideEstimateRepository;
+use Symfony\Bundle\SecurityBundle\Security;
 
 /**
  * Read-Tool: listet die Teilnehmerzahl-Schätzungen eines Rides inkl. ihrer IDs.
  * Die IDs werden von update_ride_estimate / delete_ride_estimate benötigt.
+ *
+ * Standort und Benutzername stehen nur bei eigenen Schätzungen und für
+ * Administratoren in der Antwort (F29), wie bei GET /api/{city}/{ride}/estimates.
  */
 final class ListRideEstimatesTool implements McpToolInterface
 {
     public function __construct(
         private readonly EntityResolver $resolver,
         private readonly RideEstimateRepository $repository,
+        private readonly Security $security,
     ) {
     }
 
@@ -49,17 +56,16 @@ final class ListRideEstimatesTool implements McpToolInterface
     {
         $ride = $this->resolver->ride((string) ($arguments['citySlug'] ?? ''), (string) ($arguments['rideIdentifier'] ?? ''));
 
+        $viewer = $this->security->getUser();
+        $viewer = $viewer instanceof User ? $viewer : null;
+        $admin = $this->security->isGranted('ROLE_ADMIN');
+
         $estimates = [];
         foreach ($this->repository->findEstimatesByRide($ride) as $estimate) {
-            $estimates[] = [
-                'id' => $estimate->getId(),
-                'estimation' => $estimate->getEstimatedParticipants(),
-                'latitude' => $estimate->getLatitude(),
-                'longitude' => $estimate->getLongitude(),
-                'dateTime' => $estimate->getDateTime()->format(\DateTimeInterface::ATOM),
-                'source' => $estimate->getSource(),
-                'user' => $estimate->getUser()?->getUsername(),
-            ];
+            $estimates[] = RideEstimateListPresenter::present(
+                $estimate,
+                $admin || RideEstimateListPresenter::isOwnEstimate($estimate, $viewer),
+            );
         }
 
         return json_encode(['estimates' => $estimates], JSON_THROW_ON_ERROR);
