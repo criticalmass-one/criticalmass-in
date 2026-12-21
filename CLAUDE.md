@@ -284,12 +284,15 @@ league beim Refresh sonst auf alle Client-Scopes zurückfiele (`RefreshScopeGuar
 `RedirectUriPolicy` bei Registrierung **und** `/authorize` (auch Altclients). Widerruf unter `/profile/connected-apps`. Tokens tragen die Mailadresse als Kennung, Konten
 ohne Adresse bekommen keine. **Über Facebook/Strava entstehen weiter neue Konten** (F37; #1673 hatte das kurz
 abgeschaltet, auf Entscheidung des Nutzers vom 21.12.2026 zurückgenommen). `UserProvider::createUser()` übernimmt die
-Adresse **nur von Facebook** (gibt im Feld `email` nur bestätigte Adressen heraus), normalisiert wie `EmailNormalizer`,
+Adresse **nur von Facebook**, normalisiert wie `EmailNormalizer`,
 nur wenn sie gültig ist (`Mime\Address`) und kein anderes Konto sie in irgendeiner Schreibweise trägt
 (`UserRepository::isEmailTaken()`). Sonst — und bei Strava immer — entsteht das Konto ohne Adresse mit der Kennung
 `account:<webauthnUserHandle>`; der Handle wird vor der Anmeldung gespeichert. Der Nickname des Anbieters wird nur
 Benutzername, wenn `UsernameGuard` ihn erlaubt (nicht reserviert, nicht verwechselbar, nicht vergeben), sonst
 `User::DEFAULT_USERNAME`. Ein OAuth-Login landet nie in einem fremden Konto, nur in dem mit derselben Anbieter-ID.
+**Annahme, nicht belegt:** dass Facebooks `email` bestätigt ist. Meta sagt nur, das Feld fehle ohne *gültige* Adresse;
+„bestätigt“ ist gängige Praxis, keine Zusage. Wäre eine unbestätigte Adresse dabei, ginge die Vorab-Übernahme einer noch
+freien Adresse wieder (bestehende Konten sind nie betroffen). Der Nutzer hat am 21.12.2026 mit diesem Restrisiko entschieden.
 Im Test läuft die OAuth2-Persistenz wie in Prod über Doctrine.
 
 **Kennung der Konten (`User::getUserIdentifier()`):** die Mailadresse, bei Konten ohne Adresse (kein `@`,

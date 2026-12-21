@@ -176,9 +176,9 @@ class UserProviderTest extends KernelTestCase
 
     /**
      * Fund F37, Entscheidung vom 21.12.2026: Ueber Facebook entstehen wieder
-     * neue Konten, und zwar mit der Facebook-Adresse (Facebook gibt nur
-     * bestaetigte Adressen heraus) — gespeichert so, wie der Anmeldelink sie
-     * sucht.
+     * neue Konten, und zwar mit der Facebook-Adresse (als bestaetigt
+     * angenommen, siehe UserProvider::EMAIL_TRUSTED_RESOURCE_OWNERS) —
+     * gespeichert so, wie der Anmeldelink sie sucht.
      */
     public function testNewFacebookAccountAdoptsAFreeAddress(): void
     {
@@ -283,6 +283,19 @@ class UserProviderTest extends KernelTestCase
         yield 'verwechselbare Zeichen' => ['tеstuser']; // kyrillisches „е“
         yield 'Plattform' => ['Critical Mass.in'];
         yield 'URL' => ['https://beispiel.test'];
+        // Spalte varchar(255): sonst ein 500er beim Flush.
+        yield 'zu lang' => [str_repeat('a', 256)];
+    }
+
+    /**
+     * Gegenprobe zur Laengengrenze: genau 255 Zeichen passen in die Spalte.
+     */
+    public function testOAuthNicknameWithMaximumLengthIsKept(): void
+    {
+        $nickname = substr('Lang' . bin2hex(random_bytes(8)) . str_repeat('x', 255), 0, 255);
+        $user = $this->signInViaOAuth($this->oauthResponse('facebook', 'fb-' . bin2hex(random_bytes(6)), $nickname, null));
+
+        self::assertSame($nickname, $user->getUsername());
     }
 
     #[DataProvider('impersonatingNicknames')]
@@ -293,12 +306,22 @@ class UserProviderTest extends KernelTestCase
         self::assertSame(User::DEFAULT_USERNAME, $user->getUsername());
     }
 
-    public function testOAuthLoginWithoutProviderIdIsRejected(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function emptyProviderIds(): iterable
+    {
+        yield 'leer' => [''];
+        yield 'nur Leerraum' => ['   '];
+    }
+
+    #[DataProvider('emptyProviderIds')]
+    public function testOAuthLoginWithoutProviderIdIsRejected(string $providerId): void
     {
         self::assertInstanceOf(OAuthAwareUserProviderInterface::class, $this->provider);
 
         $this->expectException(UserNotFoundException::class);
-        $this->provider->loadUserByOAuthUserResponse($this->oauthResponse('facebook', '', 'Niemand', null));
+        $this->provider->loadUserByOAuthUserResponse($this->oauthResponse('facebook', $providerId, 'Niemand', null));
     }
 
     public function testOAuthLoginStillFindsALinkedAccount(): void

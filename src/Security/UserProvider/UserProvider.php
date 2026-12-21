@@ -34,10 +34,18 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
     ];
 
     /**
-     * Anbieter, deren Mailadresse ein neues Konto uebernimmt. Facebook gibt das
-     * Feld `email` nur mit einer bestaetigten Adresse heraus (Fund F37,
-     * Entscheidung des Nutzers vom 21.12.2026). Strava liefert keine Adresse;
-     * kaeme dort je eine, waere ihr Status unbekannt.
+     * Anbieter, deren Mailadresse ein neues Konto uebernimmt (Fund F37,
+     * Entscheidung des Nutzers vom 21.12.2026).
+     *
+     * ANNAHME, nicht belegt: Meta dokumentiert fuer das Feld `email` nur, dass es
+     * fehlt, wenn keine gueltige Adresse vorliegt. Dass eine gelieferte Adresse
+     * bestaetigt ist, ist gaengige Praxis, aber nicht ausdruecklich zugesagt.
+     * Liefert Facebook je eine unbestaetigte Adresse, ist die Vorab-Uebernahme
+     * (jemand legt ein Konto mit fremder Adresse an, bevor deren Inhaberin sich
+     * registriert) wieder moeglich. Gemildert dadurch, dass nur freie Adressen
+     * uebernommen werden: ein bestehendes Konto ist nie betroffen.
+     *
+     * Strava liefert keine Adresse; kaeme dort je eine, waere ihr Status unbekannt.
      */
     private const array EMAIL_TRUSTED_RESOURCE_OWNERS = ['facebook'];
 
@@ -199,8 +207,9 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
      * gehoert.
      *
      * Die Adresse ist die Kennung des Anmeldelinks: Wer per Link mit ihr kommt,
-     * landet in diesem Konto. Uebernommen wird sie deshalb nur von Facebook (gibt
-     * nur bestaetigte Adressen heraus), nur wenn sie gueltig ist und nur, wenn
+     * landet in diesem Konto. Uebernommen wird sie deshalb nur von Facebook (nach
+     * gaengiger Praxis bestaetigt, nicht zugesagt, siehe
+     * EMAIL_TRUSTED_RESOURCE_OWNERS), nur wenn sie gueltig ist und nur, wenn
      * kein anderes Konto sie in irgendeiner Schreibweise traegt. Sonst entsteht
      * das Konto ohne Adresse und meldet sich mit `account:<Handle>` an; eine
      * Adresse kommt dann ueber den Mailwechsel mit Bestaetigungslink dazu.
