@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
 use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
 use Doctrine\Persistence\ManagerRegistry;
@@ -14,6 +15,10 @@ final class DeletePhotoTool implements McpToolInterface
     public function __construct(
         private readonly EntityResolver $resolver,
         private readonly ManagerRegistry $registry,
+        // Schreib-Scopes bekommen ueber MCP nur Administratoren: Was sie
+        // ausblenden, gilt als Moderationsentscheidung (F25). Die Liip-Fassungen
+        // raeumt PhotoVisibilityListener nach dem Flush weg (F16).
+        private readonly PhotoVisibilityChanger $visibilityChanger,
     ) {
     }
 
@@ -50,7 +55,7 @@ final class DeletePhotoTool implements McpToolInterface
         }
 
         $photo = $this->resolver->photo((int) $arguments['photoId']);
-        $photo->setDeleted(true);
+        $this->visibilityChanger->setDeleted($photo, true, null, true);
 
         $this->registry->getManager()->flush();
 

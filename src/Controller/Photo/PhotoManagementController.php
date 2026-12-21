@@ -3,10 +3,12 @@
 namespace App\Controller\Photo;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulatorInterface;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Entity\Photo;
 use App\Entity\Ride;
+use App\Entity\User;
 use App\Form\Type\PhotoCoordType;
 use App\Repository\PhotoRepository;
 use App\Repository\TrackRepository;
@@ -55,12 +57,13 @@ class PhotoManagementController extends AbstractController
 
     #[IsGranted('edit', 'photo')]
     #[Route('/managephotos/{id}/delete', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_delete', methods: ['POST'], priority: 170)]
-    public function deleteAction(Request $request, Photo $photo, ManagerRegistry $registry): Response
+    public function deleteAction(Request $request, Photo $photo, ManagerRegistry $registry, PhotoVisibilityChanger $visibilityChanger): Response
     {
         $this->denyUnlessCsrfTokenValid($request, 'photo_delete_', $photo);
         $this->saveReferer($request);
 
-        $photo->setDeleted(true);
+        // Die Liip-Fassungen raeumt PhotoVisibilityListener nach dem Flush weg.
+        $visibilityChanger->setDeleted($photo, true, $this->currentUser(), $this->isGranted('ROLE_ADMIN'));
 
         $registry->getManager()->flush();
 
@@ -91,12 +94,14 @@ class PhotoManagementController extends AbstractController
 
     #[IsGranted('edit', 'photo')]
     #[Route('/photo/{id}/toggle', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_toggle', methods: ['POST'], priority: 170)]
-    public function toggleAction(Request $request, Photo $photo, ManagerRegistry $registry): Response
+    public function toggleAction(Request $request, Photo $photo, ManagerRegistry $registry, PhotoVisibilityChanger $visibilityChanger): Response
     {
         $this->denyUnlessCsrfTokenValid($request, 'photo_toggle_', $photo);
         $this->saveReferer($request);
 
-        $photo->setEnabled(!$photo->isEnabled());
+        // Ein von der Moderation ausgeblendetes Foto schaltet nur die
+        // Moderation wieder ein (F25); der Changer wirft sonst eine 403.
+        $visibilityChanger->setEnabled($photo, !$photo->isEnabled(), $this->currentUser(), $this->isGranted('ROLE_ADMIN'));
 
         $registry->getManager()->flush();
 
@@ -273,6 +278,13 @@ class PhotoManagementController extends AbstractController
         if (!$this->isCsrfTokenValid($intent . $photo->getId(), (string) $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
+    }
+
+    private function currentUser(): ?User
+    {
+        $user = $this->getUser();
+
+        return $user instanceof User ? $user : null;
     }
 
     protected function saveReferer(Request $request): ?string

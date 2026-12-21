@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
 use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
@@ -16,6 +17,10 @@ final class UpdatePhotoTool implements McpToolInterface
     public function __construct(
         private readonly EntityResolver $resolver,
         private readonly ManagerRegistry $registry,
+        // Schreib-Scopes bekommen ueber MCP nur Administratoren: Was sie
+        // ausblenden, gilt als Moderationsentscheidung (F25). Die Liip-Fassungen
+        // raeumt PhotoVisibilityListener nach dem Flush weg (F16).
+        private readonly PhotoVisibilityChanger $visibilityChanger,
         private readonly CriticalSerializerInterface $serializer,
     ) {
     }
@@ -67,14 +72,14 @@ final class UpdatePhotoTool implements McpToolInterface
             if (!\is_bool($data['enabled'])) {
                 throw new McpToolException('photo.enabled muss ein Boolean sein.');
             }
-            $photo->setEnabled($data['enabled']);
+            $this->visibilityChanger->setEnabled($photo, $data['enabled'], null, true);
         }
 
         if (array_key_exists('deleted', $data)) {
             if (!\is_bool($data['deleted'])) {
                 throw new McpToolException('photo.deleted muss ein Boolean sein.');
             }
-            $photo->setDeleted($data['deleted']);
+            $this->visibilityChanger->setDeleted($photo, $data['deleted'], null, true);
         }
 
         if (array_key_exists('latitude', $data)) {
