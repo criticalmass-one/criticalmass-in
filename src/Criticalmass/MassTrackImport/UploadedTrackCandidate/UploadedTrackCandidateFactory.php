@@ -28,6 +28,9 @@ class UploadedTrackCandidateFactory
 
     public const int PREVIEW_MAX_POINTS = 5_000;
 
+    /** Uhren von Geraeten gehen auch mal falsch, Zeitzonenfehler kommen dazu. */
+    private const int FUTURE_TOLERANCE_SECONDS = 2 * 24 * 60 * 60;
+
     private const MINIMUM_POINTS = 2;
 
     public function __construct(
@@ -73,6 +76,13 @@ class UploadedTrackCandidateFactory
         // Gezeichnete oder ohne Zeit exportierte Strecken tragen Zeiten ab dem 01.01.1970.
         if ($firstPoint->timestamp < self::EARLIEST_RECORDING) {
             throw new \RuntimeException('Die Datei enthält keine echte Aufzeichnungszeit und lässt sich keiner Tour zuordnen — lade sie direkt bei der Tour hoch.');
+        }
+
+        // Eine Aufzeichnung endet nicht in der Zukunft. Ein Ende Jahre voraus
+        // spannte sonst ein Zeitfenster auf, ueber das die Pruefseite bei jedem
+        // Aufruf Touren suchte (Einwand zu #1674, Fund G3).
+        if ($lastPoint->timestamp > time() + self::FUTURE_TOLERANCE_SECONDS) {
+            throw new \RuntimeException('Die Datei enthält Zeitstempel in der Zukunft und lässt sich keiner Tour zuordnen.');
         }
 
         $hash = sha1_file($filePath);
