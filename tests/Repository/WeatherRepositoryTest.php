@@ -41,7 +41,7 @@ class WeatherRepositoryTest extends KernelTestCase
         parent::tearDown();
     }
 
-    private function tour(string $zeitzone, string $utc): Ride
+    private function tour(string $zeitzone, string $utc, float $breite = 53.55, float $laenge = 9.99): Ride
     {
         $stadt = new City();
         $stadt->setCity(self::STADT);
@@ -54,6 +54,8 @@ class WeatherRepositoryTest extends KernelTestCase
 
         $tour = new Ride();
         $tour->setCity($stadt);
+        $tour->setLatitude($breite);
+        $tour->setLongitude($laenge);
         $tour->setTitle('Wetterprobe-Tour');
         $tour->setDateTime(new \DateTime($utc, new \DateTimeZone('UTC')));
         $tour->setCreatedAt(new \DateTime());
@@ -124,5 +126,27 @@ class WeatherRepositoryTest extends KernelTestCase
         $this->entityManager->flush();
 
         self::assertNull($this->repository()->findCurrentWeatherForRide($tour));
+    }
+
+    /**
+     * Ohne Treffpunkt steht die Tour auf 0/0, und der Fetcher holte seit dem
+     * 08.12.2026 das Wetter aus dem Golf von Guinea.
+     */
+    public function testWeatherFromNullIslandIsNotShown(): void
+    {
+        $tour = $this->tour('Europe/Berlin', '2026-12-25 18:00:00', 0.0, 0.0);
+        $this->wetter($tour, '2026-12-25', '2026-12-21 20:00:00', 27.4);
+        $this->entityManager->flush();
+
+        self::assertNull($this->repository()->findCurrentWeatherForRide($tour));
+    }
+
+    public function testOldCityWeatherOfARideWithoutMeetingPointStays(): void
+    {
+        $tour = $this->tour('Europe/Berlin', '2017-04-28 17:00:00', 0.0, 0.0);
+        $echt = $this->wetter($tour, '2017-04-28', '2017-04-23 16:00:00', 7.3);
+        $this->entityManager->flush();
+
+        self::assertSame($echt->getId(), $this->repository()->findCurrentWeatherForRide($tour)?->getId());
     }
 }
