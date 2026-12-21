@@ -2,7 +2,9 @@
 
 namespace Tests\Criticalmass\Image\PhotoManipulator\Cache;
 
+use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
 use App\Criticalmass\Image\PhotoManipulator\Cache\PhotoCache;
+use App\Entity\Photo;
 use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
@@ -135,5 +137,45 @@ class PhotoCacheTest extends TestCase
         $photoCache->recachePhoto($photo);
         $photoCache->clearCachedPath('');
         $photoCache->clearCachedPath('/');
+    }
+
+    /**
+     * F16: Ein nicht oeffentliches Foto (z. B. deaktiviert und dann gedreht)
+     * darf nach dem Bearbeiten keine Fassung unter public/media/cache bekommen.
+     */
+    public function testRecacheOfAHiddenPhotoWarmsNothingPublic(): void
+    {
+        $photo = new Photo();
+        $photo->setImageName('hidden.jpg');
+        $photo->setEnabled(false);
+
+        $filterService = $this->createMock(FilterService::class);
+        $filterService->expects(self::never())->method('warmUpCache');
+
+        $cacheManager = $this->createMock(CacheManager::class);
+        $cacheManager->expects(self::once())->method('remove')->with('/hidden.jpg');
+
+        $hiddenPhotoCache = $this->createMock(HiddenPhotoCache::class);
+        $hiddenPhotoCache->expects(self::once())->method('discardPrivateRenditions')->with($photo);
+
+        (new PhotoCache($this->createUploaderHelper('/hidden.jpg'), $cacheManager, $filterService, $hiddenPhotoCache))->recachePhoto($photo);
+    }
+
+    /**
+     * F17: Private Fassungen zeigen den Stand vor dem Zensieren. Blieben sie
+     * liegen, holte das naechste Wieder-Einblenden das unzensierte Bild zurueck.
+     */
+    public function testRecacheOfAPublicPhotoDiscardsOutdatedPrivateRenditions(): void
+    {
+        $photo = new Photo();
+        $photo->setImageName('public.jpg');
+
+        $filterService = $this->createMock(FilterService::class);
+        $filterService->expects(self::exactly(3))->method('warmUpCache')->willReturn(true);
+
+        $hiddenPhotoCache = $this->createMock(HiddenPhotoCache::class);
+        $hiddenPhotoCache->expects(self::once())->method('discardPrivateRenditions')->with($photo);
+
+        (new PhotoCache($this->createUploaderHelper('/public.jpg'), $this->createMock(CacheManager::class), $filterService, $hiddenPhotoCache))->recachePhoto($photo);
     }
 }

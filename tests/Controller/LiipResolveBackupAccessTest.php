@@ -142,15 +142,21 @@ class LiipResolveBackupAccessTest extends WebTestCase
     }
 
     /**
-     * Die Fotoverwaltung zeigt deaktivierte Fotos ihres Eigentuemers als
-     * Vorschaubild, die Moderation zeigt sie Administratoren.
+     * Auch nicht fuer Eigentuemer und Administratoren: Liip legte die Fassung
+     * unter public/media/cache ab, und nginx lieferte sie danach jedem aus
+     * (F16). Ihre Vorschau kommt ueber die private Bildroute.
      */
-    public function testDisabledPhotoStaysLoadableForOwnerAndAdmin(): void
+    public function testDisabledPhotoIsNotLoadableEvenForOwnerAndAdmin(): void
     {
         foreach (['cyclist@criticalmass.in', 'admin@criticalmass.in'] as $email) {
             $this->actAs($email);
 
-            self::assertInstanceOf(BinaryInterface::class, $this->dataManager()->find('gallery_photo_thumb', 'berlin_ride_disabled.jpg'), $email);
+            try {
+                $this->dataManager()->find('gallery_photo_thumb', 'berlin_ride_disabled.jpg');
+                self::fail(sprintf('Disabled photo was loadable for %s', $email));
+            } catch (NotLoadableException) {
+                $this->addToAssertionCount(1);
+            }
         }
     }
 

@@ -129,7 +129,7 @@
                     <div class="col-4 col-md-2">
                         <a href="{{ object_path(photo) }}">
                             <img loading="lazy" class="img-fluid rounded" alt="{{ photo.ride ? photo.ride.title : city.city }}"
-                                 src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}">
+                                 src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}">
                         </a>
                     </div>
                 {% endfor %}

@@ -4,6 +4,8 @@ namespace App\Controller\Photo;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoFileLocator;
+use App\Criticalmass\Image\HiddenPhoto\PhotoViewAccess;
+use App\Criticalmass\Image\HiddenPhoto\PrivatePhotoRenderer;
 use App\Entity\Photo;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -28,6 +30,34 @@ class HiddenPhotoController extends AbstractController
             throw $this->createNotFoundException();
         }
 
+        return $this->privateResponse($filename, $photo);
+    }
+
+    /**
+     * Galerie-Fassung eines nicht öffentlichen Fotos (deaktiviert, gelöscht oder
+     * Tour mit eingeschränktem Fotozugriff) für alle, die es sehen dürfen. Über
+     * Liip ginge das nicht: Jede Fassung dort landet in `public/media/cache`,
+     * und nginx liefert sie jedem aus.
+     */
+    #[Route('/photo/{id}/image/{filter}', requirements: ['id' => '\d+', 'filter' => 'gallery_photo_(thumb|standard|large)'], name: 'caldera_criticalmass_photo_private_image', methods: ['GET'], priority: 180)]
+    public function privateImageAction(Photo $photo, string $filter, PhotoViewAccess $viewAccess, PrivatePhotoRenderer $renderer): BinaryFileResponse
+    {
+        // 404 statt 403: Eine Absage verriete, dass es das Foto gibt.
+        if (!$viewAccess->mayView($photo)) {
+            throw $this->createNotFoundException();
+        }
+
+        $filename = $renderer->render($photo, $filter);
+
+        if (null === $filename) {
+            throw $this->createNotFoundException();
+        }
+
+        return $this->privateResponse($filename, $photo);
+    }
+
+    private function privateResponse(string $filename, Photo $photo): BinaryFileResponse
+    {
         $response = new BinaryFileResponse($filename);
         $response->setPrivate();
         $response->headers->addCacheControlDirective('no-store');

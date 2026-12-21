@@ -44,7 +44,7 @@
                     <div class="col-xs-6 col-sm-4 col-md-3 col-lg-3 text-center margin-bottom-medium">
                         <a href="{{ object_path(photo) }}">
                             <img loading="lazy" class="img-thumbnail img-fluid"
-                                 src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}"/>
+                                 src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}"/>
                         </a>
                     </div>
                 {% endfor %}

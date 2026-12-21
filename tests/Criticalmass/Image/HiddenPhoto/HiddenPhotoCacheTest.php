@@ -1,0 +1,190 @@
+<?php declare(strict_types=1);
+
+namespace Tests\Criticalmass\Image\HiddenPhoto;
+
+use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
+use App\Entity\Photo;
+use App\Entity\Ride;
+use App\Repository\PhotoRepository;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+
+/**
+ * F16: nginx liefert public/media/cache direkt aus. Die Fassungen eines nicht
+ * oeffentlichen Fotos muessen dort weg — aber nie geloescht werden, weil fuer
+ * rund 1.000 Fotos die Liip-Fassung die einzige Kopie ist.
+ */
+class HiddenPhotoCacheTest extends TestCase
+{
+    private string $root;
+
+    /** @var list<Photo> */
+    private array $photosInDatabase = [];
+
+    protected function setUp(): void
+    {
+        $this->root = sys_get_temp_dir() . '/hidden-photo-cache-test-' . bin2hex(random_bytes(6));
+        mkdir($this->root . '/project/public', 0777, true);
+    }
+
+    protected function tearDown(): void
+    {
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+
+        foreach ($iterator as $file) {
+            $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+        }
+
+        rmdir($this->root);
+    }
+
+    public function testConcealMovesEveryPublicRenditionOfImageAndBackupWithoutLosingContent(): void
+    {
+        $photo = $this->photo('current.jpg', 'backup.jpg', enabled: false);
+        $this->publicFile('gallery_photo_thumb', 'current.jpg', 'thumb');
+        $this->publicFile('gallery_photo_large', 'current.jpg', 'large');
+        $this->publicFile('gallery_photo_standard', 'backup.jpg', 'uncensored');
+
+        self::assertSame(3, $this->cache()->conceal($photo));
+
+        self::assertFileDoesNotExist($this->publicPath('gallery_photo_thumb', 'current.jpg'));
+        self::assertFileDoesNotExist($this->publicPath('gallery_photo_large', 'current.jpg'));
+        self::assertFileDoesNotExist($this->publicPath('gallery_photo_standard', 'backup.jpg'));
+        self::assertStringEqualsFile($this->hiddenPath('gallery_photo_thumb', 'current.jpg'), 'thumb');
+        self::assertStringEqualsFile($this->hiddenPath('gallery_photo_large', 'current.jpg'), 'large');
+        self::assertStringEqualsFile($this->hiddenPath('gallery_photo_standard', 'backup.jpg'), 'uncensored');
+    }
+
+    public function testRevealMovesTheCurrentImageBackButNeverTheBackup(): void
+    {
+        $photo = $this->photo('current.jpg', 'backup.jpg', enabled: false);
+        $this->publicFile('gallery_photo_thumb', 'current.jpg', 'thumb');
+        $this->publicFile('gallery_photo_thumb', 'backup.jpg', 'uncensored');
+        $this->cache()->conceal($photo);
+
+        $photo->setEnabled(true);
+
+        self::assertSame(1, $this->cache()->reveal($photo));
+        self::assertStringEqualsFile($this->publicPath('gallery_photo_thumb', 'current.jpg'), 'thumb');
+        self::assertFileDoesNotExist($this->publicPath('gallery_photo_thumb', 'backup.jpg'));
+        self::assertFileExists($this->hiddenPath('gallery_photo_thumb', 'backup.jpg'));
+    }
+
+    public function testRevealKeepsThePrivateCopyIfAPublicOneExistsAgain(): void
+    {
+        $photo = $this->photo('current.jpg', null, enabled: false);
+        $this->publicFile('gallery_photo_thumb', 'current.jpg', 'old');
+        $this->cache()->conceal($photo);
+        $this->publicFile('gallery_photo_thumb', 'current.jpg', 'new');
+
+        $photo->setEnabled(true);
+
+        self::assertSame(0, $this->cache()->reveal($photo));
+        self::assertStringEqualsFile($this->publicPath('gallery_photo_thumb', 'current.jpg'), 'new');
+        self::assertStringEqualsFile($this->hiddenPath('gallery_photo_thumb', 'current.jpg'), 'old');
+    }
+
+    public function testRevealDoesNothingWhileThePhotoIsNotPublic(): void
+    {
+        $ride = new Ride();
+        $ride->setRestrictedPhotoAccess(true);
+        $photo = $this->photo('current.jpg', null, enabled: true);
+        $photo->setRide($ride);
+        $this->hiddenFile('gallery_photo_thumb', 'current.jpg', 'thumb');
+
+        self::assertSame(0, $this->cache()->reveal($photo));
+        self::assertFileDoesNotExist($this->publicPath('gallery_photo_thumb', 'current.jpg'));
+    }
+
+    public function testConcealLeavesTheImageOfAnotherPublicPhotoAlone(): void
+    {
+        $this->photosInDatabase[] = $this->photo('shared.jpg', null, enabled: true, id: 2);
+        $hidden = $this->photo('other.jpg', 'shared.jpg', enabled: false, id: 1);
+        $this->publicFile('gallery_photo_thumb', 'shared.jpg', 'public photo');
+
+        self::assertSame(0, $this->cache()->conceal($hidden));
+        self::assertFileExists($this->publicPath('gallery_photo_thumb', 'shared.jpg'));
+    }
+
+    public function testPathLikeNamesAreIgnored(): void
+    {
+        $photo = $this->photo('../escape.jpg', '*', enabled: false);
+        $this->publicFile('gallery_photo_thumb', 'escape.jpg', 'x');
+
+        self::assertSame(0, $this->cache()->conceal($photo));
+        self::assertFileExists($this->publicPath('gallery_photo_thumb', 'escape.jpg'));
+    }
+
+    public function testDiscardRemovesOnlyPrivateRenditionsOfTheCurrentImage(): void
+    {
+        $photo = $this->photo('current.jpg', 'backup.jpg', enabled: true);
+        $this->hiddenFile('gallery_photo_thumb', 'current.jpg', 'before rotation');
+        $this->hiddenFile('gallery_photo_thumb', 'backup.jpg', 'backup');
+        $this->publicFile('gallery_photo_thumb', 'current.jpg', 'public');
+
+        self::assertSame(1, $this->cache()->discardPrivateRenditions($photo));
+        self::assertFileDoesNotExist($this->hiddenPath('gallery_photo_thumb', 'current.jpg'));
+        self::assertFileExists($this->hiddenPath('gallery_photo_thumb', 'backup.jpg'));
+        self::assertFileExists($this->publicPath('gallery_photo_thumb', 'current.jpg'));
+    }
+
+    public function testStorePrivateRenditionWritesBelowTheHiddenDirectory(): void
+    {
+        $path = $this->cache()->storePrivateRendition('gallery_photo_thumb', 'current.jpg', 'content');
+
+        self::assertSame($this->hiddenPath('gallery_photo_thumb', 'current.jpg'), $path);
+        self::assertStringEqualsFile($path, 'content');
+        self::assertNull($this->cache()->storePrivateRendition('gallery_photo_thumb', '../x.jpg', 'content'));
+    }
+
+    private function cache(): HiddenPhotoCache
+    {
+        $repository = $this->createStub(PhotoRepository::class);
+        $repository->method('findBy')->willReturnCallback(fn (array $criteria): array => array_values(array_filter(
+            $this->photosInDatabase,
+            static fn (Photo $photo): bool => $photo->getImageName() === $criteria['imageName'],
+        )));
+
+        return new HiddenPhotoCache($this->root . '/hidden', $this->root . '/project', $repository, new NullLogger());
+    }
+
+    private function photo(string $imageName, ?string $backupName, bool $enabled, int $id = 1): Photo
+    {
+        $photo = new Photo();
+        $photo->setImageName($imageName);
+        $photo->setBackupName($backupName);
+        $photo->setEnabled($enabled);
+        (new \ReflectionProperty(Photo::class, 'id'))->setValue($photo, $id);
+
+        return $photo;
+    }
+
+    private function publicFile(string $filter, string $name, string $content): void
+    {
+        $this->write($this->publicPath($filter, $name), $content);
+    }
+
+    private function hiddenFile(string $filter, string $name, string $content): void
+    {
+        $this->write($this->hiddenPath($filter, $name), $content);
+    }
+
+    private function write(string $path, string $content): void
+    {
+        if (!is_dir(\dirname($path))) {
+            mkdir(\dirname($path), 0777, true);
+        }
+
+        file_put_contents($path, $content);
+    }
+
+    private function publicPath(string $filter, string $name): string
+    {
+        return sprintf('%s/project/public/media/cache/%s/%s', $this->root, $filter, $name);
+    }
+
+    private function hiddenPath(string $filter, string $name): string
+    {
+        return sprintf('%s/hidden/media/cache/%s/%s', $this->root, $filter, $name);
+    }
+}
