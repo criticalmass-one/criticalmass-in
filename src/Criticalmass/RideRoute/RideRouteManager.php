@@ -1,0 +1,149 @@
+<?php declare(strict_types=1);
+
+namespace App\Criticalmass\RideRoute;
+
+use App\Criticalmass\PlannedRoute\PlannedRouteImporter;
+use App\Criticalmass\PlannedRoute\PlannedRouteImportException;
+use App\Criticalmass\PlannedRoute\RouteGeometry;
+use App\Criticalmass\PlannedRoute\RoutePoint;
+use App\Criticalmass\PlannedRoute\RoutePointReducer;
+use App\Entity\PlannedRoute;
+use App\Entity\Ride;
+use App\Entity\RideRoute;
+use App\Entity\User;
+use App\Repository\RideRouteRepository;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
+
+/**
+ * Setzt, ersetzt und entfernt den Routenverlauf einer Tour.
+ *
+ * Die Tour bekommt immer eine eigene Kopie, auf höchstens 5.000 Punkte ausgedünnt.
+ * Gekürzt wird nichts: Was in der Datei oder der Route steht, wird mit der Tour
+ * öffentlich, Anfang und Ende eingeschlossen.
+ *
+ * Ersetzen und Entfernen löschen nichts. Die bisherige Zeile wird auf
+ * `enabled = false` gesetzt und bleibt sonst, wie sie ist.
+ */
+class RideRouteManager
+{
+    public const string MESSAGE_FOREIGN = 'Bitte wähle eine deiner Routen.';
+    public const string MESSAGE_EMPTY = 'Die Route enthält keinen Verlauf.';
+
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+        private readonly RideRouteRepository $rideRouteRepository,
+        private readonly PlannedRouteImporter $importer,
+    ) {
+    }
+
+    /**
+     * Aus einer GPX-Datei (auch .gpx.gz); gelesen wie beim Import einer privaten Route,
+     * mit denselben Grenzen. Die Datei wird nicht aufbewahrt.
+     *
+     * @throws RideRouteException
+     */
+    public function setFromFile(Ride $ride, User $user, string $filePath, string $originalName): RideRoute
+    {
+        try {
+            $imported = $this->importer->import($user, $filePath, $originalName);
+        } catch (PlannedRouteImportException $exception) {
+            throw new RideRouteException($exception->getMessage(), 0, $exception);
+        }
+
+        return $this->replace($ride, $user, RouteGeometry::decode($imported->getPolyline(), $imported->getElevations()));
+    }
+
+    /**
+     * Aus einer eigenen privaten Route. Das Formular bietet nur die eigenen an; geprüft
+     * wird hier trotzdem noch einmal — eine fremde Route an einer Tour wäre samt Anfang
+     * und Ende öffentlich.
+     *
+     * @throws RideRouteException
+     */
+    public function setFromPlannedRoute(Ride $ride, User $user, PlannedRoute $plannedRoute): RideRoute
+    {
+        $ownerId = $plannedRoute->getUser()->getId();
+
+        if (null === $ownerId || $ownerId !== $user->getId()) {
+            throw new RideRouteException(self::MESSAGE_FOREIGN);
+        }
+
+        return $this->replace($ride, $user, RouteGeometry::decode($plannedRoute->getPolyline(), $plannedRoute->getElevations()));
+    }
+
+    /**
+     * Nimmt der Tour ihren Routenverlauf. Die Zeile bleibt stehen.
+     *
+     * @return bool ob es einen Verlauf gab
+     */
+    public function remove(Ride $ride): bool
+    {
+        return (bool) $this->entityManager->wrapInTransaction(function () use ($ride): bool {
+            return $this->disableActive($ride) > 0;
+        });
+    }
+
+    /**
+     * Höchstens RideRoute::MAX_POINTS Punkte. Ausgedünnt wird nur darüber; was darunter
+     * bleibt, wird Punkt für Punkt übernommen.
+     *
+     * @param list<RoutePoint> $points
+     *
+     * @return list<RoutePoint>
+     */
+    public static function fit(array $points): array
+    {
+        return count($points) > RideRoute::MAX_POINTS ? RoutePointReducer::fit($points, RideRoute::MAX_POINTS) : $points;
+    }
+
+    /**
+     * @param list<RoutePoint> $points
+     *
+     * @throws RideRouteException
+     */
+    private function replace(Ride $ride, User $user, array $points): RideRoute
+    {
+        $points = self::fit($points);
+        $distance = RouteGeometry::distanceKm($points);
+
+        if (count($points) < 2 || $distance <= 0.0) {
+            throw new RideRouteException(self::MESSAGE_EMPTY);
+        }
+
+        $elevationGain = RouteGeometry::elevationGain($points);
+
+        $rideRoute = (new RideRoute())
+            ->setRide($ride)
+            ->setUser($user)
+            ->setPolyline(RouteGeometry::encodePolyline($points))
+            ->setElevations(RouteGeometry::elevations($points))
+            ->setDistance(round($distance, 3))
+            ->setElevationGain(null !== $elevationGain ? round($elevationGain, 1) : null);
+
+        $this->entityManager->wrapInTransaction(function () use ($ride, $rideRoute): void {
+            $this->disableActive($ride);
+            $this->entityManager->persist($rideRoute);
+        });
+
+        return $rideRoute;
+    }
+
+    /**
+     * Sperrt die Tour, damit zwei gleichzeitige Änderungen nicht beide eine aktive Zeile
+     * hinterlassen, und setzt alle aktiven Verläufe der Tour auf inaktiv. Nur innerhalb
+     * einer Transaktion aufrufen.
+     */
+    private function disableActive(Ride $ride): int
+    {
+        $this->entityManager->lock($ride, LockMode::PESSIMISTIC_WRITE);
+
+        $active = $this->rideRouteRepository->findAllActiveForRide($ride);
+
+        foreach ($active as $rideRoute) {
+            $rideRoute->setEnabled(false);
+        }
+
+        return count($active);
+    }
+}

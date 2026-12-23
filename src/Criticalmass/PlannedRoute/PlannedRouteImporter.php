@@ -24,6 +24,14 @@ class PlannedRouteImporter
     public const string MESSAGE_UNREADABLE = 'Die Datei ist kein lesbares GPX.';
     public const string MESSAGE_EMPTY = 'Die Datei enthält keinen Verlauf.';
 
+    /**
+     * Was die Formulare annehmen, bevor die Datei hier ankommt — einmal für alle, die
+     * diesen Importer füttern (private Route und Routenverlauf einer Tour).
+     */
+    public const string UPLOAD_MAX_SIZE = '20M';
+    public const array UPLOAD_MIME_TYPES = ['application/gpx+xml', 'application/xml', 'text/xml', 'text/plain', 'application/gzip', 'application/x-gzip'];
+    public const string UPLOAD_ACCEPT = '.gpx,.gz,application/gpx+xml';
+
     private const string DEFAULT_TITLE = 'Route';
 
     /** Zeichensätze, in denen `<!DOCTYPE` Byte für Byte so dasteht, wie der Normalizer es sucht. */

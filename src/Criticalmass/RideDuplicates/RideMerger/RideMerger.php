@@ -3,14 +3,18 @@
 namespace App\Criticalmass\RideDuplicates\RideMerger;
 
 use App\Entity\Ride;
+use App\Entity\RideRoute;
 
 class RideMerger extends AbstractRideMerger
 {
     public function merge(): Ride
     {
+        // Hat die Zieltour schon einen Routenverlauf, bleibt der gültig.
+        $activeRoute = $this->newestActiveRoute();
+
         /** @var Ride $sourceRide */
         foreach ($this->sourceRides as $sourceRide) {
-            $relationProperties = ['weather', 'estimate', 'track', 'subride', 'post', 'photo', 'socialNetworkProfile'];
+            $relationProperties = ['weather', 'estimate', 'track', 'subride', 'post', 'photo', 'socialNetworkProfile', 'rideRoute'];
 
             foreach ($relationProperties as $relationProperty) {
                 $getMethodName = sprintf('get%ss', ucfirst($relationProperty));
@@ -26,6 +30,40 @@ class RideMerger extends AbstractRideMerger
             }
         }
 
+        $this->keepOneActiveRoute($activeRoute ?? $this->newestActiveRoute());
+
         return $this->targetRide;
+    }
+
+    /**
+     * Je Tour gilt ein Routenverlauf. Bringen die Quelltouren weitere aktive mit, bleiben
+     * sie als Verlauf der Geschichte stehen, gelten aber nicht mehr.
+     */
+    private function keepOneActiveRoute(?RideRoute $keep): void
+    {
+        foreach ($this->targetRide->getRideRoutes() as $rideRoute) {
+            if ($rideRoute !== $keep && $rideRoute->isEnabled()) {
+                $rideRoute->setEnabled(false);
+            }
+        }
+    }
+
+    private function newestActiveRoute(): ?RideRoute
+    {
+        $newest = null;
+
+        foreach ($this->targetRide->getRideRoutes() as $rideRoute) {
+            if (!$rideRoute->isEnabled()) {
+                continue;
+            }
+
+            if (null === $newest
+                || $rideRoute->getCreatedAt() > $newest->getCreatedAt()
+                || ($rideRoute->getCreatedAt() == $newest->getCreatedAt() && (int) $rideRoute->getId() > (int) $newest->getId())) {
+                $newest = $rideRoute;
+            }
+        }
+
+        return $newest;
     }
 }
