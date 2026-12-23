@@ -44,11 +44,6 @@ export class SegmentQueue {
         this.stopped = false;
     }
 
-    /** Ob es etwas zu holen gaebe. */
-    hasWork() {
-        return !this.unavailable && !this.stopped && this.open().length > 0;
-    }
-
     /** Faengt an zu holen, falls nicht schon ein Lauf unterwegs ist. Das Versprechen endet mit dem Lauf. */
     kick() {
         if (!this.running) {

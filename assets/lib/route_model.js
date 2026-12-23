@@ -10,6 +10,8 @@
 // Momentaufnahme fuer „Rueckgaengig“ ist deshalb nur ein Verweis auf zwei Listen
 // und kostet auch bei 20.000 Punkten nichts.
 
+import polylineEncoded from 'polyline-encoded';
+
 /** Der Abschnitt folgt Wegen; `pending` heisst: noch nicht gerechnet, vorerst gerade. */
 export const MODE_ROUTED = 'routed';
 /** Der Abschnitt ist eine gerade Linie. */
@@ -59,70 +61,39 @@ function samePlace(a, b) {
 
 // ---------- Kodierte Polylinie (Google, fuenf Nachkommastellen) ----------
 
-/** @param {Array<Array<number>>} points [Breite, Laenge, …] */
-export function encodePolyline(points) {
-    let result = '';
-    let lastLat = 0;
-    let lastLng = 0;
-
-    for (const point of points) {
-        const lat = Math.round(point[0] * 1e5);
-        const lng = Math.round(point[1] * 1e5);
-
-        result += encodeNumber(lat - lastLat) + encodeNumber(lng - lastLng);
-        lastLat = lat;
-        lastLng = lng;
-    }
-
-    return result;
+// polyline-encoded rundet beim Kodieren die Abstaende von Punkt zu Punkt, nicht
+// die Punkte. Bei ungerundeten Koordinaten (jeder Klick auf die Karte) laeuft
+// der Verlauf damit Punkt fuer Punkt weiter weg — nachgemessen 160 m nach 20.000
+// Punkten. Deshalb hier zuerst auf fuenf Stellen runden.
+function encodePolyline(points) {
+    return polylineEncoded.encode(points.map((point) => [Math.round(point[0] * 1e5) / 1e5, Math.round(point[1] * 1e5) / 1e5]));
 }
 
-function encodeNumber(number) {
-    // Ohne Bitverschiebung fuer das Vorzeichen: Die rechnet in JavaScript mit 32 Bit.
-    let value = number < 0 ? -2 * number - 1 : 2 * number;
-    let chunk = '';
-
-    while (value >= 0x20) {
-        chunk += String.fromCharCode((0x20 | (value % 0x20)) + 63);
-        value = Math.floor(value / 0x20);
-    }
-
-    return chunk + String.fromCharCode(value + 63);
+// Bricht die Zeichenkette mitten in einem Punkt ab, liefert polyline-encoded
+// dort eine halbe Koordinate; die faellt hier weg.
+function decodePolyline(encoded) {
+    return polylineEncoded.decode(encoded).filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));
 }
 
-/** @returns {Array<[number, number]>} */
-export function decodePolyline(encoded) {
-    const points = [];
-    let index = 0;
-    let lat = 0;
-    let lng = 0;
-
-    const next = () => {
-        let result = 0;
-        let factor = 1;
-        let byte;
-
-        do {
-            byte = encoded.charCodeAt(index++) - 63;
-            result += (byte & 0x1f) * factor;
-            factor *= 0x20;
-        } while (byte >= 0x20 && index < encoded.length);
-
-        return result % 2 ? -(result + 1) / 2 : result / 2;
-    };
-
-    while (index < encoded.length) {
-        lat += next();
-
-        if (index >= encoded.length) {
-            break;
-        }
-
-        lng += next();
-        points.push([lat / 1e5, lng / 1e5]);
+/**
+ * Bringt eine Laenge nach -180 bis 180. Die Karte laesst sich seitlich beliebig
+ * weit schieben, und auf einer Kopie der Welt liefert Leaflet Laengen jenseits
+ * davon — der Server nimmt eine solche Route nicht an.
+ */
+export function wrapLongitude(longitude) {
+    if (longitude >= -180 && longitude <= 180) {
+        return longitude;
     }
 
-    return points;
+    return ((longitude + 180) % 360 + 360) % 360 - 180;
+}
+
+function placed(place) {
+    return [place[0], wrapLongitude(place[1])];
+}
+
+function countPoints(waypoints, segments) {
+    return waypoints.length ? 1 + segments.reduce((sum, segment) => sum + segment.points.length - 1, 0) : 0;
 }
 
 // ---------- Modell ----------
@@ -217,7 +188,12 @@ export class RouteModel {
 
     /** So viele Punkte haette die gespeicherte Polylinie. */
     pointCount() {
-        return this.waypoints.length ? 1 + this.segments.reduce((sum, segment) => sum + segment.points.length - 1, 0) : 0;
+        return countPoints(this.waypoints, this.segments);
+    }
+
+    /** Ob die Route noch einen Stuetzpunkt am Ende annimmt. */
+    canAppend() {
+        return this.waypoints.length < MAX_WAYPOINTS && this.pointCount() < MAX_POINTS;
     }
 
     /** Abschnitte, die Wegen folgen sollen und noch nicht gerechnet sind. */
@@ -251,11 +227,11 @@ export class RouteModel {
 
     /** Haengt einen Stuetzpunkt an; `mode` gilt fuer den Abschnitt dorthin. */
     append(place, mode) {
-        if (this.waypoints.length >= MAX_WAYPOINTS || this.pointCount() >= MAX_POINTS) {
+        if (!this.canAppend()) {
             return false;
         }
 
-        const waypoint = [place[0], place[1]];
+        const waypoint = placed(place);
 
         this.record();
 
@@ -274,7 +250,9 @@ export class RouteModel {
      * nicht mehr zum neuen Ort.
      */
     move(index, place, mode) {
-        if (!this.waypoints[index] || samePlace(this.waypoints[index], place)) {
+        const waypoint = placed(place);
+
+        if (!this.waypoints[index] || samePlace(this.waypoints[index], waypoint)) {
             return false;
         }
 
@@ -282,7 +260,7 @@ export class RouteModel {
 
         const waypoints = this.waypoints.slice();
         const segments = this.segments.slice();
-        waypoints[index] = [place[0], place[1]];
+        waypoints[index] = waypoint;
 
         for (const k of [index - 1, index]) {
             if (k >= 0 && k < segments.length) {
@@ -303,11 +281,11 @@ export class RouteModel {
     insert(segmentIndex, place) {
         const segment = this.segments[segmentIndex];
 
-        if (!segment || this.waypoints.length >= MAX_WAYPOINTS || this.pointCount() >= MAX_POINTS) {
+        if (!segment || this.waypoints.length >= MAX_WAYPOINTS) {
             return false;
         }
 
-        const cut = closestOnLine(segment.points, place);
+        const cut = closestOnLine(segment.points, placed(place));
         const end = segment.points.length - 1;
 
         // Auf einem der beiden Enden liegt schon ein Stuetzpunkt.
@@ -326,6 +304,13 @@ export class RouteModel {
             after[0] = cut.point;
         } else {
             after.unshift(cut.point);
+        }
+
+        // Ein Stuetzpunkt auf einem vorhandenen Punkt des Verlaufs kostet keinen Punkt.
+        const grown = before.length + after.length - 1 - segment.points.length;
+
+        if (grown > 0 && this.pointCount() + grown > MAX_POINTS) {
+            return false;
         }
 
         this.record();
@@ -490,7 +475,8 @@ export class RouteModel {
      * auch in den Momentaufnahmen, damit „Rueckgaengig“ nichts neu rechnen muss.
      *
      * Gibt es den Abschnitt nicht mehr (versetzt, geloescht, umgedreht), verfaellt
-     * die Antwort.
+     * die Antwort. Sie verfaellt auch, wenn die Route mit ihr mehr Punkte haette, als
+     * der Server annimmt: Der Abschnitt bleibt dann offen und gerade.
      *
      * @param {number} id
      * @param {Array<Array<number>>} points [Breite, Laenge, Hoehe oder null]
@@ -509,15 +495,16 @@ export class RouteModel {
                 return state;
             }
 
+            const course = anchored(points, state.waypoints[k], state.waypoints[k + 1]);
+
+            if (countPoints(state.waypoints, state.segments) - state.segments[k].points.length + course.length > MAX_POINTS) {
+                return state;
+            }
+
             found = true;
 
             const segments = state.segments.slice();
-            segments[k] = Object.freeze({
-                id,
-                mode: MODE_ROUTED,
-                pending: false,
-                ...measured(anchored(points, state.waypoints[k], state.waypoints[k + 1])),
-            });
+            segments[k] = Object.freeze({ id, mode: MODE_ROUTED, pending: false, ...measured(course) });
 
             return { waypoints: state.waypoints, segments };
         };
