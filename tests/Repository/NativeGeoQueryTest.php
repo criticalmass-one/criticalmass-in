@@ -64,9 +64,17 @@ class NativeGeoQueryTest extends KernelTestCase
      */
     private function ortAnEinerFahrt(): Location
     {
-        $ride = $this->entityManager->getRepository(Ride::class)->findOneBy(['city' => $this->hamburg()]);
-        self::assertInstanceOf(Ride::class, $ride);
-        self::assertNotNull($ride->getLatitude(), 'Die Fahrt braucht Koordinaten, sonst prueft der Test nichts.');
+        // Andere Tests legen Hamburger Touren ohne Treffpunkt an (0/0). Ohne Bedingung und
+        // Reihenfolge erwischt die Abfrage mal so eine, und die Umkreissuche findet nichts.
+        $ride = $this->rideRepository()->createQueryBuilder('r')
+            ->where('r.city = :city')
+            ->andWhere('r.coordinates IS NOT NULL')
+            ->setParameter('city', $this->hamburg())
+            ->orderBy('r.id', 'ASC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+        self::assertInstanceOf(Ride::class, $ride, 'Es braucht eine Hamburger Fahrt mit Koordinaten.');
 
         $location = (new Location())
             ->setCity($this->hamburg())
