@@ -20,17 +20,6 @@ class TcxToGpxConverter
 {
     private const string NAMESPACE = 'http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2';
 
-    public function convertFileToGpxFile(string $tcxFilePath): GpxFile
-    {
-        $content = file_get_contents($tcxFilePath);
-
-        if (false === $content) {
-            throw new \RuntimeException('Die TCX-Datei konnte nicht gelesen werden.');
-        }
-
-        return $this->convertStringToGpxFile($content);
-    }
-
     public function convertStringToGpxFile(string $content): GpxFile
     {
         return $this->convert($content, true);
