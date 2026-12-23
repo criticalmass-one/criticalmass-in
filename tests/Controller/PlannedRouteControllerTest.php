@@ -276,11 +276,39 @@ class PlannedRouteControllerTest extends AbstractControllerTestCase
         $client = static::createClient();
         $this->grant($client, self::OWNER_EMAIL);
 
-        // Zehn und mehr Ziffern passen nicht in die Integer-Spalte; die Route nimmt sie gar nicht erst an.
-        foreach (['GET' => '', 'POST' => '/loeschen'] as $method => $suffix) {
-            $client->request($method, '/aktivitaeten/routen/12345678901234567890' . $suffix);
-            $this->assertLessThan(500, $client->getResponse()->getStatusCode(), $method);
-            $this->assertNotSame(200, $client->getResponse()->getStatusCode(), $method);
+        // Zehn bis neunzehn Ziffern passen in den PHP-Integer, aber nicht in die Integer-Spalte —
+        // und beim Löschen und Umbenennen fängt das kein IdOutOfRangeSubscriber ab. Die Route
+        // nimmt solche Nummern gar nicht erst an. Zwanzig Ziffern scheitern schon am Typ.
+        foreach (['2147483648', '9999999999', '12345678901234567890'] as $number) {
+            foreach (['' => 'GET', '/gpx' => 'GET', '/loeschen' => 'POST', '/umbenennen' => 'POST'] as $suffix => $method) {
+                $client->request($method, '/aktivitaeten/routen/' . $number . $suffix);
+                $this->assertLessThan(500, $client->getResponse()->getStatusCode(), $method . ' ' . $number . $suffix);
+                $this->assertNotSame(200, $client->getResponse()->getStatusCode(), $method . ' ' . $number . $suffix);
+            }
+        }
+    }
+
+    public function testTheListIgnoresSortingAndRefusesFiltering(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $this->route($owner, 'Feierabendrunde');
+        $this->route($owner, 'Sonntagsrunde');
+
+        foreach (['sort=x', 'sort=r.nichts', 'sort=r.polyline&direction=asc', 'sort[]=r.title', 'filterValue=Feier*'] as $query) {
+            $crawler = $client->request('GET', '/aktivitaeten/routen?' . $query);
+
+            $this->assertResponseIsSuccessful($query);
+            $this->assertPrivate($client);
+            $text = $crawler->filter('#planned-route-list tbody')->text();
+            $this->assertStringContainsString('Feierabendrunde', $text, $query);
+            $this->assertStringContainsString('Sonntagsrunde', $text, $query);
+        }
+
+        foreach (['filterParam=r.title&filterValue=Feier*', 'filterParam=r.polyline&filterValue=*', 'filterParam=x&filterValue=1'] as $query) {
+            $client->request('GET', '/aktivitaeten/routen?' . $query);
+
+            $this->assertResponseStatusCodeSame(400, $query);
         }
     }
 

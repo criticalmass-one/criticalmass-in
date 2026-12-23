@@ -12,6 +12,7 @@ use App\Form\Type\PlannedRouteDeleteType;
 use App\Form\Type\PlannedRouteImportType;
 use App\Form\Type\PlannedRouteTitleType;
 use App\Repository\PlannedRouteRepository;
+use Knp\Component\Pager\Exception\InvalidValueException;
 use Knp\Component\Pager\PaginatorInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Form\FormError;
@@ -21,6 +22,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
@@ -43,12 +45,26 @@ class PlannedRouteController extends AbstractController
     #[Route('/aktivitaeten/routen', name: 'caldera_planned_route_list', methods: ['GET'], priority: 260)]
     public function listAction(Request $request, #[CurrentUser] User $user, PlannedRouteRepository $repository, PaginatorInterface $paginator): Response
     {
-        return $this->keepPrivate($this->render('PlannedRoute/list.html.twig', [
-            'routes' => $paginator->paginate(
+        // Die Liste hat weder Sortierlinks noch einen Filter. Ohne diese Angaben nähme der
+        // Paginator `?sort=` und `?filterParam=` trotzdem an: jede Spalte, und ein
+        // unbekannter Name wäre ein Serverfehler.
+        try {
+            $routes = $paginator->paginate(
                 $repository->createListQueryBuilder($user),
                 max(1, $request->query->getInt('page', 1)),
                 self::PER_PAGE,
-            ),
+                [
+                    PaginatorInterface::SORT_FIELD_PARAMETER_NAME => null,
+                    PaginatorInterface::SORT_DIRECTION_PARAMETER_NAME => null,
+                    PaginatorInterface::FILTER_FIELD_ALLOW_LIST => [],
+                ],
+            );
+        } catch (InvalidValueException $exception) {
+            throw new BadRequestHttpException('', $exception);
+        }
+
+        return $this->keepPrivate($this->render('PlannedRoute/list.html.twig', [
+            'routes' => $routes,
         ]));
     }
 
