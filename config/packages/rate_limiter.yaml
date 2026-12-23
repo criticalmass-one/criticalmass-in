@@ -67,6 +67,16 @@ framework:
             limit: 20
             rate: { interval: '1 minute', amount: 5 }
 
+        # Abschnitte, die der Routeneditor entlang von Wegen rechnen laesst, pro
+        # Nutzer und je Abschnitt gezaehlt (ein Aufruf bringt bis zu acht). Jeder
+        # bindet den Routing-Dienst fuer Sekunden. Wer zeichnet, kommt mit einem
+        # Abschnitt je Klick aus; ist der Eimer leer, wartet der Editor und holt
+        # nach, statt die Linie zu begradigen.
+        route_segment:
+            policy: token_bucket
+            limit: 120
+            rate: { interval: '1 minute', amount: 60 }
+
         # Statusbeitraege pro Nutzer. Kommentare sind davon ausgenommen: Wer
         # mitdiskutiert, schreibt schnell mehrere hintereinander. Forenbeitraege
         # drosselt forum_post.
