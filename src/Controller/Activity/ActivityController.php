@@ -32,11 +32,9 @@ class ActivityController extends AbstractController
     #[Route('/aktivitaeten', name: 'caldera_activity_list', methods: ['GET'], priority: 260)]
     public function listAction(Request $request, #[CurrentUser] User $user, ActivityRepository $repository, PaginatorInterface $paginator): Response
     {
-        $yearRange = $repository->findYearRange($user);
-
         $form = $this->createForm(ActivityFilterType::class, null, [
             'sports' => $repository->findSports($user),
-            'years' => null !== $yearRange ? range($yearRange[1], $yearRange[0]) : [],
+            'years' => $repository->findYearsNewestFirst($user),
         ]);
         $form->handleRequest($request);
 
@@ -73,11 +71,9 @@ class ActivityController extends AbstractController
     #[Route('/aktivitaeten/leistung', name: 'caldera_activity_power', methods: ['GET'], priority: 260)]
     public function powerAction(Request $request, #[CurrentUser] User $user, ActivityRepository $repository, PowerRecordProvider $provider): Response
     {
-        $yearRange = $repository->findYearRange($user);
-
         $form = $this->createForm(ActivityFilterType::class, null, [
             'sports' => $repository->findSports($user),
-            'years' => null !== $yearRange ? range($yearRange[1], $yearRange[0]) : [],
+            'years' => $repository->findYearsNewestFirst($user),
         ]);
         $form->handleRequest($request);
 
@@ -96,8 +92,7 @@ class ActivityController extends AbstractController
     #[Route('/aktivitaeten/heatmap', name: 'caldera_activity_heatmap', methods: ['GET'], priority: 260)]
     public function heatmapAction(#[CurrentUser] User $user, ActivityRepository $repository, FormFactoryInterface $formFactory): Response
     {
-        $yearRange = $repository->findYearRange($user);
-        $years = null !== $yearRange ? range($yearRange[1], $yearRange[0]) : [];
+        $years = $repository->findYearsNewestFirst($user);
 
         return $this->render('Activity/heatmap.html.twig', [
             'form' => $formFactory->createNamed('', UserHeatmapFilterType::class, null, [

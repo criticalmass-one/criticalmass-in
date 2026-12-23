@@ -113,6 +113,19 @@ class ActivityRepository extends ServiceEntityRepository
     }
 
     /**
+     * Jedes Jahr vom jüngsten bis zum ältesten mit Aktivitäten, auch die dazwischen ohne:
+     * die Auswahl in den Filtern und die Reihenfolge, in der eine Karte die Heatmap holt.
+     *
+     * @return list<int>
+     */
+    public function findYearsNewestFirst(User $user): array
+    {
+        $yearRange = $this->findYearRange($user);
+
+        return null !== $yearRange ? range($yearRange[1], $yearRange[0]) : [];
+    }
+
+    /**
      * @return list<Activity> früheste zuerst
      */
     public function findBetween(User $user, \DateTime $from, \DateTime $until): array
