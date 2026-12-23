@@ -1,0 +1,73 @@
+{% extends 'Template/FullscreenTemplate.html.twig' %}
+
+{% set c = 'map--route-editor' %}
+{% set back = route.id ? path('caldera_planned_route_view', { id: route.id }) : path('caldera_planned_route_list') %}
+
+{# Fest: Der Seitentitel landet in der Statistik und im Verlauf des Browsers, der Name der Route nicht. #}
+{% block title %}{{ route.id ? 'Route bearbeiten' : 'Neue Route' }}{% endblock %}
+
+{% block content %}
+    <div class="route-editor"
+         id="planned-route-editor"
+         data-controller="{{ c }}"
+         data-{{ c }}-segment-url-value="{{ path('caldera_planned_route_segment') }}"
+         data-{{ c }}-csrf-value="{{ csrf_token('planned_route_segment') }}"
+         data-{{ c }}-routing-value="{{ routing ? 'true' : 'false' }}"
+         data-{{ c }}-heat-urls-value="{{ heatmapYears|map(year => path('caldera_activity_heatmap_tracks', { year: year }))|json_encode }}"
+         data-{{ c }}-draft-key-value="{{ route.id ? route.id ~ '-' ~ route.updatedAt|date('U') : 'neu' }}"
+         data-{{ c }}-zoom-value="6">
+        <div class="route-editor__map" data-{{ c }}-target="map"></div>
+
+        {{ form_start(form, { attr: {
+            class: 'route-editor__panel',
+            'data-map--route-editor-target': 'panel',
+            'data-action': 'submit->' ~ c ~ '#submit',
+        } }) }}
+            <div class="route-editor__row">
+                <a class="btn btn-outline-secondary btn-sm" href="{{ back }}" title="Zurück" aria-label="Zurück"><i class="far fa-arrow-left" aria-hidden="true"></i></a>
+                {{ form_label(form.title, null, { label_attr: { class: 'visually-hidden' } }) }}
+                {{ form_widget(form.title, { attr: { class: 'form-control-sm', placeholder: 'Titel' } }) }}
+                <button type="submit" class="btn btn-primary btn-sm" data-{{ c }}-target="save">Speichern</button>
+            </div>
+            {{ form_errors(form.title) }}
+            {{ form_errors(form) }}
+
+            <div class="route-editor__row"
+                 data-controller="geocoding"
+                 data-geocoding-query-selector-value="#{{ form.search.vars.id }}">
+                {{ form_label(form.search, null, { label_attr: { class: 'visually-hidden' } }) }}
+                {{ form_widget(form.search, { attr: {
+                    class: 'form-control-sm',
+                    placeholder: 'Ort',
+                    autocomplete: 'off',
+                    'data-action': 'keydown.enter->geocoding#search',
+                } }) }}
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-action="click->geocoding#search" title="Ort suchen" aria-label="Ort suchen"><i class="far fa-search" aria-hidden="true"></i></button>
+            </div>
+
+            <div class="route-editor__row route-editor__tools">
+                <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-outline-secondary" data-{{ c }}-target="undo" data-action="{{ c }}#undo" title="Rückgängig" aria-label="Rückgängig" disabled><i class="far fa-undo" aria-hidden="true"></i></button>
+                    <button type="button" class="btn btn-outline-secondary" data-{{ c }}-target="redo" data-action="{{ c }}#redo" title="Wiederholen" aria-label="Wiederholen" disabled><i class="far fa-redo" aria-hidden="true"></i></button>
+                </div>
+                <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-outline-secondary" data-{{ c }}-target="reverse" data-action="{{ c }}#reverse" title="Umkehren" aria-label="Umkehren" disabled><i class="far fa-exchange-alt" aria-hidden="true"></i></button>
+                    <button type="button" class="btn btn-outline-secondary" data-{{ c }}-target="home" data-action="{{ c }}#backToStart" title="Zurück zum Start" aria-label="Zurück zum Start" disabled><i class="far fa-flag-checkered" aria-hidden="true"></i></button>
+                    <button type="button" class="btn btn-outline-secondary" data-{{ c }}-target="clear" data-action="{{ c }}#clear" title="Leeren" aria-label="Leeren" disabled><i class="far fa-trash-alt" aria-hidden="true"></i></button>
+                </div>
+                <span class="route-editor__distance" data-{{ c }}-target="distance" aria-live="polite"></span>
+            </div>
+
+            <div class="route-editor__row">
+                <div class="btn-group btn-group-sm w-100" role="group">
+                    <button type="button" class="btn btn-outline-primary" data-{{ c }}-target="mode" data-action="{{ c }}#setMode" data-{{ c }}-mode-param="straight">Gerade</button>
+                    <button type="button" class="btn btn-outline-primary" data-{{ c }}-target="mode" data-action="{{ c }}#setMode" data-{{ c }}-mode-param="routed">Wege folgen</button>
+                </div>
+            </div>
+
+            {{ form_widget(form.polyline, { attr: { 'data-map--route-editor-target': 'polyline' } }) }}
+            {{ form_widget(form.waypoints, { attr: { 'data-map--route-editor-target': 'waypoints' } }) }}
+            {{ form_widget(form.elevations, { attr: { 'data-map--route-editor-target': 'elevations' } }) }}
+        {{ form_end(form) }}
+    </div>
+{% endblock %}

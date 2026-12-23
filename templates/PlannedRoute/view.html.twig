@@ -20,6 +20,7 @@
                     <h1>{{ route.title }}</h1>
                     <div class="d-flex gap-2">
                         <a class="btn btn-primary btn-sm" href="{{ path('caldera_planned_route_gpx', { id: route.id }) }}"><i class="far fa-download me-1"></i>GPX</a>
+                        <a class="btn btn-outline-primary btn-sm" href="{{ path('caldera_planned_route_edit', { id: route.id }) }}"><i class="far fa-pen me-1"></i>Bearbeiten</a>
                         {{ form_start(deleteForm, { attr: {
                             class: 'd-inline',
                             id: 'planned-route-delete',
@@ -41,9 +42,9 @@
                             id="map"
                             class="map"
                             style="height: 400px;"
-                            data-controller="map--map"
-                            data-map--map-polyline-value="{{ route.polyline }}"
-                            data-map--map-polyline-color-value="{{ route.user.color }}"
+                            data-controller="map--planned-route-map"
+                            data-map--planned-route-map-polyline-value="{{ route.polyline }}"
+                            data-map--planned-route-map-heat-urls-value="{{ heatmapYears|map(year => path('caldera_activity_heatmap_tracks', { year: year }))|json_encode }}"
                     ></div>
                 </div>
             </div>

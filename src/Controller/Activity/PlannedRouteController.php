@@ -3,14 +3,19 @@
 namespace App\Controller\Activity;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\PlannedRoute\PlannedRouteEditException;
+use App\Criticalmass\PlannedRoute\PlannedRouteEditor;
 use App\Criticalmass\PlannedRoute\PlannedRouteGpxWriter;
 use App\Criticalmass\PlannedRoute\PlannedRouteImporter;
 use App\Criticalmass\PlannedRoute\PlannedRouteImportException;
+use App\Criticalmass\PlannedRoute\Routing\SegmentRouterInterface;
 use App\Entity\PlannedRoute;
 use App\Entity\User;
 use App\Form\Type\PlannedRouteDeleteType;
 use App\Form\Type\PlannedRouteImportType;
 use App\Form\Type\PlannedRouteTitleType;
+use App\Form\Type\PlannedRouteType;
+use App\Repository\ActivityRepository;
 use App\Repository\PlannedRouteRepository;
 use Knp\Component\Pager\Exception\InvalidValueException;
 use Knp\Component\Pager\PaginatorInterface;
@@ -29,8 +34,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Die eigenen geplanten Routen: Liste, GPX-Import, Ansicht, GPX-Download, Umbenennen und
- * Löschen. Privat wie Aktivitäten — nur der Besitzer sieht eine Route, auch Admins nicht,
+ * Die eigenen geplanten Routen: Liste, GPX-Import, Editor, Ansicht, GPX-Download, Umbenennen
+ * und Löschen. Privat wie Aktivitäten — nur der Besitzer sieht eine Route, auch Admins nicht,
  * fremde Nummern ergeben 404, und keine Antwort darf in einem Zwischenspeicher landen.
  *
  * `{id}` hat höchstens neun Ziffern: Eine längere Nummer sprengt die Integer-Spalte, und
@@ -106,12 +111,40 @@ class PlannedRouteController extends AbstractController
         ]));
     }
 
+    #[Route('/aktivitaeten/routen/neu', name: 'caldera_planned_route_new', methods: ['GET', 'POST'], priority: 260)]
+    public function newAction(
+        Request $request,
+        #[CurrentUser] User $user,
+        PlannedRouteEditor $editor,
+        SegmentRouterInterface $router,
+        ActivityRepository $activityRepository,
+        #[Target] RateLimiterFactoryInterface $trackEditLimiter,
+    ): Response {
+        $plannedRoute = (new PlannedRoute())->setUser($user)->setSource(PlannedRoute::SOURCE_EDITOR);
+
+        return $this->edit($request, $plannedRoute, $editor, $router, $activityRepository, $trackEditLimiter);
+    }
+
+    #[Route('/aktivitaeten/routen/{id}/bearbeiten', name: 'caldera_planned_route_edit', requirements: ['id' => self::ID], methods: ['GET', 'POST'], priority: 260)]
+    public function editAction(
+        int $id,
+        Request $request,
+        #[CurrentUser] User $user,
+        PlannedRouteRepository $repository,
+        PlannedRouteEditor $editor,
+        SegmentRouterInterface $router,
+        ActivityRepository $activityRepository,
+        #[Target] RateLimiterFactoryInterface $trackEditLimiter,
+    ): Response {
+        return $this->edit($request, $this->findOwnRoute($id, $user, $repository), $editor, $router, $activityRepository, $trackEditLimiter);
+    }
+
     #[Route('/aktivitaeten/routen/{id}', name: 'caldera_planned_route_view', requirements: ['id' => self::ID], methods: ['GET'], priority: 260)]
-    public function viewAction(int $id, #[CurrentUser] User $user, PlannedRouteRepository $repository, FormFactoryInterface $formFactory): Response
+    public function viewAction(int $id, #[CurrentUser] User $user, PlannedRouteRepository $repository, ActivityRepository $activityRepository, FormFactoryInterface $formFactory): Response
     {
         $plannedRoute = $this->findOwnRoute($id, $user, $repository);
 
-        return $this->view($plannedRoute, $this->titleForm($plannedRoute), $formFactory);
+        return $this->view($plannedRoute, $this->titleForm($plannedRoute), $formFactory, $activityRepository);
     }
 
     #[Route('/aktivitaeten/routen/{id}/gpx', name: 'caldera_planned_route_gpx', requirements: ['id' => self::ID], methods: ['GET'], priority: 260)]
@@ -131,7 +164,7 @@ class PlannedRouteController extends AbstractController
     }
 
     #[Route('/aktivitaeten/routen/{id}/umbenennen', name: 'caldera_planned_route_rename', requirements: ['id' => self::ID], methods: ['POST'], priority: 260)]
-    public function renameAction(int $id, Request $request, #[CurrentUser] User $user, PlannedRouteRepository $repository, FormFactoryInterface $formFactory): Response
+    public function renameAction(int $id, Request $request, #[CurrentUser] User $user, PlannedRouteRepository $repository, ActivityRepository $activityRepository, FormFactoryInterface $formFactory): Response
     {
         $plannedRoute = $this->findOwnRoute($id, $user, $repository);
 
@@ -149,7 +182,7 @@ class PlannedRouteController extends AbstractController
             return $this->keepPrivate($this->redirectToRoute('caldera_planned_route_view', ['id' => $plannedRoute->getId()]));
         }
 
-        return $this->view($plannedRoute, $form, $formFactory);
+        return $this->view($plannedRoute, $form, $formFactory, $activityRepository);
     }
 
     /**
@@ -182,13 +215,72 @@ class PlannedRouteController extends AbstractController
         return $this->keepPrivate($this->redirectToRoute('caldera_planned_route_list'));
     }
 
-    private function view(PlannedRoute $plannedRoute, FormInterface $titleForm, FormFactoryInterface $formFactory): Response
+    /**
+     * Der Editor für eine neue oder eine vorhandene Route. Der Browser schickt den ganzen
+     * Stand in versteckten Feldern; was daraus wird, entscheidet der PlannedRouteEditor.
+     */
+    private function edit(
+        Request $request,
+        PlannedRoute $plannedRoute,
+        PlannedRouteEditor $editor,
+        SegmentRouterInterface $router,
+        ActivityRepository $activityRepository,
+        RateLimiterFactoryInterface $trackEditLimiter,
+    ): Response {
+        $form = $this->createForm(PlannedRouteType::class, $editor->formData($plannedRoute));
+        $form->handleRequest($request);
+
+        if ($form->isSubmitted() && $form->isValid()) {
+            $this->throttle($trackEditLimiter);
+
+            try {
+                $editor->apply(
+                    $plannedRoute,
+                    (string) $form->get('polyline')->getData(),
+                    (string) $form->get('waypoints')->getData(),
+                    (string) $form->get('elevations')->getData(),
+                );
+                $plannedRoute->setTitle((string) $form->get('title')->getData());
+
+                $manager = $this->managerRegistry->getManager();
+                $manager->persist($plannedRoute);
+                $manager->flush();
+
+                return $this->keepPrivate($this->redirectToRoute('caldera_planned_route_view', ['id' => $plannedRoute->getId()]));
+            } catch (PlannedRouteEditException $exception) {
+                $form->addError(new FormError($exception->getMessage()));
+            }
+        }
+
+        return $this->keepPrivate($this->render('PlannedRoute/edit.html.twig', [
+            'route' => $plannedRoute,
+            'form' => $form,
+            'heatmapYears' => $this->heatmapYears($plannedRoute->getUser(), $activityRepository),
+            'routing' => $router->isAvailable(),
+        ]));
+    }
+
+    private function view(PlannedRoute $plannedRoute, FormInterface $titleForm, FormFactoryInterface $formFactory, ActivityRepository $activityRepository): Response
     {
         return $this->keepPrivate($this->render('PlannedRoute/view.html.twig', [
             'route' => $plannedRoute,
             'titleForm' => $titleForm,
             'deleteForm' => $this->deleteForm($formFactory, $plannedRoute)->createView(),
+            'heatmapYears' => $this->heatmapYears($plannedRoute->getUser(), $activityRepository),
         ]));
+    }
+
+    /**
+     * Die Jahre, aus denen der Nutzer Aktivitäten hat, das jüngste zuerst: In dieser
+     * Reihenfolge holt die Karte die Heatmap unter der Route.
+     *
+     * @return list<int>
+     */
+    private function heatmapYears(User $user, ActivityRepository $activityRepository): array
+    {
+        $yearRange = $activityRepository->findYearRange($user);
+
+        return null !== $yearRange ? range($yearRange[1], $yearRange[0]) : [];
     }
 
     /**
