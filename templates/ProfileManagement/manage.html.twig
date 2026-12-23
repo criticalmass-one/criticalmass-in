@@ -54,9 +54,19 @@
             <div class="row" id="oauth-migration-hint">
                 <div class="col-md-10 offset-md-1">
                     <div class="alert alert-warning" role="alert">
+                        <h5 class="alert-heading">
+                            <i class="far fa-exclamation-triangle me-2"></i>Anmeldung über {{ oauthServices|join(' und ') }} wird abgeschaltet
+                        </h5>
+
                         <p>
-                            <i class="far fa-exclamation-triangle me-2"></i>Du meldest dich über {{ oauthServices|join(' und ') }} an.
-                            Bitte steig auf einen Passkey oder den Anmeldelink per Mail um und trenne danach die Verbindung zu {{ oauthServices|join(' und ') }}.
+                            Wir möchten criticalmass.in unabhängiger von großen Plattformen machen und werden die Anmeldung über {{ oauthServices|join(' und ') }} deshalb künftig abschalten.
+                            {% if canDisconnect %}
+                                Du kommst schon heute {% if user.hasMailLogin and passkeyCounter > 0 %}mit deinem Passkey oder per Anmeldelink{% elseif passkeyCounter > 0 %}mit deinem Passkey{% else %}per Anmeldelink{% endif %} in dein Konto und kannst die Verbindung zu {{ oauthServices|join(' und ') }} jetzt trennen.
+                                Dein Konto und deine Inhalte bleiben dabei erhalten.
+                            {% else %}
+                                Damit du weiterhin in dein Konto kommst, richte bitte einen Passkey ein oder hinterlege deine E-Mail-Adresse für den Anmeldelink.
+                                Danach kannst du die Verbindung zu {{ oauthServices|join(' und ') }} trennen.
+                            {% endif %}
                         </p>
 
                         <div class="d-flex flex-wrap gap-2">
