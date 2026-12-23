@@ -59,6 +59,10 @@ class PlannedRoute
     /**
      * Stützpunkte des Editors, je mit Index in der Polylinie; null heißt „nie im Editor geöffnet“.
      *
+     * `mode` beschreibt den Abschnitt, der an diesem Stützpunkt ankommt (`routed`,
+     * `straight` oder `imported`, siehe PlannedRouteEditor); am ersten Stützpunkt bedeutet
+     * er nichts. Ein Abschnitt `routed` mit nur zwei Punkten ist noch nicht gerechnet.
+     *
      * @var list<array{lat: float, lon: float, i: int, mode: string}>|null
      */
     #[ORM\Column(type: 'json', nullable: true)]
