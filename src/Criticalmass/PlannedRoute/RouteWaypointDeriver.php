@@ -12,11 +12,21 @@ namespace App\Criticalmass\PlannedRoute;
  * und kennt keine Obergrenze. Hier wird immer der Abschnitt mit der größten Abweichung
  * geteilt, bis die Abweichung unter der Toleranz liegt oder die Höchstzahl erreicht ist —
  * ohne Rekursion, in Metern, und die Antwort sind Indizes in die Punktliste.
+ *
+ * Weil immer die größte Abweichung zuerst geteilt wird, wirkt die Höchstzahl wie eine
+ * Toleranz, die so lange wächst, bis die Zahl passt: Übrig bleiben die stärksten Knicke.
  */
 final class RouteWaypointDeriver
 {
     /** So viele Stützpunkte hat eine Route höchstens. */
     public const int MAX_WAYPOINTS = 250;
+
+    /**
+     * So viele Stützpunkte werden höchstens abgeleitet. Bewusst weit unter der Höchstzahl:
+     * Der Editor nimmt an der Grenze keinen Punkt mehr an, und eine importierte Route soll
+     * sich verlängern und umlegen lassen, ohne dass vorher Stützpunkte fallen müssen.
+     */
+    public const int DERIVED_WAYPOINTS = 150;
 
     /** Weicht der Verlauf weniger ab, bekommt er keinen eigenen Stützpunkt. */
     public const float TOLERANCE_METERS = 30.0;
@@ -28,7 +38,7 @@ final class RouteWaypointDeriver
      *
      * @return list<array{lat: float, lon: float, i: int, mode: string}>
      */
-    public static function waypoints(array $points, int $maxWaypoints = self::MAX_WAYPOINTS, float $toleranceMeters = self::TOLERANCE_METERS): array
+    public static function waypoints(array $points, int $maxWaypoints = self::DERIVED_WAYPOINTS, float $toleranceMeters = self::TOLERANCE_METERS): array
     {
         return array_map(static fn (int $index): array => [
             'lat' => $points[$index]->latitude,
@@ -45,7 +55,7 @@ final class RouteWaypointDeriver
      *
      * @return list<int>
      */
-    public static function indexes(array $points, int $maxWaypoints = self::MAX_WAYPOINTS, float $toleranceMeters = self::TOLERANCE_METERS): array
+    public static function indexes(array $points, int $maxWaypoints = self::DERIVED_WAYPOINTS, float $toleranceMeters = self::TOLERANCE_METERS): array
     {
         $count = count($points);
 

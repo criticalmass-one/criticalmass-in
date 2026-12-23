@@ -57,7 +57,7 @@ class RouteWaypointDeriverTest extends TestCase
         }
 
         $points = $this->path($corners, 1000.0);
-        $indexes = RouteWaypointDeriver::indexes($points);
+        $indexes = RouteWaypointDeriver::indexes($points, RouteWaypointDeriver::MAX_WAYPOINTS);
 
         $this->assertCount(RouteWaypointDeriver::MAX_WAYPOINTS, $indexes);
         $this->assertSame(0, $indexes[0]);
@@ -69,6 +69,27 @@ class RouteWaypointDeriverTest extends TestCase
         $this->assertSame($indexes, array_values(array_unique($indexes)));
 
         $this->assertCount(10, RouteWaypointDeriver::indexes($points, 10));
+    }
+
+    public function testDerivedWaypointsLeaveRoomBelowTheMaximum(): void
+    {
+        // Eine Stadtrunde von 40 km mit einem Knick alle 160 m: weit mehr Knicke, als
+        // eine Route Stützpunkte haben darf. Abgeleitet wird trotzdem nur bis zum
+        // Zielwert, damit der Editor an der importierten Route noch Punkte annimmt.
+        $corners = [];
+
+        for ($i = 0; $i <= 250; ++$i) {
+            $corners[] = [0 === $i % 2 ? 0.0 : 120.0, $i * 160.0];
+        }
+
+        $points = $this->path($corners, 20.0);
+        $waypoints = RouteWaypointDeriver::waypoints($points);
+
+        $this->assertLessThan(RouteWaypointDeriver::MAX_WAYPOINTS, RouteWaypointDeriver::DERIVED_WAYPOINTS);
+        $this->assertCount(RouteWaypointDeriver::DERIVED_WAYPOINTS, $waypoints);
+        $this->assertCount(RouteWaypointDeriver::DERIVED_WAYPOINTS, RouteWaypointDeriver::indexes($points));
+        $this->assertSame(0, $waypoints[0]['i']);
+        $this->assertSame(count($points) - 1, $waypoints[count($waypoints) - 1]['i']);
     }
 
     public function testARoundTripKeepsItsFarEnd(): void
@@ -101,7 +122,7 @@ class RouteWaypointDeriverTest extends TestCase
         $indexes = RouteWaypointDeriver::indexes($points);
 
         $this->assertLessThan(5.0, microtime(true) - $start);
-        $this->assertLessThanOrEqual(RouteWaypointDeriver::MAX_WAYPOINTS, count($indexes));
+        $this->assertLessThanOrEqual(RouteWaypointDeriver::DERIVED_WAYPOINTS, count($indexes));
         $this->assertGreaterThan(50, count($indexes));
     }
 
