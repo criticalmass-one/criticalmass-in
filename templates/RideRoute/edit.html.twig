@@ -1,0 +1,71 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+{% import 'Activity/_macros.html.twig' as macros %}
+
+{% block title %}Routenverlauf{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item(city.city, object_path(city)) }}
+    {{ breadcrumb.item(ride.title, object_path(ride)) }}
+    {{ breadcrumb.active('Routenverlauf') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container main-container" id="ride-route-edit">
+        {{ include('Flash/_flash.html.twig') }}
+
+        <div class="row">
+            <div class="col-md-12">
+                <h1>Routenverlauf</h1>
+            </div>
+        </div>
+
+        {% if rideRoute %}
+            <div class="card border-0 shadow-sm overflow-hidden mb-4" id="ride-route-current">
+                <div
+                        class="map"
+                        style="height: 320px;"
+                        data-controller="map--map"
+                        data-map--map-polyline-value="{{ rideRoute.polyline }}"
+                        data-map--map-polyline-color-value="#0d6efd"
+                ></div>
+                <div class="card-body">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                        <div class="row g-3 flex-grow-1" id="ride-route-numbers">
+                            {{ macros.tile('route', 'primary', 'Distanz', rideRoute.distance|number_format(1, ',', '.') ~ '&nbsp;km', 'col-6 col-md-4') }}
+                            {% if rideRoute.elevationGain is not null %}
+                                {{ macros.tile('mountain', 'secondary', 'Anstieg', rideRoute.elevationGain|number_format(0, ',', '.') ~ '&nbsp;m', 'col-6 col-md-4') }}
+                            {% endif %}
+                        </div>
+                        <div class="d-flex gap-2">
+                            {% if ride.enabled %}
+                                <a class="btn btn-outline-primary btn-sm" href="{{ object_path(ride, 'caldera_criticalmass_ride_route_gpx') }}"><i class="far fa-download me-1"></i>GPX</a>
+                            {% endif %}
+                            {{ form_start(removeForm, { attr: {
+                                class: 'd-inline',
+                                id: 'ride-route-remove',
+                                'data-controller': 'confirm-submit',
+                                'data-confirm-submit-message-value': 'Routenverlauf entfernen?',
+                                'data-action': 'submit->confirm-submit#confirm',
+                            } }) }}
+                                {{ form_widget(removeForm.remove) }}
+                            {{ form_end(removeForm) }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                {{ form_start(form, { attr: { id: 'ride-route-form' } }) }}
+                    {{ form_row(form.file) }}
+                    {% if form.plannedRoute is defined %}
+                        {{ form_row(form.plannedRoute) }}
+                    {% endif %}
+                    <button type="submit" class="btn btn-primary" data-controller="submit-disabler" data-action="click->submit-disabler#disable">{{ rideRoute ? 'Ersetzen' : 'Speichern' }}</button>
+                {{ form_end(form) }}
+            </div>
+        </div>
+    </div>
+{% endblock %}
