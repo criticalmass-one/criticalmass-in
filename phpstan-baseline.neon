@@ -2257,6 +2257,12 @@ parameters:
 			path: src/Entity/Photo.php
 
 		-
+			message: '#^Property App\\Entity\\PlannedRoute\:\:\$id \(int\|null\) is never assigned int so it can be removed from the property type\.$#'
+			identifier: property.unusedType
+			count: 1
+			path: src/Entity/PlannedRoute.php
+
+		-
 			message: '#^Method App\\Entity\\Post\:\:getChildren\(\) return type with generic interface Doctrine\\Common\\Collections\\Collection does not specify its types\: TKey, T$#'
 			identifier: missingType.generics
 			count: 1

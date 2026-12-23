@@ -1,0 +1,76 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+{% import 'Activity/_macros.html.twig' as macros %}
+
+{# Fest „Route“: Der Seitentitel landet in der Statistik und im Verlauf des Browsers, der Name der Route nicht. #}
+{% block title %}Route{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}
+    {{ breadcrumb.item('Deine Aktivitäten', path('caldera_activity_list')) }}
+    {{ breadcrumb.item('Deine Routen', path('caldera_planned_route_list')) }}
+    {{ breadcrumb.active('Route') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container main-container" id="planned-route-view">
+        <div class="row">
+            <div class="col-md-12">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h1>{{ route.title }}</h1>
+                    <div class="d-flex gap-2">
+                        <a class="btn btn-primary btn-sm" href="{{ path('caldera_planned_route_gpx', { id: route.id }) }}"><i class="far fa-download me-1"></i>GPX</a>
+                        {{ form_start(deleteForm, { attr: {
+                            class: 'd-inline',
+                            id: 'planned-route-delete',
+                            'data-controller': 'confirm-submit',
+                            'data-confirm-submit-message-value': 'Route löschen?',
+                            'data-action': 'submit->confirm-submit#confirm',
+                        } }) }}
+                            {{ form_widget(deleteForm.delete) }}
+                        {{ form_end(deleteForm) }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mb-4">
+            <div class="col-md-12">
+                <div class="card border-0 shadow-sm overflow-hidden">
+                    <div
+                            id="map"
+                            class="map"
+                            style="height: 400px;"
+                            data-controller="map--map"
+                            data-map--map-polyline-value="{{ route.polyline }}"
+                            data-map--map-polyline-color-value="{{ route.user.color }}"
+                    ></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mb-4">
+            <div class="col-md-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                        <div class="row g-3" id="planned-route-numbers">
+                            {{ macros.tile('route', 'success', 'Distanz', route.distance|number_format(1, ',', '.') ~ '&nbsp;km') }}
+                            {% if route.elevationGain is not null %}
+                                {{ macros.tile('mountain', 'secondary', 'Anstieg', route.elevationGain|number_format(0, ',', '.') ~ '&nbsp;m') }}
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                {{ form_start(titleForm, { attr: { id: 'planned-route-title' } }) }}
+                    {{ form_row(titleForm.title) }}
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Umbenennen</button>
+                {{ form_end(titleForm) }}
+            </div>
+        </div>
+    </div>
+{% endblock %}

@@ -28,9 +28,6 @@ class TrackAnalyzer
     /** Halbe Breite des Zeitfensters, über das das Tempo je Punkt gemittelt wird. */
     private const int SPEED_WINDOW_SECONDS = 15;
 
-    /** Höhenänderungen unter dieser Schwelle sind Rauschen. */
-    private const float ELEVATION_THRESHOLD_METERS = 3.0;
-
     private const int SERIES_BUCKETS = 400;
 
     /** @var list<int> */
@@ -174,31 +171,7 @@ class TrackAnalyzer
      */
     private function elevationGain(array $points): ?float
     {
-        $reference = null;
-        $gain = 0.0;
-
-        foreach ($points as $point) {
-            if (null === $point['ele']) {
-                continue;
-            }
-
-            if (null === $reference) {
-                $reference = $point['ele'];
-
-                continue;
-            }
-
-            $difference = $point['ele'] - $reference;
-
-            if ($difference >= self::ELEVATION_THRESHOLD_METERS) {
-                $gain += $difference;
-                $reference = $point['ele'];
-            } elseif ($difference <= -self::ELEVATION_THRESHOLD_METERS) {
-                $reference = $point['ele'];
-            }
-        }
-
-        return null !== $reference ? $gain : null;
+        return ElevationGain::sum(array_map(static fn (array $point): ?float => $point['ele'], $points));
     }
 
     /**
