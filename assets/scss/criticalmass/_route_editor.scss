@@ -91,6 +91,9 @@ $route-editor-line: #14171a;
 }
 
 // Stützpunkte: 32 Pixel Trefferfläche, der sichtbare Punkt darin ist kleiner.
+// Mit `.leaflet-marker-icon` davor, weil Leaflets Stylesheet erst mit der Karte nachgeladen
+// wird und sein `display: block` sonst gewinnt — der Punkt wäre dann ein schmaler Strich.
+.leaflet-marker-icon.route-editor__waypoint,
 .route-editor__waypoint {
     display: flex;
     align-items: center;
