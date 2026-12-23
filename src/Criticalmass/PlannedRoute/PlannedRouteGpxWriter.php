@@ -10,7 +10,8 @@ use App\Entity\PlannedRoute;
  * Aufzeichnung.
  *
  * Höchstens 10.000 Punkte, auch wenn mehr gespeichert sind: Ältere Handgeräte kürzen
- * längere Tracks beim Einlesen von sich aus, und zwar am Ende.
+ * längere Tracks beim Einlesen von sich aus, und zwar am Ende. Was darunter bleibt, wird
+ * Punkt für Punkt geschrieben und nicht noch einmal ausgedünnt.
  *
  * Bewusst von Hand und nicht über phpGPX: Dessen Schreiber gibt Koordinaten als
  * PHP-Zahl aus, nahe am Nullmeridian also in Exponentenschreibweise („5.0E-5“), und
@@ -34,7 +35,10 @@ class PlannedRouteGpxWriter
      */
     public function writePoints(string $name, array $points): string
     {
-        $points = RoutePointReducer::fit($points, self::MAX_POINTS);
+        if (count($points) > self::MAX_POINTS) {
+            $points = RoutePointReducer::fit($points, self::MAX_POINTS);
+        }
+
         $name = self::xmlText($name);
 
         $document = new \DOMDocument('1.0', 'UTF-8');

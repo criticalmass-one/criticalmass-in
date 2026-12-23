@@ -7,6 +7,7 @@ use App\Criticalmass\PlannedRoute\PlannedRouteGpxWriter;
 use App\Criticalmass\PlannedRoute\RouteGeometry;
 use App\Criticalmass\PlannedRoute\RoutePoint;
 use App\Criticalmass\PlannedRoute\RoutePointReader;
+use App\Criticalmass\PlannedRoute\RoutePointReducer;
 use App\Entity\PlannedRoute;
 use PHPUnit\Framework\TestCase;
 
@@ -98,6 +99,35 @@ class PlannedRouteGpxWriterTest extends TestCase
         $this->assertEqualsWithDelta(RouteGeometry::distanceKm($points), RouteGeometry::distanceKm($parsed->points), 0.001);
         $this->assertSame(20.0, $parsed->points[0]->elevation);
         $this->assertSame(219.0, $parsed->points[199]->elevation);
+    }
+
+    public function testAStoredRouteIsExportedPointForPoint(): void
+    {
+        // Rund 5,2 m je Punkt: knapp über der Toleranz des Imports. Die Polylinie rundet auf
+        // etwa einen Meter, danach liegen manche Punkte näher als fünf Meter beieinander.
+        $points = [];
+
+        for ($i = 0; $i < 3000; ++$i) {
+            $points[] = new RoutePoint(53.25 + $i * 0.0000468, 10.41, 20.0 + $i % 7);
+        }
+
+        $route = (new PlannedRoute())
+            ->setTitle('Dicht')
+            ->setPolyline(RouteGeometry::encodePolyline($points))
+            ->setElevations(RouteGeometry::elevations($points));
+        $stored = RouteGeometry::decode($route->getPolyline(), $route->getElevations());
+
+        $this->assertCount(3000, $stored);
+        $this->assertLessThan(3000, count(RoutePointReducer::reduce($stored)), 'Der Verlauf muss so dicht sein, dass erneutes Ausdünnen Punkte kostet.');
+
+        $parsed = (new RoutePointReader())->read((new GpxPointReader())->parse((new PlannedRouteGpxWriter())->write($route)));
+
+        $this->assertCount(3000, $parsed->points);
+
+        foreach ([0, 1, 1499, 2999] as $index) {
+            $this->assertEqualsWithDelta($stored[$index]->latitude, $parsed->points[$index]->latitude, 0.0000001);
+            $this->assertSame($stored[$index]->elevation, $parsed->points[$index]->elevation);
+        }
     }
 
     /**
