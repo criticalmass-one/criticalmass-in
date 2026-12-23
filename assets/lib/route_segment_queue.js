@@ -26,7 +26,7 @@ export class SegmentQueue {
      * @param {(id: number, points: Array<number[]>) => boolean} options.resolve traegt einen gerechneten Verlauf ein; false, wenn es den Abschnitt nicht mehr gibt
      * @param {(batch: {profile: string, segments: Array<{from: number[], to: number[]}>}) => Promise<{status: number, retryAfter?: number, segments?: Array<Array<number[]>|null>}>} options.request
      * @param {(milliseconds: number) => Promise<void>} [options.wait]
-     * @param {string} [options.profile]
+     * @param {string|(() => string)} [options.profile] das Profil oder woher es kommt; gefragt wird vor jedem Aufruf
      * @param {number} [options.batchSize]
      */
     constructor({ pending, resolve, request, wait = defaultWait, profile = 'trekking', batchSize = 8 }) {
@@ -34,7 +34,7 @@ export class SegmentQueue {
         this.resolve = resolve;
         this.request = request;
         this.wait = wait;
-        this.profile = profile;
+        this.profileOf = 'function' === typeof profile ? profile : () => profile;
         this.batchSize = batchSize;
 
         this.unavailable = false;
@@ -73,9 +73,11 @@ export class SegmentQueue {
     async run() {
         while (!this.stopped && !this.unavailable) {
             const batch = [];
+            // Einmal je Aufruf: Wechselt das Profil, waehrend die Antwort unterwegs ist, gehoert sie zum alten.
+            const profile = this.profileOf();
 
             for (const segment of this.open()) {
-                const known = this.cache.get(this.key(segment));
+                const known = this.cache.get(this.key(segment, profile));
 
                 if (known) {
                     if (!this.resolve(segment.id, known)) {
@@ -96,7 +98,7 @@ export class SegmentQueue {
 
             try {
                 answer = await this.request({
-                    profile: this.profile,
+                    profile,
                     segments: batch.map(({ from, to }) => ({ from: [from[0], from[1]], to: [to[0], to[1]] })),
                 });
             } catch (error) {
@@ -127,7 +129,7 @@ export class SegmentQueue {
                 const points = segments[index];
 
                 if (Array.isArray(points) && points.length > 1 && this.resolve(segment.id, points)) {
-                    this.remember(this.key(segment), points);
+                    this.remember(this.key(segment, profile), points);
                 } else {
                     // Auch wenn es den Abschnitt inzwischen nicht mehr gibt: nicht noch einmal fragen.
                     this.failed.add(segment.id);
@@ -136,8 +138,8 @@ export class SegmentQueue {
         }
     }
 
-    key({ from, to }) {
-        return [this.profile, from[0].toFixed(5), from[1].toFixed(5), to[0].toFixed(5), to[1].toFixed(5)].join('|');
+    key({ from, to }, profile) {
+        return [profile, from[0].toFixed(5), from[1].toFixed(5), to[0].toFixed(5), to[1].toFixed(5)].join('|');
     }
 
     // Nur im Speicher dieser Seite: Wer einen Punkt hin- und zurueckschiebt, fragt nicht zweimal.

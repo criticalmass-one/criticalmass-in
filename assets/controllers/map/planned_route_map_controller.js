@@ -3,10 +3,15 @@ import L from 'leaflet';
 import polylineEncoded from 'polyline-encoded';
 import { ActivityHeatUnderlay } from '../../lib/activity_heat_underlay';
 import { removeDraft } from '../../lib/route_draft';
+import { cumulativeKilometers, placeAt } from '../../lib/route_profile';
 import { ROUTE_CASING, ROUTE_COLOR } from '../../lib/route_style';
 
 // Die Ansicht einer geplanten Route: der Verlauf mit Anfang und Ende, darunter
 // die eigene Heatmap (lib/activity_heat_underlay.js).
+//
+// Hat die Route Hoehen, steht unter der Karte ihr Hoehenprofil
+// (track_analysis_controller.js). Dessen Ereignisse `track-analysis:hover` und
+// `track-analysis:leave` setzen hier einen Punkt an die Stelle unter dem Zeiger.
 //
 // Kommt die Seite nach dem Speichern aus dem Editor, nennt sie dessen Entwurf
 // (`savedDraft`): Erst jetzt steht fest, dass die Route gespeichert ist, und der
@@ -43,10 +48,29 @@ export default class extends BaseMapController {
             this.fitTo(casing);
         }
 
+        this.latLngs = latLngs;
+        this.kilometers = cumulativeKilometers(latLngs);
+        this.profileMarker = L.circleMarker([0, 0], { radius: 7, color: '#fff', weight: 2, fillColor: '#0d6efd', fillOpacity: 1, interactive: false });
+
+        this.onProfileHover = (event) => {
+            const place = placeAt(this.latLngs, this.kilometers, event.detail?.kilometers);
+
+            if (place && this.map) {
+                this.profileMarker.setLatLng(place).addTo(this.map);
+            }
+        };
+        this.onProfileLeave = () => this.profileMarker.remove();
+
+        document.addEventListener('track-analysis:hover', this.onProfileHover);
+        document.addEventListener('track-analysis:leave', this.onProfileLeave);
+
         this.heat = new ActivityHeatUnderlay(this.map, this.heatUrlsValue).addTo();
     }
 
     disconnect() {
+        document.removeEventListener('track-analysis:hover', this.onProfileHover);
+        document.removeEventListener('track-analysis:leave', this.onProfileLeave);
+
         if (this.heat) {
             this.heat.remove();
             this.heat = null;

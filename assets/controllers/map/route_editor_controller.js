@@ -5,6 +5,7 @@ import { ActivityHeatUnderlay } from '../../lib/activity_heat_underlay';
 import { freePadding } from '../../lib/map_helpers';
 import { readDraft, removeForeignDrafts, writeDraft } from '../../lib/route_draft';
 import { MODE_ROUTED, MODE_STRAIGHT, RouteModel } from '../../lib/route_model';
+import { routeProfile } from '../../lib/route_profile';
 import { SegmentQueue } from '../../lib/route_segment_queue';
 import { ROUTE_CASING, ROUTE_COLOR } from '../../lib/route_style';
 
@@ -20,6 +21,9 @@ const DOUBLE_CLICK_PIXELS = 8;
 // Nach dem Loslassen eines Markers kann noch ein Klick nachkommen.
 const CLICK_PAUSE_AFTER_DRAG_MILLISECONDS = 350;
 
+const ELEVATION_ROW = { label: 'Höhe', unit: 'm', color: '#6c757d', fill: true };
+const ELEVATION_CHART_HEIGHT = 96;
+
 // Der Routeneditor: Stuetzpunkte setzen, ziehen, einfuegen und loeschen, je
 // Abschnitt „gerade“ oder „Wege folgen“. Was die Route ist, steht in
 // lib/route_model.js; hier wird nur gezeichnet und bedient. Gespeichert wird
@@ -28,6 +32,12 @@ const CLICK_PAUSE_AFTER_DRAG_MILLISECONDS = 350;
 //
 // Abschnitte, die Wegen folgen sollen, holt lib/route_segment_queue.js vom
 // Server. Solange einer nicht gerechnet ist, liegt er gerade und gestrichelt.
+// Gerechnet wird mit dem Profil aus der Auswahl; ein Wechsel holt alle
+// Abschnitte neu, die Wegen folgen.
+//
+// Kommen mit den Abschnitten Hoehen, zeigt das Bedienfeld den Anstieg und das
+// Hoehenprofil (lib/route_profile.js, lib/series_chart.js); die Karte zeigt die
+// Stelle unter dem Zeiger. Chart.js wird erst dann nachgeladen.
 //
 // Unter der Route liegt die eigene Heatmap (lib/activity_heat_underlay.js).
 //
@@ -35,7 +45,7 @@ const CLICK_PAUSE_AFTER_DRAG_MILLISECONDS = 350;
 // lazy-controller-loader erkennt genau diesen einzeiligen Kommentar.
 /* stimulusFetch: 'lazy' */
 export default class extends BaseMapController {
-    static targets = ['map', 'panel', 'polyline', 'waypoints', 'elevations', 'distance', 'undo', 'redo', 'reverse', 'home', 'clear', 'save', 'mode'];
+    static targets = ['map', 'panel', 'polyline', 'waypoints', 'elevations', 'profile', 'distance', 'ascent', 'chart', 'undo', 'redo', 'reverse', 'home', 'clear', 'save', 'mode'];
     static values = {
         ...BaseMapController.values,
         segmentUrl: String,
@@ -67,6 +77,8 @@ export default class extends BaseMapController {
         this.hits = L.layerGroup().addTo(this.map);
         this.markers = L.layerGroup().addTo(this.map);
         this.preview = L.polyline([], { color: ROUTE_COLOR, weight: 2, dashArray: '4 6', interactive: false }).addTo(this.map);
+        // Die Stelle der Route, auf die der Zeiger im Hoehenprofil zeigt.
+        this.profileMarker = L.circleMarker([0, 0], { radius: 7, color: '#fff', weight: 2, fillColor: '#0d6efd', fillOpacity: 1, interactive: false });
 
         this.model = RouteModel.fromSaved(this.readFields());
         removeForeignDrafts(this.draftKeyValue);
@@ -76,6 +88,7 @@ export default class extends BaseMapController {
             pending: () => this.model.pending(),
             resolve: (id, points) => this.resolveSegment(id, points),
             request: (batch) => this.requestSegments(batch),
+            profile: () => this.model.profile,
         });
 
         this.onMapClick = this.onMapClick.bind(this);
@@ -136,6 +149,11 @@ export default class extends BaseMapController {
         if (this.heat) {
             this.heat.remove();
             this.heat = null;
+        }
+
+        if (this.chart) {
+            this.chart.destroy();
+            this.chart = null;
         }
 
         this.mapTarget.removeEventListener('pointerdown', this.onTouch);
@@ -206,6 +224,12 @@ export default class extends BaseMapController {
 
     clear() {
         this.change(() => this.model.clear());
+    }
+
+    // Das Profil, mit dem der Routing-Dienst rechnet. Abschnitte, die Wegen
+    // folgen, werden damit neu geholt; bis dahin behalten sie ihren Verlauf.
+    changeProfile() {
+        this.change(() => this.model.setProfile(this.profileTarget.value));
     }
 
     // Die Art, in der neue Abschnitte entstehen.
@@ -294,6 +318,7 @@ export default class extends BaseMapController {
 
         this.writeFields();
         this.updateToolbar();
+        this.updateProfile();
     }
 
     createWaypointMarker(waypoint, index, kind) {
@@ -407,6 +432,80 @@ export default class extends BaseMapController {
         this.distanceTarget.textContent = `${kilometers.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}\u00a0km`;
     }
 
+    // ---------- Hoehenprofil ----------
+
+    // Anstieg und Kurve gibt es erst, wenn Abschnitte Hoehen mitbringen —
+    // gerade gezeichnete haben keine.
+    updateProfile() {
+        const profile = routeProfile(this.model);
+
+        this.ascentTarget.textContent = null !== profile.ascent && profile.series
+            ? `↑\u00a0${Math.round(profile.ascent).toLocaleString('de-DE')}\u00a0m`
+            : '';
+
+        this.profileSeries = profile.series;
+        this.chartTarget.hidden = !profile.series;
+        this.hideProfileMarker();
+
+        // Auf dem Telefon blendet das Stylesheet die Kurve aus; dann wird Chart.js gar nicht erst geholt.
+        if (profile.series && 'none' !== getComputedStyle(this.chartTarget).display) {
+            this.drawProfile();
+        }
+    }
+
+    async drawProfile() {
+        this.chartModule = this.chartModule || import('../../lib/series_chart');
+
+        let charts;
+
+        try {
+            charts = await this.chartModule;
+        } catch (error) {
+            // Ohne Kurve laesst sich weiter zeichnen.
+            return;
+        }
+
+        // Inzwischen kann die Seite verlassen oder die Route ohne Hoehen sein.
+        if (!this.map || !this.profileSeries) {
+            return;
+        }
+
+        const { distance, elevation } = this.profileSeries;
+
+        if (this.chart) {
+            charts.updateSeriesChart(this.chart, distance, elevation);
+
+            return;
+        }
+
+        this.chart = charts.createSeriesChart(this.chartTarget, ELEVATION_ROW, distance, elevation, {
+            height: ELEVATION_CHART_HEIGHT,
+            title: false,
+            onHover: (kilometers, index) => this.showProfileMarker(index),
+            onLeave: () => this.hideProfileMarker(),
+        });
+    }
+
+    showProfileMarker(index) {
+        const place = this.profileSeries?.places[index];
+
+        if (!place || !this.map) {
+            return;
+        }
+
+        this.profileMarker.setLatLng(place);
+
+        if (!this.map.hasLayer(this.profileMarker)) {
+            this.profileMarker.addTo(this.map);
+        }
+    }
+
+    hideProfileMarker() {
+        if (this.map && this.profileMarker && this.map.hasLayer(this.profileMarker)) {
+            this.profileMarker.remove();
+        }
+    }
+
     updateModeButtons() {
         this.modeTargets.forEach((button) => {
             const active = button.getAttribute('data-map--route-editor-mode-param') === this.defaultMode;
@@ -445,6 +544,7 @@ export default class extends BaseMapController {
             polyline: this.polylineTarget.value,
             elevations: parseJson(this.elevationsTarget.value),
             waypoints: parseJson(this.waypointsTarget.value),
+            profile: this.profileTarget.value,
         };
     }
 
@@ -455,6 +555,9 @@ export default class extends BaseMapController {
         this.polylineTarget.value = this.model.waypoints.length > 1 ? saved.polyline : '';
         this.waypointsTarget.value = JSON.stringify(saved.waypoints);
         this.elevationsTarget.value = saved.elevations ? JSON.stringify(saved.elevations) : '';
+
+        // Auch nach „Rueckgaengig“ zeigt die Auswahl das Profil der Route.
+        this.profileTarget.value = saved.profile;
     }
 
     async submit(event) {
@@ -532,12 +635,14 @@ export default class extends BaseMapController {
         }
 
         const current = this.model.toSaved();
+        // Ein Entwurf ohne Profil oder mit einem, das die Auswahl nicht mehr kennt, behaelt das der Route.
+        const profile = Array.from(this.profileTarget.options).some((option) => option.value === draft.profile) ? draft.profile : current.profile;
 
-        if (draft.polyline === current.polyline && JSON.stringify(draft.waypoints) === JSON.stringify(current.waypoints)) {
+        if (draft.polyline === current.polyline && JSON.stringify(draft.waypoints) === JSON.stringify(current.waypoints) && profile === current.profile) {
             return;
         }
 
-        this.model.adopt(RouteModel.fromSaved(draft));
+        this.model.adopt(RouteModel.fromSaved({ ...draft, profile }));
         this.dirty = true;
     }
 
