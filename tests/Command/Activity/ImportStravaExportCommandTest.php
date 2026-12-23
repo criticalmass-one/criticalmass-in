@@ -117,6 +117,20 @@ class ImportStravaExportCommandTest extends KernelTestCase
         $this->assertCount(2, $this->imported());
     }
 
+    public function testAWindowThatDoesNotFitTheFileIsIgnored(): void
+    {
+        // Die Liste nennt die ganze Strecke, aber nur die halbe Dauer.
+        $stats = ['elapsed' => 900, 'moving' => 1700, 'meters' => 5000.0, 'max' => 5.0, 'average' => 2.9, 'elevation' => 60.0];
+        $this->directory = ActivityTestFiles::stravaExport([
+            ['id' => '2001', 'name' => 'Abendradfahrt', 'type' => 'Radfahrt', 'file' => 'activities/2001.gpx', 'content' => ActivityTestFiles::gpx('2026-05-03 16:00:00'), 'date' => '03.05.2026, 16:00:00', 'stats' => $stats],
+        ]);
+
+        $this->run_($this->directory);
+
+        $stored = static::getContainer()->get(ActivityFileStorage::class)->read($this->imported()[2001]->getFilename());
+        $this->assertSame(61, substr_count($stored, '<trkpt'));
+    }
+
     public function testDryRunWritesNothing(): void
     {
         $this->directory = ActivityTestFiles::stravaExport([

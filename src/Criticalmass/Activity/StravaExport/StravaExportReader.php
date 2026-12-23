@@ -128,10 +128,11 @@ class StravaExportReader
         $averageSpeed = self::number($row, self::COLUMN_AVERAGE_SPEED);
         $maxSpeed = self::number($row, self::COLUMN_MAX_SPEED);
 
+        // Einzelnen alten Aktivitäten fehlt die Dauer; Strava schreibt dann 0.
         return new RecordedNumbers(
             distance: null !== $distance ? $distance / 1000 : null,
-            elapsedSeconds: null !== $elapsed ? (int) round($elapsed) : null,
-            movingSeconds: null !== $moving ? (int) round($moving) : null,
+            elapsedSeconds: $elapsed > 0 ? (int) round($elapsed) : null,
+            movingSeconds: $moving > 0 ? (int) round($moving) : null,
             elevationGain: self::number($row, self::COLUMN_ELEVATION_GAIN),
             averageSpeed: null !== $averageSpeed ? $averageSpeed * 3.6 : null,
             maxSpeed: null !== $maxSpeed ? $maxSpeed * 3.6 : null,

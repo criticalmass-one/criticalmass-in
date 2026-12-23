@@ -9,6 +9,7 @@ use App\Criticalmass\Geo\TrackFile\NoGpsPointsException;
 use App\Criticalmass\Geo\TrackFile\TrackFileNormalizer;
 use App\Criticalmass\MassTrackImport\Matching\GpxTrackReader;
 use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\TrackFileFormat;
+use App\Criticalmass\TrackAnalysis\TrackAnalysis;
 use App\Criticalmass\TrackAnalysis\TrackAnalyzer;
 use App\Entity\Activity;
 use App\Entity\User;
@@ -76,14 +77,14 @@ class ActivityImporter
             try {
                 $gpxFile = $this->pointReader->parse($this->normalizer->normalize($filePath, $originalName)->gpxXml);
                 $points = $this->pointReader->points($gpxFile);
-                $isCut = $this->cut($gpxFile, $points, $metadata->window);
                 $analysis = $this->analyzer->analyze($points);
+                $part = $this->part($points, $analysis, $metadata, $this->analyzer->analyze(...));
             } catch (NoGpsPointsException) {
                 $hasPosition = false;
                 $gpxFile = $this->normalizer->loadSensorFile($filePath, $originalName);
                 $points = array_values($gpxFile->tracks[0]->segments[0]->points);
-                $isCut = $this->cut($gpxFile, $points, $metadata->window);
                 $analysis = $this->sensorAnalyzer->analyze($points);
+                $part = $this->part($points, $analysis, $metadata, $this->sensorAnalyzer->analyze(...));
             }
         } catch (\Throwable $exception) {
             return ActivityImportResult::rejected('Datei nicht lesbar: ' . mb_substr($exception->getMessage(), 0, 120));
@@ -94,7 +95,9 @@ class ActivityImporter
         }
 
         if (null !== $metadata->window) {
-            if ($isCut) {
+            if (null !== $part) {
+                [$points, $analysis] = $part;
+                $this->cut($gpxFile, $metadata->window);
                 // Mehrere Aktivitäten können Ausschnitte derselben Datei sein.
                 $fileHash = sha1(sprintf('%s:%d:%d', $fileHash, $metadata->window->start, $metadata->window->end));
             }
@@ -147,27 +150,47 @@ class ActivityImporter
     }
 
     /**
-     * Nimmt alles außerhalb des Zeitfensters aus Datei und Punktliste. Bliebe dabei nichts
-     * Brauchbares übrig, passen Fenster und Datei nicht zusammen — dann zählt die ganze Datei.
+     * Der Ausschnitt im Zeitfenster samt Auswertung, oder null, wenn die ganze Datei zählt.
      *
-     * @param list<Point> $points der Zeit nach sortiert
+     * Beginn und Dauer aus der Quelle allein genügen nicht: Bei alten Aufzeichnungen passen sie
+     * nicht zur Datei, obwohl diese vollständig zur Aktivität gehört. Nennt die Quelle eine
+     * Strecke, entscheidet deshalb, was ihr näher kommt.
      *
-     * @return bool ob geschnitten wurde
+     * @param list<Point>                              $points  der Zeit nach sortiert
+     * @param callable(list<Point>): (?TrackAnalysis) $analyze
+     *
+     * @return array{non-empty-list<Point>, TrackAnalysis}|null
      */
-    private function cut(GpxFile $gpxFile, array &$points, ?TimeWindow $window): bool
+    private function part(array $points, ?TrackAnalysis $whole, ActivityMetadata $metadata, callable $analyze): ?array
     {
-        if (null === $window || [] === $points || !$window->cuts($points[0]->time->getTimestamp(), $points[count($points) - 1]->time->getTimestamp())) {
-            return false;
+        $window = $metadata->window;
+
+        if (null === $window || null === $whole || [] === $points || !$window->cuts($points[0]->time->getTimestamp(), $points[count($points) - 1]->time->getTimestamp())) {
+            return null;
         }
 
+        $inside = array_values(array_filter($points, static fn (Point $point): bool => $window->contains($point->time->getTimestamp())));
+        $analysis = $analyze($inside);
+
+        if ([] === $inside || null === $analysis) {
+            return null;
+        }
+
+        $expected = $metadata->numbers->distance;
+
+        if (null !== $expected && abs($whole->distanceKm - $expected) < abs($analysis->distanceKm - $expected)) {
+            return null;
+        }
+
+        return [$inside, $analysis];
+    }
+
+    /**
+     * Nimmt alles außerhalb des Zeitfensters aus der Datei, bevor sie abgelegt wird.
+     */
+    private function cut(GpxFile $gpxFile, TimeWindow $window): void
+    {
         $inside = static fn (Point $point): bool => $point->time instanceof \DateTimeInterface && $window->contains($point->time->getTimestamp());
-        $remaining = array_values(array_filter($points, $inside));
-
-        if (count($remaining) < 2) {
-            return false;
-        }
-
-        $points = $remaining;
 
         foreach ($gpxFile->tracks as $track) {
             foreach ($track->segments as $segment) {
@@ -178,8 +201,6 @@ class ActivityImporter
         }
 
         $gpxFile->tracks = array_values(array_filter($gpxFile->tracks, static fn (Track $track): bool => [] !== $track->segments));
-
-        return true;
     }
 
     private function isKnown(User $user, string $fileHash): bool
