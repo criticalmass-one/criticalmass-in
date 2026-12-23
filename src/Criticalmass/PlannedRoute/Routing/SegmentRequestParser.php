@@ -15,14 +15,11 @@ use App\Criticalmass\PlannedRoute\RoutePoint;
  */
 final class SegmentRequestParser
 {
-    /** Profile, die der Dienst kennt; das erste ist der Standard des Editors. */
-    public const array PROFILES = ['trekking', 'fastbike'];
-
     /** So viele Abschnitte nimmt ein Aufruf. Beim Ziehen eines Punkts fallen zwei an. */
     public const int MAX_SEGMENTS = 8;
 
     /** Luftlinie je Abschnitt, in Metern. */
-    public const float MAX_SEGMENT_METERS = 50_000.0;
+    public const float MAX_SEGMENT_METERS = SegmentRequest::MAX_METERS;
 
     /** Größer wird eine Anfrage mit acht Abschnitten nicht. */
     public const int MAX_LENGTH = 4096;
@@ -45,7 +42,8 @@ final class SegmentRequestParser
         $profile = is_array($data) ? ($data['profile'] ?? null) : null;
         $rows = is_array($data) ? ($data['segments'] ?? null) : null;
 
-        if (!is_string($profile) || !in_array($profile, self::PROFILES, true)
+        // Nur Namen aus der Liste: Der Dienst löst alles andere als Pfad auf.
+        if (!is_string($profile) || null === RoutingProfile::tryFrom($profile)
             || !is_array($rows) || !array_is_list($rows)
             || [] === $rows || count($rows) > self::MAX_SEGMENTS) {
             throw new SegmentRequestException();
@@ -89,10 +87,7 @@ final class SegmentRequestParser
         $latitude = (float) $latitude;
         $longitude = (float) $longitude;
 
-        // 0/0 ist nie ein Ort, sondern ein fehlender Wert.
-        if (!is_finite($latitude) || !is_finite($longitude)
-            || abs($latitude) > 90.0 || abs($longitude) > 180.0
-            || (abs($latitude) < 1e-6 && abs($longitude) < 1e-6)) {
+        if (!SegmentRequest::isPlace($latitude, $longitude)) {
             throw new SegmentRequestException();
         }
 

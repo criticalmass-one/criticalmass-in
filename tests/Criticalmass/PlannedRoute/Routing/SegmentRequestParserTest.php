@@ -2,10 +2,9 @@
 
 namespace Tests\Criticalmass\PlannedRoute\Routing;
 
-use App\Criticalmass\PlannedRoute\Routing\PlaceholderSegmentRouter;
+use App\Criticalmass\PlannedRoute\Routing\RoutingProfile;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRequestException;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRequestParser;
-use App\Criticalmass\PlannedRoute\Routing\SegmentRoutingException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -65,6 +64,8 @@ class SegmentRequestParserTest extends TestCase
         yield 'Abschnitte als Objekt' => ['{"profile": "trekking", "segments": {"a": ' . $segment . '}}'];
         yield 'Profil fehlt' => ['{"segments": [' . $segment . ']}'];
         yield 'unbekanntes Profil' => ['{"profile": "car-fast", "segments": [' . $segment . ']}'];
+        yield 'Profil, das BRouter kennt, aber nicht fürs Rad' => ['{"profile": "car-vario", "segments": [' . $segment . ']}'];
+        yield 'hochgeladenes Profil' => ['{"profile": "custom_1400767688382", "segments": [' . $segment . ']}'];
         yield 'Profil als Pfad' => ['{"profile": "../trekking", "segments": [' . $segment . ']}'];
         yield 'Profil als Zahl' => ['{"profile": 1, "segments": [' . $segment . ']}'];
         yield 'Abschnitt als Zahl' => ['{"profile": "trekking", "segments": [7]}'];
@@ -92,22 +93,14 @@ class SegmentRequestParserTest extends TestCase
         }
     }
 
-    public function testThePlaceholderRouterKnowsWhetherAServiceIsConfiguredButNeverRoutes(): void
+    public function testEveryOfferedProfileIsAccepted(): void
     {
-        $this->assertFalse((new PlaceholderSegmentRouter(''))->isAvailable());
-        $this->assertFalse((new PlaceholderSegmentRouter('  '))->isAvailable());
+        $parser = new SegmentRequestParser();
 
-        $router = new PlaceholderSegmentRouter('http://127.0.0.1:17777');
-        $this->assertTrue($router->isAvailable());
+        foreach (RoutingProfile::cases() as $profile) {
+            $batch = $parser->parse((string) json_encode(['profile' => $profile->value, 'segments' => [['from' => [53.25, 10.41], 'to' => [53.26, 10.42]]]]));
 
-        $batch = (new SegmentRequestParser())->parse('{"profile": "trekking", "segments": [{"from": [53.25, 10.41], "to": [53.26, 10.42]}]}');
-
-        try {
-            $router->route($batch->profile, $batch->segments);
-            $this->fail('Der Platzhalter rechnet nichts.');
-        } catch (SegmentRoutingException $exception) {
-            $this->assertStringNotContainsString('53.2', $exception->getMessage());
-            $this->assertStringNotContainsString('127.0.0.1', $exception->getMessage());
+            $this->assertSame($profile->value, $batch->profile);
         }
     }
 }
