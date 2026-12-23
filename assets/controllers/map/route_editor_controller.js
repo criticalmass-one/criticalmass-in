@@ -7,7 +7,7 @@ import { readDraft, removeForeignDrafts, writeDraft } from '../../lib/route_draf
 import { MODE_ROUTED, MODE_STRAIGHT, RouteModel } from '../../lib/route_model';
 import { routeProfile } from '../../lib/route_profile';
 import { SegmentQueue } from '../../lib/route_segment_queue';
-import { ROUTE_CASING, ROUTE_COLOR } from '../../lib/route_style';
+import { ROUTE_CASING, ROUTE_COLOR, placeProfileMarker } from '../../lib/route_style';
 
 // So lange wartet das Speichern hoechstens auf Abschnitte, die noch gerechnet werden.
 const SAVE_WAIT_MILLISECONDS = 4000;
@@ -21,7 +21,6 @@ const DOUBLE_CLICK_PIXELS = 8;
 // Nach dem Loslassen eines Markers kann noch ein Klick nachkommen.
 const CLICK_PAUSE_AFTER_DRAG_MILLISECONDS = 350;
 
-const ELEVATION_ROW = { label: 'Höhe', unit: 'm', color: '#6c757d', fill: true };
 const ELEVATION_CHART_HEIGHT = 96;
 
 // Der Routeneditor: Stuetzpunkte setzen, ziehen, einfuegen und loeschen, je
@@ -77,8 +76,8 @@ export default class extends BaseMapController {
         this.hits = L.layerGroup().addTo(this.map);
         this.markers = L.layerGroup().addTo(this.map);
         this.preview = L.polyline([], { color: ROUTE_COLOR, weight: 2, dashArray: '4 6', interactive: false }).addTo(this.map);
-        // Die Stelle der Route, auf die der Zeiger im Hoehenprofil zeigt.
-        this.profileMarker = L.circleMarker([0, 0], { radius: 7, color: '#fff', weight: 2, fillColor: '#0d6efd', fillOpacity: 1, interactive: false });
+        // Die Stelle der Route, auf die der Zeiger im Hoehenprofil zeigt; entsteht mit dem ersten Zeigen.
+        this.profileMarker = null;
 
         this.model = RouteModel.fromSaved(this.readFields());
         removeForeignDrafts(this.draftKeyValue);
@@ -478,7 +477,7 @@ export default class extends BaseMapController {
             return;
         }
 
-        this.chart = charts.createSeriesChart(this.chartTarget, ELEVATION_ROW, distance, elevation, {
+        this.chart = charts.createSeriesChart(this.chartTarget, charts.ELEVATION_ROW, distance, elevation, {
             height: ELEVATION_CHART_HEIGHT,
             title: false,
             onHover: (kilometers, index) => this.showProfileMarker(index),
@@ -493,17 +492,11 @@ export default class extends BaseMapController {
             return;
         }
 
-        this.profileMarker.setLatLng(place);
-
-        if (!this.map.hasLayer(this.profileMarker)) {
-            this.profileMarker.addTo(this.map);
-        }
+        this.profileMarker = placeProfileMarker(this.map, this.profileMarker, place);
     }
 
     hideProfileMarker() {
-        if (this.map && this.profileMarker && this.map.hasLayer(this.profileMarker)) {
-            this.profileMarker.remove();
-        }
+        this.profileMarker?.remove();
     }
 
     updateModeButtons() {

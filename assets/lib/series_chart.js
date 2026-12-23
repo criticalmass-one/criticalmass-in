@@ -5,6 +5,9 @@ import Chart from 'chart.js/auto';
 // Routeneditor. Wer diese Datei laedt, laedt Chart.js — deshalb nur aus
 // nachgeladenen Controllern oder per import() einbinden.
 
+/** Die Hoehe ueber die Strecke: bei einer Aufzeichnung wie im Hoehenprofil einer geplanten Route. */
+export const ELEVATION_ROW = Object.freeze({ key: 'elevation', label: 'Höhe', unit: 'm', color: '#6c757d', fill: true });
+
 /**
  * Haengt eine Kurve an `container` an.
  *

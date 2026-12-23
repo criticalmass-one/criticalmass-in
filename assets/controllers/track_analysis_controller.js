@@ -1,5 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
-import { createSeriesChart } from '../lib/series_chart';
+import { createSeriesChart, ELEVATION_ROW } from '../lib/series_chart';
 
 // Die Messreihen einer Aufzeichnung als Kurven untereinander; auch das
 // Hoehenprofil einer geplanten Route kommt in dieser Form.
@@ -15,7 +15,7 @@ export default class extends Controller {
     static values = { series: Object };
 
     static rows = [
-        { key: 'elevation', label: 'Höhe', unit: 'm', color: '#6c757d', fill: true },
+        ELEVATION_ROW,
         { key: 'speed', label: 'Tempo', unit: 'km/h', color: '#0d6efd' },
         { key: 'heartRate', label: 'Herzfrequenz', unit: 'bpm', color: '#dc3545' },
         { key: 'cadence', label: 'Trittfrequenz', unit: 'U/min', color: '#d63384' },

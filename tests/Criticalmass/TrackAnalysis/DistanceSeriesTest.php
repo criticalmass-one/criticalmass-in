@@ -58,7 +58,7 @@ class DistanceSeriesTest extends TestCase
             $point->latitude = $latitude;
             $point->longitude = 10.0;
             $point->elevation = $elevation;
-            $point->time = new \DateTimeImmutable('@' . (1_700_000_000 + $i * 3));
+            $point->time = new \DateTime('@' . (1_700_000_000 + $i * 3));
             $recorded[] = $point;
 
             $planned[] = new RoutePoint($latitude, 10.0, $elevation);

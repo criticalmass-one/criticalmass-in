@@ -249,11 +249,15 @@ class BRouterClientTest extends TestCase
 
         $this->assertSame([null], $this->client($http)->route('trekking', [$this->segment()]));
         $this->assertSame([], $this->logs);
+    }
 
+    public function testARefusalMayArriveInPieces(): void
+    {
         // Über zwei Stücke verteilt, aber noch am Anfang: Das zählt.
         $http = new MockHttpClient(static fn (): MockResponse => new MockResponse(['operation killed by thread-', 'priority-watchdog after 3 seconds'], ['http_code' => 400]));
 
         $this->failure($http, [$this->segment()]);
+        $this->assertLoggedWithoutPlaces('error', 1, 1);
         $this->assertSame(['service-killed'], $this->logs[0]['context']['errors']);
     }
 

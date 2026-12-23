@@ -50,6 +50,13 @@ export function ascent(heights) {
  * gezeichnete Abschnitte). Sonst: Kilometer, Hoehe und Ort je Stelle der Kurve,
  * hoechstens `maxSamples` Stellen. Punkte ohne Hoehe bleiben als Luecke stehen.
  *
+ * Das ist eine Stichprobe (jeder n-te Punkt, dazu der letzte), kein Mittelwert:
+ * Jede Stelle der Kurve ist ein echter Punkt der Route, und die Karte kann ihn
+ * zeigen. Die Ansicht der gespeicherten Route mittelt dagegen je Stueck der
+ * Strecke (RouteGeometry::profileSeries(), TrackAnalysis\DistanceSeries, bis zu
+ * 400 Stuecke). Dieselbe Route sieht deshalb im Editor etwas kantiger aus als
+ * in der Ansicht; Anstieg und Laenge sind dieselben.
+ *
  * @param {{segments: Array<{points: Array<number[]>}>}} model
  * @param {number} [maxSamples]
  * @returns {{ascent: number|null, series: {distance: number[], elevation: Array<number|null>, places: Array<number[]>}|null}}

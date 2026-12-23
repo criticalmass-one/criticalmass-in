@@ -4,7 +4,7 @@ import polylineEncoded from 'polyline-encoded';
 import { ActivityHeatUnderlay } from '../../lib/activity_heat_underlay';
 import { removeDraft } from '../../lib/route_draft';
 import { cumulativeKilometers, placeAt } from '../../lib/route_profile';
-import { ROUTE_CASING, ROUTE_COLOR } from '../../lib/route_style';
+import { ROUTE_CASING, ROUTE_COLOR, placeProfileMarker } from '../../lib/route_style';
 
 // Die Ansicht einer geplanten Route: der Verlauf mit Anfang und Ende, darunter
 // die eigene Heatmap (lib/activity_heat_underlay.js).
@@ -50,16 +50,17 @@ export default class extends BaseMapController {
 
         this.latLngs = latLngs;
         this.kilometers = cumulativeKilometers(latLngs);
-        this.profileMarker = L.circleMarker([0, 0], { radius: 7, color: '#fff', weight: 2, fillColor: '#0d6efd', fillOpacity: 1, interactive: false });
+        // Entsteht erst, wenn der Zeiger zum ersten Mal auf dem Hoehenprofil liegt.
+        this.profileMarker = null;
 
         this.onProfileHover = (event) => {
             const place = placeAt(this.latLngs, this.kilometers, event.detail?.kilometers);
 
             if (place && this.map) {
-                this.profileMarker.setLatLng(place).addTo(this.map);
+                this.profileMarker = placeProfileMarker(this.map, this.profileMarker, place);
             }
         };
-        this.onProfileLeave = () => this.profileMarker.remove();
+        this.onProfileLeave = () => this.profileMarker?.remove();
 
         document.addEventListener('track-analysis:hover', this.onProfileHover);
         document.addEventListener('track-analysis:leave', this.onProfileLeave);

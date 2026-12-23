@@ -1,4 +1,4 @@
-import { meters } from './route_model.js';
+import { DEFAULT_PROFILE, meters } from './route_model.js';
 
 // Holt fuer den Routeneditor die Abschnitte nach, die Wegen folgen sollen und
 // noch nicht gerechnet sind. Kennt weder Karte noch Netz: Wie gefragt wird,
@@ -7,7 +7,8 @@ import { meters } from './route_model.js';
 //
 // Regeln:
 // - Es laeuft immer nur ein Aufruf; er nimmt bis zu `batchSize` Abschnitte mit.
-// - 429 heisst warten und nachholen, nicht begradigen.
+// - 429 heisst warten und nachholen, nicht begradigen: Das Kontingent ist leer,
+//   oder fuer das Konto rechnet noch ein anderer Aufruf (zweites Fenster, Neuladen).
 // - 503 heisst: Der Dienst hat diesmal nicht geantwortet. Die Abschnitte bleiben
 //   offen wie bei „kein Weg“. Erst nach MAX_OUTAGES Ausfaellen in Folge wird auf
 //   dieser Seite nicht mehr gefragt — ein einzelner Aussetzer (Neustart des
@@ -32,7 +33,7 @@ export class SegmentQueue {
      * @param {string|(() => string)} [options.profile] das Profil oder woher es kommt; gefragt wird vor jedem Aufruf
      * @param {number} [options.batchSize]
      */
-    constructor({ pending, resolve, request, wait = defaultWait, profile = 'trekking', batchSize = 8 }) {
+    constructor({ pending, resolve, request, wait = defaultWait, profile = DEFAULT_PROFILE, batchSize = 8 }) {
         this.pending = pending;
         this.resolve = resolve;
         this.request = request;
