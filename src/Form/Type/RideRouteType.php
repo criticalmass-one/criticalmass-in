@@ -40,11 +40,11 @@ class RideRouteType extends AbstractType
         $builder->add('file', FileType::class, [
             'label' => 'GPX-Datei',
             'required' => !$owner instanceof User,
-            'attr' => ['accept' => '.gpx,.gz,application/gpx+xml'],
+            'attr' => ['accept' => PlannedRouteImporter::UPLOAD_ACCEPT],
             'constraints' => [
                 new Assert\File(
-                    maxSize: '20M',
-                    mimeTypes: ['application/gpx+xml', 'application/xml', 'text/xml', 'text/plain', 'application/gzip', 'application/x-gzip'],
+                    maxSize: PlannedRouteImporter::UPLOAD_MAX_SIZE,
+                    mimeTypes: PlannedRouteImporter::UPLOAD_MIME_TYPES,
                     mimeTypesMessage: PlannedRouteImporter::MESSAGE_NOT_GPX,
                 ),
             ],
