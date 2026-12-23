@@ -199,7 +199,7 @@ Seit 12/2026 können Nutzer **alle** eigenen Aufzeichnungen ablegen, nicht nur d
 - **Zeit:** `startedAt` ist UTC, `timezone` nennt die Zone, in der der Tag zählt. Der Jahresfilter der Liste schneidet vorerst an UTC-Jahresgrenzen.
 - **Heatmap** (`/aktivitaeten/heatmap`): dieselbe Karte wie `/profile/heatmap` (`Profile/Heatmap/_map.html.twig`, `user_heatmap_controller.js`), nur lädt der Browser jahresweise nach (`/aktivitaeten/heatmap/{jahr}`), und `HeatLineLayer` zählt die Fahrten je Bildpunkt und färbt logarithmisch (`counting`) — sonst wäre bei Tausenden Aktivitäten jede Alltagsstrecke gleich hell.
 - **Kalender:** `/aktivitaeten/kalender/{jahr}` (Monatskacheln, Balken je Tag und Woche) und `/aktivitaeten/kalender/{jahr}/{monat}` (Wochenraster). `ActivityCalendarBuilder` ordnet nach dem **Ortstag** der Aktivität, nicht nach dem UTC-Tag, und lädt deshalb mit einem Tag Rand. Balken sind reines CSS, kein Skript.
-- **Noch nicht gebaut:** Feed mit Kartenbildern, eigene Heatmap, Fitness/Form, Upload im Browser, Löschen/Bearbeiten, Aufnahme in den Datenexport (`/profile/export`), der Rahmen für caldera.cc.
+- **Noch nicht gebaut:** Feed mit Kartenbildern, Fitness/Form, Upload im Browser, Löschen/Bearbeiten, Aufnahme in den Datenexport (`/profile/export`), der Rahmen für caldera.cc.
 
 ### Routenverlauf an einer Tour (`/{citySlug}/{rideIdentifier}/routenverlauf`)
 
@@ -216,7 +216,7 @@ Der öffentliche Verlauf einer Tour: `RideRoute` (Tabelle `ride_route`), `RideRo
 - **Drosseln:** `track_edit` bei jedem Speichern und Entfernen, zusätzlich `upload` beim Hochladen einer Datei (nicht beim Übernehmen einer privaten Route). Beide Eimer teilt sich das Konto mit Track-Bearbeitung und den übrigen Uploads; die Kommentare in `rate_limiter.yaml` nennen die Verbraucher.
 - **Priorität 70** wie `/edit` und `/profil`; kein anderes Muster trifft die drei Pfade (per `router:match` und über alle kompilierten Routen geprüft).
 - **`RideMerger` hängt die Verläufe mit um** (`Ride::$rideRoutes`), sonst bricht `criticalmass:ride-duplicates:merge` am Fremdschlüssel. Hat die Zieltour schon einen aktiven Verlauf, bleibt der; mitgebrachte werden deaktiviert.
-- **Noch offen:** v2-Fassung der Tourseite und des Formulars, Datenexport, Datenschutztext. Die Zeile „Noch nicht gebaut“ im folgenden Abschnitt nennt den Routenverlauf noch; sie wird beim Zusammenführen mit dem Editor-PR bereinigt, der dieselbe Zeile ändert.
+- **Noch offen:** v2-Fassung der Tourseite und des Formulars, Datenexport, Datenschutztext.
 
 ### Geplante Routen (privat, unter `/aktivitaeten/routen`)
 
@@ -233,7 +233,7 @@ Routen zum Nachfahren, getrennt von den Aufzeichnungen: `PlannedRoute` (Tabelle 
 - **Die Liste sortiert und filtert nicht über die Adresse:** Der Paginator bekommt die Sortier-Parameternamen als `null` und eine leere Filter-Freigabeliste. Ohne das nimmt KnpPaginator `?sort=` und `?filterField=` für jede Spalte an, und ein unbekannter Name ist ein 500er (`InvalidValueException`); die Filternamen lassen sich nicht auf `null` setzen (TypeError), deshalb dort 400. `ActivityController::listAction` hat das noch nicht.
 - **`{id}` mit `\d{1,9}`:** Der `IdOutOfRangeSubscriber` fängt überlange Nummern nur bei GET ab, beim Löschen wäre es ein 500er.
 - **Tests räumen selbst auf:** Routen aus dem Importer bekommen `source = 'test'`, über das Formular angelegte merkt sich der Test an der Nummer aus der Weiterleitung.
-- **Noch nicht gebaut:** Routenverlauf an einer Tour, Datenexport, v2-Fassungen.
+- **Noch nicht gebaut:** Datenexport, v2-Fassungen.
 
 #### Routeneditor (`/aktivitaeten/routen/neu`, `/aktivitaeten/routen/{id}/bearbeiten`)
 
