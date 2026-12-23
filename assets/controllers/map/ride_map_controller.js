@@ -24,7 +24,9 @@ export default class extends BaseMapController {
         rideIdentifier: String,
         latitude: Number,
         longitude: Number,
-        hasLocation: { type: Boolean, default: true }
+        hasLocation: { type: Boolean, default: true },
+        // Der Routenverlauf der Tour als kodierte Polylinie; leer, wenn es keinen gibt.
+        routePolyline: String
     };
 
     async connect() {
@@ -45,11 +47,46 @@ export default class extends BaseMapController {
             this.addLocationMarker();
         }
 
+        // Vor den Tracks, damit die gefahrenen Strecken darueber liegen. Ohne
+        // Tracks (vor der Tour der Normalfall) zeigt die Karte den ganzen Verlauf.
+        const routeLayer = this.addRoute();
+
+        if (routeLayer) {
+            this.fitTo(routeLayer);
+        }
+
         const trackLayer = await this.loadTracks();
         this.loadPhotos();
 
         if (trackLayer) {
             this.fitTo(trackLayer);
+        }
+    }
+
+    addRoute() {
+        if (!this.hasRoutePolylineValue || !this.routePolylineValue) {
+            return null;
+        }
+
+        try {
+            const latLngs = polylineEncoded.decode(this.routePolylineValue);
+
+            if (latLngs.length < 2) {
+                return null;
+            }
+
+            // Breiter und durchscheinend: Der Verlauf ist die Ansage, die Tracks
+            // sind das, was gefahren wurde, und bleiben darueber lesbar.
+            return L.polyline(latLngs, {
+                color: '#0d6efd',
+                weight: 6,
+                opacity: 0.55,
+                interactive: false
+            }).addTo(this.map);
+        } catch (err) {
+            console.warn('Ride route decode failed', err);
+
+            return null;
         }
     }
 
