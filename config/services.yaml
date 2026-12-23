@@ -92,6 +92,8 @@ services:
             - '../src/{DQL,Entity,Manager,Menu,Migrations,Model,Tests,UserProvider}'
             # Je Speicher eine eigene Instanz, definiert weiter unten.
             - '../src/Criticalmass/Imagine/DataLoader/GuardedImageLoader.php'
+            # Legt HWIOAuthBundle selbst an, siehe config/packages/hwi_oauth.yaml.
+            - '../src/Security/OAuth/StravaResourceOwner.php'
             - '../src/Criticalmass/Imagine/DataLoader/AccessPolicy/RegisteredImageAccessPolicy.php'
             # Wertobjekte der Bildpruefung, keine Dienste.
             - '../src/Criticalmass/Image/Guard/{ImageLimits,ImageInspection,UnsafeImageException,HeifSignature,ImagickResourceLimits}.php'

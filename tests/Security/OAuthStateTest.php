@@ -16,6 +16,8 @@ use Tests\Controller\AbstractControllerTestCase;
  */
 final class OAuthStateTest extends AbstractControllerTestCase
 {
+    private const array STRAVA_REFUSAL = ['message' => 'Forbidden', 'errors' => [['resource' => 'Application', 'field' => 'Status', 'code' => 'Inactive']]];
+
     private string $stravaId;
 
     /** @var list<string> */
@@ -109,6 +111,38 @@ final class OAuthStateTest extends AbstractControllerTestCase
         self::assertNull($em->getRepository(User::class)->findOneBy(['email' => 'strava-'.$this->stravaId.'@example.org']));
     }
 
+    /**
+     * Strava schickt den Athleten schon mit dem Token. Die Anmeldung haengt damit nicht an
+     * der Daten-API, die Strava einer Anwendung sperren kann.
+     */
+    public function testStravaLoginUsesTheAthleteFromTheTokenResponse(): void
+    {
+        $client = $this->client([
+            '/oauth/token' => ['access_token' => 'token', 'token_type' => 'Bearer', 'expires_in' => 3600, 'athlete' => ['id' => (int) $this->stravaId, 'firstname' => 'Ana']],
+            '/api/v3/athlete' => self::STRAVA_REFUSAL,
+        ]);
+        $state = $this->startLogin($client, 'strava');
+
+        $client->request('GET', '/login/check-strava', ['code' => 'eigener-code', 'state' => $state]);
+
+        self::assertTrue($this->isSignedIn($client));
+        self::assertSame(1, $this->accounts());
+        self::assertCount(1, $this->requestedUrls, 'Nur der Tausch des Codes, keine Abfrage der Daten-API.');
+    }
+
+    public function testARefusedProfileIsAFailedLoginAndNoServerError(): void
+    {
+        $client = $this->client(['/api/v3/athlete' => self::STRAVA_REFUSAL]);
+        $state = $this->startLogin($client, 'strava');
+
+        $client->request('GET', '/login/check-strava', ['code' => 'eigener-code', 'state' => $state]);
+
+        self::assertResponseRedirects();
+        self::assertStringEndsWith('/login', (string) $client->getResponse()->headers->get('Location'));
+        self::assertFalse($this->isSignedIn($client));
+        self::assertSame(0, $this->accounts());
+    }
+
     public function testFacebookLoginSendsState(): void
     {
         $client = $this->client();
@@ -131,7 +165,10 @@ final class OAuthStateTest extends AbstractControllerTestCase
         self::assertSame([], $this->requestedUrls);
     }
 
-    private function client(): KernelBrowser
+    /**
+     * @param array<string, array<string, mixed>> $answers abweichende Antworten je Teil der Adresse
+     */
+    private function client(array $answers = []): KernelBrowser
     {
         $client = self::createClient();
         $client->disableReboot();
@@ -141,8 +178,14 @@ final class OAuthStateTest extends AbstractControllerTestCase
         $urls = &$this->requestedUrls;
         $stravaId = $this->stravaId;
 
-        self::getContainer()->set('hwi_oauth.http_client', new MockHttpClient(static function (string $method, string $url) use (&$urls, $stravaId): JsonMockResponse {
+        self::getContainer()->set('hwi_oauth.http_client', new MockHttpClient(static function (string $method, string $url) use (&$urls, $stravaId, $answers): JsonMockResponse {
             $urls[] = $url;
+
+            foreach ($answers as $part => $answer) {
+                if (str_contains($url, $part)) {
+                    return new JsonMockResponse($answer);
+                }
+            }
 
             if (str_contains($url, '/oauth/token')) {
                 return new JsonMockResponse(['access_token' => 'token', 'token_type' => 'Bearer', 'expires_in' => 3600]);

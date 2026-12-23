@@ -13,6 +13,7 @@ use Doctrine\Persistence\ObjectRepository;
 use HWI\Bundle\OAuthBundle\OAuth\Response\UserResponseInterface;
 use HWI\Bundle\OAuthBundle\Security\Core\Exception\AccountNotLinkedException;
 use HWI\Bundle\OAuthBundle\Security\Core\User\OAuthAwareUserProviderInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\PropertyAccess\PropertyAccess;
 use Symfony\Component\Security\Core\Exception\UnsupportedUserException;
@@ -57,6 +58,7 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
         ManagerRegistry $registry,
         array $properties,
         private readonly UsernameGuard $usernameGuard,
+        private readonly LoggerInterface $logger,
         ?string $managerName = null,
     ) {
         $this->em = $registry->getManager($managerName);
@@ -129,10 +131,23 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
             throw new \RuntimeException(sprintf("No property defined for entity for resource owner '%s'.", $resourceOwnerName));
         }
 
-        $username = (string) (method_exists($response, 'getUserIdentifier') ? $response->getUserIdentifier() : $response->getUsername());
+        try {
+            $username = (string) (method_exists($response, 'getUserIdentifier') ? $response->getUserIdentifier() : $response->getUsername());
+        } catch (\InvalidArgumentException) {
+            // Der Anbieter hat statt eines Profils eine Fehlermeldung geschickt. Das ist eine
+            // gescheiterte Anmeldung, kein Serverfehler.
+            $username = '';
+        }
 
         // Ohne Kennung des Anbieters landeten alle solchen Anmeldungen im selben Konto.
         if ('' === trim($username)) {
+            $data = $response->getData();
+            $this->logger->error('OAuth login without user identifier', [
+                'resource_owner' => $resourceOwnerName,
+                'message' => $data['message'] ?? null,
+                'errors' => $data['errors'] ?? $data['error'] ?? null,
+            ]);
+
             throw $this->createUserNotFoundException($username, sprintf("No user identifier from resource owner '%s'.", $resourceOwnerName));
         }
 
