@@ -60,7 +60,7 @@ final class ActivityTestFiles
     }
 
     /**
-     * @param list<array{id: string, name: string, type: string, file: ?string, content?: string}> $activities
+     * @param list<array{id: string, name: string, type: string, file: ?string, content?: string, date?: string, stats?: array{elapsed: int, moving: int, meters: float, max: float, average: float, elevation: float}}> $activities
      */
     public static function stravaExport(array $activities): string
     {
@@ -68,10 +68,14 @@ final class ActivityTestFiles
         mkdir($directory . '/activities', 0o777, true);
 
         // Deutsche Kopfzeile, wie Strava sie für ein deutsches Konto schreibt.
-        $rows = [['Aktivitäts-ID', 'Aktivitätsdatum', 'Name der Aktivität', 'Aktivitätsart', 'Aktivitätsbeschreibung', 'Verstrichene Zeit', 'Distanz', 'Max. Herzfrequenz', 'Relative Leistung', 'Pendeln', 'Private Notiz', 'Ausrüstung', 'Dateiname']];
+        $rows = [['Aktivitäts-ID', 'Aktivitätsdatum', 'Name der Aktivität', 'Aktivitätsart', 'Aktivitätsbeschreibung', 'Verstrichene Zeit', 'Distanz', 'Max. Herzfrequenz', 'Relative Leistung', 'Pendeln', 'Private Notiz', 'Ausrüstung', 'Dateiname', 'Sportlergewicht', 'Fahrradgewicht', 'Verstrichene Zeit', 'Bewegungszeit', 'Distanz', 'Höchstgeschw.', 'Durchschnittliche Geschwindigkeit', 'Höhenzunahme']];
 
         foreach ($activities as $activity) {
-            $rows[] = [$activity['id'], '3. Mai 2026, 08:00:00', $activity['name'], $activity['type'], '', '1800', '5,0', '', '', 'false', '', '', $activity['file'] ?? ''];
+            $stats = $activity['stats'] ?? null;
+            $rows[] = [
+                $activity['id'], $activity['date'] ?? '3. Mai 2026, 08:00:00', $activity['name'], $activity['type'], '', (string) ($stats['elapsed'] ?? 1800), '5,0', '', '', 'false', '', '', $activity['file'] ?? '',
+                '', '', ...(null !== $stats ? array_map(strval(...), [$stats['elapsed'], $stats['moving'], $stats['meters'], $stats['max'], $stats['average'], $stats['elevation']]) : array_fill(0, 6, '')),
+            ];
 
             if (isset($activity['content'], $activity['file'])) {
                 file_put_contents($directory . '/' . $activity['file'], $activity['content']);

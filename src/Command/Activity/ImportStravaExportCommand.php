@@ -97,6 +97,8 @@ class ImportStravaExportCommand extends Command
                     $entry->title,
                     $entry->sport,
                     $timezone,
+                    $entry->window,
+                    $entry->numbers,
                 ));
 
                 match ($result->status) {

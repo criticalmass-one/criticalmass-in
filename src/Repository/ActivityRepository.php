@@ -32,6 +32,21 @@ class ActivityRepository extends ServiceEntityRepository
             ->getOneOrNullResult();
     }
 
+    public function existsForExternalId(User $user, string $source, string $externalId): bool
+    {
+        return null !== $this->createQueryBuilder('a')
+            ->select('a.id')
+            ->where('a.user = :user')
+            ->andWhere('a.source = :source')
+            ->andWhere('a.externalId = :externalId')
+            ->setParameter('user', $user)
+            ->setParameter('source', $source)
+            ->setParameter('externalId', $externalId)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
     /**
      * Neueste zuerst; der Paginator hängt Seite und Anzahl an.
      */
