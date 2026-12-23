@@ -97,6 +97,23 @@ class ActivityRepository extends ServiceEntityRepository
         return [(int) substr((string) $row['first'], 0, 4), (int) substr((string) $row['last'], 0, 4)];
     }
 
+    /**
+     * @return list<Activity> früheste zuerst
+     */
+    public function findBetween(User $user, \DateTime $from, \DateTime $until): array
+    {
+        return $this->createQueryBuilder('a')
+            ->where('a.user = :user')
+            ->andWhere('a.startedAt >= :from')
+            ->andWhere('a.startedAt < :until')
+            ->setParameter('user', $user)
+            ->setParameter('from', $from)
+            ->setParameter('until', $until)
+            ->orderBy('a.startedAt', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     private function filtered(User $user, ?ActivitySport $sport, ?int $year): QueryBuilder
     {
         $builder = $this->createQueryBuilder('a')

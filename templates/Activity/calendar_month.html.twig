@@ -1,0 +1,72 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+{% import 'Activity/_macros.html.twig' as macros %}
+
+{% set monthNames = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'] %}
+{% set title = monthNames[calendar.month - 1] ~ ' ' ~ calendar.year %}
+{% set previous = calendar.month == 1 ? { year: calendar.year - 1, month: '12' } : { year: calendar.year, month: '%02d'|format(calendar.month - 1) } %}
+{% set next = calendar.month == 12 ? { year: calendar.year + 1, month: '01' } : { year: calendar.year, month: '%02d'|format(calendar.month + 1) } %}
+
+{% block title %}Kalender {{ title }}{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}
+    {{ breadcrumb.item('Deine Aktivitäten', path('caldera_activity_list')) }}
+    {{ breadcrumb.item('Kalender ' ~ calendar.year, path('caldera_activity_calendar_year', { year: calendar.year })) }}
+    {{ breadcrumb.active(monthNames[calendar.month - 1]) }}
+{% endblock %}
+
+{% block content %}
+    <div class="container main-container" id="activity-calendar-month">
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body d-flex justify-content-between align-items-center">
+                <a class="btn btn-outline-primary btn-sm" rel="prev" href="{{ path('caldera_activity_calendar_month', previous) }}" aria-label="Voriger Monat"><i class="far fa-chevron-left"></i></a>
+                <h1 class="h4 mb-0">{{ title }}</h1>
+                <a class="btn btn-outline-primary btn-sm" rel="next" href="{{ path('caldera_activity_calendar_month', next) }}" aria-label="Nächster Monat"><i class="far fa-chevron-right"></i></a>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <div class="row g-3" id="activity-calendar-totals">
+                    {{ macros.tile('stopwatch', 'info', 'Stunden', (calendar.totals.movingSeconds / 3600)|number_format(0, ',', '.'), 'col-4') }}
+                    {{ macros.tile('route', 'success', 'Kilometer', calendar.totals.distance|number_format(1, ',', '.'), 'col-4') }}
+                    {{ macros.tile('list', 'primary', 'Aktivitäten', calendar.totals.count|number_format(0, ',', '.'), 'col-4') }}
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-bordered mb-0" style="table-layout: fixed; min-width: 760px;">
+                    <thead>
+                        <tr class="text-center text-uppercase small">
+                            {% for name in ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'] %}
+                                <th scope="col">{{ name }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for week in calendar.weeks %}
+                            <tr>
+                                {% for day in week %}
+                                    <td class="{% if not day.inMonth %}bg-light text-muted{% endif %}" style="height: 110px;">
+                                        <div class="text-end small text-muted">{{ day.date|date('j') }}</div>
+                                        {% for activity in day.activities|slice(0, 2) %}
+                                            <a class="d-block small text-truncate" href="{{ path('caldera_activity_view', { id: activity.id }) }}">
+                                                <i class="far fa-{{ activity.sport.icon }} me-1 text-muted"></i>{{ activity.displayTitle }}
+                                            </a>
+                                        {% endfor %}
+                                        {% if day.activities|length > 2 %}
+                                            <span class="small text-muted">+ {{ day.activities|length - 2 }} {{ day.activities|length == 3 ? 'weiterer' : 'weitere' }}</span>
+                                        {% endif %}
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+{% endblock %}
