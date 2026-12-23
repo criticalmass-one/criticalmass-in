@@ -7,6 +7,7 @@ use App\Criticalmass\RideNamer\RideNamerInterface;
 use App\Criticalmass\Router\DelegatedRouter\DelegatedRouterInterface;
 use App\Criticalmass\Timeline\Collector\TimelineCollectorInterface;
 use App\DependencyInjection\Compiler\ObjectRouterPass;
+use App\DependencyInjection\Compiler\PaginatorRequestParameterPass;
 use App\DependencyInjection\Compiler\RideNamerPass;
 use App\DependencyInjection\Compiler\TimelineCollectorPass;
 use App\DependencyInjection\Compiler\TrackVoterPass;
@@ -65,6 +66,8 @@ class Kernel extends BaseKernel
 
         $container->addCompilerPass(new RideNamerPass());
         $container->registerForAutoconfiguration(RideNamerInterface::class)->addTag('ride_namer');
+
+        $container->addCompilerPass(new PaginatorRequestParameterPass());
 
         $container->addCompilerPass(new TrackVoterPass());
         $container->registerForAutoconfiguration(VoterInterface::class)->addTag('mass_track_import.voter');
