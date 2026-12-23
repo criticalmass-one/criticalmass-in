@@ -1,7 +1,8 @@
 import BaseMapController from './base_map_controller';
 import L from 'leaflet';
-import polylineEncoded from 'polyline-encoded';
-import { HeatLineLayer, projectLine } from '../../lib/heat_line_layer';
+import { HeatLineLayer } from '../../lib/heat_line_layer';
+import { coreOf, loadHeatLines } from '../../lib/activity_heat_source';
+import { freePadding, iconControl } from '../../lib/map_helpers';
 
 // Alle eigenen Tracks oder Aktivitaeten als Heatmap. Der Bestand kommt einmal,
 // bei vielen Aktivitaeten in Stuecken; Jahr, Zeitraum und die Auswahl (Stadt
@@ -36,14 +37,8 @@ export default class extends BaseMapController {
         this.restoreFilter();
 
         try {
-            for (const url of this.urlsValue) {
-                const data = await this.loadJson(url);
-
-                if (!this.map) {
-                    return;
-                }
-
-                this.addTracks(data.tracks);
+            if (!await loadHeatLines(this.urlsValue, (lines) => this.addTracks(lines), { alive: () => !!this.map })) {
+                return;
             }
         } catch (e) {
             console.warn('[user-heatmap] Tracks konnten nicht geladen werden', e);
@@ -60,15 +55,12 @@ export default class extends BaseMapController {
         }
     }
 
-    addTracks(tracks) {
+    // Nimmt Linien, wie activity_heat_source sie vorbereitet.
+    addTracks(lines) {
         const first = !this.tracks.length;
 
-        for (const { polyline, ...track } of tracks) {
-            const latLngs = polylineEncoded.decode(polyline);
-
-            if (latLngs.length > 1) {
-                this.tracks.push({ ...track, latLngBounds: L.latLngBounds(latLngs), ...projectLine(latLngs) });
-            }
+        for (const line of lines) {
+            this.tracks.push(line);
         }
 
         if (!this.tracks.length) {
@@ -142,20 +134,10 @@ export default class extends BaseMapController {
         const bounds = L.latLngBounds([]);
         coreOf(this.visible).forEach((track) => bounds.extend(track.latLngBounds));
         this.map.fitBounds(bounds, {
-            paddingTopLeft: this.filterPadding(),
+            paddingTopLeft: freePadding(this.filterTarget, this.element, 20),
             paddingBottomRight: [50, 30],
             maxZoom: 15,
         });
-    }
-
-    // Der Filter schwebt ueber der Karte; eingepasst wird in den freien Teil:
-    // rechts daneben oder, wo er die ganze Breite einnimmt, darunter.
-    filterPadding() {
-        const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = this.filterTarget;
-
-        return offsetWidth < this.element.clientWidth / 2
-            ? [offsetLeft + offsetWidth + 20, 30]
-            : [30, offsetTop + offsetHeight + 20];
     }
 
     syncYear() {
@@ -204,48 +186,18 @@ export default class extends BaseMapController {
             return;
         }
 
-        const control = L.control({ position: 'bottomright' });
-
-        control.onAdd = () => {
-            const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control');
-            const button = L.DomUtil.create('a', 'user-heatmap__fullscreen', container);
-            button.href = '#';
-            button.title = 'Vollbild';
-            button.setAttribute('role', 'button');
-            button.setAttribute('aria-label', button.title);
-            button.innerHTML = '<i class="far fa-expand" aria-hidden="true"></i>';
-
-            L.DomEvent.disableClickPropagation(container);
-            L.DomEvent.on(button, 'click', (event) => {
-                L.DomEvent.preventDefault(event);
-
+        iconControl({
+            position: 'bottomright',
+            className: 'user-heatmap__fullscreen',
+            title: 'Vollbild',
+            icon: 'expand',
+            onClick: () => {
                 if (document.fullscreenElement) {
                     document.exitFullscreen();
                 } else {
                     this.element.requestFullscreen();
                 }
-            });
-
-            return container;
-        };
-
-        control.addTo(this.map);
+            },
+        }).addTo(this.map);
     }
-}
-
-// Bei sehr vielen Tracks wuerde eine einzige Urlaubsfahrt den Ausschnitt auf
-// halb Europa aufziehen: Eingepasst wird dann nur, wo die meisten liegen.
-function coreOf(tracks) {
-    if (tracks.length < 300) {
-        return tracks;
-    }
-
-    const middle = ({ bounds }, axis) => (bounds.min[axis] + bounds.max[axis]) / 2;
-    const ranges = ['x', 'y'].map((axis) => {
-        const sorted = Float64Array.from(tracks, (track) => middle(track, axis)).sort();
-
-        return [axis, sorted[Math.floor(sorted.length * 0.1)], sorted[Math.floor(sorted.length * 0.9)]];
-    });
-
-    return tracks.filter((track) => ranges.every(([axis, from, until]) => middle(track, axis) >= from && middle(track, axis) <= until));
 }

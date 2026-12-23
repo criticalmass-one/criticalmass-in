@@ -3,15 +3,21 @@
 namespace App\Controller\Activity;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\PlannedRoute\PlannedRouteEditException;
+use App\Criticalmass\PlannedRoute\PlannedRouteEditor;
 use App\Criticalmass\PlannedRoute\PlannedRouteGpxWriter;
 use App\Criticalmass\PlannedRoute\PlannedRouteImporter;
 use App\Criticalmass\PlannedRoute\PlannedRouteImportException;
+use App\Criticalmass\PlannedRoute\Routing\SegmentRouterInterface;
 use App\Entity\PlannedRoute;
 use App\Entity\User;
 use App\Form\Type\PlannedRouteDeleteType;
 use App\Form\Type\PlannedRouteImportType;
 use App\Form\Type\PlannedRouteTitleType;
+use App\Form\Type\PlannedRouteType;
+use App\Repository\ActivityRepository;
 use App\Repository\PlannedRouteRepository;
+use Doctrine\Persistence\ManagerRegistry;
 use Knp\Component\Pager\Exception\InvalidValueException;
 use Knp\Component\Pager\PaginatorInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -29,8 +35,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Die eigenen geplanten Routen: Liste, GPX-Import, Ansicht, GPX-Download, Umbenennen und
- * Löschen. Privat wie Aktivitäten — nur der Besitzer sieht eine Route, auch Admins nicht,
+ * Die eigenen geplanten Routen: Liste, GPX-Import, Editor, Ansicht, GPX-Download, Umbenennen
+ * und Löschen. Privat wie Aktivitäten — nur der Besitzer sieht eine Route, auch Admins nicht,
  * fremde Nummern ergeben 404, und keine Antwort darf in einem Zwischenspeicher landen.
  *
  * `{id}` hat höchstens neun Ziffern: Eine längere Nummer sprengt die Integer-Spalte, und
@@ -41,6 +47,14 @@ class PlannedRouteController extends AbstractController
 {
     private const int PER_PAGE = 50;
     private const string ID = '\d{1,9}';
+
+    /** Unter diesem Namen merkt sich die Sitzung je Route, welcher Entwurf mit dem Speichern erledigt ist. */
+    private const string SAVED_DRAFT = 'planned_route_saved_draft_';
+
+    public function __construct(ManagerRegistry $managerRegistry, private readonly ActivityRepository $activityRepository)
+    {
+        parent::__construct($managerRegistry);
+    }
 
     #[Route('/aktivitaeten/routen', name: 'caldera_planned_route_list', methods: ['GET'], priority: 260)]
     public function listAction(Request $request, #[CurrentUser] User $user, PlannedRouteRepository $repository, PaginatorInterface $paginator): Response
@@ -106,12 +120,42 @@ class PlannedRouteController extends AbstractController
         ]));
     }
 
+    #[Route('/aktivitaeten/routen/neu', name: 'caldera_planned_route_new', methods: ['GET', 'POST'], priority: 260)]
+    public function newAction(
+        Request $request,
+        #[CurrentUser] User $user,
+        PlannedRouteEditor $editor,
+        SegmentRouterInterface $router,
+        #[Target] RateLimiterFactoryInterface $trackEditLimiter,
+    ): Response {
+        $plannedRoute = (new PlannedRoute())->setUser($user)->setSource(PlannedRoute::SOURCE_EDITOR);
+
+        return $this->edit($request, $plannedRoute, $editor, $router, $trackEditLimiter);
+    }
+
+    #[Route('/aktivitaeten/routen/{id}/bearbeiten', name: 'caldera_planned_route_edit', requirements: ['id' => self::ID], methods: ['GET', 'POST'], priority: 260)]
+    public function editAction(
+        int $id,
+        Request $request,
+        #[CurrentUser] User $user,
+        PlannedRouteRepository $repository,
+        PlannedRouteEditor $editor,
+        SegmentRouterInterface $router,
+        #[Target] RateLimiterFactoryInterface $trackEditLimiter,
+    ): Response {
+        return $this->edit($request, $this->findOwnRoute($id, $user, $repository), $editor, $router, $trackEditLimiter);
+    }
+
     #[Route('/aktivitaeten/routen/{id}', name: 'caldera_planned_route_view', requirements: ['id' => self::ID], methods: ['GET'], priority: 260)]
-    public function viewAction(int $id, #[CurrentUser] User $user, PlannedRouteRepository $repository, FormFactoryInterface $formFactory): Response
+    public function viewAction(int $id, Request $request, #[CurrentUser] User $user, PlannedRouteRepository $repository, FormFactoryInterface $formFactory): Response
     {
         $plannedRoute = $this->findOwnRoute($id, $user, $repository);
 
-        return $this->view($plannedRoute, $this->titleForm($plannedRoute), $formFactory);
+        // Kommt die Seite nach dem Speichern aus dem Editor, ist dessen Entwurf erledigt:
+        // Der Browser räumt ihn weg, sobald er diese Antwort zeichnet — nicht vorher.
+        $savedDraft = $request->hasSession() ? $request->getSession()->remove(self::SAVED_DRAFT . $id) : null;
+
+        return $this->view($plannedRoute, $this->titleForm($plannedRoute), $formFactory, is_string($savedDraft) ? $savedDraft : '');
     }
 
     #[Route('/aktivitaeten/routen/{id}/gpx', name: 'caldera_planned_route_gpx', requirements: ['id' => self::ID], methods: ['GET'], priority: 260)]
@@ -182,13 +226,109 @@ class PlannedRouteController extends AbstractController
         return $this->keepPrivate($this->redirectToRoute('caldera_planned_route_list'));
     }
 
-    private function view(PlannedRoute $plannedRoute, FormInterface $titleForm, FormFactoryInterface $formFactory): Response
+    /**
+     * Der Editor für eine neue oder eine vorhandene Route. Der Browser schickt den ganzen
+     * Stand in versteckten Feldern; was daraus wird, entscheidet der PlannedRouteEditor.
+     *
+     * Jede Absage zeichnet das Formular mit dem abgeschickten Stand neu, auch die der
+     * Drossel: Eine Fehlerseite an dieser Stelle kostete die gezeichnete Route.
+     */
+    private function edit(
+        Request $request,
+        PlannedRoute $plannedRoute,
+        PlannedRouteEditor $editor,
+        SegmentRouterInterface $router,
+        RateLimiterFactoryInterface $trackEditLimiter,
+    ): Response {
+        // Vor dem Speichern: Der Schlüssel hängt am Stand, mit dem der Editor geöffnet wurde.
+        $draftKey = $this->draftKey($plannedRoute);
+
+        $form = $this->createForm(PlannedRouteType::class, $editor->formData($plannedRoute));
+        $form->handleRequest($request);
+
+        $retryAfter = $form->isSubmitted() && $form->isValid() ? $this->secondsUntilAccepted($trackEditLimiter) : null;
+
+        if (null !== $retryAfter) {
+            $form->addError(new FormError(self::MESSAGE_THROTTLED));
+        }
+
+        if ($form->isSubmitted() && $form->isValid()) {
+            try {
+                $editor->apply(
+                    $plannedRoute,
+                    (string) $form->get('polyline')->getData(),
+                    (string) $form->get('waypoints')->getData(),
+                    (string) $form->get('elevations')->getData(),
+                );
+                $plannedRoute->setTitle((string) $form->get('title')->getData());
+
+                $manager = $this->managerRegistry->getManager();
+                $manager->persist($plannedRoute);
+                $manager->flush();
+
+                if ($request->hasSession()) {
+                    $request->getSession()->set(self::SAVED_DRAFT . $plannedRoute->getId(), $draftKey);
+                }
+
+                return $this->keepPrivate($this->redirectToRoute('caldera_planned_route_view', ['id' => $plannedRoute->getId()]));
+            } catch (PlannedRouteEditException $exception) {
+                $form->addError(new FormError($exception->getMessage()));
+            }
+        }
+
+        $response = $this->render('PlannedRoute/edit.html.twig', [
+            'route' => $plannedRoute,
+            'form' => $form,
+            'heatUrls' => $this->heatUrls($plannedRoute->getUser()),
+            'draftKey' => $draftKey,
+            'routing' => $router->isAvailable(),
+        ]);
+
+        if (null !== $retryAfter) {
+            $response->setStatusCode(Response::HTTP_TOO_MANY_REQUESTS);
+            $response->headers->set('Retry-After', (string) $retryAfter);
+        }
+
+        return $this->keepPrivate($response);
+    }
+
+    private function view(PlannedRoute $plannedRoute, FormInterface $titleForm, FormFactoryInterface $formFactory, string $savedDraft = ''): Response
     {
         return $this->keepPrivate($this->render('PlannedRoute/view.html.twig', [
             'route' => $plannedRoute,
             'titleForm' => $titleForm,
             'deleteForm' => $this->deleteForm($formFactory, $plannedRoute)->createView(),
+            'heatUrls' => $this->heatUrls($plannedRoute->getUser()),
+            'savedDraft' => $savedDraft,
         ]));
+    }
+
+    /**
+     * Die Adressen, von denen die Karte die eigene Heatmap unter der Route holt: eine je
+     * Jahr, das jüngste zuerst.
+     *
+     * @return list<string>
+     */
+    private function heatUrls(User $user): array
+    {
+        return array_map(
+            fn (int $year): string => $this->generateUrl('caldera_activity_heatmap_tracks', ['year' => $year]),
+            $this->activityRepository->findYearsNewestFirst($user),
+        );
+    }
+
+    /**
+     * Unter diesem Schlüssel hält der Editor seinen Entwurf im Browser: je Konto (auf
+     * einem geteilten Gerät bekommt der Nächste ihn nicht zu sehen) und je Stand der
+     * Route (nach dem Speichern passt ein alter Entwurf nicht mehr).
+     */
+    private function draftKey(PlannedRoute $plannedRoute): string
+    {
+        $userId = (int) $plannedRoute->getUser()->getId();
+
+        return null !== $plannedRoute->getId()
+            ? sprintf('%d-%d-%d', $userId, $plannedRoute->getId(), $plannedRoute->getUpdatedAt()->getTimestamp())
+            : sprintf('%d-neu', $userId);
     }
 
     /**

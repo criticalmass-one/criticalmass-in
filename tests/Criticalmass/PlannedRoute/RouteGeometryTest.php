@@ -69,4 +69,37 @@ class RouteGeometryTest extends TestCase
         $this->assertNull($decoded[0]->elevation);
         $this->assertSame([], RouteGeometry::decode(''));
     }
+
+    public function testThePolylineReaderAgreesWithTheReferenceExample(): void
+    {
+        // Das Beispiel aus Googles Beschreibung des Formats.
+        $this->assertSame(
+            [[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]],
+            RouteGeometry::decodeCoordinates('_p~iF~ps|U_ulLnnqC_mqNvxq`@'),
+        );
+        $this->assertSame([], RouteGeometry::decodeCoordinates(''));
+
+        // Ganze Grad bleiben Kommazahlen.
+        $this->assertSame([[53.0, 10.0], [-1.0, 0.0]], RouteGeometry::decodeCoordinates(\Polyline::encode([[53.0, 10.0], [-1.0, 0.0]])));
+    }
+
+    public function testThePolylineReaderRefusesWhatIsNoPolyline(): void
+    {
+        $polyline = RouteGeometry::encodePolyline([new RoutePoint(53.25, 10.41), new RoutePoint(53.26, 10.42)]);
+
+        foreach ([
+            'abgeschnitten' => substr($polyline, 0, -1) . '_',
+            'ungerade Zahl von Werten' => $polyline . '_ibE',
+            'Leerzeichen' => $polyline . ' ',
+            'Zeilenumbruch' => $polyline . "\n",
+            'Umlaut' => $polyline . 'ä',
+            'Tilde und Löschzeichen' => $polyline . "\x7F\x7F",
+            'endlose Fortsetzung' => str_repeat('~', 40),
+            'Breite jenseits des Pols' => \Polyline::encode([[53.25, 10.41], [90.5, 10.41]]),
+            'Länge jenseits der Datumsgrenze' => \Polyline::encode([[53.25, 10.41], [53.25, -180.5]]),
+        ] as $name => $broken) {
+            $this->assertNull(RouteGeometry::decodeCoordinates($broken), $name);
+            $this->assertSame([], RouteGeometry::decode($broken), $name);
+        }
+    }
 }
