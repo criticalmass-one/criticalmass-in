@@ -535,6 +535,30 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $this->assertResponseIsSuccessful();
     }
 
+    public function testOnlyAFileUploadCountsAgainstTheUploadLimit(): void
+    {
+        $ride = $this->ride();
+        $user = $this->grant(self::USER_EMAIL);
+        $own = $this->plannedRoute($user, 'Eigene Runde');
+
+        // track_edit ist voll, upload leer.
+        $limiter = static::getContainer()->get('limiter.upload')->create('user-' . $user->getId());
+
+        while ($limiter->consume()->isAccepted()) {
+        }
+
+        $this->submitFile($ride, RouteTestFiles::track(31), 'runde.gpx');
+        $this->assertResponseStatusCodeSame(429);
+        $this->assertSame([], $this->routes($ride));
+
+        // Eine eigene Route zu übernehmen lädt nichts hoch und geht deshalb weiter.
+        $form = $this->client->request('GET', $this->path($ride, 'caldera_criticalmass_ride_route'))->selectButton('Speichern')->form();
+        $form['ride_route[plannedRoute]'] = (string) $own->getId();
+        $this->client->submit($form);
+        $this->assertResponseRedirects($this->path($ride));
+        $this->assertCount(1, $this->routes($ride));
+    }
+
     public function testAnInvalidFormTokenIsReportedOnTheForm(): void
     {
         $ride = $this->ride();
