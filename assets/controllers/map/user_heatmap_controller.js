@@ -1,7 +1,7 @@
 import BaseMapController from './base_map_controller';
 import L from 'leaflet';
-import polylineEncoded from 'polyline-encoded';
-import { HeatLineLayer, projectLine } from '../../lib/heat_line_layer';
+import { HeatLineLayer } from '../../lib/heat_line_layer';
+import { coreOf, loadHeatLines } from '../../lib/activity_heat_source';
 
 // Alle eigenen Tracks oder Aktivitaeten als Heatmap. Der Bestand kommt einmal,
 // bei vielen Aktivitaeten in Stuecken; Jahr, Zeitraum und die Auswahl (Stadt
@@ -36,14 +36,8 @@ export default class extends BaseMapController {
         this.restoreFilter();
 
         try {
-            for (const url of this.urlsValue) {
-                const data = await this.loadJson(url);
-
-                if (!this.map) {
-                    return;
-                }
-
-                this.addTracks(data.tracks);
+            if (!await loadHeatLines(this.urlsValue, (lines) => this.addTracks(lines), { alive: () => !!this.map })) {
+                return;
             }
         } catch (e) {
             console.warn('[user-heatmap] Tracks konnten nicht geladen werden', e);
@@ -60,15 +54,12 @@ export default class extends BaseMapController {
         }
     }
 
-    addTracks(tracks) {
+    // Nimmt Linien, wie activity_heat_source sie vorbereitet.
+    addTracks(lines) {
         const first = !this.tracks.length;
 
-        for (const { polyline, ...track } of tracks) {
-            const latLngs = polylineEncoded.decode(polyline);
-
-            if (latLngs.length > 1) {
-                this.tracks.push({ ...track, latLngBounds: L.latLngBounds(latLngs), ...projectLine(latLngs) });
-            }
+        for (const line of lines) {
+            this.tracks.push(line);
         }
 
         if (!this.tracks.length) {
@@ -231,21 +222,4 @@ export default class extends BaseMapController {
 
         control.addTo(this.map);
     }
-}
-
-// Bei sehr vielen Tracks wuerde eine einzige Urlaubsfahrt den Ausschnitt auf
-// halb Europa aufziehen: Eingepasst wird dann nur, wo die meisten liegen.
-function coreOf(tracks) {
-    if (tracks.length < 300) {
-        return tracks;
-    }
-
-    const middle = ({ bounds }, axis) => (bounds.min[axis] + bounds.max[axis]) / 2;
-    const ranges = ['x', 'y'].map((axis) => {
-        const sorted = Float64Array.from(tracks, (track) => middle(track, axis)).sort();
-
-        return [axis, sorted[Math.floor(sorted.length * 0.1)], sorted[Math.floor(sorted.length * 0.9)]];
-    });
-
-    return tracks.filter((track) => ranges.every(([axis, from, until]) => middle(track, axis) >= from && middle(track, axis) <= until));
 }
