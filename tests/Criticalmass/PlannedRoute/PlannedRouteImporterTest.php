@@ -109,7 +109,8 @@ class PlannedRouteImporterTest extends TestCase
 
     public function testFilesWithoutARouteAreRejected(): void
     {
-        $this->assertRejected(PlannedRouteImporter::MESSAGE_EMPTY, 'kein xml', 'kaputt.gpx');
+        $this->assertRejected(PlannedRouteImporter::MESSAGE_UNREADABLE, 'kein xml', 'kaputt.gpx');
+        $this->assertRejected(PlannedRouteImporter::MESSAGE_UNREADABLE, '<?xml version="1.0"', 'abgeschnitten.gpx');
         $this->assertRejected(PlannedRouteImporter::MESSAGE_EMPTY, RouteTestFiles::wrap('<wpt lat="53.25" lon="10.41"/>'), 'wegpunkte.gpx');
         $this->assertRejected(PlannedRouteImporter::MESSAGE_EMPTY, RouteTestFiles::track(1), 'punkt.gpx');
         $this->assertRejected(PlannedRouteImporter::MESSAGE_EMPTY, RouteTestFiles::wrap('<trk><trkseg><trkpt lat="53.25" lon="10.41"/><trkpt lat="53.25" lon="10.41"/></trkseg></trk>'), 'stehend.gpx');
@@ -129,17 +130,74 @@ class PlannedRouteImporterTest extends TestCase
 
     public function testEncodingsThatHideADtdAreRejected(): void
     {
-        $withDtd = str_replace('<gpx ', '<!DOCTYPE gpx [<!ENTITY a "b">]><gpx ', RouteTestFiles::track());
+        $withDtd = self::withDtd(RouteTestFiles::track());
         $utf16 = str_replace('encoding="UTF-8"', 'encoding="UTF-16"', $withDtd);
 
-        $this->assertRejected(PlannedRouteImporter::MESSAGE_UNREADABLE, "\xFF\xFE" . mb_convert_encoding($utf16, 'UTF-16LE', 'UTF-8'), 'utf16le.gpx');
-        $this->assertRejected(PlannedRouteImporter::MESSAGE_UNREADABLE, "\xFE\xFF" . mb_convert_encoding($utf16, 'UTF-16BE', 'UTF-8'), 'utf16be.gpx');
-        $this->assertRejected(PlannedRouteImporter::MESSAGE_UNREADABLE, mb_convert_encoding($utf16, 'UTF-16BE', 'UTF-8'), 'utf16-ohne-bom.gpx');
-        $this->assertRejected(PlannedRouteImporter::MESSAGE_UNREADABLE, str_replace('encoding="UTF-8"', "encoding='utf-7'", RouteTestFiles::track()), 'utf7.gpx');
-        $this->assertRejected(PlannedRouteImporter::MESSAGE_UNREADABLE, (string) gzencode(mb_convert_encoding($utf16, 'UTF-16LE', 'UTF-8')), 'utf16.gpx.gz');
+        $this->assertRejectedForItsEncoding("\xFF\xFE" . mb_convert_encoding($utf16, 'UTF-16LE', 'UTF-8'), 'utf16le.gpx');
+        $this->assertRejectedForItsEncoding("\xFE\xFF" . mb_convert_encoding($utf16, 'UTF-16BE', 'UTF-8'), 'utf16be.gpx');
+        $this->assertRejectedForItsEncoding(mb_convert_encoding($utf16, 'UTF-16BE', 'UTF-8'), 'utf16-ohne-bom.gpx');
+        $this->assertRejectedForItsEncoding(str_replace('encoding="UTF-8"', "encoding='utf-7'", RouteTestFiles::track()), 'utf7.gpx');
+        $this->assertRejectedForItsEncoding((string) gzencode(mb_convert_encoding($utf16, 'UTF-16LE', 'UTF-8')), 'utf16.gpx.gz');
 
         $latin1 = mb_convert_encoding(str_replace('encoding="UTF-8"', 'encoding="ISO-8859-1"', RouteTestFiles::track(name: 'Lüneburg')), 'ISO-8859-1', 'UTF-8');
         $this->assertSame('Lüneburg', $this->import($latin1, 'latin1.gpx')->getTitle());
+    }
+
+    public function testAnEncodingDeclaredFarBehindTheStartIsStillSeen(): void
+    {
+        // libxml liest die Deklaration ganz, wie lang sie auch ist; die DTD steht in UTF-7 als „+ADwAIQ-DOCTYPE“ da.
+        $utf7 = str_replace(
+            ['<!', ' encoding="UTF-8"'],
+            ['+ADwAIQ-', str_repeat(' ', 600) . 'encoding="UTF-7"'],
+            self::withDtd(RouteTestFiles::track(name: null)),
+        );
+
+        $this->assertStringNotContainsString('<!DOCTYPE', $utf7);
+        $this->assertRejectedForItsEncoding($utf7, 'utf7-gepolstert.gpx');
+        $this->assertRejectedForItsEncoding((string) gzencode($utf7), 'utf7-gepolstert.gpx.gz');
+    }
+
+    public function testADeclarationThatIsNotPlainIsRejected(): void
+    {
+        $track = RouteTestFiles::track();
+
+        foreach ([
+            'zweimal' => ' encoding="UTF-8" encoding="UTF-7"',
+            'ohne-anfuehrung' => ' encoding=UTF-7',
+            'versteckt' => ' x="encoding" encoding="UTF-8"',
+            'unbekannt' => ' encoding="IBM037"',
+            'leer' => ' encoding=""',
+        ] as $name => $declaration) {
+            $this->assertRejectedForItsEncoding(str_replace(' encoding="UTF-8"', $declaration, $track), $name . '.gpx');
+        }
+
+        $this->assertRejectedForItsEncoding(str_replace('?>', '', $track), 'ohne-ende.gpx');
+
+        // Ohne Angabe gilt UTF-8, und Leerraum oder ein UTF-8-BOM davor stören nicht.
+        $this->assertEqualsWithDelta(5.0, $this->import(str_replace(' encoding="UTF-8"', '', $track), 'ohne-angabe.gpx')->getDistance(), 0.01);
+        $this->assertEqualsWithDelta(5.0, $this->import("\xEF\xBB\xBF" . $track, 'bom.gpx')->getDistance(), 0.01);
+        $this->assertEqualsWithDelta(5.0, $this->import(str_replace(' encoding="UTF-8"', " encoding = 'utf-8' standalone=\"yes\"", $track), 'locker.gpx')->getDistance(), 0.01);
+        $this->assertEqualsWithDelta(5.0, $this->import("\n" . substr($track, (int) strpos($track, '<gpx')), 'ohne-deklaration.gpx')->getDistance(), 0.01);
+    }
+
+    public function testEbcdicIsRejected(): void
+    {
+        // libxml erkennt EBCDIC an den ersten vier Bytes; in den Rohbytes steht dann weder „<?xml“ noch „<!DOCTYPE“.
+        $ebcdic = @iconv('UTF-8', 'IBM037', str_replace('encoding="UTF-8"', 'encoding="IBM037"', self::withDtd(RouteTestFiles::track())));
+
+        if (!is_string($ebcdic) || '' === $ebcdic) {
+            $this->markTestSkipped('iconv kennt IBM037 hier nicht.');
+        }
+
+        $this->assertStringStartsWith("\x4C\x6F\xA7\x94", $ebcdic);
+        $this->assertStringNotContainsString("\0", $ebcdic);
+        $this->assertRejectedForItsEncoding($ebcdic, 'ebcdic.gpx');
+        $this->assertRejectedForItsEncoding((string) gzencode($ebcdic), 'ebcdic.gpx.gz');
+    }
+
+    private static function withDtd(string $gpx): string
+    {
+        return str_replace(['<gpx ', '<trkseg>'], ['<!DOCTYPE gpx [<!ENTITY a "Entitaet">]><gpx ', '<desc>&a;</desc><trkseg>'], $gpx);
     }
 
     private function assertRejected(string $message, string $content, string $name): void
@@ -149,6 +207,20 @@ class PlannedRouteImporterTest extends TestCase
             $this->fail(sprintf('„%s“ darf nicht angenommen werden.', $name));
         } catch (PlannedRouteImportException $exception) {
             $this->assertSame($message, $exception->getMessage(), $name);
+        }
+    }
+
+    /**
+     * Ohne Vergleich der Meldung: Wer die Datei ablehnt — der Importer oder schon der
+     * TrackFileNormalizer —, ist für die Sicherheit gleich, und beide sagen es anders.
+     */
+    private function assertRejectedForItsEncoding(string $content, string $name): void
+    {
+        try {
+            $route = $this->import($content, $name);
+            $this->fail(sprintf('„%s“ darf nicht angenommen werden (Titel „%s“).', $name, $route->getTitle()));
+        } catch (PlannedRouteImportException $exception) {
+            $this->assertStringNotContainsString('DTD', $exception->getMessage(), $name);
         }
     }
 

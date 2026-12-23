@@ -88,22 +88,46 @@ class PlannedRouteImporter
     }
 
     /**
-     * Der Normalizer sucht DTD und Punkte in den Rohbytes. In UTF-16, UTF-32 oder UTF-7
-     * stehen sie dort anders, libxml läse die Datei trotzdem — solche Dateien schreibt
-     * kein Planer, also werden sie abgelehnt.
+     * Der Normalizer sucht DTD und Punkte in den Rohbytes. In UTF-16, UTF-32, UTF-7 oder
+     * EBCDIC stehen sie dort anders, libxml läse die Datei trotzdem — solche Dateien
+     * schreibt kein Planer, also werden sie abgelehnt.
+     *
+     * libxml wählt den Zeichensatz auf zwei Wegen, und beide werden hier nachvollzogen:
+     * an den ersten Bytes (BOM, UTF-16/-32 ohne BOM, EBCDIC) und an der Angabe in der
+     * XML-Deklaration, wie lang die auch ist. Im Zweifel wird abgelehnt.
      *
      * @throws PlannedRouteImportException
      */
     private function assertPlainEncoding(string $xml): void
     {
-        $head = substr($xml, 0, 512);
+        $start = str_starts_with($xml, "\xEF\xBB\xBF") ? 3 : 0;
+        $start += strspn($xml, " \t\r\n", $start);
 
-        if (str_contains($xml, "\0") || str_starts_with($head, "\xFF\xFE") || str_starts_with($head, "\xFE\xFF")) {
+        // Ein ASCII-„<“ am Anfang und kein Nullbyte: Damit scheiden UTF-16, UTF-32 und EBCDIC aus.
+        if (str_contains($xml, "\0") || '<' !== ($xml[$start] ?? '')) {
             throw new PlannedRouteImportException(self::MESSAGE_UNREADABLE);
         }
 
-        if (1 === preg_match('/<\?xml[^>]*\bencoding\s*=\s*["\']([^"\']*)["\']/i', $head, $match)
-            && !in_array(strtolower(trim($match[1])), self::ASCII_COMPATIBLE_ENCODINGS, true)) {
+        if (0 !== substr_compare($xml, '<?xml', $start, 5, true)) {
+            return;
+        }
+
+        $end = strpos($xml, '?>', $start);
+
+        if (false === $end) {
+            throw new PlannedRouteImportException(self::MESSAGE_UNREADABLE);
+        }
+
+        $declaration = substr($xml, $start, $end - $start);
+        $mentions = substr_count(strtolower($declaration), 'encoding');
+
+        if (0 === $mentions) {
+            return;
+        }
+
+        if (1 !== $mentions
+            || 1 !== preg_match('/\sencoding\s*=\s*(["\'])([A-Za-z][A-Za-z0-9._-]*)\1/', $declaration, $match)
+            || !in_array(strtolower($match[2]), self::ASCII_COMPATIBLE_ENCODINGS, true)) {
             throw new PlannedRouteImportException(self::MESSAGE_UNREADABLE);
         }
     }
