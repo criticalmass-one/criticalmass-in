@@ -13,6 +13,8 @@ final readonly class ActivityMetadata
         public ?string $title = null,
         public ?string $sport = null,
         public string $timezone = 'Europe/Berlin',
+        public ?TimeWindow $window = null,
+        public RecordedNumbers $numbers = new RecordedNumbers(),
     ) {
     }
 }

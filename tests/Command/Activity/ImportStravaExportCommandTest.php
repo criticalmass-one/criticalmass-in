@@ -90,6 +90,33 @@ class ImportStravaExportCommandTest extends KernelTestCase
         $this->assertSame([2001], array_keys($this->imported()));
     }
 
+    public function testPartsOfASplitActivityAreCutFromTheSharedFile(): void
+    {
+        // Eine halbe Stunde, bei Strava in zweimal 15 Minuten geteilt; beide Zeilen bringen die ganze Datei mit.
+        $content = ActivityTestFiles::gpx('2026-05-03 16:00:00');
+        $stats = ['elapsed' => 900, 'moving' => 880, 'meters' => 2400.0, 'max' => 5.0, 'average' => 2.7, 'elevation' => 11.0];
+        $this->directory = ActivityTestFiles::stravaExport([
+            ['id' => '2001', 'name' => 'Hinweg', 'type' => 'Radfahrt', 'file' => 'activities/2001.gpx', 'content' => $content, 'date' => '03.05.2026, 16:00:00', 'stats' => $stats],
+            ['id' => '2002', 'name' => 'Rückweg', 'type' => 'Radfahrt', 'file' => 'activities/2002.gpx', 'content' => $content, 'date' => '03.05.2026, 16:15:30', 'stats' => $stats],
+        ]);
+
+        $tester = $this->run_($this->directory);
+        $this->assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
+
+        $activities = $this->imported();
+        $this->assertCount(2, $activities);
+        $this->assertSame('2026-05-03 16:15:30', $activities[2002]->getStartedAt()->format('Y-m-d H:i:s'));
+        $this->assertSame(2.4, $activities[2001]->getDistance());
+        $this->assertSame(880, $activities[2001]->getMovingSeconds());
+        $this->assertSame(11.0, $activities[2001]->getElevationGain());
+
+        $stored = static::getContainer()->get(ActivityFileStorage::class)->read($activities[2001]->getFilename());
+        $this->assertSame(31, substr_count($stored, '<trkpt'));
+
+        $this->run_($this->directory);
+        $this->assertCount(2, $this->imported());
+    }
+
     public function testDryRunWritesNothing(): void
     {
         $this->directory = ActivityTestFiles::stravaExport([

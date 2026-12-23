@@ -38,6 +38,28 @@ class StravaExportReaderTest extends TestCase
         $this->assertNull($entries[2]->filePath, 'In der Liste genannt, im Export aber nicht vorhanden');
     }
 
+    public function testReadsWindowAndNumbers(): void
+    {
+        $stats = ['elapsed' => 600, 'moving' => 540, 'meters' => 3000.0, 'max' => 10.0, 'average' => 5.5, 'elevation' => 12.5];
+        $this->directory = ActivityTestFiles::stravaExport([
+            ['id' => '1', 'name' => 'a', 'type' => 'Radfahrt', 'file' => null, 'date' => '03.05.2026, 16:00:00', 'stats' => $stats],
+            ['id' => '2', 'name' => 'b', 'type' => 'Ride', 'file' => null, 'date' => "May 3, 2026, 4:00:00\u{202f}PM", 'stats' => $stats],
+            ['id' => '3', 'name' => 'c', 'type' => 'Radfahrt', 'file' => null],
+        ]);
+
+        [$german, $english, $unreadable] = iterator_to_array((new StravaExportReader())->read($this->directory), false);
+        $start = (new \DateTime('2026-05-03 16:00:00 UTC'))->getTimestamp();
+
+        $this->assertSame([$start, $start + 600], [$german->window?->start, $german->window?->end]);
+        $this->assertEquals($german->window, $english->window);
+        $this->assertSame(3.0, $german->numbers->distance);
+        $this->assertSame(540, $german->numbers->movingSeconds);
+        $this->assertSame(12.5, $german->numbers->elevationGain);
+        $this->assertEqualsWithDelta(36.0, $german->numbers->maxSpeed, 0.001);
+        $this->assertNull($unreadable->window);
+        $this->assertNull($unreadable->numbers->distance);
+    }
+
     public function testADirectoryWithoutTheListIsRefused(): void
     {
         $this->expectException(\RuntimeException::class);
