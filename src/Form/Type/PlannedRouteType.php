@@ -3,34 +3,32 @@
 namespace App\Form\Type;
 
 use App\Criticalmass\PlannedRoute\PlannedRouteEditor;
-use App\Entity\PlannedRoute;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\SearchType;
-use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Der Routeneditor: Titel sichtbar, der Verlauf in versteckten Feldern, die der Editor im
- * Browser füllt. Ob die versteckten Felder zusammen eine Route ergeben, prüft der
- * PlannedRouteEditor; hier stehen nur die Größengrenzen.
+ * Der Routeneditor: Titel sichtbar (das Feld und seine Regeln kommen aus dem
+ * PlannedRouteTitleType, damit Umbenennen und Editor dieselben Titel annehmen), der Verlauf
+ * in versteckten Feldern, die der Editor im Browser füllt. Ob die versteckten Felder
+ * zusammen eine Route ergeben, prüft der PlannedRouteEditor; hier stehen nur die
+ * Größengrenzen.
  *
  * Ohne data_class: Ein abgelehnter Stand soll nicht schon in der Route stehen. `search`
  * ist das Feld der Ortssuche und wird nie gelesen.
  */
 class PlannedRouteType extends AbstractType
 {
+    public function getParent(): string
+    {
+        return PlannedRouteTitleType::class;
+    }
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder
-            ->add('title', TextType::class, [
-                'label' => 'Titel',
-                'constraints' => [
-                    new Assert\NotBlank(message: 'Bitte gib einen Titel an.'),
-                    new Assert\Length(max: PlannedRoute::MAX_TITLE_LENGTH),
-                ],
-            ])
             ->add('search', SearchType::class, [
                 'label' => 'Ort',
                 'required' => false,
