@@ -2,6 +2,7 @@ import BaseMapController from './base_map_controller';
 import L from 'leaflet';
 import { HeatLineLayer } from '../../lib/heat_line_layer';
 import { coreOf, loadHeatLines } from '../../lib/activity_heat_source';
+import { freePadding, iconControl } from '../../lib/map_helpers';
 
 // Alle eigenen Tracks oder Aktivitaeten als Heatmap. Der Bestand kommt einmal,
 // bei vielen Aktivitaeten in Stuecken; Jahr, Zeitraum und die Auswahl (Stadt
@@ -133,20 +134,10 @@ export default class extends BaseMapController {
         const bounds = L.latLngBounds([]);
         coreOf(this.visible).forEach((track) => bounds.extend(track.latLngBounds));
         this.map.fitBounds(bounds, {
-            paddingTopLeft: this.filterPadding(),
+            paddingTopLeft: freePadding(this.filterTarget, this.element, 20),
             paddingBottomRight: [50, 30],
             maxZoom: 15,
         });
-    }
-
-    // Der Filter schwebt ueber der Karte; eingepasst wird in den freien Teil:
-    // rechts daneben oder, wo er die ganze Breite einnimmt, darunter.
-    filterPadding() {
-        const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = this.filterTarget;
-
-        return offsetWidth < this.element.clientWidth / 2
-            ? [offsetLeft + offsetWidth + 20, 30]
-            : [30, offsetTop + offsetHeight + 20];
     }
 
     syncYear() {
@@ -195,31 +186,18 @@ export default class extends BaseMapController {
             return;
         }
 
-        const control = L.control({ position: 'bottomright' });
-
-        control.onAdd = () => {
-            const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control');
-            const button = L.DomUtil.create('a', 'user-heatmap__fullscreen', container);
-            button.href = '#';
-            button.title = 'Vollbild';
-            button.setAttribute('role', 'button');
-            button.setAttribute('aria-label', button.title);
-            button.innerHTML = '<i class="far fa-expand" aria-hidden="true"></i>';
-
-            L.DomEvent.disableClickPropagation(container);
-            L.DomEvent.on(button, 'click', (event) => {
-                L.DomEvent.preventDefault(event);
-
+        iconControl({
+            position: 'bottomright',
+            className: 'user-heatmap__fullscreen',
+            title: 'Vollbild',
+            icon: 'expand',
+            onClick: () => {
                 if (document.fullscreenElement) {
                     document.exitFullscreen();
                 } else {
                     this.element.requestFullscreen();
                 }
-            });
-
-            return container;
-        };
-
-        control.addTo(this.map);
+            },
+        }).addTo(this.map);
     }
 }

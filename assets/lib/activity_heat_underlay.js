@@ -1,6 +1,7 @@
 import L from 'leaflet';
 import { HeatLineLayer } from './heat_line_layer';
 import { coreOf, loadHeatLines } from './activity_heat_source';
+import { iconControl } from './map_helpers';
 
 // Die eigene Aktivitaeten-Heatmap als Hintergrund einer Karte, auf der es um
 // etwas anderes geht (Routeneditor, Routenansicht): unter allem, was die Karte
@@ -27,6 +28,7 @@ export class ActivityHeatUnderlay {
      * @param {L.Map} map
      * @param {string[]} urls Jahres-Endpunkte, das juengste Jahr zuerst
      * @param {{position?: string, onFirstLines?: (bounds: L.LatLngBounds) => void}} [options]
+     *     `position`: Leaflets Ecke fuer den Knopf — dort, wo kein Bedienfeld ihn verdeckt
      */
     constructor(map, urls, { position = 'topright', onFirstLines = null } = {}) {
         this.map = map;
@@ -53,7 +55,15 @@ export class ActivityHeatUnderlay {
 
         this.layer = new HeatLineLayer({ counting: true, pane: PANE });
         this.abort = new AbortController();
-        this.control = this.createControl().addTo(this.map);
+        this.control = iconControl({
+            position: this.position,
+            className: 'activity-heat-toggle',
+            title: 'Heatmap',
+            icon: 'fire',
+            onClick: () => this.toggle(),
+        }).addTo(this.map);
+        this.button = this.control.button;
+        this.updateButton();
 
         if (this.enabled) {
             this.layer.addTo(this.map);
@@ -130,33 +140,6 @@ export class ActivityHeatUnderlay {
             coreOf(lines).forEach((line) => bounds.extend(line.latLngBounds));
             this.onFirstLines(bounds);
         }
-    }
-
-    createControl() {
-        const control = L.control({ position: this.position });
-
-        control.onAdd = () => {
-            const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control');
-            const button = L.DomUtil.create('a', 'activity-heat-toggle', container);
-            button.href = '#';
-            button.title = 'Heatmap';
-            button.setAttribute('role', 'button');
-            button.setAttribute('aria-label', button.title);
-            button.innerHTML = '<i class="far fa-fire" aria-hidden="true"></i>';
-
-            L.DomEvent.disableClickPropagation(container);
-            L.DomEvent.on(button, 'click', (event) => {
-                L.DomEvent.preventDefault(event);
-                this.toggle();
-            });
-
-            this.button = button;
-            this.updateButton();
-
-            return container;
-        };
-
-        return control;
     }
 
     updateButton() {
