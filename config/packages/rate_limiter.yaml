@@ -53,6 +53,9 @@ framework:
         # Uploads pro User (Tracks und Fotos: /upload/file, /addtrack, /addphoto,
         # Profilfoto; Bulk = eine Anfrage je Datei). Großzügig, damit
         # legitime Bulk-Importe durchgehen, aber Missbrauch gedrosselt wird.
+        # Aus demselben Eimer: GPX-Import einer privaten Route
+        # (/aktivitaeten/routen/import) und GPX-Upload für den Routenverlauf einer
+        # Tour (/{city}/{ride}/routenverlauf).
         upload:
             policy: token_bucket
             limit: 150
@@ -62,6 +65,9 @@ framework:
         # die ganze GPX-Datei (bei 200.000 Punkten rund 2,5 s), das Verschieben schreibt sie
         # zusaetzlich neu. Wer seinen Track bearbeitet, braucht ein paar Versuche, keine
         # Hunderte.
+        # Aus demselben Eimer: Setzen, Ersetzen und Entfernen des Routenverlaufs einer
+        # Tour (RideRouteController). Auch das Setzen liest eine ganze GPX-Datei oder
+        # kopiert eine private Route; beim Datei-Upload zaehlt zusaetzlich upload.
         track_edit:
             policy: token_bucket
             limit: 20
