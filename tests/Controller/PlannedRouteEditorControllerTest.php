@@ -2,6 +2,7 @@
 
 namespace Tests\Controller;
 
+use App\Controller\Activity\PlannedRouteSegmentController;
 use App\Criticalmass\Activity\ActivityFileStorage;
 use App\Criticalmass\Activity\ActivityImporter;
 use App\Criticalmass\Activity\ActivityMetadata;
@@ -24,6 +25,7 @@ use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\Lock\LockFactory;
 use Tests\Criticalmass\Activity\ActivityTestFiles;
 use Tests\Criticalmass\PlannedRoute\RouteTestFiles;
 
@@ -554,7 +556,7 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
             $this->assertSame('{}', $client->getResponse()->getContent(), $body);
         }
 
-        // Ohne Routing-Dienst: 503, der Editor zeichnet dann gerade.
+        // Ohne Routing-Dienst: 503; der Editor legt neue Abschnitte dann gerade an.
         $this->segment($client, self::SEGMENT_BODY, $token);
         $this->assertResponseStatusCodeSame(503);
         $this->assertPrivate($client);
@@ -621,6 +623,57 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->segment($client, self::SEGMENT_BODY, $token);
         $this->assertResponseStatusCodeSame(503);
         $this->assertSame('{}', $client->getResponse()->getContent());
+    }
+
+    public function testOnlyOneCallPerAccountIsRoutedAtATime(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $router = $this->fakeRouter();
+        $token = $this->segmentToken($client);
+
+        /** @var LockFactory $lockFactory */
+        $lockFactory = static::getContainer()->get('lock.factory');
+        // Ein zweites Fenster des Editors, dessen Aufruf noch rechnet.
+        $lock = $lockFactory->createLock(PlannedRouteSegmentController::LOCK_PREFIX . $owner->getId());
+        $limiter = static::getContainer()->get('limiter.route_segment')->create('user-' . $owner->getId());
+        $limiter->reset();
+
+        try {
+            $this->assertTrue($lock->acquire());
+
+            $this->segment($client, self::SEGMENT_BODY, $token);
+
+            // Warten und nachholen, wie beim leeren Kontingent.
+            $this->assertResponseStatusCodeSame(429);
+            $this->assertSame('1', $client->getResponse()->headers->get('Retry-After'));
+            $this->assertPrivate($client);
+            $this->assertSame('{}', $client->getResponse()->getContent());
+            $this->assertSame([], $router->profiles, 'Solange für das Konto gerechnet wird, geht nichts an den Dienst.');
+        } finally {
+            $lock->release();
+        }
+
+        // Wer nur gewartet hat, hat kein Kontingent verbraucht.
+        $this->assertTrue($limiter->consume(120)->isAccepted());
+        $limiter->reset();
+
+        // Die Anmeldung hat das Warten überstanden, und danach wird wieder gerechnet.
+        $this->segment($client, self::SEGMENT_BODY, $token);
+        $this->assertResponseIsSuccessful();
+        $this->assertSame(['trekking'], $router->profiles);
+
+        // Die Sperre gilt je Konto: Rechnet ein anderes, wartet dieses nicht.
+        $other = $lockFactory->createLock(PlannedRouteSegmentController::LOCK_PREFIX . ($owner->getId() + 1));
+
+        try {
+            $this->assertTrue($other->acquire());
+            $this->segment($client, self::SEGMENT_BODY, $token);
+            $this->assertResponseIsSuccessful();
+        } finally {
+            $other->release();
+        }
     }
 
     public function testTheConfiguredRouterIsBRouterAndItsHttpClientKeepsNoLog(): void
