@@ -16,6 +16,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -27,9 +28,10 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * Ausnahme hier eine Koordinate.
  *
  * Antworten: 200 mit einem Eintrag je Abschnitt (null, wo kein Weg gefunden wurde),
- * 400 bei unbrauchbarer Anfrage, 403 ohne gültiges Token, 429 mit `Retry-After`, wenn das
- * Kontingent leer ist, 503 ohne Routing-Dienst. Auf 429 wartet der Editor und holt nach,
- * auf 503 zeichnet er gerade Linien.
+ * 400 bei unbrauchbarer Anfrage, 403 ohne gültiges Token oder wenn die Sitzung während
+ * des Rechnens endete, 429 mit `Retry-After`, wenn das Kontingent leer ist, 503 ohne
+ * Routing-Dienst. Auf 429 wartet der Editor und holt nach, auf 503 zeichnet er gerade
+ * Linien.
  */
 #[IsGranted('ROLE_ACTIVITIES')]
 class PlannedRouteSegmentController extends AbstractController
@@ -43,16 +45,11 @@ class PlannedRouteSegmentController extends AbstractController
         SegmentRequestParser $parser,
         SegmentRouterInterface $router,
         #[Target] RateLimiterFactoryInterface $routeSegmentLimiter,
+        TokenStorageInterface $tokenStorage,
     ): JsonResponse {
         // Der Körper ist JSON, das Token reist deshalb als Kopfzeile.
         if (!$this->isCsrfTokenValid(self::CSRF_TOKEN_ID, (string) $request->headers->get('X-CSRF-Token', ''))) {
             return $this->answer(Response::HTTP_FORBIDDEN);
-        }
-
-        // Die Sitzung liegt in einer Datei und bleibt bis zum Ende der Anfrage gesperrt.
-        // Ohne Freigabe warteten alle anderen Anfragen des Kontos, solange gerechnet wird.
-        if ($request->hasSession()) {
-            $request->getSession()->save();
         }
 
         try {
@@ -75,9 +72,34 @@ class PlannedRouteSegmentController extends AbstractController
             return $response;
         }
 
+        // Die Sitzung liegt in einer Datei und bleibt bis zum Ende der Anfrage gesperrt.
+        // Ohne Freigabe warteten alle anderen Anfragen des Kontos, solange gerechnet wird.
+        $session = $request->hasSession() && $request->getSession()->isStarted() ? $request->getSession() : null;
+        $sessionId = $session?->getId();
+        $session?->save();
+
         try {
             $routed = $router->route($batch->profile, $batch->segments);
         } catch (SegmentRoutingException) {
+            $routed = null;
+        }
+
+        // Am Ende der Anfrage schreibt Symfony die Anmeldung in die Sitzung zurück und
+        // öffnet sie dafür neu. Hat sich das Konto inzwischen abgemeldet, gibt es die alte
+        // Sitzung nicht mehr; PHP vergäbe eine neue Nummer, und die Anmeldung landete darin —
+        // der Browser wäre wieder angemeldet. Deshalb hier selbst öffnen und nachsehen.
+        if (null !== $session) {
+            $session->start();
+
+            if ($session->getId() !== $sessionId) {
+                $tokenStorage->setToken(null);
+                $session->invalidate();
+
+                return $this->answer(Response::HTTP_FORBIDDEN);
+            }
+        }
+
+        if (null === $routed) {
             return $this->answer(Response::HTTP_SERVICE_UNAVAILABLE);
         }
 

@@ -434,6 +434,38 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertSame('{}', $client->getResponse()->getContent());
     }
 
+    public function testASessionThatEndsWhileRoutingDoesNotComeBack(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->grant($client, self::OWNER_EMAIL);
+        $router = $this->fakeRouter();
+        $token = $this->segmentToken($client);
+
+        // Während gerechnet wird, ist die Sitzung freigegeben. Bleibt sie dieselbe, ist
+        // das Konto danach weiter angemeldet.
+        $this->segment($client, self::SEGMENT_BODY, $token);
+        $this->assertResponseIsSuccessful();
+        $client->request('GET', '/aktivitaeten/routen');
+        $this->assertResponseIsSuccessful();
+
+        // Endet die Sitzung in dieser Zeit (Abmelden in einem zweiten Fenster), darf die
+        // Antwort die Anmeldung nicht in eine neue Sitzung zurückschreiben. Der Dienst
+        // spielt hier das zweite Fenster: Er verwirft die Sitzung, während er rechnet.
+        $router->during = static function (): void {
+            static::getContainer()->get('request_stack')->getSession()->invalidate();
+        };
+        $this->segment($client, self::SEGMENT_BODY, $token);
+        $this->assertResponseStatusCodeSame(403);
+        $this->assertPrivate($client);
+        $this->assertSame('{}', $client->getResponse()->getContent());
+
+        $router->during = null;
+        $client->request('GET', '/aktivitaeten/routen');
+        $this->assertResponseRedirects();
+        $this->assertStringContainsString('/login', (string) $client->getResponse()->headers->get('Location'));
+    }
+
     public function testEditorAndViewLoadTheOwnHeatmapNewestYearFirst(): void
     {
         $client = static::createClient();
@@ -510,6 +542,7 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
             /** @var list<string> */
             public array $profiles = [];
             public bool $broken = false;
+            public ?\Closure $during = null;
 
             public function isAvailable(): bool
             {
@@ -523,6 +556,10 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
                 }
 
                 $this->profiles[] = $profile;
+
+                if (null !== $this->during) {
+                    ($this->during)();
+                }
 
                 return array_map(static function (SegmentRequest $segment): ?RoutedSegment {
                     if ($segment->from->latitude === $segment->to->latitude && $segment->from->longitude === $segment->to->longitude) {
