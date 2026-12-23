@@ -54,8 +54,8 @@ when@test:
             enable_client_credentials_grant: true
         resource_server:
             public_key: '%kernel.project_dir%/config/jwt/test/public.pem'
-        persistence:
-            in_memory: null
+        # Bewusst dieselbe Doctrine-Persistenz wie in Produktion: die Seite
+        # „Verbundene Apps“ und ihr Widerruf arbeiten auf den Token-Tabellen.
 
     services:
         # Seit 2.0 werden Client-Secrets gehasht. Im Test genügt die niedrigste

@@ -229,6 +229,30 @@ class SocialNetworkProfileRepository extends ServiceEntityRepository
     }
 
     /**
+     * feeds legt je Netzwerk und Kennung nur ein Profil an; tragen zwei Profile
+     * hier dieselbe Adresse, teilen sie sich die Feeds-ID. Zaehlt die anderen
+     * aktiven Profile mit dieser ID, damit niemand mit dem Loesen seines eigenen
+     * Profils das einer Stadt mit abhaengt.
+     */
+    public function countOtherEnabledWithFeedsProfileId(int $feedsProfileId, SocialNetworkProfile $except): int
+    {
+        $builder = $this->createQueryBuilder('snp')
+            ->select('COUNT(snp.id)')
+            ->where('snp.feedsProfileId = :feedsProfileId')
+            ->andWhere('snp.enabled = :enabled')
+            ->setParameter('feedsProfileId', $feedsProfileId)
+            ->setParameter('enabled', true);
+
+        if (null !== $except->getId()) {
+            $builder
+                ->andWhere('snp.id <> :except')
+                ->setParameter('except', $except->getId());
+        }
+
+        return (int) $builder->getQuery()->getSingleScalarResult();
+    }
+
+    /**
      * @param string $method
      * @param array $arguments
      */

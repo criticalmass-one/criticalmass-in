@@ -235,7 +235,7 @@ class CityYearReviewBuilder
             $ride = $ridesById[$weather->getRide()?->getId()] ?? null;
             $temperature = $weather->getTemperatureEvening();
 
-            if (null === $ride) {
+            if (null === $ride || $weather->isFromNullIsland()) {
                 continue;
             }
 
@@ -296,9 +296,12 @@ class CityYearReviewBuilder
         $firstPhotoIds = $this->entityManager->createQueryBuilder()
             ->select('MIN(p.id) AS photoId, COUNT(p.id) AS photoCount')
             ->from(Photo::class, 'p')
+            ->join('p.ride', 'r')
             ->where('p.ride IN (:rides)')
             ->andWhere('p.enabled = true')
             ->andWhere('p.deleted = false')
+            // Rueckblick ist oeffentlich und zeigt Vorschaubilder (F27).
+            ->andWhere('r.restrictedPhotoAccess = false OR r.restrictedPhotoAccess IS NULL')
             ->groupBy('p.ride')
             ->orderBy('photoCount', 'DESC')
             ->addOrderBy('photoId', 'ASC')

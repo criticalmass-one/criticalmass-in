@@ -352,7 +352,10 @@ class PostRepository extends ServiceEntityRepository
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->isNotNull('p.thread'))
-            ->andWhere($builder->expr()->neq('p', 'thread.firstPost'));
+            ->andWhere($builder->expr()->neq('p', 'thread.firstPost'))
+            // Antworten zurueckgezogener Themen bleiben draussen (F14, Post::isPubliclyVisible()).
+            ->andWhere($builder->expr()->eq('thread.enabled', ':threadEnabled'))
+            ->setParameter('threadEnabled', true);
 
         if ($startDateTime) {
             $builder
@@ -445,7 +448,13 @@ class PostRepository extends ServiceEntityRepository
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('p2.deleted', ':deleted'))
-            ->setParameter('deleted', false);
+            ->setParameter('deleted', false)
+            // Die Timeline ist fuer alle gleich und zeigt das Vorschaubild:
+            // nur oeffentliche Fotos — deaktivierte und solche aus Touren mit
+            // eingeschraenktem Fotozugriff bleiben draussen (F13, F27).
+            ->andWhere($builder->expr()->eq('p2.enabled', ':photoEnabled'))
+            ->setParameter('photoEnabled', true)
+            ->andWhere('pr.id IS NULL OR pr.restrictedPhotoAccess = false OR pr.restrictedPhotoAccess IS NULL');
 
         if ($startDateTime) {
             $builder

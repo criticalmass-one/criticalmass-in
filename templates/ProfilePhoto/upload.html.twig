@@ -42,6 +42,7 @@
         {{ form_start(profilePhotoForm) }}
         <div class="row">
             <div class="col-md-6 col-md-offset-3 text-center">
+                {{ form_errors(profilePhotoForm.imageFile) }}
                 {{ form_widget(profilePhotoForm.imageFile) }}
             </div>
         </div>

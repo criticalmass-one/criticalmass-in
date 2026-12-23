@@ -85,6 +85,6 @@ class DisabledPhotosHiddenTest extends AbstractControllerTestCase
 
         $client->request('GET', static::getContainer()->get(ObjectRouterInterface::class)->generate($photo));
 
-        self::assertResponseStatusCodeSame(403);
+        self::assertResponseStatusCodeSame(404);
     }
 }

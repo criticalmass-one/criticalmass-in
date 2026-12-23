@@ -18,6 +18,11 @@ use App\Repository\ParticipationRepository;
  */
 final class WriteToolsTest extends AbstractMcpTestCase
 {
+    protected function userRoles(): array
+    {
+        return ['ROLE_ADMIN'];
+    }
+
     private function uniqueSlug(): string
     {
         return 'mcp-new-' . substr(md5(uniqid('', true)), 0, 10);
@@ -138,6 +143,29 @@ final class WriteToolsTest extends AbstractMcpTestCase
         $this->em()->clear();
         $updated = $this->em()->getRepository(Ride::class)->find($rideId);
         self::assertSame('Neu', $updated?->getTitle());
+    }
+
+    /**
+     * F12: Ein Wert ueber dem smallint endete als Datenbankfehler; das Werkzeug
+     * muss ihn als Fehler melden, ohne zu schreiben.
+     */
+    public function testUpdateRideRejectsEstimatedParticipantsBeyondSmallint(): void
+    {
+        $city = $this->createCity();
+        $ride = $this->createRide($city, '2026-09-01 19:00:00', 'Alt');
+        $token = $this->obtainAccessToken('ride:write');
+
+        $result = $this->callTool($token, 'update_ride', [
+            'citySlug' => $city->getMainSlugString(),
+            'rideIdentifier' => '2026-09-01',
+            'ride' => ['estimated_participants' => 40000],
+        ]);
+
+        self::assertTrue($result['isError'], $result['text']);
+
+        $rideId = $ride->getId();
+        $this->em()->clear();
+        self::assertNull($this->em()->getRepository(Ride::class)->find($rideId)?->getEstimatedParticipants());
     }
 
     public function testSetRideEnabledDisablesRide(): void
@@ -672,6 +700,58 @@ final class WriteToolsTest extends AbstractMcpTestCase
         $this->em()->clear();
         $reloaded = $this->em()->getRepository(\App\Entity\Photo::class)->find($photoId);
         self::assertTrue($reloaded?->isDeleted());
+        // Eigenes Foto des Administrators: seine Entscheidung als Hochladender,
+        // keine Moderation (F25).
+        self::assertFalse($reloaded->isHiddenByModeration());
+    }
+
+    public function testDeleteForeignPhotoIsAModerationDecision(): void
+    {
+        $city = $this->createCity();
+        $ride = $this->createRide($city, '2026-09-01 19:00:00');
+        $photo = $this->createPhoto($ride, $city);
+
+        $uploader = new \App\Entity\User();
+        $uploader->setUsername('mcp-uploader');
+        $uploader->setEmail(uniqid('mcp-uploader-', true) . '@example.org');
+        $uploader->setEnabled(true);
+        $this->em()->persist($uploader);
+        $photo->setUser($uploader);
+        $this->em()->flush();
+
+        $photoId = $photo->getId();
+        $token = $this->obtainAccessToken('photo:write');
+
+        $result = $this->callTool($token, 'delete_photo', ['photoId' => $photoId]);
+
+        self::assertFalse($result['isError'], $result['text']);
+
+        $this->em()->clear();
+        $reloaded = $this->em()->getRepository(\App\Entity\Photo::class)->find($photoId);
+        self::assertTrue($reloaded?->isDeleted());
+        self::assertTrue($reloaded->isHiddenByModeration());
+    }
+
+    public function testUpdatePhotoDisablingOwnPhotoIsNoModerationDecision(): void
+    {
+        $city = $this->createCity();
+        $ride = $this->createRide($city, '2026-09-01 19:00:00');
+        $photo = $this->createPhoto($ride, $city);
+        $photoId = $photo->getId();
+        $token = $this->obtainAccessToken('photo:write');
+
+        $result = $this->callTool($token, 'update_photo', [
+            'photoId' => $photoId,
+            'photo' => ['enabled' => false],
+        ]);
+
+        self::assertFalse($result['isError'], $result['text']);
+
+        $this->em()->clear();
+        $reloaded = $this->em()->getRepository(\App\Entity\Photo::class)->find($photoId);
+        self::assertInstanceOf(\App\Entity\Photo::class, $reloaded);
+        self::assertFalse($reloaded->isEnabled());
+        self::assertFalse($reloaded->isHiddenByModeration());
     }
 
     public function testListRideWeatherReturnsIds(): void

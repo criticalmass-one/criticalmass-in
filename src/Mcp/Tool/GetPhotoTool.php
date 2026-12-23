@@ -52,7 +52,8 @@ final class GetPhotoTool implements McpToolInterface
             'deleted' => false,
         ]);
 
-        if (!$photo instanceof Photo) {
+        // Wie GET /api/photo/{id}: nur oeffentliche Fotos (F27).
+        if (!$photo instanceof Photo || !$photo->isPubliclyVisible()) {
             throw new McpToolException('Foto nicht gefunden.');
         }
 

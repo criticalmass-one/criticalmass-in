@@ -46,7 +46,7 @@ final class GetTrackTool implements McpToolInterface
 
     public function call(array $arguments): string
     {
-        $track = $this->trackRepository->find((int) ($arguments['trackId'] ?? 0));
+        $track = $this->trackRepository->findPublicById((int) ($arguments['trackId'] ?? 0));
 
         if (!$track instanceof Track) {
             throw new McpToolException('Track nicht gefunden.');

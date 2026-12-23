@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\Util\SafeUrl;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Serializer\Attribute\Ignore;
@@ -12,10 +13,13 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Entity(repositoryClass: 'App\Repository\SocialNetworkProfileRepository')]
 class SocialNetworkProfile
 {
+    /** Abrufstatus und Feeds-ID: nur fuer Dienst-Token und Tokens mit socialnetwork:read. */
+    public const string INTERNAL_GROUP = 'socialnetwork-profile-internal';
+
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
     #[ORM\GeneratedValue(strategy: 'AUTO')]
-    #[Groups(['ride-list', 'ride-details'])]
+    #[Groups(['ride-list', 'ride-details', 'socialnetwork-profile'])]
     protected ?int $id = null;
 
     #[ORM\ManyToOne(targetEntity: 'User', inversedBy: 'socialNetworkProfiles')]
@@ -40,12 +44,12 @@ class SocialNetworkProfile
 
     #[Assert\NotBlank]
     #[ORM\Column(type: 'string', length: 255)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', 'socialnetwork-profile'])]
     protected ?string $identifier = null;
 
     #[Assert\NotBlank]
     #[ORM\Column(type: 'string', length: 255)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', 'socialnetwork-profile'])]
     protected ?string $network = null;
 
     #[ORM\Column(type: 'boolean')]
@@ -53,7 +57,7 @@ class SocialNetworkProfile
     protected bool $enabled = true;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
-    #[Groups(['ride-list'])]
+    #[Groups(['ride-list', 'socialnetwork-profile'])]
     private ?\DateTime $createdAt = null;
 
     #[ORM\ManyToOne(targetEntity: 'App\Entity\User', inversedBy: 'socialNetworkProfiles')]
@@ -61,31 +65,37 @@ class SocialNetworkProfile
     private ?User $createdBy = null;
 
     #[ORM\Column(type: 'boolean')]
-    #[Groups(['ride-list', 'api-write'])]
+    #[Groups(['ride-list', 'api-write', 'socialnetwork-profile'])]
     protected bool $autoPublish = true;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
-    #[Groups(['ride-list'])]
+    // Abrufstatus und Feeds-Verknuepfung gehen nur an Aufrufer mit Dienst-Token
+    // oder einem API-Token mit socialnetwork:read hinaus, nie in Tour- und
+    // Stadtlisten und nie an anonyme Leser (F3).
+    #[Groups([self::INTERNAL_GROUP])]
     protected ?\DateTime $lastFetchSuccessDateTime = null;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
-    #[Groups(['ride-list'])]
+    #[Groups([self::INTERNAL_GROUP])]
     protected ?\DateTime $lastFetchFailureDateTime = null;
 
     #[ORM\Column(type: 'text', nullable: true)]
-    #[Groups(['ride-list'])]
+    #[Groups([self::INTERNAL_GROUP])]
     protected ?string $lastFetchFailureError = null;
 
     #[ORM\Column(type: 'boolean')]
-    #[Groups(['ride-list', 'api-write'])]
+    #[Groups(['ride-list', 'api-write', 'socialnetwork-profile'])]
     protected $autoFetch = true;
 
+    // feeds liest additional_data beim Profil-Import ohne Token und setzt das
+    // Feld auf null, wenn es fehlt. Deshalb bleibt es in den (aktiven) Profilen
+    // der socialnetwork-profiles-Endpunkte oeffentlich, aber nicht in Listen.
     #[ORM\Column(type: 'text', nullable: true)]
-    #[Groups(['ride-list'])]
+    #[Groups(['socialnetwork-profile'])]
     protected $additionalData;
 
     #[ORM\Column(type: 'integer', nullable: true)]
-    #[Groups(['ride-list'])]
+    #[Groups([self::INTERNAL_GROUP])]
     protected ?int $feedsProfileId = null;
 
     public function getId(): ?int
@@ -118,7 +128,7 @@ class SocialNetworkProfile
     }
 
     #[SerializedName('city_id')]
-    #[Groups(['ride-list', 'ride-details'])]
+    #[Groups(['ride-list', 'ride-details', 'socialnetwork-profile'])]
     public function getCityId(): ?int
     {
         return $this->city?->getId();
@@ -188,29 +198,10 @@ class SocialNetworkProfile
      * http und https, und nur mit einem Rechnernamen dahinter. Alles andere
      * ergibt null, und die Vorlagen zeigen dann Text statt eines Verweises.
      */
+    #[Groups(['socialnetwork-profile'])]
     public function getSafeUrl(): ?string
     {
-        if (null === $this->identifier) {
-            return null;
-        }
-
-        $adresse = trim($this->identifier);
-
-        if ('' === $adresse) {
-            return null;
-        }
-
-        $teile = parse_url($adresse);
-
-        if (false === $teile || !isset($teile['scheme'], $teile['host'])) {
-            return null;
-        }
-
-        if (!in_array(strtolower($teile['scheme']), ['http', 'https'], true)) {
-            return null;
-        }
-
-        return '' === $teile['host'] ? null : $adresse;
+        return SafeUrl::sanitize($this->identifier);
     }
 
     public function getNetwork(): ?string

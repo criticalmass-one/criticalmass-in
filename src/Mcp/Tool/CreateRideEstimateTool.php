@@ -38,7 +38,7 @@ final class CreateRideEstimateTool implements McpToolInterface
             'properties' => [
                 'citySlug' => ['type' => 'string', 'description' => 'Slug der Stadt.'],
                 'rideIdentifier' => ['type' => 'string', 'description' => 'Ride-Datum (YYYY-MM-DD) oder -Slug.'],
-                'estimation' => ['type' => 'integer', 'description' => 'Geschätzte Teilnehmerzahl.', 'minimum' => 0],
+                'estimation' => ['type' => 'integer', 'description' => 'Geschätzte Teilnehmerzahl.', 'minimum' => 0, 'maximum' => RideEstimate::MAX_ESTIMATED_PARTICIPANTS],
                 'latitude' => ['type' => 'number', 'description' => 'Optionaler Breitengrad der Schätzung.'],
                 'longitude' => ['type' => 'number', 'description' => 'Optionaler Längengrad der Schätzung.'],
                 'dateTime' => ['type' => 'string', 'description' => 'Zeitpunkt der Schätzung (ISO 8601, Standard jetzt).'],
@@ -56,8 +56,8 @@ final class CreateRideEstimateTool implements McpToolInterface
     {
         $ride = $this->resolver->ride((string) ($arguments['citySlug'] ?? ''), (string) ($arguments['rideIdentifier'] ?? ''));
 
-        if (!isset($arguments['estimation']) || (int) $arguments['estimation'] < 0) {
-            throw new McpToolException('estimation muss eine nichtnegative Zahl sein.');
+        if (!isset($arguments['estimation']) || (int) $arguments['estimation'] < 0 || (int) $arguments['estimation'] > RideEstimate::MAX_ESTIMATED_PARTICIPANTS) {
+            throw new McpToolException(sprintf('estimation muss eine Zahl zwischen 0 und %d sein.', RideEstimate::MAX_ESTIMATED_PARTICIPANTS));
         }
 
         try {

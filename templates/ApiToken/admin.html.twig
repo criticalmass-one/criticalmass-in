@@ -1,0 +1,56 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% block title %}API-Tokens freigeben{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.active('API-Tokens') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container" id="api-token-admin">
+        {{ include('Flash/_flash.html.twig') }}
+
+        {% for apiToken in apiTokens %}
+            <div class="card border-0 shadow-sm mb-3" id="api-token-{{ apiToken.id }}">
+                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <strong>{{ apiToken.name }}</strong>
+                        <span class="text-muted">von {{ apiToken.user.username }}</span>
+                        {{ include('ApiToken/_status.html.twig') }}
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a class="btn btn-outline-secondary btn-sm" href="{{ path('caldera_criticalmass_moderation_api_token_log', { id: apiToken.id }) }}">Zugriffe</a>
+                        {% if revokeForms[apiToken.id] is defined %}
+                            {{ include('ApiToken/_revoke.html.twig', { form: revokeForms[apiToken.id] }) }}
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="card-body">
+                    <p>{{ apiToken.purpose|nl2br }}</p>
+                    <p class="small text-muted">
+                        <code>{{ apiToken.tokenHint }}…</code> · angelegt {{ apiToken.createdAt|date('d.m.Y H:i') }}
+                        · {{ apiToken.lastUsedAt ? 'zuletzt benutzt ' ~ apiToken.lastUsedAt|date('d.m.Y H:i') : 'noch nicht benutzt' }}
+                        {% if apiToken.decidedAt %}
+                            · entschieden {{ apiToken.decidedAt|date('d.m.Y H:i') }}{% if apiToken.decidedBy %} von {{ apiToken.decidedBy.username }}{% endif %}
+                        {% endif %}
+                    </p>
+                    {% if decisionForms[apiToken.id] is defined %}
+                        {% set form = decisionForms[apiToken.id] %}
+                        {{ form_start(form) }}
+                            {{ form_errors(form) }}
+                            {{ form_widget(form.grantedScopes) }}
+                            <div class="mt-2">{{ form_widget(form.save) }}</div>
+                        {{ form_end(form) }}
+                    {% endif %}
+                </div>
+            </div>
+        {% else %}
+            <p class="text-muted text-center py-4">Keine API-Tokens</p>
+        {% endfor %}
+
+        <div class="d-flex justify-content-center">
+            {{ knp_pagination_render(apiTokens) }}
+        </div>
+    </div>
+{% endblock %}

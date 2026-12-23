@@ -2,14 +2,15 @@
 
 namespace App\Criticalmass\MassTrackImport\UploadedTrackCandidate;
 
+use App\Criticalmass\Geo\PointReduction\PointCap;
+use App\Criticalmass\Geo\PointReduction\RadialDistance;
+use App\Enum\PolylineResolution;
 use App\Criticalmass\MassTrackImport\Matching\GpxTrackReader;
 use App\Criticalmass\MassTrackImport\Matching\TrackPoint;
 use App\Criticalmass\Geo\Coord\Coord;
-use App\Criticalmass\Geo\FitService\FitToGpxConverterInterface;
 use App\Criticalmass\Geo\GeoUtil\GeoUtil;
-use App\Criticalmass\Geo\GpxService\GpxServiceInterface;
 use App\Criticalmass\Geo\GpxService\TrackPointSensors;
-use App\Criticalmass\Geo\TcxService\TcxToGpxConverter;
+use App\Criticalmass\Geo\TrackFile\TrackFileNormalizer;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 
@@ -25,13 +26,16 @@ class UploadedTrackCandidateFactory
     /** 01.01.2000 UTC; alles davor ist keine echte Aufzeichnung. */
     private const int EARLIEST_RECORDING = 946684800;
 
+    public const int PREVIEW_MAX_POINTS = 5_000;
+
+    /** Uhren von Geraeten gehen auch mal falsch, Zeitzonenfehler kommen dazu. */
+    private const int FUTURE_TOLERANCE_SECONDS = 2 * 24 * 60 * 60;
+
     private const MINIMUM_POINTS = 2;
 
     public function __construct(
-        private readonly GpxServiceInterface $gpxService,
-        private readonly FitToGpxConverterInterface $fitToGpxConverter,
+        private readonly TrackFileNormalizer $trackFileNormalizer,
         private readonly GpxTrackReader $reader,
-        private readonly TcxToGpxConverter $tcxToGpxConverter,
     ) {
     }
 
@@ -46,22 +50,11 @@ class UploadedTrackCandidateFactory
             throw new \RuntimeException(sprintf('Das Dateiformat von „%s“ wird nicht unterstützt — bitte lade GPX-, FIT- oder TCX-Dateien hoch, auch gepackt als .gz.', $originalName));
         }
 
-        $readPath = TrackFileFormat::isCompressed($originalName) ? TrackFileFormat::decompress($filePath) : $filePath;
-
         try {
-            $gpxFile = match ($format) {
-                'fit' => $this->fitToGpxConverter->convertFileToGpxFile($readPath),
-                'tcx' => $this->tcxToGpxConverter->convertFileToGpxFile($readPath),
-                default => $this->gpxService->loadFromFile($readPath),
-            };
+            // Größe, entpackte Größe und Punktzahl prüft der Normalizer, bevor er parst.
+            $gpxFile = $this->trackFileNormalizer->loadGpxFile($filePath, $originalName);
         } catch (\Throwable $exception) {
-            // phpGPX and the FIT parser throw arbitrary exceptions on corrupt files;
-            // normalise them so callers only ever deal with the documented RuntimeException.
             throw new \RuntimeException(sprintf('Die Datei konnte nicht gelesen werden: %s', $exception->getMessage()), 0, $exception);
-        } finally {
-            if ($readPath !== $filePath) {
-                @unlink($readPath);
-            }
         }
 
         TrackPointSensors::normalize($gpxFile);
@@ -83,6 +76,13 @@ class UploadedTrackCandidateFactory
         // Gezeichnete oder ohne Zeit exportierte Strecken tragen Zeiten ab dem 01.01.1970.
         if ($firstPoint->timestamp < self::EARLIEST_RECORDING) {
             throw new \RuntimeException('Die Datei enthält keine echte Aufzeichnungszeit und lässt sich keiner Tour zuordnen — lade sie direkt bei der Tour hoch.');
+        }
+
+        // Eine Aufzeichnung endet nicht in der Zukunft. Ein Ende Jahre voraus
+        // spannte sonst ein Zeitfenster auf, ueber das die Pruefseite bei jedem
+        // Aufruf Touren suchte (Einwand zu #1674, Fund G3).
+        if ($lastPoint->timestamp > time() + self::FUTURE_TOLERANCE_SECONDS) {
+            throw new \RuntimeException('Die Datei enthält Zeitstempel in der Zukunft und lässt sich keiner Tour zuordnen.');
         }
 
         $hash = sha1_file($filePath);
@@ -137,6 +137,11 @@ class UploadedTrackCandidateFactory
             $coordinates[] = [$point->latitude, $point->longitude];
         }
 
-        return \Polyline::Encode($coordinates);
+        // Nur fuer die Vorschaukarte auf der Pruefseite: ausgeduennt (10 m) und auf
+        // PREVIEW_MAX_POINTS begrenzt, statt bis zu 200.000 Punkte in die Seite zu
+        // schreiben (Fund G11).
+        $reduced = RadialDistance::reduce($coordinates, PolylineResolution::MEDIUM->tolerance());
+
+        return \Polyline::Encode(PointCap::cap($reduced, self::PREVIEW_MAX_POINTS));
     }
 }

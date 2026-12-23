@@ -12,6 +12,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -25,10 +27,13 @@ class TrackRangeController extends AbstractController
         GpxServiceInterface $gpxService,
         EventDispatcherInterface $eventDispatcher,
         EntityManagerInterface $entityManager,
+        #[Target] RateLimiterFactoryInterface $trackEditLimiter,
     ): Response {
         $form = $this->createForm(TrackRangeType::class, $track);
 
         if (Request::METHOD_POST === $request->getMethod()) {
+            $this->throttle($trackEditLimiter);
+
             return $this->rangePostAction($request, $track, $form, $eventDispatcher, $entityManager);
         }
 

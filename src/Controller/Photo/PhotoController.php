@@ -29,8 +29,10 @@ class PhotoController extends AbstractController
         // Gelöschte und deaktivierte Fotos sehen nur Administratoren, mit Hinweis.
         $hidden = !$photo->isEnabled() || $photo->isDeleted();
 
+        // 404 wie bei einer unbekannten ID: Eine 403 verriete, welche IDs zu
+        // ausgeblendeten Fotos gehoeren (F13).
         if ($hidden && !$this->isGranted('ROLE_ADMIN')) {
-            throw $this->createAccessDeniedException();
+            throw $this->createNotFoundException();
         }
 
         $city = $photo->getCity();

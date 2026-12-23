@@ -31,8 +31,10 @@ final class McpResourceServerTest extends WebTestCase
         // In-Memory-Token muss über beide Requests hinweg erhalten bleiben.
         $client->disableReboot();
 
-        $this->registerClientCredentialsClient();
-        $accessToken = $this->fetchAccessToken($client);
+        // Eindeutig je Lauf: die Clients liegen in der Testdatenbank.
+        $clientId = 'mcp-resource-' . bin2hex(random_bytes(6));
+        $this->registerClientCredentialsClient($clientId);
+        $accessToken = $this->fetchAccessToken($client, $clientId);
 
         $client->request('GET', '/mcp/health', [], [], [
             'HTTP_AUTHORIZATION' => 'Bearer ' . $accessToken,
@@ -43,23 +45,23 @@ final class McpResourceServerTest extends WebTestCase
         self::assertSame(403, $client->getResponse()->getStatusCode());
     }
 
-    private function registerClientCredentialsClient(): void
+    private function registerClientCredentialsClient(string $clientId): void
     {
         /** @var ClientManagerInterface $clientManager */
         $clientManager = static::getContainer()->get(ClientManagerInterface::class);
 
-        $oauthClient = new Client('MCP Resource PoC', 'mcp-resource-poc', self::hashedSecret('poc-secret'));
+        $oauthClient = new Client('MCP Resource PoC', $clientId, self::hashedSecret('poc-secret'));
         $oauthClient->setActive(true);
         $oauthClient->setGrants(new Grant('client_credentials'));
         $oauthClient->setScopes(new Scope('ride:read'));
         $clientManager->save($oauthClient);
     }
 
-    private function fetchAccessToken(KernelBrowser $client): string
+    private function fetchAccessToken(KernelBrowser $client, string $clientId): string
     {
         $client->request('POST', '/token', [
             'grant_type' => 'client_credentials',
-            'client_id' => 'mcp-resource-poc',
+            'client_id' => $clientId,
             'client_secret' => 'poc-secret',
             'scope' => 'ride:read',
         ]);

@@ -6,6 +6,7 @@ use App\Factory\City\CityFactoryInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -23,6 +24,9 @@ abstract class AbstractNominatimCityBridge implements NominatimCityBridgeInterfa
         #[Autowire(service: 'limiter.nominatim')]
         protected readonly RateLimiterFactoryInterface $nominatimLimiter,
         protected readonly LoggerInterface $logger,
+        #[Autowire(service: 'limiter.nominatim_client')]
+        protected readonly ?RateLimiterFactoryInterface $nominatimClientLimiter = null,
+        protected readonly ?RequestStack $requestStack = null,
     ) {
     }
 }

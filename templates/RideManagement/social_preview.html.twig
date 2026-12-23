@@ -50,6 +50,7 @@
                         <label class="control-label" for="">
                             Datei:
                         </label>
+                        {{ form_errors(form.imageFile) }}
                         {{ form_widget(form.imageFile) }}
                         <p class="help-block">
                             Hier kannst du eine Grafik hochladen, die bei Verlinkungen der Tour im Netz angezeigt wird. Die Grafik sollte mindestens 1.200 mal 630 Pixel messen.

@@ -19,8 +19,18 @@ class PhotoStorage extends AbstractPhotoStorage
 
     public function save(ManipulateablePhotoInterface $photo, ImageInterface $image): string
     {
+        $formerPath = null;
+
         if (!$photo->getBackupName()) {
             $newFilename = sprintf('%s.jpg', bin2hex(random_bytes(16)));
+
+            // Die Liip-Fassungen unter dem bisherigen Namen zeigen das
+            // unbearbeitete Original und liegen oeffentlich unter
+            // media/cache/<filter>/<name>, wo nginx sie ohne Rueckfrage
+            // ausliefert. Sie muessen weg, bevor der Name zur Sicherung wird —
+            // sonst bliebe ein zensiertes Gesicht dort weiter sichtbar.
+            $formerPath = (string) $this->uploaderHelper->asset($photo, 'imageFile');
+            $this->photoCache->clearImageCache($photo);
 
             $photo->setBackupName($photo->getImageName());
 
@@ -34,6 +44,16 @@ class PhotoStorage extends AbstractPhotoStorage
         $this->filesystem->write($filename, $image->get('jpeg'));
 
         $this->photoCache->recachePhoto($photo);
+
+        if (null !== $formerPath) {
+            // Ein Resolve-Aufruf, der die Zugriffspruefung noch vor dem Flush
+            // bestanden hat, kann seine Fassung des Originals erst nach dem
+            // ersten Loeschen ablegen. Seit dem Flush lehnt die Pruefung den
+            // alten Namen ab, es kann also keine neue Fassung mehr entstehen —
+            // ein zweites Loeschen nach Schreiben und Aufwaermen raeumt den
+            // Nachzuegler weg.
+            $this->photoCache->clearCachedPath($formerPath);
+        }
 
         return $filename;
     }

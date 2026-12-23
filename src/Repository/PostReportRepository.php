@@ -5,6 +5,7 @@ namespace App\Repository;
 use App\Entity\Post;
 use App\Entity\PostReport;
 use App\Entity\User;
+use App\Enum\PostReportReasonEnum;
 use App\Enum\PostReportStatusEnum;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -63,6 +64,30 @@ class PostReportRepository extends ServiceEntityRepository
             'reporter' => $reporter,
             'status' => PostReportStatusEnum::OPEN,
         ]);
+    }
+
+    public function hasOpenReportWithReason(Post $post, PostReportReasonEnum $reason): bool
+    {
+        return null !== $this->findOneBy(['post' => $post, 'reason' => $reason, 'status' => PostReportStatusEnum::OPEN]);
+    }
+
+    /**
+     * Offene Meldung eines Gastes zu diesem Beitrag, die Adresse ohne Ruecksicht
+     * auf Gross- und Kleinschreibung verglichen.
+     */
+    public function hasOpenGuestReportByEmail(Post $post, string $email): bool
+    {
+        return 0 < (int) $this->createQueryBuilder('r')
+            ->select('COUNT(r.id)')
+            ->where('r.post = :post')
+            ->andWhere('r.reporter IS NULL')
+            ->andWhere('LOWER(r.reporterEmail) = :email')
+            ->andWhere('r.status = :status')
+            ->setParameter('post', $post)
+            ->setParameter('email', mb_strtolower(trim($email)))
+            ->setParameter('status', PostReportStatusEnum::OPEN)
+            ->getQuery()
+            ->getSingleScalarResult();
     }
 
     public function countOpen(): int

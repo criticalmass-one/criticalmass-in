@@ -2,6 +2,8 @@
 
 namespace App\Criticalmass\Upload\Handler;
 
+use App\Criticalmass\Image\Guard\ImageBombGuard;
+use App\Criticalmass\Image\Guard\UnsafeImageException;
 use App\Criticalmass\PhotoImport\PhotoCandidate\PhotoCandidateFactory;
 use App\Criticalmass\Upload\UploadResult;
 use App\Entity\User;
@@ -23,6 +25,7 @@ class PhotoUploadHandler
         private readonly FilesystemOperator $photoCandidateFilesystem,
         private readonly PhotoImportCandidateRepository $candidateRepository,
         private readonly ManagerRegistry $registry,
+        private readonly ImageBombGuard $imageGuard = new ImageBombGuard(),
     ) {
     }
 
@@ -34,9 +37,12 @@ class PhotoUploadHandler
         $parsed = $this->candidateFactory->createFromUpload($filePath, $originalName, $user);
 
         // The factory normalises by extension; make sure what we stage is actually a
-        // decodable image (getimagesizefromstring is core, so this also holds in CI).
-        if (false === @getimagesizefromstring($parsed->getImageBytes())) {
-            throw new \RuntimeException('Die Datei ist kein gültiges Bild und konnte nicht verarbeitet werden.');
+        // raster image within the size and frame limits (finding G2/G10): the review
+        // preview and later the Liip renditions decode it.
+        try {
+            $this->imageGuard->inspect($parsed->getImageBytes());
+        } catch (UnsafeImageException $exception) {
+            throw new \RuntimeException($exception->getMessage(), 0, $exception);
         }
 
         $candidate = $parsed->getCandidate();

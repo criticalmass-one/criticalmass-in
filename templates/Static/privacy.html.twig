@@ -320,6 +320,26 @@
                     </p>
 
                     <h3>
+                        Spam-Schutz (Captcha)
+                    </h3>
+
+                    <p>
+                        Die Anmeldung per E-Mail-Link und das Melden von Beiträgen ohne Nutzerkonto sind durch ein <strong>selbst betriebenes Captcha</strong> gegen automatisierten Missbrauch geschützt. Ihr Browser ruft dazu beim Laden des Formulars eine kleine Rechenaufgabe von unserem Captcha-Server (<code>captcha.maltehuebner.dev</code>) ab und löst sie im Hintergrund; beim Absenden prüfen wir die Lösung dort.
+                    </p>
+
+                    <p>
+                        Um Missbrauch zu erkennen und zu prüfen, wie gut der Schutz funktioniert, speichert der Captcha-Server zu jedem Captcha: Ihre <strong>IP-Adresse</strong>, den vollständigen <strong>User-Agent</strong> Ihres Browsers (Browser, Version, Betriebssystem), Ihre bevorzugte Sprache, die Seite, auf der das Formular eingebunden ist, die Zeitpunkte von Abruf und Prüfung, das Ergebnis der Prüfung sowie technische Messwerte wie Lade- und Rechendauer und die Zahl der Prozessorkerne Ihres Geräts. Beim Absenden übermitteln wir Ihre IP-Adresse und Ihren User-Agent zusätzlich an den Captcha-Server, damit er die Prüfung dem Captcha zuordnen kann. Der Inhalt des Formulars, etwa Ihre E-Mail-Adresse, wird nicht an den Captcha-Server übermittelt.
+                    </p>
+
+                    <p>
+                        Zusätzlich schätzt der Captcha-Server automatisiert ein, wie wahrscheinlich eine Anfrage von einem Programm statt von einem Menschen stammt (<strong>Risikobewertung</strong>). Dazu wertet er aus: die von Ihrem Browser gesendeten Kopfzeilen (u. a. Browserkennung, Sprache, Herkunft der Anfrage), ob Ihre IP-Adresse zu einem Rechenzentrum oder zum Tor-Netz gehört (anhand öffentlicher Listen), wie oft von Ihrer IP-Adresse Captchas abgerufen wurden oder Prüfungen fehlschlugen, und ob sich IP-Adresse oder Browserkennung zwischen Abruf und Absenden geändert haben. Außerdem liest das Captcha in Ihrem Browser folgende Merkmale aus und sendet sie mit: Bildschirm- und Fenstergröße, Pixeldichte, Zeitzone, Zahl der eingestellten Sprachen, Plattform, Grafikkarte (WebGL-Renderer), Zahl der Prozessorkerne und ungefähre Größe des Arbeitsspeichers, Zahl der Browser-Plugins, Touch-Fähigkeit, eingestellte Hauptsprache, ob Cookies erlaubt sind und ob der Browser automatisiert gesteuert wird oder Browserfunktionen verändert wurden. Es zählt außerdem, <em>wie oft</em> Sie bis zum Absenden die Maus bewegt, geklickt, getippt, Text eingefügt, gescrollt oder den Bildschirm berührt haben, und fasst den Ablauf statistisch zusammen: zurückgelegte Mausstrecke, wie gerade die Mausbewegungen verlaufen und wie stark ihre Geschwindigkeit schwankt, durchschnittlicher Abstand zwischen zwei Tastendrücken und dessen Schwankung, wie lange die Seite im Hintergrund war und ob das Fenster beim Absenden aktiv war. Welche Tasten Sie drücken, was Sie eintippen und wohin Sie klicken, wird nicht erfasst. Aus den Browsermerkmalen und aus der Zusammenfassung der Interaktionen bildet der Captcha-Server jeweils einen kurzen Prüfwert (Hash). Damit erkennt er, ob dieselben Merkmale auffällig oft von verschiedenen IP-Adressen kommen, ob hinter einer IP-Adresse auffällig viele verschiedene Geräte stecken oder ob ein Bewegungsablauf exakt wiederholt wird. Das Ergebnis ist eine Punktzahl mit einer Einstufung (Mensch, verdächtig, Bot), die zusammen mit den ausgewerteten Merkmalen gespeichert wird. Sie führt derzeit nicht dazu, dass ein Formular abgelehnt wird. Das Auslesen dieser Merkmale aus Ihrem Endgerät ist für den Schutz des von Ihnen genutzten Formulars unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG).
+                    </p>
+
+                    <p>
+                        Der Captcha-Server wird von uns selbst auf einem eigenen Server in Deutschland betrieben. Es werden keine Cookies gesetzt, die Daten werden nicht für Werbung genutzt und nicht an Dritte übermittelt. Rechtsgrundlage ist unser berechtigtes Interesse an der Abwehr von Missbrauch (Art. 6 Abs. 1 lit. f DSGVO). Die Daten werden gelöscht, sobald sie für diesen Zweck nicht mehr erforderlich sind; eine feste Löschfrist ist derzeit nicht festgelegt.
+                    </p>
+
+                    <h3>
                         Reichweitenmessung (Matomo)
                     </h3>
 

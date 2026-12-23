@@ -2,6 +2,8 @@
 
 namespace App\Criticalmass\Moderation;
 
+use App\Criticalmass\Mail\MailText;
+use App\Criticalmass\Router\PostUrlGenerator;
 use App\Entity\Post;
 use App\Entity\PostReport;
 use App\Enum\PostReportStatusEnum;
@@ -22,6 +24,15 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * - Wessen Beitrag entfernt wird, bekommt eine Begruendung (Art. 17 DSA).
  *
  * Eine unzustellbare Mail bricht nichts ab; sie wird protokolliert.
+ *
+ * Die Adresse eines Gastes ist unbestaetigt. Mails an die meldende Person
+ * enthalten deshalb nichts, was jemand anders geschrieben hat -- kein Zitat des
+ * Beitrags (Sicherheitspruefung F19). Sonst liesse sich ueber eine Meldung ein
+ * selbst verfasster Text unter unserem Namen an eine beliebige Adresse schicken.
+ * Den Beitrag benennen sie ueber seine Nummer und den Grund der Meldung
+ * (Art. 16 Abs. 5 DSA). Wer mit Konto meldet, hat eine bestaetigte Adresse und
+ * bekommt zusaetzlich Auszug und Link.
+ * Wie oft eine Adresse ueberhaupt Post bekommt, begrenzt der PostReportController.
  */
 class ModerationMailer
 {
@@ -30,21 +41,31 @@ class ModerationMailer
         private readonly UserRepository $userRepository,
         private readonly UrlGeneratorInterface $urlGenerator,
         private readonly LoggerInterface $logger,
+        private readonly PostUrlGenerator $postUrlGenerator,
         #[Autowire('%notification.mail.sender_address%')] private readonly string $senderAddress
     ) {
     }
 
-    public function reportReceived(PostReport $report): void
+    public const int QUOTE_LENGTH = 300;
+    public const int EXPLANATION_LENGTH = 500;
+
+    /**
+     * Sagt den Admins Bescheid. Je Beitrag und Grund nur bei der ersten offenen
+     * Meldung: Weitere Meldungen zum selben Beitrag stehen gesammelt in der
+     * Moderation. Den Namen des Verfassers nennt die Mail bewusst nicht -- er
+     * ist frei gewaehlt und steht in der Moderation.
+     */
+    public function notifyAdmins(PostReport $report): void
     {
         $reason = (string) $report->getReason()?->label();
 
         $paragraphs = [sprintf('Grund: %s', $reason)];
 
         if ($report->getExplanation()) {
-            $paragraphs[] = sprintf('Erklärung: %s', $report->getExplanation());
+            $paragraphs[] = sprintf('Erklärung: %s', MailText::excerpt($report->getExplanation(), self::EXPLANATION_LENGTH));
         }
 
-        $paragraphs[] = sprintf('Der gemeldete Beitrag von %s:', $this->authorName($report->getPost()));
+        $paragraphs[] = sprintf('Der gemeldete Beitrag (Nr. %d):', (int) $report->getPost()->getId());
 
         $toAdmins = $this->notification(
             sprintf('Neue Meldung: %s', $reason),
@@ -58,37 +79,52 @@ class ModerationMailer
         foreach ($this->userRepository->findAdmins() as $admin) {
             $this->send($toAdmins, $admin->getEmail());
         }
+    }
+
+    /**
+     * Eingangsbestaetigung an die meldende Person (Art. 16 Abs. 4 DSA).
+     */
+    public function confirmReceipt(PostReport $report): void
+    {
+        $byAccount = null !== $report->getReporter();
 
         $this->send($this->notification(
             'Deine Meldung ist bei uns eingegangen',
             'Danke für deine Meldung',
             [
-                sprintf('Wir haben deine Meldung zu einem Beitrag auf criticalmass.in erhalten (Grund: %s).', $reason),
+                sprintf('Wir haben deine Meldung zum Beitrag Nr. %d auf criticalmass.in erhalten (Grund: %s).', (int) $report->getPost()->getId(), (string) $report->getReason()?->label()),
                 'Ein Mensch aus unserem Team schaut sie sich an. Sobald wir entschieden haben, bekommst du eine weitere Mail.',
+                'Falls du nichts gemeldet hast, hat jemand deine Adresse angegeben. Du kannst diese Mail dann ignorieren.',
             ],
-            $this->excerpt($report->getPost()),
-            null,
-            null
+            $byAccount ? $this->excerpt($report->getPost()) : null,
+            $byAccount ? 'Zum Beitrag' : null,
+            $byAccount ? $this->postUrl($report->getPost()) : null
         ), $report->getContactEmail());
     }
 
     public function reportDecided(PostReport $report): void
     {
         $removed = PostReportStatusEnum::REMOVED === $report->getStatus();
+        $withLink = !$removed && null !== $report->getReporter();
 
         $this->send($this->notification(
             'Wir haben über deine Meldung entschieden',
             $removed ? 'Der Beitrag wurde entfernt' : 'Der Beitrag bleibt stehen',
             [
-                sprintf('Du hattest am %s einen Beitrag auf criticalmass.in gemeldet.', $report->getCreatedAt()->format('d.m.Y')),
+                sprintf(
+                    'Du hattest am %s den Beitrag Nr. %d auf criticalmass.in gemeldet (Grund: %s).',
+                    $report->getCreatedAt()->format('d.m.Y'),
+                    (int) $report->getPost()->getId(),
+                    (string) $report->getReason()?->label()
+                ),
                 $removed
                     ? 'Wir haben den Beitrag daraufhin entfernt. Danke, dass du uns darauf aufmerksam gemacht hast.'
                     : 'Wir haben uns den Beitrag angesehen und keinen Grund gefunden, ihn zu entfernen. Er bleibt deshalb sichtbar.',
                 'Wenn du die Entscheidung für falsch hältst, erreichst du uns über die Kontaktangaben im Impressum.',
             ],
-            $this->excerpt($report->getPost()),
-            null,
-            null
+            $withLink ? $this->excerpt($report->getPost()) : null,
+            $withLink ? 'Zum Beitrag' : null,
+            $withLink ? $this->postUrl($report->getPost()) : null
         ), $report->getContactEmail());
     }
 
@@ -132,15 +168,13 @@ class ModerationMailer
         }
     }
 
-    private function authorName(Post $post): string
+    private function postUrl(Post $post): string
     {
-        return $post->getUser()?->getUsername() ?? 'jemandem';
+        return $this->postUrlGenerator->generate($post, UrlGeneratorInterface::ABSOLUTE_URL);
     }
 
     private function excerpt(Post $post): string
     {
-        $text = trim(preg_replace('/\s+/', ' ', (string) $post->getText()) ?? '');
-
-        return mb_strlen($text) > 300 ? mb_substr($text, 0, 300) . ' …' : $text;
+        return MailText::excerpt($post->getText(), self::QUOTE_LENGTH);
     }
 }

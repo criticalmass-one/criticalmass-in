@@ -51,12 +51,19 @@
 
                         <div class="alert alert-danger" data-passkey-target="status" hidden></div>
 
-                        <button type="button"
-                                class="btn btn-primary"
-                                data-action="passkey#register"
-                                data-passkey-target="submit">
-                            <i class="far fa-plus me-1"></i>Passkey anlegen
-                        </button>
+                        {% if is_granted('IS_AUTHENTICATED_FULLY') %}
+                            <button type="button"
+                                    class="btn btn-primary"
+                                    data-action="passkey#register"
+                                    data-passkey-target="submit">
+                                <i class="far fa-plus me-1"></i>Passkey anlegen
+                            </button>
+                        {% else %}
+                            {# /passkey/register verlangt eine frische Anmeldung, der Weg fuehrt ueber /login und zurueck. #}
+                            <a class="btn btn-primary" href="{{ path('criticalmass_user_reauthenticate', {target: 'passkeys'}) }}">
+                                <i class="far fa-plus me-1"></i>Passkey anlegen
+                            </a>
+                        {% endif %}
                     </div>
                 </div>
 

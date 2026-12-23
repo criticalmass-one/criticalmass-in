@@ -12,7 +12,7 @@ use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
-// Imagick ist weder lokal noch in der CI installiert -- nur auf dem Server.
+// Imagick fehlt lokal meist (in CI und Produktion ist es da), daher der Platzhalter.
 require_once __DIR__ . '/../Stub/imagick_exception.php';
 
 /**

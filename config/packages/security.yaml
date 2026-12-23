@@ -1,9 +1,9 @@
 security:
     providers:
+        # Laedt nach User::getUserIdentifier(): die Adresse oder, bei Konten ohne
+        # Adresse (Facebook/Strava), `account:<WebAuthn-User-Handle>`.
         users:
-            entity:
-                class: 'App\Entity\User'
-                property: 'email'
+            id: App\Security\UserProvider\AccountUserProvider
 
     firewalls:
         dev:
@@ -18,15 +18,51 @@ security:
             provider:   users
             oauth2:     true
 
+        # Die eigenen Hintergrunddienste (activity, weather-fetcher,
+        # ride-generator) schreiben ohne Sitzung auf /api und weisen sich mit
+        # X-Criticalmass-Token aus. Der RequestMatcher greift nur bei
+        # schreibenden /api-Anfragen MIT dieser Kopfzeile; ein falsches Token
+        # endet in 401. Muss VOR `main` (pattern .*) stehen.
+        api_service:
+            request_matcher: App\Security\ServiceToken\ServiceTokenRequestMatcher
+            stateless: true
+            provider: users
+            custom_authenticators:
+                - App\Security\ServiceToken\ServiceTokenAuthenticator
+
+        # Zugriffe auf /api mit einem API-Token eines Nutzers (Authorization:
+        # Bearer cm_...). Das Token bekommt nur ROLE_API_TOKEN, nicht die Rollen
+        # des Kontos. Was es darf, prueft der ApiAccessSubscriber.
+        api_token:
+            request_matcher: App\Security\ApiToken\ApiTokenRequestMatcher
+            stateless: true
+            provider: users
+            custom_authenticators:
+                - App\Security\ApiToken\ApiTokenAuthenticator
         main:
             login_link:
                 check_route: login_check
                 signature_properties: [ 'email' ]
+                # Der Link aus der Mail öffnet nur eine Bestätigungsseite (GET); erst
+                # deren Formular meldet an (POST, mit CSRF-Token, siehe
+                # LoginLinkCsrfSubscriber). So verbrauchen Linkprüfer der Mailanbieter
+                # den Link nicht, und eine fremde Seite kann niemanden per Link in ein
+                # anderes Konto schieben.
+                check_post_only: true
+                # Zehn Minuten, genau einmal einlösbar. Verbrauchte Links merkt sich
+                # der Pool cache.login_link (framework.yaml).
+                lifetime: 600
+                max_uses: 1
+                used_link_cache: cache.login_link
             remember_me:
                 secret: '%kernel.secret%'
-                # Konten haben kein Passwort (Login per Magic Link oder OAuth), daher
-                # signiert das Cookie wie der login_link über die E-Mail-Adresse.
-                signature_properties: [ 'email' ]
+                # Konten haben kein Passwort (Login per Magic Link oder OAuth). Das
+                # Cookie hängt an der Kennung (E-Mail-Adresse, bei Konten ohne
+                # Adresse die Ersatzkennung) und am Sicherheitsstempel des
+                # Kontos (User::getRememberMeFingerprint()): Mailwechsel, gelöschter
+                # Passkey oder „Auf anderen Geräten abmelden“ machen alte Cookies
+                # ungültig.
+                signature_properties: [ 'rememberMeFingerprint' ]
                 lifetime: 31536000 # ein Jahr
                 secure: auto
                 samesite: lax
@@ -46,11 +82,25 @@ security:
                     routes:
                         options_path: /passkey/login/options
                         result_path: /passkey/login
+            # Brute-Force-Bremse auf dem Authenticator-Pfad, insbesondere auf
+            # /login_check: das Absenden des Login-Formulars ist bereits in
+            # LoginController gedrosselt, das Einloesen des Magic Links war es
+            # nicht. Gezaehlt wird pro IP + Kennung (dazu global je IP das
+            # Fuenffache), ein erfolgreicher Login setzt den Zaehler zurueck.
+            # Gilt auch fuer Passkey und OAuth; die echte IP setzt
+            # TRUSTED_PROXIES voraus.
+            login_throttling:
+                max_attempts: 5
+                interval: '15 minutes'
             provider: users
             pattern: .*
             context: user
+            # Abmelden nur per POST-Formular mit CSRF-Token (Menü), damit keine
+            # fremde Seite per Link abmelden kann. Die Route nimmt nur POST an.
             logout:
+                path: logout
                 invalidate_session: true
+                enable_csrf: true
             oauth:
                 resource_owners:
                     facebook: '/login/check-facebook'
@@ -60,12 +110,18 @@ security:
                 oauth_user_provider:
                     service: App\Security\UserProvider\UserProvider
 
-        api:
-            pattern:    ^/api
-            stateless:  true
-            security: false
+        # Einen Block `api: { pattern: ^/api, security: false }` gab es hier bis
+        # 12/2026. Er stand hinter `main` (pattern .*) und griff nie — /api lief
+        # immer ueber `main`. Der Schutz haengt an den access_control-Regeln.
 
     access_control:
+        # API: Lesen bleibt oeffentlich (Apps, Partnerdienste). Schreiben nur
+        # als eigener Dienst (Firewall api_service) oder mit einem API-Token, dem
+        # das Recht freigegeben ist (Firewall api_token, ApiAccessSubscriber).
+        # Eine Anmeldung im Browser genuegt nicht. Die erste passende Regel gewinnt.
+        - { path: ^/api, methods: [GET, HEAD, OPTIONS], role: PUBLIC_ACCESS }
+        - { path: ^/api, role: ROLE_API_WRITE }
+
         # URL of FOSUserBundle which need to be available to anonymous users
         - { path: ^/login$, role: PUBLIC_ACCESS }
         - { path: ^/register, role: PUBLIC_ACCESS }
@@ -84,7 +140,9 @@ security:
         # Authenticator auf ein fremdes Konto legen. Zweite Absicherung ist der
         # CurrentUserEntityGuesser in webauthn.yaml, der den Kontobezug aus der Sitzung
         # nimmt statt aus dem Request-Body.
-        - { path: ^/passkey/register, role: ROLE_USER }
+        # Verlangt eine frische Anmeldung, ein Remember-me-Cookie allein genügt nicht:
+        # ein angehängter Passkey wäre ein dauerhafter Zugang.
+        - { path: ^/passkey/register, role: IS_AUTHENTICATED_FULLY }
 
         # OAuth2 / MCP
         - { path: '^/\.well-known/oauth', role: PUBLIC_ACCESS }
@@ -99,6 +157,10 @@ security:
         ROLE_ADMIN: [ROLE_USER, ROLE_PHOTO_DOWNLOAD]
         ROLE_PHOTO_DOWNLOAD: [ROLE_USER]
         ROLE_USER: []
+        # Beide Token-Arten duerfen auf /api schreiben. Eine gemeinsame Rolle, weil
+        # `unanimous` bei mehreren Rollen in access_control alle verlangt.
+        ROLE_API_SERVICE: [ROLE_API_WRITE]
+        ROLE_API_TOKEN: [ROLE_API_WRITE]
 
     access_decision_manager:
         strategy: unanimous

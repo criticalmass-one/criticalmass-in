@@ -2,6 +2,8 @@
 
 namespace App\Criticalmass\Image\PhotoUploader;
 
+use App\Criticalmass\Image\Guard\ImageBombGuard;
+use App\Criticalmass\Image\Guard\UnsafeImageException;
 use App\Criticalmass\UploadFaker\UploadFakerInterface;
 use App\Entity\Photo;
 use App\Entity\Ride;
@@ -23,7 +25,8 @@ class PhotoUploader implements PhotoUploaderInterface
     public function __construct(
         private readonly ManagerRegistry $doctrine,
         private readonly EventDispatcherInterface $eventDispatcher,
-        private readonly UploadFakerInterface $uploadFaker
+        private readonly UploadFakerInterface $uploadFaker,
+        private readonly ImageBombGuard $imageGuard = new ImageBombGuard(),
     )
     {
 
@@ -98,6 +101,14 @@ class PhotoUploader implements PhotoUploaderInterface
     {
         if (!$this->isAllowedMimeType($uploadedFile)) {
             throw new \InvalidArgumentException(sprintf('File type "%s" is not allowed. Only JPEG, PNG, GIF, and WebP images are accepted.', $uploadedFile->getMimeType()));
+        }
+
+        // Dieser Weg laeuft ohne Validator: Abmessungen und Einzelbilder hier pruefen,
+        // bevor die Datei gespeichert und spaeter von Liip berechnet wird (Fund G2).
+        try {
+            $this->imageGuard->inspectFile($uploadedFile->getPathname());
+        } catch (UnsafeImageException $exception) {
+            throw new \InvalidArgumentException($exception->getMessage(), 0, $exception);
         }
 
         $photo = new Photo();

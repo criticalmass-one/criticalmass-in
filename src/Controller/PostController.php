@@ -7,6 +7,7 @@ use App\Criticalmass\Forum\ForumNotifier;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Router\PostUrlGenerator;
 use App\Criticalmass\TextParser\TextParserInterface;
+use App\Criticalmass\Image\HiddenPhoto\PhotoViewAccess;
 use App\Entity\Photo;
 use App\EntityInterface\PostableInterface;
 use App\Criticalmass\Util\ClassUtil;
@@ -39,7 +40,8 @@ class PostController extends AbstractController
         private readonly ForumNotifier $forumNotifier,
         private readonly ForumSubscriptionRepository $subscriptionRepository,
         private readonly FeatureManagerInterface $featureManager,
-        #[Target] private readonly RateLimiterFactoryInterface $statusPostLimiter
+        #[Target] private readonly RateLimiterFactoryInterface $statusPostLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $forumPostLimiter,
     ) {
         parent::__construct($managerRegistry);
     }
@@ -81,8 +83,16 @@ class PostController extends AbstractController
 
     #[IsGranted('ROLE_USER')]
     #[Route('/post/write/photo/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_timeline_post_write_photo', priority: 120)]
-    public function writePhotoAction(Request $request, Photo $photo, ObjectRouterInterface $objectRouter): Response
+    public function writePhotoAction(Request $request, Photo $photo, ObjectRouterInterface $objectRouter, PhotoViewAccess $photoViewAccess): Response
     {
+        // Kommentieren nur, was man sehen darf, und nie Ausgeblendetes: Ein
+        // Kommentar holte das Vorschaubild sonst auf Timeline und Startseite
+        // zurueck (F13). 404 wie bei der Fotoseite, damit nichts verraet, dass
+        // es das Foto gibt.
+        if (!$photo->isEnabled() || $photo->isDeleted() || !$photoViewAccess->mayView($photo)) {
+            throw $this->createNotFoundException();
+        }
+
         return $this->writeAction($request, $photo, $objectRouter);
     }
 
@@ -91,13 +101,27 @@ class PostController extends AbstractController
     public function writeThreadAction(
         Request $request,
         ObjectRouterInterface $objectRouter,
-        #[MapEntity(mapping: ['threadSlug' => 'slug'])] ?Thread $thread = null
+        ?Thread $thread = null
     ): Response {
+        // Ein zurueckgezogenes Thema, oder eines in einem abgeschalteten Board oder
+        // einer abgeschalteten Stadt, nimmt keine Antworten an -- sonst gingen dazu
+        // weiter Mails an alle Abonnenten (Sicherheitspruefung F26). 404 wie auf
+        // der Themenseite (BoardController::denyWithdrawnThread()).
+        if (null === $thread || !$thread->isOpenForPosts()) {
+            throw $this->createNotFoundException('Dieses Thema gibt es nicht mehr.');
+        }
+
         return $this->writeAction($request, $thread, $objectRouter);
     }
 
-    #[Route('/post/write', name: 'caldera_criticalmass_timeline_post_write', priority: 120)]
-    public function writeAction(Request $request, PostableInterface $postable, ObjectRouterInterface $objectRouter): Response
+    /**
+     * Gemeinsamer Teil der write*Action()-Methoden, ohne eigene Route. Die fruehere
+     * Route /post/write loeste das Ziel per ?threadSlug= ueber den
+     * ThreadValueResolver auf und ging so an IsGranted und an den Pruefungen der
+     * einzelnen Aktionen vorbei (zurueckgezogene Themen, ausgeblendete Fotos,
+     * Schalter status_posts).
+     */
+    protected function writeAction(Request $request, PostableInterface $postable, ObjectRouterInterface $objectRouter): Response
     {
         $post = $this->createPostForPostable($postable);
         $form = $this->getPostForm($postable, $post);
@@ -137,6 +161,13 @@ class PostController extends AbstractController
             if (PostKindEnum::STATUS === $post->getKind()
                 && !$this->statusPostLimiter->create((string) $author->getId())->consume()->isAccepted()) {
                 $this->addFlash('danger', 'Du hast in der letzten Stunde schon einige Beiträge geschrieben. Bitte versuche es später noch einmal.');
+
+                return $this->redirect($postableUrl);
+            }
+
+            if ($postable instanceof Thread
+                && !$this->forumPostLimiter->create((string) $author->getId())->consume()->isAccepted()) {
+                $this->addFlash('danger', 'Du hast in der letzten Stunde schon viele Beiträge im Forum geschrieben. Bitte versuche es später noch einmal.');
 
                 return $this->redirect($postableUrl);
             }

@@ -22,6 +22,8 @@ class SecurityHeadersEventSubscriber implements EventSubscriberInterface
      * `unsafe-inline`, damit Inline-Skripte sichtbar werden.
      * matomo.caldera.cc ist unser selbst gehostetes Matomo (Tracker-Loader
      * matomo.js und das Opt-Out-Widget auf den Datenschutzseiten).
+     * captcha.maltehuebner.dev liefert das Captcha-Widget; es rechnet in einem
+     * Web Worker, den es aus einer blob:-URL startet (worker-src).
      */
     private const CONTENT_SECURITY_POLICY = "default-src 'self'; "
         . "base-uri 'self'; "
@@ -30,7 +32,8 @@ class SecurityHeadersEventSubscriber implements EventSubscriberInterface
         . "img-src 'self' data: https:; "
         . "font-src 'self' data: https:; "
         . "style-src 'self' 'unsafe-inline'; "
-        . "script-src 'self' https://matomo.caldera.cc; "
+        . "script-src 'self' https://matomo.caldera.cc https://captcha.maltehuebner.dev; "
+        . "worker-src 'self' blob:; "
         . "connect-src 'self' https:";
 
     public function onResponse(ResponseEvent $event): void

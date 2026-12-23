@@ -2,12 +2,15 @@
 
 namespace Tests\Controller;
 
+use App\Criticalmass\Geo\TrackFile\TrackFileLimits;
 use App\Entity\PhotoImportCandidate;
 use App\Entity\Ride;
 use App\Entity\Track;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\Request;
+use Tests\Criticalmass\Geo\FitService\FitFileBuilder;
 
 class UnifiedUploadControllerTest extends AbstractControllerTestCase
 {
@@ -69,6 +72,60 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
         $payload = json_decode((string) $client->getResponse()->getContent(), true);
         $this->assertEquals('error', $payload['status']);
         $this->assertStringContainsString('upload_max_filesize', $payload['message']);
+    }
+
+    /**
+     * Fund G1: /upload/file prüfte die Größe einer Track-Datei nicht.
+     */
+    public function testTrackAboveTheUploadLimitIsRejectedBeforeParsing(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $token = $this->uploadToken($client);
+        $path = tempnam(sys_get_temp_dir(), 'big_gpx_');
+        file_put_contents($path, str_repeat(' ', TrackFileLimits::MAX_UPLOAD_BYTES + 1));
+
+        // Am BrowserKit-Client vorbei: Der wiese die Datei sonst schon an der
+        // upload_max_filesize der CLI ab (2 MB), in Produktion liegt sie bei 64 MB.
+        $cookies = [];
+
+        foreach ($client->getCookieJar()->all() as $cookie) {
+            $cookies[$cookie->getName()] = $cookie->getValue();
+        }
+
+        try {
+            $request = Request::create(self::UPLOAD_URL, 'POST', ['_token' => $token], $cookies, ['file' => new UploadedFile($path, 'ride.gpx', 'application/gpx+xml', null, true)]);
+            $response = $client->getKernel()->handle($request);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertEquals(413, $response->getStatusCode(), (string) $response->getContent());
+        $payload = json_decode((string) $response->getContent(), true);
+        $this->assertEquals('error', $payload['status']);
+        $this->assertStringContainsString('zu groß', $payload['message']);
+    }
+
+    public function testCraftedFitGzIsRejectedQuickly(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $token = $this->uploadToken($client);
+        $path = tempnam(sys_get_temp_dir(), 'evil_fit_');
+        file_put_contents($path, (string) gzencode(FitFileBuilder::tinyRecords(TrackFileLimits::MAX_POINTS + 1), 9));
+        $start = microtime(true);
+
+        try {
+            $client->request('POST', self::UPLOAD_URL, ['_token' => $token], ['file' => new UploadedFile($path, 'evil.fit.gz', 'application/gzip', null, true)]);
+        } finally {
+            @unlink($path);
+        }
+
+        $this->assertLessThan(3.0, microtime(true) - $start);
+        $this->assertEquals(422, $client->getResponse()->getStatusCode());
+        $this->assertStringContainsString('zu viele Punkte', json_decode((string) $client->getResponse()->getContent(), true)['message']);
     }
 
     public function testGpxFarFromAnyRideIsSkipped(): void

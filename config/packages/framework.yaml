@@ -36,6 +36,29 @@ framework:
                 adapter: cache.adapter.filesystem
                 default_lifetime: 2592000
 
+            # Linien des Routen-Overlays je Stadt, Jahr und Quelle. Die Seite
+            # ist anonym und lud bei jedem Aufruf alle Tracks einer Stadt samt
+            # Polylinien (Fund G11). Eine Stunde, wie der Browser-Cache.
+            # Mit Tags: RouteOverlayCacheInvalidator leert eine Stadt, sobald
+            # sich einer ihrer Tracks aendert (geloescht, deaktiviert, neu).
+            cache.route_overlay:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 3600
+                tags: true
+
+            # Bildfassungen, deren Berechnung gescheitert ist (Bildbombe, von
+            # ImageMagick abgelehnt). Ohne dieses Gedaechtnis rechnete jede
+            # Anfrage an die oeffentliche Resolve-Route neu (Fund G2).
+            cache.image_failures:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 86400
+
+            # Vorschaubilder der Upload-Kandidaten auf der Pruefseite (Fund
+            # G10): einmal berechnet statt bei jedem Aufruf.
+            cache.candidate_preview:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 86400
+
     translator: { fallbacks: [de] }
     form: ~
     csrf_protection:
@@ -49,6 +72,11 @@ framework:
         cookie_secure: auto
         cookie_httponly: true
         cookie_samesite: lax
+        # Bewusst KEINE gc_*-Werte: Auf server2 raeumt ein Cron (03:17, crontab
+        # criticalmass_one) die Sitzungsdateien nach sieben Tagen ab, PHP selbst
+        # laeuft mit session.gc_probability = 0. Ein GC im Request wuerde ein
+        # Verzeichnis mit mehreren Hunderttausend Dateien bei jedem hundertsten
+        # Aufruf durchsuchen und dem Cron doppelt Konkurrenz machen.
     fragments:
         path: /_fragment
     http_method_override: true
@@ -58,9 +86,28 @@ framework:
     router:
         strict_requirements: ~
 
+when@prod:
+    framework:
+        session:
+            # Produktion laeuft ausschliesslich ueber HTTPS. `auto` haengt an
+            # Request::isSecure() und liefert hinter einem TLS-terminierenden
+            # Proxy ohne passende TRUSTED_PROXIES ein Cookie ohne Secure-Flag.
+            cookie_secure: true
+
 when@test:
     framework:
         test: true
+        # Zwischenspeicher, die sonst Laeufe ueberdauern und Tests von der
+        # Vorgeschichte abhaengig machten.
+        cache:
+            pools:
+                cache.route_overlay:
+                    adapter: cache.adapter.array
+                    tags: true
+                cache.image_failures:
+                    adapter: cache.adapter.array
+                cache.candidate_preview:
+                    adapter: cache.adapter.array
         session:
             storage_factory_id: session.storage.factory.mock_file
         profiler: { enabled: true, collect: false }
