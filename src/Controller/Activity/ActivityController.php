@@ -4,6 +4,7 @@ namespace App\Controller\Activity;
 
 use App\Criticalmass\Activity\ActivityAnalysisProvider;
 use App\Criticalmass\Activity\Calendar\ActivityCalendarBuilder;
+use App\Criticalmass\Activity\Power\PowerRecordProvider;
 use App\Entity\Activity;
 use App\Entity\User;
 use App\Form\Type\ActivityFilterType;
@@ -63,6 +64,29 @@ class ActivityController extends AbstractController
         return $this->render('Activity/view.html.twig', [
             'activity' => $activity,
             'analysis' => $analysisProvider->analyze($activity),
+        ]);
+    }
+
+    #[Route('/aktivitaeten/leistung', name: 'caldera_activity_power', methods: ['GET'], priority: 260)]
+    public function powerAction(Request $request, #[CurrentUser] User $user, ActivityRepository $repository, PowerRecordProvider $provider): Response
+    {
+        $yearRange = $repository->findYearRange($user);
+
+        $form = $this->createForm(ActivityFilterType::class, null, [
+            'sports' => $repository->findSports($user),
+            'years' => null !== $yearRange ? range($yearRange[1], $yearRange[0]) : [],
+        ]);
+        $form->handleRequest($request);
+
+        $filter = $form->isSubmitted() && $form->isValid() ? $form->getData() : [];
+        $sport = $filter['sport'] ?? null;
+        $year = $filter['year'] ?? null;
+
+        return $this->render('Activity/power.html.twig', [
+            'records' => $provider->records($user, $sport, $year),
+            'allTimeRecords' => null !== $year ? $provider->records($user, $sport) : [],
+            'year' => $year,
+            'form' => $form->createView(),
         ]);
     }
 
