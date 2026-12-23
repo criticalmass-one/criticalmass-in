@@ -145,6 +145,22 @@ class ActivityRepository extends ServiceEntityRepository
             ->getArrayResult();
     }
 
+    /**
+     * Die Strecken eines Jahres (UTC) für die Heatmap; ohne GPS gibt es nichts zu zeichnen.
+     *
+     * @return list<array{sport: ActivitySport, startedAt: \DateTime, timezone: string, polyline: string}>
+     */
+    public function findHeatmapRows(User $user, int $year): array
+    {
+        return $this->filtered($user, null, $year)
+            ->select('a.sport, a.startedAt, a.timezone, a.polyline')
+            ->andWhere("a.polyline <> ''")
+            ->orderBy('a.startedAt', 'ASC')
+            ->addOrderBy('a.id', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+    }
+
     private function filtered(User $user, ?ActivitySport $sport, ?int $year): QueryBuilder
     {
         $builder = $this->createQueryBuilder('a')

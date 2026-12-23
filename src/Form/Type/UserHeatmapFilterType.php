@@ -2,14 +2,16 @@
 
 namespace App\Form\Type;
 
+use App\Enum\ActivitySport;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
+use Symfony\Component\Form\Extension\Core\Type\EnumType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /**
- * Die Filter der persönlichen Heatmap. Ausgewertet werden sie nur im Browser
+ * Die Filter der persönlichen Heatmaps (Tracks und Aktivitäten). Ausgewertet werden sie nur im Browser
  * (user_heatmap_controller.js), der sie auch in die Adresse schreibt.
  */
 class UserHeatmapFilterType extends AbstractType
@@ -36,6 +38,18 @@ class UserHeatmapFilterType extends AbstractType
                 'required' => false,
             ]);
         }
+
+        if (count($options['sports']) > 1) {
+            $builder->add('sport', EnumType::class, [
+                'label' => 'Sportart',
+                'class' => ActivitySport::class,
+                'choices' => $options['sports'],
+                'choice_label' => static fn (ActivitySport $sport): string => $sport->label(),
+                'choice_translation_domain' => false,
+                'placeholder' => 'Alle Sportarten',
+                'required' => false,
+            ]);
+        }
     }
 
     public function configureOptions(OptionsResolver $resolver): void
@@ -45,9 +59,11 @@ class UserHeatmapFilterType extends AbstractType
             'csrf_protection' => false,
             'years' => [],
             'cities' => [],
+            'sports' => [],
         ]);
         $resolver->setAllowedTypes('years', 'int[]');
         $resolver->setAllowedTypes('cities', 'string[]');
+        $resolver->setAllowedTypes('sports', ActivitySport::class . '[]');
     }
 
     public function getBlockPrefix(): string

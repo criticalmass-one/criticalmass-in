@@ -266,6 +266,64 @@ class ActivityControllerTest extends AbstractControllerTestCase
         $this->assertCount(0, $crawler->filter('[data-controller="power-curve"]'));
     }
 
+    public function testTheHeatmapLoadsOwnActivitiesYearByYear(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $this->activity($owner, 'Silvesterfahrt', 'Ride', '2025-12-31 23:30:00');
+        $this->activity($owner, 'Neujahrsspaziergang', 'Walk', '2026-01-01 12:00:00');
+        $this->activity($this->otherUser(), 'Fremde Fahrt', 'Ride', '2026-05-05 10:00:00');
+
+        $crawler = $client->request('GET', '/aktivitaeten/heatmap');
+
+        $this->assertResponseIsSuccessful();
+        $map = $crawler->filter('[data-controller="map--user-heatmap"]');
+        $this->assertSame(
+            ['/aktivitaeten/heatmap/2026', '/aktivitaeten/heatmap/2025'],
+            json_decode((string) $map->attr('data-map--user-heatmap-urls-value'), true),
+        );
+        $this->assertSame(['', '2026', '2025'], $crawler->filter('select[name="year"] option')->extract(['value']));
+        $sports = $crawler->filter('select[name="sport"] option')->extract(['value']);
+        sort($sports);
+        $this->assertSame(['', 'ride', 'walk'], $sports);
+
+        $client->request('GET', '/aktivitaeten/heatmap/2025');
+        $this->assertResponseIsSuccessful();
+        $this->assertStringContainsString('no-store', (string) $client->getResponse()->headers->get('Cache-Control'));
+        $tracks = $this->heatmapTracks($client);
+        $this->assertCount(1, $tracks);
+        $this->assertSame(['date', 'sport', 'polyline'], array_keys($tracks[0]));
+        $this->assertSame('2026-01-01', $tracks[0]['date'], 'Ortstag der Aktivität, nicht UTC');
+        $this->assertSame('ride', $tracks[0]['sport']);
+        $this->assertNotSame('', $tracks[0]['polyline']);
+
+        $client->request('GET', '/aktivitaeten/heatmap/2026');
+        $this->assertSame(['walk'], array_column($this->heatmapTracks($client), 'sport'));
+    }
+
+    public function testTheHeatmapNeedsTheRole(): void
+    {
+        $client = static::createClient();
+
+        foreach (['/aktivitaeten/heatmap', '/aktivitaeten/heatmap/2026'] as $path) {
+            $client->request('GET', $path);
+            $this->assertResponseRedirects();
+        }
+
+        $this->loginAs($client, self::OWNER_EMAIL);
+
+        foreach (['/aktivitaeten/heatmap', '/aktivitaeten/heatmap/2026'] as $path) {
+            $client->request('GET', $path);
+            $this->assertResponseStatusCodeSame(403);
+        }
+    }
+
+    /** @return list<array{date: string, sport: string, polyline: string}> */
+    private function heatmapTracks(KernelBrowser $client): array
+    {
+        return json_decode((string) $client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR)['tracks'];
+    }
+
     private function grant(KernelBrowser $client, string $email): User
     {
         $user = $this->getUser($email);
