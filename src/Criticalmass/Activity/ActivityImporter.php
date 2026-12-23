@@ -3,6 +3,9 @@
 namespace App\Criticalmass\Activity;
 
 use App\Criticalmass\Activity\Power\PowerCurveCalculator;
+use App\Criticalmass\Activity\Sensor\SensorAnalyzer;
+use App\Criticalmass\Activity\Sensor\SensorRecordingCodec;
+use App\Criticalmass\Geo\TrackFile\NoGpsPointsException;
 use App\Criticalmass\Geo\TrackFile\TrackFileNormalizer;
 use App\Criticalmass\MassTrackImport\Matching\GpxTrackReader;
 use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\TrackFileFormat;
@@ -18,7 +21,8 @@ use PointReduction\Algorithms\RadialDistance;
 
 /**
  * Macht aus einer aufgezeichneten Datei (GPX, FIT, TCX, auch als .gz) eine Aktivität:
- * wandelt sie in GPX, rechnet die Kennzahlen aus und legt die Datei gepackt ab.
+ * wandelt sie in GPX, rechnet die Kennzahlen aus und legt die Datei gepackt ab. Ohne GPS
+ * (Rolle, Halle) bleiben Dauer und Messwerte; Karte und Startpunkt fehlen dann.
  *
  * Schreibt die Aktivität in den EntityManager, ohne zu flushen — der Aufrufer bestimmt,
  * wie viele er auf einmal wegschreibt.
@@ -34,6 +38,8 @@ class ActivityImporter
         private readonly GpxTrackReader $trackReader,
         private readonly TrackAnalyzer $analyzer,
         private readonly PowerCurveCalculator $powerCurveCalculator,
+        private readonly SensorAnalyzer $sensorAnalyzer,
+        private readonly SensorRecordingCodec $sensorCodec,
         private readonly ActivityFileStorage $storage,
         private readonly ActivityRepository $activityRepository,
         private readonly EntityManagerInterface $entityManager,
@@ -56,17 +62,25 @@ class ActivityImporter
             return ActivityImportResult::duplicate();
         }
 
+        $hasPosition = true;
+
         try {
-            $gpxFile = $this->pointReader->parse($this->normalizer->normalize($filePath, $originalName)->gpxXml);
+            try {
+                $gpxFile = $this->pointReader->parse($this->normalizer->normalize($filePath, $originalName)->gpxXml);
+                $points = $this->pointReader->points($gpxFile);
+                $analysis = $this->analyzer->analyze($points);
+            } catch (NoGpsPointsException) {
+                $hasPosition = false;
+                $gpxFile = $this->normalizer->loadSensorFile($filePath, $originalName);
+                $points = array_values($gpxFile->tracks[0]->segments[0]->points);
+                $analysis = $this->sensorAnalyzer->analyze($points);
+            }
         } catch (\Throwable $exception) {
             return ActivityImportResult::rejected('Datei nicht lesbar: ' . mb_substr($exception->getMessage(), 0, 120));
         }
 
-        $points = $this->pointReader->points($gpxFile);
-        $analysis = $this->analyzer->analyze($points);
-
         if (null === $analysis) {
-            return ActivityImportResult::rejected('keine GPS-Punkte mit Zeit');
+            return ActivityImportResult::rejected('keine Messpunkte mit Zeit');
         }
 
         $start = $points[0];
@@ -92,12 +106,14 @@ class ActivityImporter
             ->setAveragePower(isset($analysis->power['average']) ? round($analysis->power['average'], 1) : null)
             ->setMaxPower($analysis->power['max'] ?? null)
             ->setPowerCurve($this->powerCurveCalculator->calculate($points))
-            ->setPolyline($this->encodePolyline($points))
-            ->setStart((float) $start->latitude, (float) $start->longitude)
+            ->setPolyline($hasPosition ? $this->encodePolyline($points) : null)
+            ->setStart($hasPosition ? (float) $start->latitude : null, $hasPosition ? (float) $start->longitude : null)
             ->setFileHash($fileHash)
             ->setSource($metadata->source)
             ->setExternalId($metadata->externalId)
-            ->setFilename($this->storage->write($user, $fileHash, (string) $gpxFile->toXML()->saveXML()));
+            ->setFilename($hasPosition
+                ? $this->storage->write($user, $fileHash, (string) $gpxFile->toXML()->saveXML())
+                : $this->storage->writeSensors($user, $fileHash, $this->sensorCodec->encode($points)));
 
         $this->entityManager->persist($activity);
 

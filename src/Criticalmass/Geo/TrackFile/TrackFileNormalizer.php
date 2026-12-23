@@ -103,6 +103,23 @@ class TrackFileNormalizer implements ResetInterface
         });
     }
 
+    /**
+     * Die Messpunkte einer FIT- oder TCX-Datei ohne Lage, mit denselben Grenzen. Nur für
+     * private Aktivitäten — ein Track braucht Koordinaten und geht über normalize().
+     *
+     * @throws \RuntimeException wenn die Datei zu groß ist, zu viele Punkte hat oder nicht gelesen werden kann
+     */
+    public function loadSensorFile(string $filePath, string $originalName): GpxFile
+    {
+        $format = self::detectFormat($originalName);
+
+        return $this->withReadableFile($filePath, $originalName, fn (string $readPath): GpxFile => match ($format) {
+            'fit' => $this->fitToGpxConverter->convertFileToSensorFile($readPath),
+            'tcx' => $this->tcxToGpxConverter->convertStringToSensorFile($this->readContent($readPath, 'tcx')),
+            default => throw new NoGpsPointsException('Eine GPX-Datei ohne Lage enthält keine Messwerte.'),
+        });
+    }
+
     public function reset(): void
     {
         $this->lastNormalized = null;

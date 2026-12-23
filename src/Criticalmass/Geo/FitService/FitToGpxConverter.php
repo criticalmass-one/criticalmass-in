@@ -3,6 +3,7 @@
 namespace App\Criticalmass\Geo\FitService;
 
 use App\Criticalmass\Geo\GpxService\TrackPointSensors;
+use App\Criticalmass\Geo\TrackFile\NoGpsPointsException;
 use phpGPX\Models\GpxFile;
 use phpGPX\Models\Metadata;
 use phpGPX\Models\Point;
@@ -29,6 +30,16 @@ class FitToGpxConverter implements FitToGpxConverterInterface
 
     public function convertFileToGpxFile(string $fitFilePath): GpxFile
     {
+        return $this->convert($fitFilePath, true);
+    }
+
+    public function convertFileToSensorFile(string $fitFilePath): GpxFile
+    {
+        return $this->convert($fitFilePath, false);
+    }
+
+    private function convert(string $fitFilePath, bool $withPosition): GpxFile
+    {
         // Lage in Grad, Zeitstempel als Unix-Zeit; Grenzen für Größe und Punktzahl prüft der Leser.
         $fit = $this->fitReader->readFile($fitFilePath);
 
@@ -48,15 +59,22 @@ class FitToGpxConverter implements FitToGpxConverterInterface
 
         $points = [];
 
-        foreach ($latitudes as $timestamp => $latitude) {
+        if ($withPosition) {
             // Records without a GPS fix (indoor activities, pauses) carry no longitude — skip them.
-            if (!isset($longitudes[$timestamp])) {
-                continue;
+            $timestamps = array_keys(array_intersect_key($latitudes, $longitudes));
+        } else {
+            $timestamps = array_keys($speeds + $heartRates + $cadences + $temperatures + $powers);
+            sort($timestamps);
+        }
+
+        foreach ($timestamps as $timestamp) {
+            $point = new Point(Point::TRACKPOINT);
+
+            if ($withPosition) {
+                $point->latitude = (float) $latitudes[$timestamp];
+                $point->longitude = (float) $longitudes[$timestamp];
             }
 
-            $point = new Point(Point::TRACKPOINT);
-            $point->latitude = (float) $latitude;
-            $point->longitude = (float) $longitudes[$timestamp];
             $point->elevation = isset($altitudes[$timestamp]) ? (float) $altitudes[$timestamp] : null;
             // FIT-Zeitstempel sind Unix/UTC. `@<timestamp>` erzeugt eine DateTime
             // in UTC (unabhängig von der Server-Zeitzone), damit die minutengenaue
@@ -76,7 +94,9 @@ class FitToGpxConverter implements FitToGpxConverterInterface
         }
 
         if (count($points) === 0) {
-            throw new \RuntimeException('FIT file contains no GPS track points (position_lat/position_long).');
+            throw $withPosition
+                ? new NoGpsPointsException('FIT file contains no GPS track points (position_lat/position_long).')
+                : new \RuntimeException('Die FIT-Datei enthält keine Messwerte.');
         }
 
         $segment = new Segment();

@@ -18,11 +18,13 @@ export default class extends Controller {
     connect() {
         this.charts = [];
         const series = this.seriesValue;
-        const distance = series.distance || [];
+        // Aufzeichnungen ohne GPS haben keine Strecke; ihre Kurven laufen über die Zeit.
+        this.overTime = !series.distance;
+        const axis = (this.overTime ? series.time?.map((seconds) => seconds / 60) : series.distance) || [];
 
         this.constructor.rows
             .filter((row) => Array.isArray(series[row.key]) && series[row.key].some((value) => value !== null))
-            .forEach((row) => this.charts.push(this.createChart(row, distance, series[row.key])));
+            .forEach((row) => this.charts.push(this.createChart(row, axis, series[row.key])));
     }
 
     disconnect() {
@@ -30,7 +32,8 @@ export default class extends Controller {
         this.charts = [];
     }
 
-    createChart(row, distance, values) {
+    createChart(row, axisValues, values) {
+        const unit = this.overTime ? 'min' : 'km';
         const wrapper = document.createElement('div');
         wrapper.style.position = 'relative';
         wrapper.style.height = row.key === 'elevation' ? '150px' : '120px';
@@ -48,7 +51,7 @@ export default class extends Controller {
             data: {
                 datasets: [{
                     label: `${row.label} (${row.unit})`,
-                    data: values.map((value, index) => ({ x: distance[index], y: value })),
+                    data: values.map((value, index) => ({ x: axisValues[index], y: value })),
                     borderColor: row.color,
                     backgroundColor: row.fill ? 'rgba(108, 117, 125, 0.35)' : row.color,
                     fill: row.fill ? 'start' : false,
@@ -68,7 +71,7 @@ export default class extends Controller {
                     title: { display: true, text: `${row.label} (${row.unit})`, align: 'start', padding: { top: 0, bottom: 4 }, color: '#212529', font: { weight: 'normal' } },
                     tooltip: {
                         callbacks: {
-                            title: (items) => `${Number(items[0].parsed.x).toLocaleString('de-DE', { maximumFractionDigits: 1 })} km`,
+                            title: (items) => `${Number(items[0].parsed.x).toLocaleString('de-DE', { maximumFractionDigits: 1 })} ${unit}`,
                             label: (item) => `${row.label}: ${Number(item.parsed.y).toLocaleString('de-DE', { maximumFractionDigits: 1 })} ${row.unit}`,
                         },
                     },
@@ -77,8 +80,8 @@ export default class extends Controller {
                     x: {
                         type: 'linear',
                         min: 0,
-                        max: distance[distance.length - 1],
-                        ticks: { callback: (value) => `${Math.round(value)} km`, maxTicksLimit: 12, includeBounds: false },
+                        max: axisValues[axisValues.length - 1],
+                        ticks: { callback: (value) => `${Math.round(value)} ${unit}`, maxTicksLimit: 12, includeBounds: false },
                     },
                     y: {
                         suggestedMin: Math.min(...present),

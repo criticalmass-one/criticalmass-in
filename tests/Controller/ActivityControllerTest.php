@@ -220,6 +220,38 @@ class ActivityControllerTest extends AbstractControllerTestCase
         $this->assertCount(1, $crawler->filter('[data-controller="power-curve"]'));
     }
 
+    public function testAnIndoorRideHasNumbersAndCurvesButNoMap(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $file = tempnam(sys_get_temp_dir(), 'activity_');
+        file_put_contents($file, ActivityTestFiles::indoorFit());
+        $result = static::getContainer()->get(ActivityImporter::class)->import($owner, $file, 'rolle.fit', new ActivityMetadata(self::SOURCE, null, 'Auf der Rolle', 'Virtual Ride'));
+        unlink($file);
+
+        $this->assertNotNull($result->activity, (string) $result->reason);
+        $this->manager()->flush();
+        $this->assertNull($result->activity->getPolyline());
+        $this->assertNull($result->activity->getStartLatitude());
+        $this->assertSame(220, $result->activity->getPowerCurve()[600] ?? null);
+
+        $crawler = $client->request('GET', '/aktivitaeten/' . $result->activity->getId());
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('[data-controller="map--map"]'));
+        $this->assertCount(1, $crawler->filter('[data-controller="power-curve"]'));
+        $series = json_decode((string) $crawler->filter('[data-controller="track-analysis"]')->attr('data-track-analysis-series-value'), true);
+        $this->assertArrayHasKey('time', $series);
+        $this->assertArrayNotHasKey('distance', $series);
+        $numbers = str_replace("\u{a0}", ' ', $crawler->filter('#activity-numbers')->text());
+        $this->assertStringContainsString('6,00 km', $numbers);
+        $this->assertStringContainsString('10:00', $numbers);
+
+        foreach (['/aktivitaeten', '/aktivitaeten/kalender/2026', '/aktivitaeten/kalender/2026/01'] as $path) {
+            $client->request('GET', $path);
+            $this->assertResponseIsSuccessful($path);
+        }
+    }
+
     public function testThePowerCurveWithoutSensorDataIsEmpty(): void
     {
         $client = static::createClient();

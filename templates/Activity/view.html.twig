@@ -44,7 +44,9 @@
                 <div class="card border-0 shadow-sm">
                     <div class="card-body">
                         <div class="row g-3" id="activity-numbers">
-                            {{ macros.tile('route', 'success', 'Distanz', activity.distance|number_format(2, ',', '.') ~ '&nbsp;km') }}
+                            {% if activity.distance > 0 %}
+                                {{ macros.tile('route', 'success', 'Distanz', activity.distance|number_format(2, ',', '.') ~ '&nbsp;km') }}
+                            {% endif %}
                             {{ macros.tile('stopwatch', 'info', 'Bewegungszeit', macros.clock(activity.movingSeconds)) }}
                             {{ macros.tile('clock', 'info', 'Gesamtzeit', macros.clock(activity.elapsedSeconds)) }}
                             {% if activity.averageSpeed %}
@@ -70,7 +72,7 @@
                             {% endif %}
                         </div>
 
-                        {% if analysis and analysis.series.distance is defined %}
+                        {% if analysis and (analysis.series.distance is defined or analysis.series.time is defined) %}
                             <div class="mt-4"
                                  data-controller="track-analysis"
                                  data-track-analysis-series-value="{{ analysis.series|json_encode }}"></div>

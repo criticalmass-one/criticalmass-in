@@ -17,15 +17,28 @@ class ActivityFileStorage
     ) {
     }
 
+    /** Aufzeichnungen ohne Lage, siehe SensorRecordingCodec. */
+    public const string SENSOR_SUFFIX = '.sensors.json.gz';
+
     public function write(User $user, string $fileHash, string $gpxXml): string
     {
-        $packed = gzencode($gpxXml, 6);
+        return $this->store($user, $fileHash, $gpxXml, '.gpx.gz');
+    }
+
+    public function writeSensors(User $user, string $fileHash, string $json): string
+    {
+        return $this->store($user, $fileHash, $json, self::SENSOR_SUFFIX);
+    }
+
+    private function store(User $user, string $fileHash, string $content, string $suffix): string
+    {
+        $packed = gzencode($content, 6);
 
         if (false === $packed) {
             throw new \RuntimeException('Die Datei konnte nicht gepackt werden.');
         }
 
-        $path = sprintf('%d/%s/%s.gpx.gz', $user->getId(), substr($fileHash, 0, 2), $fileHash);
+        $path = sprintf('%d/%s/%s%s', $user->getId(), substr($fileHash, 0, 2), $fileHash, $suffix);
 
         $this->activityFilesystem->write($path, $packed);
 
