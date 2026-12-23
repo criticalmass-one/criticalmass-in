@@ -46,7 +46,7 @@ class PlannedRouteController extends AbstractController
     public function listAction(Request $request, #[CurrentUser] User $user, PlannedRouteRepository $repository, PaginatorInterface $paginator): Response
     {
         // Die Liste hat weder Sortierlinks noch einen Filter. Ohne diese Angaben nähme der
-        // Paginator `?sort=` und `?filterParam=` trotzdem an: jede Spalte, und ein
+        // Paginator `?sort=` und `?filterField=` trotzdem an: jede Spalte, und ein
         // unbekannter Name wäre ein Serverfehler.
         try {
             $routes = $paginator->paginate(

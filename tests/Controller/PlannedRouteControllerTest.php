@@ -309,7 +309,7 @@ class PlannedRouteControllerTest extends AbstractControllerTestCase
             $this->assertStringContainsString('Sonntagsrunde', $text, $query);
         }
 
-        foreach (['filterParam=r.title&filterValue=Feier*', 'filterParam=r.polyline&filterValue=*', 'filterParam=x&filterValue=1'] as $query) {
+        foreach (['filterField=r.title&filterValue=Feier*', 'filterField=r.polyline&filterValue=*', 'filterField=x&filterValue=1'] as $query) {
             $client->request('GET', '/aktivitaeten/routen?' . $query);
 
             $this->assertResponseStatusCodeSame(400, $query);
