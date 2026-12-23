@@ -50,7 +50,7 @@ class ActivityImporter
             return ActivityImportResult::rejected('Datei nicht lesbar');
         }
 
-        if ($this->activityRepository->existsForFile($user, $fileHash)) {
+        if ($this->isPending($user, $fileHash) || $this->activityRepository->existsForFile($user, $fileHash)) {
             return ActivityImportResult::duplicate();
         }
 
@@ -99,6 +99,21 @@ class ActivityImporter
         $this->entityManager->persist($activity);
 
         return ActivityImportResult::created($activity);
+    }
+
+    /**
+     * Dieselbe Datei zweimal, bevor der Aufrufer flusht: Die Datenbank kennt die erste noch
+     * nicht, und beim Flush bräche der ganze Stapel an der Eindeutigkeit ab.
+     */
+    private function isPending(User $user, string $fileHash): bool
+    {
+        foreach ($this->entityManager->getUnitOfWork()->getScheduledEntityInsertions() as $entity) {
+            if ($entity instanceof Activity && $entity->getFileHash() === $fileHash && $entity->getUser() === $user) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
