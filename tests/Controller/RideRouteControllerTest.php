@@ -164,6 +164,7 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $other = $this->login(self::OTHER_EMAIL);
         $crawler = $this->client->request('GET', $this->path($ride, 'caldera_criticalmass_ride_route'));
         $this->assertCount(1, $crawler->filter('#ride-route-current'));
+        $this->assertSame($first->getPolyline(), $crawler->filter('#ride-route-current [data-controller="map--map"]')->attr('data-map--map-polyline-value'));
         $this->assertStringContainsString('5,0 km', str_replace("\u{a0}", ' ', $crawler->filter('#ride-route-numbers')->text()));
 
         $this->submitFile($ride, RouteTestFiles::track(31), 'zweite.gpx');
@@ -441,6 +442,7 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $ride = $this->ride();
         $this->login(self::USER_EMAIL);
         $this->submitFile($ride, RouteTestFiles::track(61), 'runde.gpx');
+        $polyline = $this->routes($ride)[0]->getPolyline();
         $this->logout();
 
         try {
@@ -455,12 +457,18 @@ class RideRouteControllerTest extends AbstractControllerTestCase
             $this->client->request('GET', $this->path($ride, 'caldera_criticalmass_ride_route_gpx'));
             $this->assertResponseStatusCodeSame(404);
 
-            // Das Formular bleibt erreichbar, damit sich ein Verlauf auch dann entfernen lässt.
-            $this->login(self::USER_EMAIL);
+            // Das Formular bleibt erreichbar, damit sich ein Verlauf auch dann entfernen lässt —
+            // zeigt ihn aber so wenig wie die Tourseite, auch keinem anderen angemeldeten Konto.
+            $this->login(self::OTHER_EMAIL);
             $crawler = $this->client->request('GET', $this->path($ride, 'caldera_criticalmass_ride_route'));
             $this->assertResponseIsSuccessful();
             $this->assertCount(1, $crawler->filter('#ride-route-remove'));
             $this->assertCount(0, $crawler->filter('#ride-route-current a[href$="/routenverlauf/gpx"]'));
+            $this->assertCount(0, $crawler->filter('[data-controller="map--map"]'));
+            $this->assertCount(0, $crawler->filter('#ride-route-numbers'));
+            $content = (string) $this->client->getResponse()->getContent();
+            $this->assertStringNotContainsString('polyline-value', $content);
+            $this->assertStringNotContainsString(htmlspecialchars($polyline), $content);
             $this->logout();
         } finally {
             $this->setRideEnabled($ride, true);
