@@ -198,21 +198,21 @@ class TrackFileNormalizer implements ResetInterface
     private static function assertXmlEncoding(string $xml): void
     {
         // UTF-16 und UTF-32 brauchen für jedes ASCII-Zeichen Nullbytes, mit und ohne BOM.
-        // Nullbytes nur am Dateiende bleiben erlaubt: Manche Geräte füllen den letzten Block
-        // damit auf, und libxml hört dort auf zu lesen.
-        $nul = strpos($xml, "\x00");
-
-        if (false !== $nul && $nul + strspn($xml, "\x00", $nul) < strlen($xml)) {
+        // Abgelehnt wird jedes Nullbyte, auch am Dateianfang und am Dateiende: Was libxml
+        // damit macht, hängt von der Fassung ab (2.9 hört am Ende dort auf zu lesen, 2.14
+        // lehnt die Datei ab), und ltrim() im TCX-Konverter entfernt führende Nullbytes.
+        if (str_contains($xml, "\x00")) {
             throw new \RuntimeException(self::UNSUPPORTED_ENCODING_MESSAGE);
         }
 
-        // Ein UTF-8-BOM ist erlaubt. Leerraum davor oder dahinter wird übersprungen, weil der
-        // TCX-Konverter die Datei vor dem Parsen trimmt — geprüft wird, was beim Parser ankommt.
+        // Ein UTF-8-BOM ist erlaubt. Davor oder dahinter wird übersprungen, was der
+        // TCX-Konverter vor dem Parsen vom Dateianfang entfernt — geprüft wird, was beim
+        // Parser ankommt. Wiederholt, damit keine Folge aus beidem die Deklaration verdeckt.
         $start = 0;
 
         do {
             $before = $start;
-            $start += strspn($xml, " \t\n\r\x0B", $start);
+            $start += strspn($xml, TcxToGpxConverter::LEADING_PADDING, $start);
 
             if (0 === substr_compare($xml, "\xEF\xBB\xBF", $start, 3)) {
                 $start += 3;

@@ -75,6 +75,10 @@ class TrackFileEncodingGuardTest extends TestCase
         yield 'UTF-7 laut Deklaration, hinter UTF-8-BOM' => [static fn (string $body): string => "\xEF\xBB\xBF" . '<?xml version="1.0" encoding="UTF-7"?>' . self::utf7($body)];
         yield 'UTF-7, Deklaration mit Leerraum und einfachen Anführungszeichen' => [static fn (string $body): string => "<?xml\tversion='1.0'\nencoding = 'utf-7' ?>" . self::utf7($body)];
         yield 'UTF-7 hinter führendem Leerraum (TCX wird vor dem Parsen getrimmt)' => [static fn (string $body): string => " \r\n\t" . '<?xml version="1.0" encoding="UTF-7"?>' . self::utf7($body)];
+        yield 'UTF-7 hinter Vertikaltab (ltrim im TCX-Konverter)' => [static fn (string $body): string => "\x0B" . '<?xml version="1.0" encoding="UTF-7"?>' . self::utf7($body)];
+        yield 'UTF-7 hinter führendem Nullbyte (ltrim im TCX-Konverter)' => [static fn (string $body): string => "\x00" . '<?xml version="1.0" encoding="UTF-7"?>' . self::utf7($body)];
+        yield 'UTF-7 hinter Leerraum und UTF-8-BOM' => [static fn (string $body): string => " \n\xEF\xBB\xBF" . '<?xml version="1.0" encoding="UTF-7"?>' . self::utf7($body)];
+        yield 'UTF-7 hinter UTF-8-BOM und Leerraum' => [static fn (string $body): string => "\xEF\xBB\xBF \n" . '<?xml version="1.0" encoding="UTF-7"?>' . self::utf7($body)];
         // 4C 6F A7 94 ist „<?xm“ in EBCDIC; daran erkennt libxml die Kodierung ohne BOM.
         yield 'EBCDIC' => [static fn (string $body): string => "\x4C\x6F\xA7\x94" . self::utf7($body)];
         yield 'EBCDIC hinter führendem Leerraum' => [static fn (string $body): string => "\n\x4C\x6F\xA7\x94" . self::utf7($body)];
@@ -91,12 +95,17 @@ class TrackFileEncodingGuardTest extends TestCase
         self::assertFalse(stripos($xml, '<!DOCTYPE'), 'Die DTD-Sperre allein sieht die DTD in diesen Bytes nicht.');
 
         foreach (['gpx', 'tcx'] as $format) {
+            // Die Meldung außerhalb des catch prüfen: PHPUnits eigener Fehlschlag ist auch
+            // eine RuntimeException und landete sonst im selben catch.
+            $message = null;
+
             try {
                 TrackFileNormalizer::assertXmlLimits($xml, $format);
-                self::fail(sprintf('Als %s muss die Datei abgelehnt werden.', $format));
             } catch (\RuntimeException $exception) {
-                self::assertSame(TrackFileNormalizer::UNSUPPORTED_ENCODING_MESSAGE, $exception->getMessage());
+                $message = $exception->getMessage();
             }
+
+            self::assertSame(TrackFileNormalizer::UNSUPPORTED_ENCODING_MESSAGE, $message, sprintf('Als %s muss die Datei abgelehnt werden.', $format));
         }
     }
 
@@ -137,12 +146,104 @@ class TrackFileEncodingGuardTest extends TestCase
         TrackFileNormalizer::assertXmlLimits($declaration . self::gpx(4), 'gpx');
     }
 
-    public function testNulBytesInsideTheDocumentAreRejected(): void
+    /**
+     * Ein UTF-16-BOM genügt, auch wenn dahinter kein einziges Nullbyte steht — sonst hinge
+     * diese Regel allein an der Nullbyte-Prüfung.
+     *
+     * @return iterable<string, array{0: string}>
+     */
+    public static function utf16ByteOrderMarks(): iterable
     {
+        yield 'UTF-16LE' => ["\xFF\xFE"];
+        yield 'UTF-16BE' => ["\xFE\xFF"];
+        yield 'UTF-16LE hinter Leerraum' => [" \n\xFF\xFE"];
+        yield 'UTF-16BE hinter UTF-8-BOM' => ["\xEF\xBB\xBF\xFE\xFF"];
+    }
+
+    #[DataProvider('utf16ByteOrderMarks')]
+    public function testUtf16ByteOrderMarkWithoutNulBytesIsRejected(string $prefix): void
+    {
+        $xml = $prefix . self::gpx(4);
+
+        self::assertStringNotContainsString("\x00", $xml);
+
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage(TrackFileNormalizer::UNSUPPORTED_ENCODING_MESSAGE);
 
-        TrackFileNormalizer::assertXmlLimits(str_replace('<trk>', "<trk>\x00", self::gpx(4)), 'gpx');
+        TrackFileNormalizer::assertXmlLimits($xml, 'gpx');
+    }
+
+    /**
+     * Jedes Nullbyte wird abgelehnt, gleich wo es steht. Am Dateiende liest libxml 2.9 die
+     * Datei noch, libxml 2.14 nicht mehr; am Dateianfang entfernt ltrim() im TCX-Konverter
+     * es vor dem Parsen. Auf keines davon soll sich die Sperre verlassen.
+     *
+     * @return iterable<string, array{0: \Closure(string): string}>
+     */
+    public static function nulBytes(): iterable
+    {
+        yield 'am Dateianfang' => [static fn (string $xml): string => "\x00" . $xml];
+        yield 'im Dokument' => [static fn (string $xml): string => (string) preg_replace('/<(trk|Track)>/', "<$1>\x00", $xml, 1)];
+        yield 'ein einzelnes am Dateiende' => [static fn (string $xml): string => $xml . "\x00"];
+        yield 'als Auffüllung am Dateiende' => [static fn (string $xml): string => $xml . str_repeat("\x00", 512)];
+    }
+
+    /**
+     * @param \Closure(string): string $addNul
+     */
+    #[DataProvider('nulBytes')]
+    public function testNulBytesAreRejectedWhereverTheyAre(\Closure $addNul): void
+    {
+        $files = [
+            'ride.gpx' => $addNul('<?xml version="1.0" encoding="UTF-8"?>' . self::gpx(60)),
+            'ride.tcx' => $addNul('<?xml version="1.0" encoding="UTF-8"?>' . self::tcx(60)),
+        ];
+
+        foreach ($files as $name => $xml) {
+            self::assertStringContainsString("\x00", $xml);
+
+            foreach ([$xml, (string) gzencode($xml)] as $index => $content) {
+                $message = null;
+
+                try {
+                    $this->normalizer()->loadGpxFile($this->file($content), $name . (1 === $index ? '.gz' : ''));
+                } catch (\RuntimeException $exception) {
+                    $message = $exception->getMessage();
+                }
+
+                self::assertSame(TrackFileNormalizer::UNSUPPORTED_ENCODING_MESSAGE, $message, $name . (1 === $index ? '.gz' : ''));
+            }
+        }
+    }
+
+    /**
+     * Der TCX-Konverter entfernt vor dem Parsen, was ltrim() entfernt: neben Leerraum auch
+     * Vertikaltab und Nullbyte. Dahinter läse libxml die Deklaration samt UTF-7 — die
+     * Prüfung muss dieselben Zeichen überspringen, auf jedem Weg durch den Normalizer.
+     *
+     * @return iterable<string, array{0: string, 1: string}>
+     */
+    public static function trimmedPrefixes(): iterable
+    {
+        foreach (['Leerraum' => " \r\n\t", 'Vertikaltab' => "\x0B", 'Nullbyte' => "\x00", 'alles, was ltrim() entfernt' => TcxToGpxConverter::LEADING_PADDING] as $label => $prefix) {
+            foreach (['normalize', 'loadGpxFile', 'loadSensorFile'] as $method) {
+                yield $method . ' hinter ' . $label => [$method, $prefix];
+            }
+        }
+    }
+
+    #[DataProvider('trimmedPrefixes')]
+    public function testTcxInUtf7BehindWhatTheConverterTrimsIsRejected(string $method, string $prefix): void
+    {
+        $tcx = $prefix . '<?xml version="1.0" encoding="UTF-7"?>' . self::utf7(self::DOCTYPE . self::tcx(60));
+
+        self::assertSame('<?xml', substr(ltrim($tcx, TcxToGpxConverter::LEADING_PADDING), 0, 5), 'Beim Parser kommt die Deklaration am Dateianfang an.');
+        self::assertFalse(stripos($tcx, '<!DOCTYPE'));
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage(TrackFileNormalizer::UNSUPPORTED_ENCODING_MESSAGE);
+
+        $this->normalizer()->{$method}($this->file($tcx), 'ride.tcx');
     }
 
     /**
@@ -231,18 +332,6 @@ class TrackFileEncodingGuardTest extends TestCase
 
         self::assertCount(60, $file->tracks[0]->segments[0]->points);
         self::assertSame('Lüneburg — encoding="UTF-16" +ADw-b+AD4-', $file->metadata?->name);
-    }
-
-    /**
-     * Manche Geräte füllen den letzten Block der Datei mit Nullbytes auf. libxml hört dort
-     * auf zu lesen, die Datei war also immer lesbar — und in UTF-16 oder UTF-32 kann eine
-     * Datei so nicht aussehen, weil dort schon das erste Zeichen ein Nullbyte mitbringt.
-     */
-    public function testTrailingNulPaddingStaysAllowed(): void
-    {
-        TrackFileNormalizer::assertXmlLimits('<?xml version="1.0" encoding="UTF-8"?>' . self::gpx(60) . str_repeat("\x00", 512), 'gpx');
-
-        $this->addToAssertionCount(1);
     }
 
     /**
