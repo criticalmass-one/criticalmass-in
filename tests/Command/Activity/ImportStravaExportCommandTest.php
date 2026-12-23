@@ -76,6 +76,20 @@ class ImportStravaExportCommandTest extends KernelTestCase
         $this->assertCount(2, $this->imported());
     }
 
+    public function testTheSameFileTwiceInOneBatchIsImportedOnce(): void
+    {
+        $content = ActivityTestFiles::gpx('2026-05-03 16:00:00');
+        $this->directory = ActivityTestFiles::stravaExport([
+            ['id' => '2001', 'name' => 'Abendradfahrt', 'type' => 'Radfahrt', 'file' => 'activities/2001.gpx', 'content' => $content],
+            ['id' => '2002', 'name' => 'Abendradfahrt', 'type' => 'Radfahrt', 'file' => 'activities/2002.gpx', 'content' => $content],
+        ]);
+
+        $tester = $this->run_($this->directory);
+
+        $this->assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
+        $this->assertSame([2001], array_keys($this->imported()));
+    }
+
     public function testDryRunWritesNothing(): void
     {
         $this->directory = ActivityTestFiles::stravaExport([
