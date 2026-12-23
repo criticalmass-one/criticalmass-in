@@ -3,6 +3,7 @@
 namespace App\Criticalmass\PlannedRoute;
 
 use App\Criticalmass\MassTrackImport\Matching\TrackRideMatcher;
+use App\Criticalmass\TrackAnalysis\DistanceSeries;
 use App\Criticalmass\TrackAnalysis\ElevationGain;
 
 /**
@@ -69,7 +70,8 @@ final class RouteGeometry
     /**
      * Das Höhenprofil als Messreihe über die Strecke, in der Form, die auch die Auswertung
      * einer Aufzeichnung liefert (`TrackAnalysis::$series`): Kilometer und mittlere Höhe je
-     * Stück der Strecke. So zeichnet es derselbe Controller (`track-analysis`).
+     * Stück der Strecke. Die Einteilung ist dieselbe (`DistanceSeries`), und so zeichnet es
+     * derselbe Controller (`track-analysis`).
      *
      * Null, wenn weniger als zwei Punkte eine Höhe haben. Stücke ohne Höhe (gerade
      * gezeichnete Abschnitte) bleiben leer; die Kurve überbrückt sie.
@@ -78,7 +80,7 @@ final class RouteGeometry
      *
      * @return array{distance: list<float>, elevation: list<float|null>}|null
      */
-    public static function profileSeries(array $points, int $maxBuckets = 400): ?array
+    public static function profileSeries(array $points, int $maxBuckets = DistanceSeries::MAX_BUCKETS): ?array
     {
         $count = count($points);
         $known = count(array_filter($points, static fn (RoutePoint $point): bool => null !== $point->elevation));
@@ -93,35 +95,14 @@ final class RouteGeometry
             $meters[] = $meters[$index - 1] + self::meters($points[$index - 1], $points[$index]);
         }
 
-        $total = $meters[$count - 1];
+        $buckets = DistanceSeries::buckets($count, $maxBuckets);
+        $elevation = DistanceSeries::means($meters, array_map(static fn (RoutePoint $point): ?float => $point->elevation, $points), $buckets);
 
-        if ($total <= 0.0) {
+        if (null === $elevation) {
             return null;
         }
 
-        $buckets = max(2, min($maxBuckets, $count));
-        $sums = array_fill(0, $buckets, 0.0);
-        $counts = array_fill(0, $buckets, 0);
-
-        foreach ($points as $index => $point) {
-            if (null === $point->elevation) {
-                continue;
-            }
-
-            $bucket = min($buckets - 1, (int) floor($meters[$index] / $total * $buckets));
-            $sums[$bucket] += $point->elevation;
-            ++$counts[$bucket];
-        }
-
-        $distance = [];
-        $elevation = [];
-
-        for ($bucket = 0; $bucket < $buckets; ++$bucket) {
-            $distance[] = round(($bucket + 0.5) / $buckets * $total / 1000, 3);
-            $elevation[] = $counts[$bucket] > 0 ? round($sums[$bucket] / $counts[$bucket], 1) : null;
-        }
-
-        return ['distance' => $distance, 'elevation' => $elevation];
+        return ['distance' => DistanceSeries::distances($meters[$count - 1], $buckets), 'elevation' => $elevation];
     }
 
     /**
