@@ -37,6 +37,7 @@ class BoardControllerTest extends AbstractControllerTestCase
         $this->assertSame($expected, $crawler->filter('main, body')->first()->text());
     }
 
+    /** @return iterable<string, array{string}> */
     public static function paginatorParameterProvider(): iterable
     {
         yield 'filter on the author address' => ['filterField=firstPostUser.email&filterValue=zz-no-such-address-zz'];
