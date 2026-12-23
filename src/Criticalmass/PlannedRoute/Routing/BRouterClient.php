@@ -23,6 +23,12 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * Weg (kein Weg in der Nähe, Insel, Rechenzeit `maxRunningTime` überschritten), antwortet
  * er mit 400 und einem Satz als Text, bei einem inneren Fehler mit 500 ohne Inhalt.
  *
+ * Mit 400 meldet er aber **jede** Ausnahme seiner Rechnung (`RoutingEngine.logException()`),
+ * auch die, die nichts mit dem Weg zu tun haben: eine vom Dienst abgebrochene Rechnung,
+ * vollen Speicher, fehlende oder unlesbare Kartendateien. Die erkennt `refusal()` am
+ * Anfang des Textes und führt sie als Ausfall — sonst sähe ein Dienst mit kaputten Karten
+ * aus wie eine Gegend ohne Wege.
+ *
  * Drei Dinge sind hier Absicht:
  *
  * - **Kein Wort über Orte.** Die Punkte reisen als GET-Parameter, und jede Ausnahme des
@@ -34,15 +40,21 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  *   laufen zugleich; jede Anfrage bekommt als `max_duration` nur noch, was von der Frist
  *   übrig ist (`timeout` allein wäre nur die Leerlaufzeit). Mehr als `PARALLEL` dürfen es
  *   nicht sein: BRouter bricht bei mehr Anfragen als Threads nach zwei Sekunden die
- *   älteste Rechnung ab.
+ *   älteste Rechnung ab. Die Grenze gilt hier nur innerhalb eines Aufrufs. Dass ein Konto
+ *   nicht zwei Aufrufe zugleich rechnen lässt, regelt der Endpunkt mit einer Sperre
+ *   (`PlannedRouteSegmentController`); rechnen mehrere Konten zugleich, braucht der Dienst
+ *   je Konto `PARALLEL` Threads.
+ * - **Ungepackt.** Ohne eigene Angabe bäte der HTTP-Client um gzip und packte selbst aus;
+ *   die Größengrenze zählte dann die gepackten Bytes. Mit `Accept-Encoding: identity`
+ *   packt BRouter nicht, und gezählt wird, was auch gelesen wird.
  * - **Nur was der Endpunkt auch annähme.** Abschnitte auf 0/0, außerhalb der Erde oder
  *   über der Entfernungsgrenze gehen gar nicht erst an den Dienst.
  */
 final readonly class BRouterClient implements SegmentRouterInterface
 {
     /**
-     * So viele Abschnitte rechnet der Dienst zugleich. Er braucht mindestens so viele
-     * Threads (`MAXTHREADS`), sonst bricht er laufende Rechnungen ab.
+     * So viele Abschnitte eines Aufrufs rechnet der Dienst zugleich. Er braucht mindestens
+     * so viele Threads (`MAXTHREADS`), sonst bricht er laufende Rechnungen ab.
      */
     public const int PARALLEL = 4;
 
@@ -63,6 +75,25 @@ final readonly class BRouterClient implements SegmentRouterInterface
 
     /** 50 km Weg sind als GeoJSON samt Begleitdaten einige hundert Kilobyte. */
     private const int MAX_RESPONSE_BYTES = 4_000_000;
+
+    /** So viel vom Text einer Absage (400) wird gelesen; die Sätze des Dienstes sind kürzer. */
+    private const int REFUSAL_HEAD_BYTES = 200;
+
+    /**
+     * Absagen, die kein „kein Weg“ sind, und das Kennwort, unter dem sie im Log stehen.
+     * Die Texte stammen aus BRouter 1.7.11: `RoutingEngine.java` (Abbruch durch den Dienst,
+     * wenn mehr Verbindungen als Threads offen sind; Speichergrenze), `NodesCache.java`
+     * und `PhysicalFile.java` (Kartendatei fehlt, ist unlesbar oder passt nicht zur
+     * `lookups.dat`). „…-position not mapped in existing datafile“ gehört nicht dazu: Das
+     * ist die gewöhnliche Auskunft, dass am Ort kein Weg liegt.
+     */
+    private const array OPERATIONAL_REFUSALS = [
+        '/thread-priority-watchdog/' => 'service-killed',
+        '/memory limit/' => 'service-memory',
+        '/lookup version/' => 'service-data',
+        '/error reading datafile/' => 'service-data',
+        '/datafile \S+ not found/' => 'service-data',
+    ];
 
     public function __construct(
         private HttpClientInterface $client,
@@ -126,6 +157,8 @@ final readonly class BRouterClient implements SegmentRouterInterface
                         // BRouter spricht nur HTTP/1.1 und schließt jede Verbindung. Ausdrücklich
                         // gesetzt, damit curl gar nicht erst versucht, eine Verbindung zu teilen.
                         'http_version' => '1.1',
+                        // Ungepackt: Nur so zählt `on_progress` dieselben Bytes, die gelesen werden.
+                        'headers' => ['Accept-Encoding' => 'identity'],
                         'on_progress' => static function (int $downloaded): void {
                             if ($downloaded > self::MAX_RESPONSE_BYTES) {
                                 throw new \LengthException();
@@ -142,9 +175,15 @@ final readonly class BRouterClient implements SegmentRouterInterface
                     $status = $response->getStatusCode();
 
                     if (400 === $status) {
-                        // Kein Weg für diesen Abschnitt. Der Text dazu wird nicht gelesen.
-                        ++$answered;
+                        $refusal = $this->refusal($response);
                         $response->cancel();
+
+                        if (null === $refusal) {
+                            // Kein Weg für diesen Abschnitt.
+                            ++$answered;
+                        } else {
+                            $failures[] = $refusal;
+                        }
 
                         continue;
                     }
@@ -171,7 +210,8 @@ final readonly class BRouterClient implements SegmentRouterInterface
             return $routed;
         }
 
-        // Nur Klassen und Zahlen: Die Meldungen der Ausnahmen nennen die Adresse mit den Koordinaten.
+        // Nur Klassen, Kennwörter und Zahlen: Die Meldungen der Ausnahmen nennen die Adresse
+        // mit den Koordinaten, die Absagen des Dienstes seine Dateien.
         $context = [
             'errors' => array_values(array_unique($failures)),
             'failed' => count($failures),
@@ -188,6 +228,34 @@ final readonly class BRouterClient implements SegmentRouterInterface
         $this->logger->warning('Routing-Dienst: Abschnitte nicht gerechnet.', $context);
 
         return $routed;
+    }
+
+    /**
+     * Liest den Anfang einer Absage (400) und sagt, ob sie ein Betriebsfehler des Dienstes
+     * ist: dann dessen Kennwort, sonst null („kein Weg“). Der Text selbst verlässt diese
+     * Methode nicht — er nennt Dateien des Dienstes und gehört in kein Log.
+     */
+    private function refusal(ResponseInterface $response): ?string
+    {
+        $head = '';
+
+        foreach ($this->client->stream($response) as $chunk) {
+            $head .= $chunk->getContent();
+
+            if (strlen($head) >= self::REFUSAL_HEAD_BYTES || $chunk->isLast()) {
+                break;
+            }
+        }
+
+        $head = substr($head, 0, self::REFUSAL_HEAD_BYTES);
+
+        foreach (self::OPERATIONAL_REFUSALS as $pattern => $keyword) {
+            if (1 === preg_match($pattern . 'i', $head)) {
+                return $keyword;
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -66,6 +66,8 @@ class BRouterClientTest extends TestCase
         $this->assertSame(0, $options['max_redirects']);
         // Der Dienst spricht nur HTTP/1.1; jede Anfrage bekommt ihre eigene Verbindung.
         $this->assertSame('1.1', $options['http_version']);
+        // Ungepackt: Sonst bäte der HTTP-Client um gzip, und die Größengrenze zählte gepackte Bytes.
+        $this->assertSame(['Accept-Encoding: identity'], $options['normalized_headers']['accept-encoding']);
 
         $this->assertCount(1, $routed);
         $this->assertInstanceOf(RoutedSegment::class, $routed[0]);
@@ -162,12 +164,97 @@ class BRouterClientTest extends TestCase
         $this->assertSame([], $this->logs);
     }
 
-    public function testNoWayForEverySegmentIsStillAnAnswer(): void
+    /**
+     * Sätze, mit denen BRouter sagt, dass es hier keinen Weg gibt (`RoutingEngine.java`).
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function noWayAnswers(): iterable
     {
-        $http = new MockHttpClient(static fn (): MockResponse => new MockResponse("operation timeout after 10 seconds\n", ['http_code' => 400]));
+        yield 'kein Weg am Anfang' => ['from-position not mapped in existing datafile'];
+        yield 'kein Weg am Ende' => ['to-position not mapped in existing datafile'];
+        yield 'Insel am Anfang' => ['start island detected for section 0'];
+        yield 'Insel am Ende' => ['target island detected for section 0'];
+        yield 'nichts gefunden' => ['no track found at pass=0'];
+        yield 'Rechenzeit überschritten' => ['operation timeout after 10 seconds'];
+        yield 'ohne Text' => [''];
+    }
+
+    #[DataProvider('noWayAnswers')]
+    public function testNoWayForEverySegmentIsStillAnAnswer(string $text): void
+    {
+        $http = new MockHttpClient(static fn (): MockResponse => new MockResponse($text . "\n", ['http_code' => 400]));
 
         $this->assertSame([null, null], $this->client($http)->route('trekking', [$this->segment(), $this->segment()]));
         $this->assertSame([], $this->logs);
+    }
+
+    /**
+     * Auch das meldet BRouter mit 400, es hat aber nichts mit dem Weg zu tun: abgebrochene
+     * Rechnung (mehr Verbindungen als Threads), voller Speicher, kaputte oder fehlende Karten.
+     *
+     * @return iterable<string, array{string, string}>
+     */
+    public static function operationalRefusals(): iterable
+    {
+        yield 'vom Dienst abgebrochen' => ['operation killed by thread-priority-watchdog after 3 seconds', 'service-killed'];
+        yield 'Speicher voll' => ['memory limit reached', 'service-memory'];
+        yield 'Kartendatei fehlt' => ['datafile E10_N50.rd5 not found', 'service-data'];
+        yield 'Kartendatei unlesbar' => ['error reading datafile E10_N50.rd5: java.io.EOFException', 'service-data'];
+        yield 'Karte passt nicht zur lookups.dat' => ['lookup version mismatch (old rd5?) lookups.dat=11 E10_N50.rd5=10', 'service-data'];
+        yield 'anders geschrieben' => ['Operation killed by Thread-Priority-Watchdog after 3 seconds', 'service-killed'];
+    }
+
+    #[DataProvider('operationalRefusals')]
+    public function testARefusalThatIsNotAboutTheWayCountsAsAFailedService(string $text, string $keyword): void
+    {
+        $http = new MockHttpClient(static fn (): MockResponse => new MockResponse($text . "\n", ['http_code' => 400]));
+
+        $this->failure($http, [$this->segment(), $this->segment()]);
+
+        $this->assertLoggedWithoutPlaces('error', 2, 2);
+        $this->assertSame([$keyword], $this->logs[0]['context']['errors']);
+
+        // Vom Text des Dienstes steht nichts im Log, auch nicht der Name der Datei.
+        $logged = (string) json_encode($this->logs, \JSON_THROW_ON_ERROR);
+
+        foreach (['rd5', 'E10', 'watchdog', 'seconds', 'lookups', 'datafile', 'java'] as $word) {
+            $this->assertStringNotContainsStringIgnoringCase($word, $logged);
+        }
+    }
+
+    public function testAnOperationalRefusalForOneSegmentDoesNotCostTheOthers(): void
+    {
+        $http = new MockHttpClient([
+            new MockResponse("operation killed by thread-priority-watchdog after 2 seconds\n", ['http_code' => 400]),
+            $this->geoJson([[10.41, 53.25, 10], [10.42, 53.26, 11]]),
+            new MockResponse("target island detected for section 0\n", ['http_code' => 400]),
+        ]);
+
+        $routed = $this->client($http)->route('trekking', [$this->segment(), $this->segment(), $this->segment()]);
+
+        $this->assertNull($routed[0]);
+        $this->assertInstanceOf(RoutedSegment::class, $routed[1]);
+        $this->assertNull($routed[2]);
+        // Nur der abgebrochene Abschnitt ist ein Ausfall; die Insel ist eine Auskunft.
+        $this->assertLoggedWithoutPlaces('warning', 1, 3);
+        $this->assertSame(['service-killed'], $this->logs[0]['context']['errors']);
+    }
+
+    public function testOnlyTheBeginningOfARefusalCounts(): void
+    {
+        // Die Sätze des Dienstes sind kurz. Was nach den ersten 200 Bytes kommt, ist nicht
+        // mehr seine Meldung und entscheidet nichts.
+        $http = new MockHttpClient(static fn (): MockResponse => new MockResponse([str_repeat('x', 120), str_repeat('x', 130), ' memory limit reached'], ['http_code' => 400]));
+
+        $this->assertSame([null], $this->client($http)->route('trekking', [$this->segment()]));
+        $this->assertSame([], $this->logs);
+
+        // Über zwei Stücke verteilt, aber noch am Anfang: Das zählt.
+        $http = new MockHttpClient(static fn (): MockResponse => new MockResponse(['operation killed by thread-', 'priority-watchdog after 3 seconds'], ['http_code' => 400]));
+
+        $this->failure($http, [$this->segment()]);
+        $this->assertSame(['service-killed'], $this->logs[0]['context']['errors']);
     }
 
     public function testATimeoutSaysNothingAboutPlaces(): void
@@ -423,7 +510,7 @@ class BRouterClientTest extends TestCase
         foreach ($log['context']['errors'] as $error) {
             $this->assertIsString($error);
             // Ein Klassenname oder ein kurzes Kennwort, nie eine Meldung.
-            $this->assertMatchesRegularExpression('/^[A-Za-z\\\\_]+(-\d{3})?$/', $error);
+            $this->assertMatchesRegularExpression('/^[A-Za-z\\\\_]+(-(\d{3}|[a-z]+))?$/', $error);
         }
 
         $this->assertWithoutPlaces($log['message'] . ' ' . json_encode($log['context'], \JSON_THROW_ON_ERROR));
