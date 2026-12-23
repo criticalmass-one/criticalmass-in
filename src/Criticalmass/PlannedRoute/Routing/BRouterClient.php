@@ -2,7 +2,6 @@
 
 namespace App\Criticalmass\PlannedRoute\Routing;
 
-use App\Criticalmass\PlannedRoute\PlannedRouteEditor;
 use App\Criticalmass\PlannedRoute\RoutePoint;
 use App\Entity\PlannedRoute;
 use Psr\Log\LoggerInterface;
@@ -306,8 +305,7 @@ final readonly class BRouterClient implements SegmentRouterInterface
                 return null;
             }
 
-            $known = (is_int($elevation) || is_float($elevation))
-                && $elevation >= PlannedRouteEditor::MIN_ELEVATION && $elevation <= PlannedRouteEditor::MAX_ELEVATION;
+            $known = (is_int($elevation) || is_float($elevation)) && RoutePoint::isElevation((float) $elevation);
 
             $points[] = new RoutePoint((float) $latitude, (float) $longitude, $known ? round((float) $elevation, 1) : null);
         }

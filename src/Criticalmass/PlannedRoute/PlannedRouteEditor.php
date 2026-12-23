@@ -36,10 +36,6 @@ class PlannedRouteEditor
     public const string MESSAGE_TOO_MANY_POINTS = 'Die Route hat zu viele Punkte.';
     public const string MESSAGE_TOO_MANY_WAYPOINTS = 'Die Route hat zu viele Stützpunkte.';
 
-    /** Höhen außerhalb dieser Grenzen gibt es auf der Erde nicht. */
-    public const float MIN_ELEVATION = -500.0;
-    public const float MAX_ELEVATION = 9000.0;
-
     /**
      * Die Werte für das Formular. Eine importierte Route war noch nie im Editor und hat
      * keine Stützpunkte: Sie werden hier abgeleitet und erst mit dem Speichern Teil der Route.
@@ -192,8 +188,7 @@ class PlannedRouteEditor
                 continue;
             }
 
-            if ((!is_int($value) && !is_float($value)) || !is_finite((float) $value)
-                || $value < self::MIN_ELEVATION || $value > self::MAX_ELEVATION) {
+            if ((!is_int($value) && !is_float($value)) || !RoutePoint::isElevation((float) $value)) {
                 throw new PlannedRouteEditException(self::MESSAGE_INVALID);
             }
 
