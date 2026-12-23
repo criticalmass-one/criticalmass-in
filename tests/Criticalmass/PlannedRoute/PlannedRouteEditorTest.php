@@ -59,6 +59,44 @@ class PlannedRouteEditorTest extends TestCase
         $this->assertNull($route->getElevationGain());
     }
 
+    public function testASegmentThatStillWaitsForItsProfileKeepsThatMark(): void
+    {
+        $editor = new PlannedRouteEditor();
+        $route = new PlannedRoute();
+        $polyline = RouteGeometry::encodePolyline($this->line(7));
+
+        // Nach einem Profilwechsel behält ein Abschnitt seinen alten Verlauf und gilt als offen.
+        $editor->apply($route, $polyline, (string) json_encode([
+            ['i' => 0, 'mode' => 'routed', 'pending' => true],
+            ['i' => 2, 'mode' => 'routed', 'pending' => true],
+            ['i' => 3, 'mode' => 'routed'],
+            ['i' => 4, 'mode' => 'routed', 'pending' => false],
+            ['i' => 5, 'mode' => 'straight', 'pending' => true],
+            ['i' => 6, 'mode' => 'routed', 'pending' => 'true'],
+        ]), '', 'fastbike');
+
+        $this->assertSame([
+            // Am ersten Stützpunkt kommt kein Abschnitt an.
+            ['lat' => 53.25, 'lon' => 10.41, 'i' => 0, 'mode' => 'routed'],
+            ['lat' => 53.252, 'lon' => 10.41, 'i' => 2, 'mode' => 'routed', 'pending' => true],
+            ['lat' => 53.253, 'lon' => 10.41, 'i' => 3, 'mode' => 'routed'],
+            ['lat' => 53.254, 'lon' => 10.41, 'i' => 4, 'mode' => 'routed'],
+            // Nur wer Wegen folgt, kann auf einen Weg warten; und nur ein echtes true zählt.
+            ['lat' => 53.255, 'lon' => 10.41, 'i' => 5, 'mode' => 'straight'],
+            ['lat' => 53.256, 'lon' => 10.41, 'i' => 6, 'mode' => 'routed'],
+        ], $route->getWaypoints());
+        $this->assertSame('fastbike', $route->getProfile());
+
+        // Beim nächsten Öffnen steht die Marke wieder im Formular: Der Editor fragt den Abschnitt erneut.
+        $marks = json_decode($editor->formData($route)['waypoints'], true);
+        $this->assertTrue($marks[1]['pending']);
+        $this->assertArrayNotHasKey('pending', $marks[2]);
+
+        // Ist der Abschnitt gerechnet, schickt der Editor die Marke nicht mehr mit, und sie ist weg.
+        $editor->apply($route, $polyline, $this->marks([0, 2, 3, 4, 5, 6], PlannedRouteEditor::MODE_ROUTED), '', 'fastbike');
+        $this->assertSame([], array_filter((array) $route->getWaypoints(), static fn (array $mark): bool => array_key_exists('pending', $mark)));
+    }
+
     public function testElevationsWithoutAnyValueCountAsNone(): void
     {
         $route = new PlannedRoute();

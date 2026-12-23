@@ -15,7 +15,11 @@ use App\Entity\PlannedRoute;
  */
 class PlannedRouteEditor
 {
-    /** Der Abschnitt folgt Wegen; liegen nur zwei Punkte darin, ist er noch nicht gerechnet. */
+    /**
+     * Der Abschnitt folgt Wegen. Noch nicht gerechnet ist er, wenn nur zwei Punkte darin
+     * liegen oder sein Stützpunkt `pending` trägt — das zweite nach einem Profilwechsel:
+     * Der Abschnitt behält dann seinen alten Verlauf, bis der neue da ist.
+     */
     public const string MODE_ROUTED = 'routed';
 
     /** Der Abschnitt ist eine gerade Linie. */
@@ -108,7 +112,7 @@ class PlannedRouteEditor
     /**
      * Der erste Stützpunkt zählt nicht: Seine Art beschreibt keinen Abschnitt.
      *
-     * @param list<array{lat: float, lon: float, i: int, mode: string}> $marks
+     * @param list<array{lat: float, lon: float, i: int, mode: string, pending?: true}> $marks
      */
     private function hasRoutedSegment(array $marks): bool
     {
@@ -202,9 +206,14 @@ class PlannedRouteEditor
      * Stützpunkte zeigen mit `i` in die Polylinie: der erste auf den Anfang, der letzte auf
      * das Ende, dazwischen streng aufsteigend. Ihre Lage kommt aus der Polylinie.
      *
+     * `pending` ist das Einzige, was sich hier nicht nachrechnen lässt: ob der Verlauf eines
+     * Abschnitts noch zum gewählten Profil gehört. Übernommen wird nur ein echtes `true` an
+     * einem Abschnitt, der Wegen folgt; der Editor fragt solche Abschnitte beim nächsten
+     * Öffnen erneut.
+     *
      * @param list<RoutePoint> $points
      *
-     * @return list<array{lat: float, lon: float, i: int, mode: string}>
+     * @return list<array{lat: float, lon: float, i: int, mode: string, pending?: true}>
      *
      * @throws PlannedRouteEditException
      */
@@ -235,12 +244,18 @@ class PlannedRouteEditor
             }
 
             $previous = $index;
-            $waypoints[] = [
+            $waypoint = [
                 'lat' => $points[$index]->latitude,
                 'lon' => $points[$index]->longitude,
                 'i' => $index,
                 'mode' => $mode,
             ];
+
+            if ($position > 0 && self::MODE_ROUTED === $mode && true === ($value['pending'] ?? null)) {
+                $waypoint['pending'] = true;
+            }
+
+            $waypoints[] = $waypoint;
         }
 
         if ($previous !== $last) {
