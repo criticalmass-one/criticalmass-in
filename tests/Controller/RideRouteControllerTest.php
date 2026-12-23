@@ -527,6 +527,23 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $this->assertResponseIsSuccessful();
     }
 
+    public function testAnInvalidFormTokenIsReportedOnTheForm(): void
+    {
+        $ride = $this->ride();
+        $this->login(self::USER_EMAIL);
+
+        $form = $this->client->request('GET', $this->path($ride, 'caldera_criticalmass_ride_route'))->selectButton('Speichern')->form();
+        $this->upload($form->get('ride_route[file]'), RouteTestFiles::track(31), 'runde.gpx');
+        $form['ride_route[_token]'] = 'falsch';
+        $crawler = $this->client->submit($form);
+
+        // Der Fehler hängt am Formular selbst, nicht an einem Feld.
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertStringContainsString('CSRF', $crawler->filter('#ride-route-form > .alert-danger')->text());
+        $this->assertCount(0, $crawler->filter('#ride-route-form .invalid-feedback'));
+        $this->assertSame([], $this->routes($ride));
+    }
+
     public function testMergingDuplicateRidesMovesTheRouteSoTheSourceCanBeDeleted(): void
     {
         $manager = $this->manager();

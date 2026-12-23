@@ -59,6 +59,7 @@
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-body">
                 {{ form_start(form, { attr: { id: 'ride-route-form' } }) }}
+                    {{ form_errors(form) }}
                     {{ form_row(form.file) }}
                     {% if form.plannedRoute is defined %}
                         {{ form_row(form.plannedRoute) }}
