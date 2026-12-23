@@ -201,6 +201,21 @@ Seit 12/2026 können Nutzer **alle** eigenen Aufzeichnungen ablegen, nicht nur d
 - **Kalender:** `/aktivitaeten/kalender/{jahr}` (Monatskacheln, Balken je Tag und Woche) und `/aktivitaeten/kalender/{jahr}/{monat}` (Wochenraster). `ActivityCalendarBuilder` ordnet nach dem **Ortstag** der Aktivität, nicht nach dem UTC-Tag, und lädt deshalb mit einem Tag Rand. Balken sind reines CSS, kein Skript.
 - **Noch nicht gebaut:** Feed mit Kartenbildern, eigene Heatmap, Fitness/Form, Upload im Browser, Löschen/Bearbeiten, Aufnahme in den Datenexport (`/profile/export`), der Rahmen für caldera.cc.
 
+### Geplante Routen (privat, unter `/aktivitaeten/routen`)
+
+Routen zum Nachfahren, getrennt von den Aufzeichnungen: `PlannedRoute` (Tabelle `planned_route`), `PlannedRouteController`, `Criticalmass/PlannedRoute/`. Wie Aktivitäten nur mit `ROLE_ACTIVITIES`, nur für den Besitzer (fremde Nummern 404, auch für Admins), alle Antworten `private, no-store`. Einstieg ist der Knopf „Routen“ in der Aktivitätenliste, kein Menüpunkt.
+
+- **Keine Datei, keine PostGIS-Spalte:** Der Verlauf steht als kodierte Polylinie in der Zeile, die Höhen daneben als JSON-Liste mit **einem Wert je Punkt** (`RouteGeometry::decode()` verwirft die Höhen, wenn die Längen nicht passen). Höchstens 20.000 Punkte (`PlannedRoute::MAX_POINTS`). `profile` und `waypoints` sind für den Editor angelegt und bis dahin null.
+- **Import nur GPX und `.gpx.gz`** (`PlannedRouteImporter`). Die Endung wird geprüft, **bevor** der `TrackFileNormalizer` die Datei bekommt — der wandelt FIT und TCX nach Dateiname um, und TCX-Kurse scheitern dort. `#[ValidTrackFile]` gehört nicht an das Formularfeld: Der Validator verlangt Trackpunkte mit Zeit. Dateien in UTF-16/-32/-7 lehnt der Importer ab, weil der Normalizer DTD und Punkte in den Rohbytes sucht.
+- **`RoutePointReader`:** Zeit ist optional, es gilt die Reihenfolge der Datei (nicht sortieren). Genommen wird der Track mit den meisten Punkten, alle Segmente hintereinander, und nur ohne Track die `<rte>` mit den meisten Punkten. Punkte auf 0/0 fallen weg.
+- **Ausdünnen in Metern mit Höhe** (`RoutePointReducer`, 5 m, verdoppelt bis die Grenze passt, danach `PointCap`). `RadialDistance` taugt dafür nicht: Es rechnet in Grad und wirft die Höhe weg.
+- **GPX-Export** (`PlannedRouteGpxWriter`): GPX 1.1, ein `<trk>` mit einem `<trkseg>`, `creator` gesetzt, **ohne Zeit**, höchstens 10.000 Punkte. Von Hand per DOM statt über phpGPX, weil dessen Schreiber Koordinaten nahe 0° in Exponentenschreibweise ausgibt. Ob Garmin-Geräte einen Track ohne Zeit annehmen, ist nur am echten Gerät zu prüfen.
+- **Löschen löscht wirklich** (`POST …/{id}/loeschen`, CSRF `planned_route_delete_<id>` im Feld `_token`) — die ausdrückliche Ausnahme von „nur deaktivieren“, entschieden am 23.12.2026. Umbenennen über `PlannedRouteTitleType`.
+- **Der Seitentitel einer Route ist fest „Route“**, ebenso der Brotkrumen: Der Name einer privaten Route (oft eine Adresse) gehört nicht in Statistik, Verlauf oder Logs. Fehlermeldungen des Imports nennen nie Inhalte der Datei.
+- **`{id}` mit `\d{1,9}`:** Der `IdOutOfRangeSubscriber` fängt überlange Nummern nur bei GET ab, beim Löschen wäre es ein 500er.
+- **Tests räumen selbst auf:** Routen aus dem Importer bekommen `source = 'test'`, über das Formular angelegte merkt sich der Test an der Nummer aus der Weiterleitung.
+- **Noch nicht gebaut:** Routenverlauf an einer Tour, Editor mit Heatmap im Hintergrund, Routing, Datenexport, v2-Fassungen.
+
 ### Sichtbarkeit von Fotos und der Liip-Cache
 
 nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu fragen. Deshalb gilt:
