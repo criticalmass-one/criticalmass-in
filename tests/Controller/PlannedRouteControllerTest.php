@@ -205,7 +205,11 @@ class PlannedRouteControllerTest extends AbstractControllerTestCase
             $this->assertStringContainsString($message, $crawler->filter('#planned-route-import form')->text(), $name);
         }
 
-        $crawler = $client->submit($client->request('GET', '/aktivitaeten/routen/import')->selectButton('Importieren')->form());
+        $crawler = $client->request('GET', '/aktivitaeten/routen/import');
+        // Gegen den Doppelklick: Der Knopf sperrt sich beim Absenden.
+        $this->assertCount(1, $crawler->filter('#planned-route-import button[type="submit"][data-controller="submit-disabler"]'));
+
+        $crawler = $client->submit($crawler->selectButton('Importieren')->form());
         $this->assertResponseStatusCodeSame(422, 'ohne Datei');
         $this->assertStringContainsString(PlannedRouteImporter::MESSAGE_NOT_GPX, $crawler->filter('#planned-route-import form')->text());
 

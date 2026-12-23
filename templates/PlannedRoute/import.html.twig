@@ -23,7 +23,7 @@
                 {{ form_start(form) }}
                     {{ form_row(form.file) }}
                     {{ form_row(form.title) }}
-                    <button type="submit" class="btn btn-primary">Importieren</button>
+                    <button type="submit" class="btn btn-primary" data-controller="submit-disabler" data-action="click->submit-disabler#disable">Importieren</button>
                 {{ form_end(form) }}
             </div>
         </div>
