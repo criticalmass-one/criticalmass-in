@@ -3,6 +3,7 @@
 namespace App\Criticalmass\Geo\TcxService;
 
 use App\Criticalmass\Geo\GpxService\TrackPointSensors;
+use App\Criticalmass\Geo\TrackFile\NoGpsPointsException;
 use phpGPX\Models\GpxFile;
 use phpGPX\Models\Metadata;
 use phpGPX\Models\Point;
@@ -32,6 +33,20 @@ class TcxToGpxConverter
 
     public function convertStringToGpxFile(string $content): GpxFile
     {
+        return $this->convert($content, true);
+    }
+
+    /**
+     * Alle Messpunkte ohne Lage, für Aufzeichnungen ohne GPS. Nur im Speicher zu
+     * gebrauchen: Als GPX geschrieben wäre das Ergebnis ungültig.
+     */
+    public function convertStringToSensorFile(string $content): GpxFile
+    {
+        return $this->convert($content, false);
+    }
+
+    private function convert(string $content, bool $withPosition): GpxFile
+    {
         $document = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
         $loaded = $document->loadXML(ltrim($content), LIBXML_NONET);
@@ -57,7 +72,7 @@ class TcxToGpxConverter
             $latitude = $xpath->evaluate('string(tcx:Position/tcx:LatitudeDegrees)', $trackpoint);
             $longitude = $xpath->evaluate('string(tcx:Position/tcx:LongitudeDegrees)', $trackpoint);
 
-            if ('' === $time || '' === $latitude || '' === $longitude) {
+            if ('' === $time || ($withPosition && ('' === $latitude || '' === $longitude))) {
                 continue;
             }
 
@@ -70,8 +85,12 @@ class TcxToGpxConverter
             $altitude = $xpath->evaluate('string(tcx:AltitudeMeters)', $trackpoint);
 
             $point = new Point(Point::TRACKPOINT);
-            $point->latitude = (float) $latitude;
-            $point->longitude = (float) $longitude;
+
+            if ($withPosition) {
+                $point->latitude = (float) $latitude;
+                $point->longitude = (float) $longitude;
+            }
+
             $point->elevation = '' !== $altitude ? (float) $altitude : null;
             $point->time = $dateTime->setTimezone(new \DateTimeZone('UTC'));
 
@@ -87,7 +106,9 @@ class TcxToGpxConverter
         }
 
         if ([] === $points) {
-            throw new \RuntimeException('Die TCX-Datei enthält keine GPS-Punkte.');
+            throw $withPosition
+                ? new NoGpsPointsException('Die TCX-Datei enthält keine GPS-Punkte.')
+                : new \RuntimeException('Die TCX-Datei enthält keine Messpunkte.');
         }
 
         $segment = new Segment();

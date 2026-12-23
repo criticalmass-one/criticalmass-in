@@ -2,6 +2,8 @@
 
 namespace App\Criticalmass\Activity;
 
+use App\Criticalmass\Activity\Sensor\SensorAnalyzer;
+use App\Criticalmass\Activity\Sensor\SensorRecordingCodec;
 use App\Criticalmass\TrackAnalysis\TrackAnalysis;
 use App\Criticalmass\TrackAnalysis\TrackAnalyzer;
 use App\Entity\Activity;
@@ -21,6 +23,8 @@ class ActivityAnalysisProvider
         private readonly ActivityFileStorage $storage,
         private readonly GpxPointReader $pointReader,
         private readonly TrackAnalyzer $analyzer,
+        private readonly SensorRecordingCodec $sensorCodec,
+        private readonly SensorAnalyzer $sensorAnalyzer,
         private readonly CacheInterface $cache,
         private readonly LoggerInterface $logger,
     ) {
@@ -34,7 +38,13 @@ class ActivityAnalysisProvider
             $item->expiresAfter(60 * 60 * 24 * 30);
 
             try {
-                $gpxFile = $this->pointReader->parse($this->storage->read($activity->getFilename()));
+                $content = $this->storage->read($activity->getFilename());
+
+                if (str_ends_with($activity->getFilename(), ActivityFileStorage::SENSOR_SUFFIX)) {
+                    return $this->sensorAnalyzer->analyze($this->sensorCodec->decode($content));
+                }
+
+                $gpxFile = $this->pointReader->parse($content);
 
                 return $this->analyzer->analyze($this->pointReader->points($gpxFile));
             } catch (\Throwable $exception) {

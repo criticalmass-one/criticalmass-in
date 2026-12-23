@@ -68,7 +68,7 @@
                                 <td class="text-nowrap">{{ activity.startedAt|date('d.m.Y H:i', activity.timezone) }}</td>
                                 <td><a href="{{ path('caldera_activity_view', { id: activity.id }) }}">{{ activity.displayTitle }}</a></td>
                                 <td class="text-end">{{ macros.clock(activity.movingSeconds) }}</td>
-                                <td class="text-end text-nowrap">{{ activity.distance|number_format(2, ',', '.') }}&nbsp;km</td>
+                                <td class="text-end text-nowrap">{% if activity.distance > 0 %}{{ activity.distance|number_format(2, ',', '.') }}&nbsp;km{% endif %}</td>
                                 <td class="text-end text-nowrap">{% if activity.elevationGain is not null %}{{ activity.elevationGain|number_format(0, ',', '.') }}&nbsp;m{% endif %}</td>
                             </tr>
                         {% else %}

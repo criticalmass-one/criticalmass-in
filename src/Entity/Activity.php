@@ -87,7 +87,7 @@ class Activity
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $powerCurve = null;
 
-    /** Kodierte Polylinie, auf etwa 10 m ausgedünnt. */
+    /** Kodierte Polylinie, auf etwa 10 m ausgedünnt; null bei Aufzeichnungen ohne GPS. */
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $polyline = null;
 
@@ -97,7 +97,7 @@ class Activity
     #[ORM\Column(type: 'float', nullable: true)]
     private ?float $startLongitude = null;
 
-    /** Pfad der gepackten GPX-Datei im Aktivitäten-Speicher. */
+    /** Pfad der gepackten Datei im Aktivitäten-Speicher: GPX, ohne GPS die Messwerte als JSON. */
     #[ORM\Column(type: 'string', length: 255)]
     private string $filename;
 

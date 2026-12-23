@@ -2,6 +2,8 @@
 
 namespace Tests\Criticalmass\Activity;
 
+use Tests\Criticalmass\Geo\FitService\FitFileBuilder;
+
 /**
  * Baut Aufzeichnungen und einen Strava-Export für Tests.
  */
@@ -37,6 +39,24 @@ final class ActivityTestFiles
         }
 
         return $xml . '</trkseg></trk></gpx>';
+    }
+
+    /**
+     * Zehn Minuten auf der Rolle als FIT: Puls, Trittfrequenz, Tempo (36 km/h) und Leistung, keine Lage.
+     */
+    public static function indoorFit(string $start = '2026-01-10 18:00:00', int $watts = 220): string
+    {
+        $fitStart = (new \DateTime($start, new \DateTimeZone('UTC')))->getTimestamp() - FitFileBuilder::FIT_EPOCH_OFFSET;
+        $body = '';
+
+        for ($second = 0; $second <= 600; ++$second) {
+            $body .= "\x00" . pack('VCCvv', $fitStart + $second, 140, 90, 10000, $watts);
+        }
+
+        return (new FitFileBuilder())
+            ->definition(0, 20, [[253, 4, 0x86], [3, 1, 0x02], [4, 1, 0x02], [6, 2, 0x84], [7, 2, 0x84]])
+            ->raw($body)
+            ->build();
     }
 
     /**
