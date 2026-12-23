@@ -3,6 +3,7 @@
 namespace App\Command\SocialNetwork;
 
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
+use App\Criticalmass\SocialNetwork\IdentifierPolicy;
 use App\Entity\SocialNetworkProfile;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -44,6 +45,7 @@ class MigrateToFeedsCommand extends Command
         $success = 0;
         $skipped = 0;
         $failed = 0;
+        $rejected = 0;
 
         foreach ($profiles as $profile) {
             if ($profile->getFeedsProfileId()) {
@@ -58,8 +60,18 @@ class MigrateToFeedsCommand extends Command
                 continue;
             }
 
+            // Profile aus der API, dem MCP oder aus der Zeit vor der Adresspruefung
+            // im Webformular kommen hier ungeprueft an. Was die Regel des
+            // Webformulars nicht besteht, geht nicht an feeds, sondern wird
+            // gemeldet und muss von Hand geprueft werden.
+            if (!IdentifierPolicy::isAcceptable($profile->getIdentifier(), $profile->getNetwork())) {
+                $io->warning(sprintf('Profile #%d (%s, %s) has no acceptable public address, skipping — check it by hand', $profile->getId(), $profile->getIdentifier(), $profile->getNetwork()));
+                $rejected++;
+                continue;
+            }
+
             if ($dryRun) {
-                $io->info(sprintf('Would create feeds profile for #%d: %s (%s)', $profile->getId(), $profile->getIdentifier(), $profile->getNetwork()));
+                $io->info(sprintf('Would create feeds profile for #%d: %s (%s), created by %s', $profile->getId(), $profile->getIdentifier(), $profile->getNetwork(), $profile->getCreatedBy()?->getUsername() ?? 'unknown'));
                 $success++;
                 continue;
             }
@@ -85,6 +97,7 @@ class MigrateToFeedsCommand extends Command
         $io->listing([
             sprintf('Success: %d', $success),
             sprintf('Skipped: %d', $skipped),
+            sprintf('Rejected (address not acceptable): %d', $rejected),
             sprintf('Failed: %d', $failed),
         ]);
 

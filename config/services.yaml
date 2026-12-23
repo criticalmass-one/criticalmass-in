@@ -1,4 +1,7 @@
 parameters:
+    # 1 = geschuetzte API-Endpunkte verlangen ein freigegebenes Token.
+    # 0 = nur protokollieren, was die Sperre treffen wuerde.
+    env(API_SCOPES_ENFORCED): '0'
     env(CRITICALMAPS_URL): 'https://criticalmaps.criticalmass.one'
     # Kartenbilder fuer Vorschauen (Timeline). Ohne Token zeigt die Timeline
     # keine Karten; maps.jetzt wird dann gar nicht gefragt.
@@ -43,8 +46,10 @@ parameters:
     # Gelöschte Fotos, nur für Administratoren sichtbar; Aufbau wie public/ (photos/, media/cache/<filter>/).
     photo.hidden_directory: '%kernel.project_dir%/var/photos-hidden'
     assets_version: '%env(ASSETS_VERSION)%'
-    friendlycaptcha_api_key: '%env(FRIENDLYCAPTCHA_API_KEY)%'
-    friendlycaptcha_site_key: '%env(FRIENDLYCAPTCHA_SITE_KEY)%'
+    # Eigenes Captcha (captcha.maltehuebner.dev); Sitekey und Secret nur in .env.local
+    captcha_server_url: '%env(CAPTCHA_SERVER_URL)%'
+    captcha_site_key: '%env(CAPTCHA_SITE_KEY)%'
+    captcha_api_secret: '%env(CAPTCHA_API_SECRET)%'
 
 services:
     _defaults:
@@ -79,7 +84,13 @@ services:
 
     App\:
         resource: '../src/*'
-        exclude: '../src/{DQL,Entity,Manager,Menu,Migrations,Model,Tests,UserProvider}'
+        exclude:
+            - '../src/{DQL,Entity,Manager,Menu,Migrations,Model,Tests,UserProvider}'
+            # Je Speicher eine eigene Instanz, definiert weiter unten.
+            - '../src/Criticalmass/Imagine/DataLoader/GuardedImageLoader.php'
+            - '../src/Criticalmass/Imagine/DataLoader/AccessPolicy/RegisteredImageAccessPolicy.php'
+            # Wertobjekte der Bildpruefung, keine Dienste.
+            - '../src/Criticalmass/Image/Guard/{ImageLimits,ImageInspection,UnsafeImageException,HeifSignature,ImagickResourceLimits}.php'
 
     App\Controller\:
         resource: '../src/Controller'
@@ -87,6 +98,11 @@ services:
         tags: ['controller.service_arguments']
 
     Symfony\Component\Routing\RouteCollection: ~
+
+    # Strenge Grenzen fuer neue Uploads (ImageLimits::upload()).
+    App\Criticalmass\Image\Guard\ImageBombGuard:
+        arguments:
+            $limits: null
 
     # Defaults for the <head> of every page; controllers override per page via SeoPageInterface.
     App\Criticalmass\SeoPage\PageMetadata:
@@ -161,6 +177,61 @@ services:
         tags:
             - { name: liip_imagine.binary.loader, loader: App\Criticalmass\Imagine\DataLoader\RemoteStreamLoader }
 
+    # Liip-Loader, die nur Dateien eines Datensatzes laden (siehe
+    # GuardedImageLoader). Jeder Filter in liip_imagine.yaml nutzt einen davon,
+    # nie den rohen *_flysystem_loader — das prueft LiipResolveBackupAccessTest,
+    # ueber Liips DataManager und die Resolve-Route, also auch die Namen im Tag.
+    App\Criticalmass\Imagine\DataLoader\AccessPolicy\PhotoImageAccessPolicy: ~
+
+    app.imagine.policy.user_photo:
+        class: App\Criticalmass\Imagine\DataLoader\AccessPolicy\RegisteredImageAccessPolicy
+        arguments: { $entityClass: App\Entity\User }
+    app.imagine.policy.city_image:
+        class: App\Criticalmass\Imagine\DataLoader\AccessPolicy\RegisteredImageAccessPolicy
+        arguments: { $entityClass: App\Entity\City }
+    app.imagine.policy.ride_image:
+        class: App\Criticalmass\Imagine\DataLoader\AccessPolicy\RegisteredImageAccessPolicy
+        arguments: { $entityClass: App\Entity\Ride }
+    app.imagine.policy.frontpage_teaser:
+        class: App\Criticalmass\Imagine\DataLoader\AccessPolicy\RegisteredImageAccessPolicy
+        arguments: { $entityClass: App\Entity\FrontpageTeaser }
+
+    app.imagine.loader.photo:
+        class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
+        arguments:
+            $inner: '@liip_imagine.binary.loader.photo_flysystem_loader'
+            $policy: '@App\Criticalmass\Imagine\DataLoader\AccessPolicy\PhotoImageAccessPolicy'
+        tags:
+            - { name: liip_imagine.binary.loader, loader: photo_guarded_loader }
+    app.imagine.loader.user_photo:
+        class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
+        arguments:
+            $inner: '@liip_imagine.binary.loader.user_photo_flysystem_loader'
+            $policy: '@app.imagine.policy.user_photo'
+        tags:
+            - { name: liip_imagine.binary.loader, loader: user_photo_guarded_loader }
+    app.imagine.loader.city_image:
+        class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
+        arguments:
+            $inner: '@liip_imagine.binary.loader.city_image_flysystem_loader'
+            $policy: '@app.imagine.policy.city_image'
+        tags:
+            - { name: liip_imagine.binary.loader, loader: city_image_guarded_loader }
+    app.imagine.loader.ride_image:
+        class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
+        arguments:
+            $inner: '@liip_imagine.binary.loader.ride_image_flysystem_loader'
+            $policy: '@app.imagine.policy.ride_image'
+        tags:
+            - { name: liip_imagine.binary.loader, loader: ride_image_guarded_loader }
+    app.imagine.loader.frontpage_teaser:
+        class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
+        arguments:
+            $inner: '@liip_imagine.binary.loader.frontpage_teaser_flysystem_loader'
+            $policy: '@app.imagine.policy.frontpage_teaser'
+        tags:
+            - { name: liip_imagine.binary.loader, loader: frontpage_teaser_guarded_loader }
+
     App\Criticalmass\Imagine\CacheResolver\RemoteCacheResolver:
         tags:
             - { name: liip_imagine.cache.resolver, resolver: App\Criticalmass\Imagine\CacheResolver\RemoteCacheResolver }
@@ -220,3 +291,20 @@ services:
         class: App\Criticalmass\Image\Filter\FastBlurFilter
         tags:
             - { name: liip_imagine.filter.loader, loader: fast_blur_filter }
+
+    # Verbrauchte Anmeldelinks (security.yaml, login_link.max_uses). Bewusst kein
+    # Pool unter var/cache: cache:clear tauscht dieses Verzeichnis bei jedem Deploy
+    # aus, ein eben eingeloester Link galt danach ein zweites Mal. Das Verzeichnis
+    # muss allen PHP-Prozessen gemeinsam sein; die Eintraege verfallen mit dem Link.
+    cache.login_link:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments:
+            $namespace: ''
+            $defaultLifetime: 600
+            $directory: '%kernel.project_dir%/var/login_link/%kernel.environment%'
+
+    # Gescheiterte Bildfassungen merken, parallele Erstaufrufe sperren (Fund G2).
+    App\Criticalmass\Imagine\Rendition\GuardedFilterService:
+        decorates: liip_imagine.service.filter
+        arguments:
+            $inner: '@.inner'

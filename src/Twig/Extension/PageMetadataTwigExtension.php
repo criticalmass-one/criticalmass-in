@@ -64,7 +64,7 @@ class PageMetadataTwigExtension extends AbstractExtension
             return '';
         }
 
-        return sprintf("<link rel=\"canonical\" href=\"%s\"/>\n", $this->page->getLinkCanonical());
+        return sprintf("<link rel=\"canonical\" href=\"%s\"/>\n", $this->attr($this->page->getLinkCanonical()));
     }
 
     public function langAlternates(): string
@@ -72,7 +72,7 @@ class PageMetadataTwigExtension extends AbstractExtension
         $html = '';
 
         foreach ($this->page->getLangAlternates() as $href => $hrefLang) {
-            $html .= sprintf("<link rel=\"alternate\" href=\"%s\" hreflang=\"%s\"/>\n", $href, $hrefLang);
+            $html .= sprintf("<link rel=\"alternate\" href=\"%s\" hreflang=\"%s\"/>\n", $this->attr((string) $href), $this->attr($hrefLang));
         }
 
         return $html;
@@ -84,10 +84,19 @@ class PageMetadataTwigExtension extends AbstractExtension
         $html = '';
 
         foreach ($attributes as $name => $value) {
-            $html .= sprintf('%s="%s" ', $name, $value);
+            $html .= sprintf('%s="%s" ', $name, $this->attr($value));
         }
 
         return rtrim($html);
+    }
+
+    /**
+     * Die Canonical-URL stammt aus der Request-URI; ohne Maskierung koennte ein
+     * Anfuehrungszeichen darin das Attribut verlassen.
+     */
+    private function attr(string $value): string
+    {
+        return htmlspecialchars($value, \ENT_QUOTES | \ENT_SUBSTITUTE, 'UTF-8', false);
     }
 
     private function normalize(string $string): string

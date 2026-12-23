@@ -82,6 +82,6 @@ final class UpdateLocationTool implements McpToolInterface
 
         $this->registry->getManager()->flush();
 
-        return $this->serializer->serialize($location, 'json', []);
+        return $this->serializer->serialize($location, 'json', ['groups' => ['location']]);
     }
 }

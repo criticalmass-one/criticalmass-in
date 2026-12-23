@@ -87,6 +87,50 @@ class CityYearReviewControllerTest extends AbstractControllerTestCase
         self::assertStringContainsString('Wärmste Tour', $crawler->filter('#year-review-highlights')->text());
     }
 
+    /** Ohne Treffpunkt (0/0) stammt das Wetter aus dem Golf von Guinea und darf nirgends auftauchen. */
+    public function testWeatherFromNullIslandIsNeitherInTheReviewNorInTheStatistic(): void
+    {
+        $client = static::createClient();
+        $path = $this->reviewPath($this->pastHamburgRide());
+
+        $manager = $this->doctrine()->getManager();
+        $city = $manager->getRepository(City::class)->findOneBy(['city' => 'Hamburg']);
+        $coordinates = [];
+
+        foreach ($manager->getRepository(Ride::class)->findBy(['city' => $city]) as $ride) {
+            $coordinates[$ride->getId()] = [$ride->getLatitude(), $ride->getLongitude()];
+        }
+
+        $move = function (array $coordinates): void {
+            $manager = $this->doctrine()->getManager();
+            $manager->clear();
+
+            foreach ($coordinates as $id => [$latitude, $longitude]) {
+                $manager->find(Ride::class, $id)->setLatitude($latitude)->setLongitude($longitude);
+            }
+
+            $manager->flush();
+            $manager->clear();
+        };
+
+        $client->request('GET', '/hamburg/statistic');
+        self::assertSelectorExists('.fa-thermometer-half.text-warning');
+
+        try {
+            $move(array_map(static fn (): array => [0.0, 0.0], $coordinates));
+
+            $crawler = $client->request('GET', $path);
+            self::assertResponseIsSuccessful();
+            self::assertStringNotContainsString('Wärmste Tour', $crawler->filter('#year-review')->text());
+
+            $client->request('GET', '/hamburg/statistic');
+            self::assertResponseIsSuccessful();
+            self::assertSelectorNotExists('.fa-thermometer-half.text-warning');
+        } finally {
+            $move($coordinates);
+        }
+    }
+
     public function testCriticalMapsGroupsAreCountedForTheYearsRides(): void
     {
         $client = static::createClient();

@@ -24,6 +24,7 @@ use League\Bundle\OAuth2ServerBundle\ValueObject\RedirectUri;
 use League\Bundle\OAuth2ServerBundle\ValueObject\Scope;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 
 /**
  * Basis für MCP-Integrationstests: meldet einen User an, registriert einen
@@ -53,7 +54,7 @@ abstract class AbstractMcpTestCase extends WebTestCase
         $this->user = new User();
         $this->user->setUsername('mcp-tester');
         $this->user->setEmail(uniqid('mcp-', true) . '@example.org');
-        $this->user->setRoles(['ROLE_USER']);
+        $this->user->setRoles($this->userRoles());
         $this->user->setEnabled(true);
         $this->em()->persist($this->user);
         $this->em()->flush();
@@ -68,6 +69,16 @@ abstract class AbstractMcpTestCase extends WebTestCase
         $oauthClient->setRedirectUris(new RedirectUri(self::REDIRECT_URI));
         $oauthClient->setScopes(...array_map(static fn (string $s): Scope => new Scope($s), OAuthScope::values()));
         $clientManager->save($oauthClient);
+    }
+
+    /**
+     * Schreib-Werkzeuge stehen nur Administratoren offen.
+     *
+     * @return list<string>
+     */
+    protected function userRoles(): array
+    {
+        return ['ROLE_USER'];
     }
 
     protected function tearDown(): void
@@ -144,13 +155,16 @@ abstract class AbstractMcpTestCase extends WebTestCase
         ]);
 
         $crawler = $this->client->request('GET', $authorizeUrl);
-        $consentAuthorizeUrl = $crawler->filter('input[name="authorize_url"]')->attr('value');
+        $form = $crawler->selectButton('Erlauben')->form();
 
-        $this->client->request('POST', '/oauth2/consent', [
-            'client_id' => 'mcp-test',
-            'authorize_url' => $consentAuthorizeUrl,
-            'consent' => 'approve',
-        ]);
+        // Schreibrechte gibt es nur, wenn ein Administrator sie ankreuzt.
+        if ($crawler->filter('input[name="grant_write"]')->count() > 0) {
+            $field = $form['grant_write'];
+            self::assertInstanceOf(ChoiceFormField::class, $field);
+            $field->tick();
+        }
+
+        $this->client->submit($form);
         $this->client->followRedirect();
 
         $location = (string) $this->client->getResponse()->headers->get('Location');

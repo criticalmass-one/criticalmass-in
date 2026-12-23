@@ -17,6 +17,7 @@ class EstimateApiWriteTest extends AbstractApiControllerTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->actAsOwnService();
         $this->entityManager->getConnection()->beginTransaction();
     }
 
@@ -116,6 +117,34 @@ class EstimateApiWriteTest extends AbstractApiControllerTestCase
         $this->client->request('POST', '/api/estimate/' . $estimate->getId(), [], [], [
             'CONTENT_TYPE' => 'application/json',
         ], json_encode(['estimation' => -5]));
+
+        $this->assertEquals(400, $this->client->getResponse()->getStatusCode());
+    }
+
+    /**
+     * F12: Die Spalte ist ein smallint, 32768 endete als Datenbankfehler mit 500.
+     */
+    public function testUpdateEstimateRejectsValueAboveLimit(): void
+    {
+        [, , $estimate] = $this->createRideWithEstimate();
+
+        $this->client->request('POST', '/api/estimate/' . $estimate->getId(), [], [], [
+            'CONTENT_TYPE' => 'application/json',
+        ], json_encode(['estimation' => 32768]));
+
+        $this->assertEquals(400, $this->client->getResponse()->getStatusCode());
+    }
+
+    /**
+     * F12: Auch das Anlegen ueber den Dienst prueft die Obergrenze.
+     */
+    public function testCreateEstimateRejectsValueAboveLimit(): void
+    {
+        [, $ride] = $this->createRideWithEstimate();
+
+        $this->client->request('POST', sprintf('/api/estimate?rideId=%d', $ride->getId()), [], [], [
+            'CONTENT_TYPE' => 'application/json',
+        ], json_encode(['estimation' => 999999]));
 
         $this->assertEquals(400, $this->client->getResponse()->getStatusCode());
     }

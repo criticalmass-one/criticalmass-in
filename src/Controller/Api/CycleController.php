@@ -2,6 +2,8 @@
 
 namespace App\Controller\Api;
 
+use App\Security\ApiToken\ApiScope;
+use App\Security\ApiToken\ApiAccess;
 use App\Entity\City;
 use App\Entity\CityCycle;
 use App\Entity\Region;
@@ -20,6 +22,7 @@ class CycleController extends BaseController
      * Returns a list of city cycles.
      */
     #[Route(path: '/api/cycles', name: 'caldera_criticalmass_rest_cycles_list', methods: ['GET'], priority: 200)]
+    #[ApiAccess]
     #[OA\Tag(name: 'Cycles')]
     #[OA\Parameter(name: 'citySlug', in: 'query', description: 'Provide a city slug', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'regionSlug', in: 'query', description: 'Provide a region slug', schema: new OA\Schema(type: 'string'))]
@@ -40,27 +43,23 @@ class CycleController extends BaseController
         $validFromString = $request->query->getAlnum('validFrom');
         $validUntilString = $request->query->getAlnum('validUntil');
 
-        if ($validFromString) {
-            $validFrom = new \DateTime($validFromString);
-        } else {
-            $validFrom = null;
-        }
-
-        if ($validUntilString) {
-            $validUntil = new \DateTime($validUntilString);
-        } else {
-            $validUntil = null;
+        try {
+            $validFrom = $validFromString ? new \DateTime($validFromString) : null;
+            $validUntil = $validUntilString ? new \DateTime($validUntilString) : null;
+        } catch (\Exception) {
+            return new JsonResponse(['error' => 'validFrom/validUntil must be a date (YYYYMMDD).'], Response::HTTP_BAD_REQUEST);
         }
 
         $cycleList = $this->managerRegistry->getRepository(CityCycle::class)->findForApi($city, $region, $validFrom, $validUntil, $validNow, $dayOfWeek, $weekOfMonth);
 
-        return $this->createStandardResponse($cycleList);
+        return $this->createStandardResponse($cycleList, ['groups' => CityCycle::API_GROUPS]);
     }
 
     /**
      * Retrieve a list of cycles assigned to a city.
      */
     #[Route(path: '/api/{citySlug}/cycles', name: 'caldera_criticalmass_rest_cycles_citylist', methods: ['GET'], priority: 190)]
+    #[ApiAccess]
     #[OA\Tag(name: 'Cycles')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
@@ -68,7 +67,7 @@ class CycleController extends BaseController
     {
         $cycleList = $cityCycleRepository->findByCity($city);
 
-        return $this->createStandardResponse($cycleList);
+        return $this->createStandardResponse($cycleList, ['groups' => CityCycle::API_GROUPS]);
     }
 
     /**
@@ -79,6 +78,7 @@ class CycleController extends BaseController
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\RequestBody(description: 'JSON representation of the cycle to create', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successfully created')]
+    #[ApiAccess(ApiScope::CycleWrite)]
     public function createCycleAction(Request $request, City $city, ValidatorInterface $validator): JsonResponse
     {
         $newCycle = $this->deserializeRequest($request, CityCycle::class);
@@ -98,11 +98,15 @@ class CycleController extends BaseController
             return new JsonResponse(['errors' => $errorMessages], Response::HTTP_BAD_REQUEST);
         }
 
+        if (null !== $user = $this->apiTokenUser()) {
+            $newCycle->setUser($user);
+        }
+
         $manager = $this->managerRegistry->getManager();
         $manager->persist($newCycle);
         $manager->flush();
 
-        return $this->createStandardResponse($newCycle);
+        return $this->createStandardResponse($newCycle, ['groups' => CityCycle::API_GROUPS]);
     }
 
     /**
@@ -114,6 +118,7 @@ class CycleController extends BaseController
     #[OA\Parameter(name: 'cycleId', in: 'path', description: 'Id of the cycle to update', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\RequestBody(description: 'JSON representation of the cycle properties to update', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successfully updated')]
+    #[ApiAccess(ApiScope::CycleWrite)]
     public function updateCycleAction(Request $request, City $city, int $cycleId, CityCycleRepository $cityCycleRepository, ValidatorInterface $validator): JsonResponse
     {
         $cycle = $cityCycleRepository->find($cycleId);
@@ -136,10 +141,14 @@ class CycleController extends BaseController
             return new JsonResponse(['errors' => $errorMessages], Response::HTTP_BAD_REQUEST);
         }
 
+        if (null !== $user = $this->apiTokenUser()) {
+            $cycle->setUser($user);
+        }
+
         $manager = $this->managerRegistry->getManager();
         $manager->flush();
 
-        return $this->createStandardResponse($cycle);
+        return $this->createStandardResponse($cycle, ['groups' => CityCycle::API_GROUPS]);
     }
 
     /**
@@ -151,12 +160,21 @@ class CycleController extends BaseController
     #[OA\Parameter(name: 'cycleId', in: 'path', description: 'Id of the cycle to delete', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successfully deleted')]
     #[OA\Response(response: 404, description: 'Returned when the cycle does not belong to the city')]
+    #[ApiAccess(ApiScope::CycleWrite)]
     public function deleteCycleAction(City $city, int $cycleId, CityCycleRepository $cityCycleRepository): JsonResponse
     {
         $cycle = $cityCycleRepository->find($cycleId);
 
         if (!$cycle || $cycle->getCity()->getId() !== $city->getId()) {
             return new JsonResponse(['error' => 'Cycle not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        // Wie auf der Webseite: Ein Token beendet den Zyklus, geloescht wird er nicht.
+        if (null !== $this->apiTokenUser()) {
+            $cycle->retire();
+            $this->managerRegistry->getManager()->flush();
+
+            return new JsonResponse(['status' => 'ok', 'disabledCycleId' => $cycleId]);
         }
 
         $manager = $this->managerRegistry->getManager();

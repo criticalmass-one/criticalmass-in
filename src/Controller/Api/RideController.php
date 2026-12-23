@@ -2,6 +2,8 @@
 
 namespace App\Controller\Api;
 
+use App\Security\ApiToken\ApiScope;
+use App\Security\ApiToken\ApiAccess;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
 use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
 use App\Entity\City;
@@ -22,6 +24,7 @@ class RideController extends BaseController
      * As the parameter <code>citySlug</code> is just a string like <code>hamburg-harburg</code> or <code>muenchen</code> the parameter <code>rideIdentifier</code> is either the date of the ride like <code>2011-06-24</code> or a special identifier like <code>kidical-mass-hamburg-september-2019</code>.
      */
     #[Route(path: '/api/{citySlug}/{rideIdentifier}', name: 'caldera_criticalmass_rest_ride_show', methods: ['GET'], priority: 170)]
+    #[ApiAccess]
     #[OA\Tag(name: 'Ride')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Provide a city slug', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'rideIdentifier', in: 'path', description: 'Identify the requested ride', required: true, schema: new OA\Schema(type: 'string'))]
@@ -37,6 +40,7 @@ class RideController extends BaseController
      * Retrieve information about the current ride of a city identified by <code>citySlug</code>.
      */
     #[Route(path: '/api/{citySlug}/current', name: 'caldera_criticalmass_rest_ride_show_current', methods: ['GET'], priority: 190)]
+    #[ApiAccess]
     #[OA\Tag(name: 'Ride')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Provide a city slug', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
@@ -51,7 +55,7 @@ class RideController extends BaseController
             return new JsonResponse([], JsonResponse::HTTP_OK, []);
         }
 
-        return $this->createStandardResponse($ride);
+        return $this->createStandardResponse($ride, ['groups' => ['ride-details']]);
     }
 
     /**
@@ -127,6 +131,7 @@ class RideController extends BaseController
      * Apply <code>startValue</code> to deliver a value to start your ordered list with.
      */
     #[Route(path: '/api/ride', name: 'caldera_criticalmass_rest_ride_list', methods: ['GET'], priority: 200)]
+    #[ApiAccess]
     #[OA\Tag(name: 'Ride')]
     #[OA\Parameter(name: 'regionSlug', in: 'query', description: 'Provide a region slug', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'citySlug', in: 'query', description: 'Provide a city slug', schema: new OA\Schema(type: 'string'))]
@@ -176,6 +181,7 @@ class RideController extends BaseController
     #[OA\Parameter(name: 'rideIdentifier', in: 'path', description: 'Identifier of the ride to be created', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\RequestBody(description: 'JSON representation of ride', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
+    #[ApiAccess(ApiScope::RideWrite)]
     public function createRideAction(Request $request, City $city, ValidatorInterface $validator): JsonResponse
     {
         /** @var Ride $ride */
@@ -212,6 +218,10 @@ class RideController extends BaseController
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errorList);
         }
 
+        if (null !== $user = $this->apiTokenUser()) {
+            $ride->setUser($user);
+        }
+
         $manager = $this->managerRegistry->getManager();
         $manager->persist($ride);
         $manager->flush();
@@ -228,6 +238,7 @@ class RideController extends BaseController
     #[OA\Parameter(name: 'rideIdentifier', in: 'path', description: 'Identifier of the ride to be updated', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\RequestBody(description: 'JSON representation of ride', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
+    #[ApiAccess(ApiScope::RideWrite)]
     public function updateRideAction(Request $request, Ride $ride, ValidatorInterface $validator): JsonResponse
     {
         $this->deserializeRequestInto($request, $ride);
@@ -257,6 +268,12 @@ class RideController extends BaseController
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errorList);
         }
 
+        $ride->setUpdatedAt(new \DateTime());
+
+        if (null !== $user = $this->apiTokenUser()) {
+            $ride->setUser($user);
+        }
+
         $manager = $this->managerRegistry->getManager();
         $manager->flush();
 
@@ -273,6 +290,7 @@ class RideController extends BaseController
     #[OA\RequestBody(description: 'JSON object with an "enabled" boolean', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the "enabled" flag is missing or not a boolean')]
+    #[ApiAccess(ApiScope::RideWrite)]
     public function setRideEnabledAction(Request $request, Ride $ride): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);

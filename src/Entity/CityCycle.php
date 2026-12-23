@@ -31,6 +31,14 @@ class CityCycle implements RouteableInterface
     const WEEK_FOURTH = 4;
     const WEEK_LAST = 0;
 
+    /**
+     * Gruppen fuer /api/cycles und die Zyklus-Tools: ride-list traegt Stadt und
+     * Termin, cycle ergaenzt, was der ride-generator zum Berechnen braucht.
+     * Ohne Gruppen ging die ganze Stadt samt Profilen und naechster Tour
+     * hinaus (F3 der Sicherheitspruefung vom 21.12.2026).
+     */
+    public const array API_GROUPS = ['ride-list', 'cycle'];
+
     #[Routing\RouteParameter(name: 'id')]
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
@@ -98,10 +106,14 @@ class CityCycle implements RouteableInterface
     #[Groups(['ride-list'])]
     protected \DateTime $createdAt;
 
+    // Die Gruppe 'cycle' ergaenzt ride-list um das, was der ride-generator
+    // aus /api/cycles liest (Rechenregel, Sondertage, Zeitstempel).
     #[ORM\Column(type: 'datetime', nullable: true)]
+    #[Groups(['cycle'])]
     protected ?\DateTime $updatedAt = null;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
+    #[Groups(['cycle'])]
     protected ?\DateTime $disabledAt = null;
 
     #[ORM\Column(type: 'date', nullable: true)]
@@ -113,6 +125,7 @@ class CityCycle implements RouteableInterface
     protected ?\DateTime $validUntil = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    #[Groups(['cycle'])]
     private ?string $rideCalculatorFqcn = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
@@ -120,9 +133,11 @@ class CityCycle implements RouteableInterface
     private ?string $description = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    #[Groups(['cycle'])]
     private ?string $specialDayOfWeek = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    #[Groups(['cycle'])]
     private ?string $specialWeekOfMonth = null;
 
     public function __construct()
@@ -287,6 +302,18 @@ class CityCycle implements RouteableInterface
     public function setDisabledAt(?\DateTime $disabledAt = null): CityCycle
     {
         $this->disabledAt = $disabledAt;
+
+        return $this;
+    }
+
+    /**
+     * Beendet den Zyklus. Er bleibt stehen, weil Touren auf ihn verweisen.
+     */
+    public function retire(): CityCycle
+    {
+        $this->validFrom ??= $this->createdAt;
+        $this->validUntil ??= new \DateTime();
+        $this->disabledAt = new \DateTime();
 
         return $this;
     }

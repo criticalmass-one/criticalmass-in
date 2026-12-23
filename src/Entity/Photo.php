@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Validator\Constraint\SafeImage;
 use App\Criticalmass\Geo\Coord\Coord;
 use App\Criticalmass\Geo\Coord\CoordInterface;
 use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
@@ -30,6 +31,7 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
 #[ORM\Entity(repositoryClass: 'App\Repository\PhotoRepository')]
 #[ORM\Index(fields: ['exifCreationDate'], name: 'photo_exif_creation_date_index')]
 #[ORM\Index(fields: ['coordinates'], name: 'photo_coordinates_gist', flags: ['spatial'])]
+#[ORM\Index(fields: ['imageName'], name: 'photo_image_name_index')]
 class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableInterface, PostableInterface, OrderedEntityInterface, CoordinateInterface
 {
     #[Routing\RouteParameter(name: 'id')]
@@ -101,6 +103,16 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
     #[Ignore]
     protected bool $deleted = false;
 
+    /**
+     * Von der Moderation ausgeblendet. Solange das gesetzt ist, darf nur ein
+     * Administrator das Foto wieder einblenden oder die Loeschung aufheben —
+     * der Hochladende teilt sich mit der Moderation sonst dasselbe Flag
+     * `enabled` und koennte ihre Entscheidung einfach umkehren (F25).
+     */
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    #[Ignore]
+    protected bool $hiddenByModeration = false;
+
     #[DataQuery\Sortable]
     #[ORM\Column(type: 'datetime')]
     #[Groups(['photo-details'])]
@@ -108,6 +120,8 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
 
     #[Vich\UploadableField(mapping: 'photo_photo', fileNameProperty: 'imageName', size: 'imageSize', mimeType: 'imageMimeType')]
     #[Assert\File(maxSize: '30M', mimeTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'])]
+    #[SafeImage]
+    #[Ignore]
     protected ?File $imageFile = null;
 
     #[ORM\Column(type: 'string', length: 255)]
@@ -123,20 +137,33 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
     #[Groups(['photo-details'])]
     protected ?string $imageMimeType = null;
 
+    /*
+     * Die Sicherung haelt das unbearbeitete Original fest, bevor ein Foto
+     * gedreht oder zensiert wird (PhotoStorage::save()). Sie liegt im selben
+     * Speicher wie das Foto selbst, ist aber nie oeffentlich: Name, Groesse und
+     * Typ gehen deshalb in keiner Serialisierung hinaus, mit oder ohne Gruppen,
+     * und die Liip-Filter laden nur den aktuellen imageName (PhotoImageAccessPolicy).
+     */
     #[Vich\UploadableField(mapping: 'photo_photo', fileNameProperty: 'backupName')]
+    #[Ignore]
     protected ?File $backupFile = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    #[Ignore]
     protected ?string $backupName = null;
 
     #[ORM\Column(type: 'integer', nullable: true)]
+    #[Ignore]
     protected ?int $backupSize = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    #[Ignore]
     protected ?string $backupMimeType = null;
 
+    /** Verraet, wann ein Foto zuletzt bearbeitet (z. B. zensiert) wurde. */
     #[DataQuery\Sortable]
     #[ORM\Column(type: 'datetime')]
+    #[Ignore]
     protected ?\DateTime $updatedAt = null;
 
     #[ORM\OneToMany(targetEntity: 'Ride', mappedBy: 'featuredPhoto', fetch: 'LAZY')]
@@ -234,6 +261,35 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
         $this->deleted = $deleted;
 
         return $this;
+    }
+
+    public function isHiddenByModeration(): bool
+    {
+        return $this->hiddenByModeration;
+    }
+
+    public function setHiddenByModeration(bool $hiddenByModeration): Photo
+    {
+        $this->hiddenByModeration = $hiddenByModeration;
+
+        return $this;
+    }
+
+    /**
+     * Darf das Foto in oeffentliche Ausgaben (Galerien, Timeline, API und den
+     * von nginx direkt ausgelieferten Liip-Cache unter public/media/cache)?
+     *
+     * Nein, sobald es deaktiviert oder geloescht ist oder seine Tour die Fotos
+     * nur angemeldeten Personen zeigt: Was einmal unter media/cache liegt,
+     * liefert nginx ohne Rueckfrage an jeden aus.
+     */
+    public function isPubliclyVisible(): bool
+    {
+        if (!$this->enabled || $this->deleted) {
+            return false;
+        }
+
+        return !($this->ride?->getRestrictedPhotoAccess() ?? false);
     }
 
     public function getLatitude(): ?float
@@ -409,9 +465,15 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
         return $this;
     }
 
+    /**
+     * Gab bis 12/2026 die imageFile zurueck. Vich liest die Datei eines Feldes
+     * ueber diesen Getter und hat deshalb jeden Upload ein zweites Mal unter
+     * eigenem Namen als "Sicherung" abgelegt — daher haben fast alle Fotos seit
+     * 05/2019 einen backupName, der nur eine Kopie des Originals ist.
+     */
     public function getBackupFile(): ?File
     {
-        return $this->imageFile;
+        return $this->backupFile;
     }
 
     public function setBackupName(?string $backupName = null): ManipulateablePhotoInterface

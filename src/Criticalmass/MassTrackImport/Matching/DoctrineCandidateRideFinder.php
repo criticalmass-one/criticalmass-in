@@ -7,6 +7,12 @@ use Doctrine\ORM\EntityManagerInterface;
 
 class DoctrineCandidateRideFinder implements CandidateRideFinderInterface
 {
+    /**
+     * Obergrenze als letzte Sicherung: Der Matcher begrenzt die Spanne eines Tracks auf
+     * einen Tag, in dem selbst am letzten Freitag weit weniger Touren beginnen.
+     */
+    public const int MAX_RESULTS = 2000;
+
     public function __construct(private readonly EntityManagerInterface $entityManager)
     {
     }
@@ -22,6 +28,7 @@ class DoctrineCandidateRideFinder implements CandidateRideFinderInterface
             ->andWhere('r.dateTime <= :until')
             ->andWhere('r.enabled = true')
             ->orderBy('r.dateTime', 'ASC')
+            ->setMaxResults(self::MAX_RESULTS)
             ->setParameter('from', \DateTime::createFromInterface($from))
             ->setParameter('until', \DateTime::createFromInterface($until))
             ->getQuery()

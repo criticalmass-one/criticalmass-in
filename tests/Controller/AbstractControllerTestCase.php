@@ -19,7 +19,37 @@ abstract class AbstractControllerTestCase extends WebTestCase
     protected function loginAs(KernelBrowser $client, string $email): void
     {
         $user = $this->getUser($email);
+        $this->resetForumLimiters($user);
         $client->loginUser($user, 'user');
+    }
+
+    /**
+     * Die Forum-Drosseln zaehlen je Konto und ueberdauern den Testlauf
+     * (var/cache/test). Viele Tests eroeffnen Themen mit denselben Fixture-Konten;
+     * ohne Zuruecksetzen hinge ihr Ergebnis von der Reihenfolge ab.
+     */
+    protected function resetForumLimiters(User $user): void
+    {
+        $container = static::getContainer();
+
+        foreach (['forum_post', 'forum_thread'] as $limiter) {
+            $container->get('limiter.' . $limiter)->create((string) $user->getId())->reset();
+        }
+
+        $container->get('limiter.forum_notification')->create('user-' . $user->getId())->reset();
+    }
+
+    /**
+     * Oeffnet einen Anmeldelink wie aus der Mail und bestaetigt die Zwischenseite.
+     * Der GET allein meldet nicht an (login_link.check_post_only).
+     */
+    protected function consumeLoginLink(KernelBrowser $client, string $link): void
+    {
+        $crawler = $client->request('GET', $link);
+
+        self::assertResponseIsSuccessful();
+
+        $client->submit($crawler->selectButton('Anmelden')->form());
     }
 
     protected function loginViaForm(KernelBrowser $client, string $username, string $password): KernelBrowser

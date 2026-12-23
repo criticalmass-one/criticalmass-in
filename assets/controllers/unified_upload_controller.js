@@ -3,6 +3,7 @@ import Uppy from '@uppy/core';
 import Dashboard from '@uppy/dashboard';
 import XHRUpload from '@uppy/xhr-upload';
 import German from '@uppy/locales/lib/de_DE.js';
+import { escapeHtml } from '../lib/safe_html';
 
 import '@uppy/core/dist/style.min.css';
 import '@uppy/dashboard/dist/style.min.css';
@@ -186,9 +187,6 @@ export default class extends Controller {
     }
 
     escape(value) {
-        const div = document.createElement('div');
-        div.textContent = String(value);
-
-        return div.innerHTML;
+        return escapeHtml(value);
     }
 }

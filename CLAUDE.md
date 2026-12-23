@@ -141,6 +141,21 @@ docker-compose up -d      # MariaDB (port 8002), Redis, Memcached, Mailcatcher (
 - **`ValueResolver/`** — Symfony argument resolvers for `City`, `Region`, `Ride`, `Thread` (resolved from route slugs)
 - **`Twig/Extension/`** — 9 custom extensions (Router, DateTime, Seo, SocialNetwork, etc.)
 
+### API-Serialisierung nur mit Gruppen
+
+`CriticalSerializer` verweigert jede Entity ohne Serialisierungsgruppen (`UngroupedSerializationException`,
+Fund F3 vom 21.12.2026): ohne Gruppen gab der ObjectNormalizer alle Getter samt Relationen aus, so gingen
+gelöschte Tracks über `Ride::$tracks` hinaus. Jeder `createStandardResponse()`/`serialize()`-Aufruf nennt deshalb
+seine Gruppen; `CriticalSerializerInterface::ALLOW_UNGROUPED` ist nur für Tests (ein Test prüft `src/`).
+Relationen gehen nur gefiltert hinaus: `Ride::getVisibleTracks()`/`getVisiblePosts()`/
+`getVisibleSocialNetworkProfiles()`, `City::getVisibleSocialNetworkProfiles()`; `City::getCurrentRide()` ist
+`#[Ignore]`. Feste Gruppensätze: `City::DETAIL_GROUPS` (`/api/{citySlug}`), `CityCycle::API_GROUPS` (`/api/cycles`,
+liefert dem ride-generator Rechenregel und Sondertage), `socialnetwork-profile` (nur die beiden
+socialnetwork-profiles-Endpunkte, aktive Profile, mit `additional_data` — feeds importiert ohne Token und setzt das
+Feld sonst auf null), `estimate`, `city-activity`, `location`, `subride-list`. Abrufstatus, Abruffehler und
+`feeds_profile_id` stehen in `SocialNetworkProfile::INTERNAL_GROUP`; die GET-Endpunkte geben sie nur bei gültigem
+`X-Criticalmass-Token` oder einem API-Token mit `socialnetwork:read` aus, unabhängig von `API_SCOPES_ENFORCED`.
+
 ### Custom Entity Router
 
 Notable pattern: entities are annotated with `#[Routing\DefaultRoute]` and `#[Routing\RouteParameter]` attributes. The `DelegatedRouterManager` in `src/Criticalmass/Router/` generates canonical URLs for any entity by introspecting these attributes. Used extensively in Twig via `RouterTwigExtension`.
@@ -161,7 +176,7 @@ man nicht verwechseln darf:
 
 Users upload GPX/FIT **tracks and photos through one form** at `/upload` (`UnifiedUploadController`, Uppy dashboard, one POST per file to `/upload/file`). The Strava data-import path is being retired: the API Agreement's retention/deletion rules (Policy §6.2/§6.3/§7.4) forbid permanently and publicly archiving API-sourced data (epic #1388). `UploadDispatcher` (`Criticalmass/Upload/`) routes each file by extension to a handler that parses it into a **candidate** and either matches it to a ride or parks it for review:
 
-- **Tracks** (`.gpx`, `.fit`) → `TrackUploadHandler` → `UploadedTrackCandidateFactory` → `TrackImportCandidate` → `TrackDecider` (voters in `Criticalmass/MassTrackImport/Voter/`, threshold 0.75, wired via `TrackVoterPass`) → `FileTrackImporter` turns a confirmed candidate into a `Track`. FIT is normalised to GPX on ingest (`Geo/FitService/FitToGpxConverter`), so everything downstream stays GPX-only. Sensor data survives the conversion (`Geo/GpxService/TrackPointSensors`): heart rate, cadence, temperature and speed (m/s) go into the Garmin `gpxtpx:TrackPointExtension`, power into a plain `<power>` element like Strava's GPX export. phpGPX writes prefixed unknown extensions (e.g. `pwr:PowerInWatts`) back without a namespace declaration, so uploads are normalised to `<power>` first. The original upload file is not kept — what a converter drops is gone for good.
+- **Tracks** (`.gpx`, `.fit`) → `TrackUploadHandler` → `UploadedTrackCandidateFactory` → `TrackImportCandidate` → `TrackDecider` (voters in `Criticalmass/MassTrackImport/Voter/`, threshold 0.75, wired via `TrackVoterPass`) → `FileTrackImporter` turns a confirmed candidate into a `Track`. FIT is normalised to GPX on ingest (`Geo/FitService/FitToGpxConverter`), so everything downstream stays GPX-only. FIT is read by our own `Geo/FitService/FitReader` (linear, only the record/session fields we use) — the former library `adriangibbons/php-fit-file-analysis` was abandoned and quadratic (security finding G1, 12/2026). **Every uploaded track file goes through `Geo/TrackFile/TrackFileNormalizer`**, which enforces `TrackFileLimits` *before* parsing: 20 MB per upload, unpacked FIT 10 MB / GPX and TCX 20 MB, at most 200,000 points, and for GPX/TCX no DTD, at most 1.25 million XML nodes (elements + attributes) and capped `trk`/`rte`/`trkseg`/`link` counts (libxml memory is outside `memory_limit`); on the ride page it memoises the conversion so validator and controller parse once. `FitReader` precomputes the offsets of the fields it reads per definition — a data message must never cost O(declared fields). `/addtrack` and `/upload/file` share the `upload` rate limiter (key `user-<id>`); `/addtrack` persists and processes the track in one transaction. Trim/time-shift POSTs use the `track_edit` limiter; the range page and photo geolocation read a cached compact point index (`GpxService`, keyed by file mtime/size) instead of parsing the GPX per request. Sensor data survives the conversion (`Geo/GpxService/TrackPointSensors`): heart rate, cadence, temperature and speed (m/s) go into the Garmin `gpxtpx:TrackPointExtension`, power into a plain `<power>` element like Strava's GPX export. phpGPX writes prefixed unknown extensions (e.g. `pwr:PowerInWatts`) back without a namespace declaration, so uploads are normalised to `<power>` first. The original upload file is not kept — what a converter drops is gone for good.
 - **Images** (`.jpg/.jpeg/.png/.webp/.gif/.heic/.heif`) → `PhotoUploadHandler` → `PhotoCandidateFactory` → `PhotoImportCandidate` (staged **outside the web root** in `var/photo-candidates`, #1395) → `PhotoDecider` (date + GPS proximity) → `PhotoCandidateImporter` turns a confirmed gallery into `Photo`s via the normal `PhotoUploadedEvent` enrichment. HEIC/HEIF are normalised to JPEG on ingest (`PhotoImport/Normalizer/ImagickPhotoNormalizer`, EXIF preserved for date/GPS matching).
 
 The photo pipeline in `Criticalmass/PhotoImport/` deliberately mirrors the track pipeline in `Criticalmass/MassTrackImport/` (`PhotoImportCandidate`↔`TrackImportCandidate`, factory/decider/importer, HEIC→JPEG ↔ FIT→GPX). Both candidate entities are source-agnostic (`source`/`fileHash`/`originalName`).
@@ -182,6 +197,28 @@ Seit 12/2026 können Nutzer **alle** eigenen Aufzeichnungen ablegen, nicht nur d
 - **Zeit:** `startedAt` ist UTC, `timezone` nennt die Zone, in der der Tag zählt. Der Jahresfilter der Liste schneidet vorerst an UTC-Jahresgrenzen.
 - **Kalender:** `/aktivitaeten/kalender/{jahr}` (Monatskacheln, Balken je Tag und Woche) und `/aktivitaeten/kalender/{jahr}/{monat}` (Wochenraster). `ActivityCalendarBuilder` ordnet nach dem **Ortstag** der Aktivität, nicht nach dem UTC-Tag, und lädt deshalb mit einem Tag Rand. Balken sind reines CSS, kein Skript.
 - **Noch nicht gebaut:** Feed mit Kartenbildern, eigene Heatmap, Leistungskurve, Fitness/Form, Upload im Browser, Löschen/Bearbeiten, Aufnahme in den Datenexport (`/profile/export`), der Rahmen für caldera.cc.
+
+### Sichtbarkeit von Fotos und der Liip-Cache
+
+nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu fragen. Deshalb gilt:
+
+- **Nur öffentliche Fotos** (`Photo::isPubliclyVisible()`: aktiv, nicht gelöscht, Tour ohne
+  `restrictedPhotoAccess`) haben Fassungen unter `public/media/cache`; nur sie rendert der Liip-Loader.
+- Fotos in Templates immer über **`photo_image_url(photo, filter)`** einbinden, nie über
+  `vich_uploader_asset(photo)|imagine_filter(...)`. Für nicht öffentliche Fotos zeigt die Adresse auf
+  `/photo/{id}/image/{filter}` (prüft `PhotoViewAccess`, rendert nach `var/photos-hidden/media/cache`).
+- `PhotoVisibilityListener` verschiebt bei jedem Flush, der ein Foto ausblendet, alle Fassungen nach
+  `var/photos-hidden` und beim Einblenden zurück. **Nie löschen** — für ~1.000 Fotos ist die Fassung die
+  einzige Kopie. Aufräumen des Bestands: `criticalmass:photos:conceal-renditions [--dry-run]`.
+- `enabled`/`deleted` nur über `PhotoVisibilityChanger` ändern: Was die Moderation ausgeblendet hat
+  (`hiddenByModeration`), hebt nur die Moderation wieder auf.
+- Rendert Liip eine Fassung, während das Foto gerade ausgeblendet wird, prüft
+  `PhotoVisibilityCacheResolver` nach dem Ablegen per DBAL nach und verschiebt sie sofort.
+- **Wege ohne Doctrine sieht der Listener nicht.** `ride.restrictedphotoaccess` lässt sich nur per SQL setzen
+  (kein Formular, keine API) — danach, wie nach jedem rohen SQL an `photo.enabled`/`deleted`, immer
+  `criticalmass:photos:conceal-renditions` laufen lassen.
+- `/api/photo` und MCP `list_photos` filtern eingeschränkte Touren in der Abfrage (`PublicPhotoQuery`), nicht
+  danach — sonst stimmen `size` und das Blättern nicht.
 
 ### Ride generation from city cycles
 
@@ -212,10 +249,32 @@ Two traps in the generator, both of which the UI still has:
 
 ### Anmeldung: passwortlos, drei Wege
 
-Die App kennt **kein Passwort** — `User::getPassword()` gibt fest `''` zurück, es gibt kein
-Passwortfeld in der Datenbank. Angemeldet wird über **Magic Link** (`login_link`, Konten
-entstehen dabei implizit in `LoginController::createNewUser()`, einen `/register`-Endpunkt
-gibt es nicht), über **OAuth** (Facebook/Strava, HWIOAuthBundle) oder über einen
+Die App kennt **kein Passwort**, es gibt kein Passwortfeld in der Datenbank.
+`User::getPassword()` liefert den **Sicherheitsstempel** (`app_user.security_stamp`, sonst `''`):
+Symfony vergleicht ihn beim Auffrischen der Sitzung, und er steckt über
+`User::getRememberMeFingerprint()` in der Signatur der Remember-me-Cookies. `OtherDevicesSignOut`
+erneuert ihn (Mailwechsel, Passkey gelöscht, OAuth getrennt, Knopf „Auf allen anderen Geräten
+abmelden“) — danach enden alle anderen Sitzungen und Cookies, das eigene Cookie wird neu ausgestellt.
+Alles, was einen dauerhaften Zugang schafft oder die Anmeldewege ändert, verlangt
+`IS_AUTHENTICATED_FULLY` (ein Remember-me-Cookie allein reicht nicht): neue Mailadresse beantragen,
+Passkey anlegen (`/passkey/register`), API-Token beantragen (POST auf `/profile/api-tokens`),
+OAuth trennen. Ansehen, Passkey löschen/umbenennen, Token widerrufen und den Mailwechsel
+**bestätigen** gehen mit Remember-me. Statt des Formulars zeigen die Seiten dann einen Link auf
+`/profile/reauthenticate/{passkeys|api-tokens|profile}` (GET, führt über `/login` und zurück; ein
+POST hinterließe kein Sprungziel).
+
+**Anmeldelink:** Der Link aus der Mail öffnet nur eine Bestätigungsseite (GET, `LoginController::check()`);
+angemeldet wird erst per POST mit CSRF-Token `login_link` (`login_link.check_post_only`,
+`LoginLinkCsrfSubscriber`). Er gilt 10 Minuten und **genau einmal** (`max_uses: 1`, Pool `cache.login_link` in
+`config/services.yaml`, Verzeichnis `var/login_link/<env>` — bewusst nicht unter `var/cache`, das jeder Deploy
+austauscht). Ein abgelaufener Link führt gleich zurück auf `/login`.
+Zwei Links derselben Sekunde für dasselbe Konto sind identisch und werden zusammen verbraucht — Tests
+leeren deshalb `cache.login_link` im `setUp()`. **Abmelden** nur per POST mit CSRF-Token (`logout`,
+Menüeintrag als Formular). **OAuth** prüft den `state` (`csrf: true` in `hwi_oauth.yaml`), ebenso der abgeschaltete
+Strava-Track-Import (`StravaOAuthState`).
+
+Angemeldet wird über **Magic Link** (`login_link`, Konten entstehen erst beim Einlösen im
+`AccountCreatingLoginLinkHandler`, einen `/register`-Endpunkt gibt es nicht), über **OAuth** (Facebook/Strava, HWIOAuthBundle) oder über einen
 **Passkey**.
 
 **Der Anmeldelink per Mail bleibt für jedes Konto verfügbar.** Passkeys kommen additiv
@@ -223,6 +282,38 @@ dazu, sie ersetzen den Rückfallweg nicht — ein Opt-out („Konten mit genug P
 den Mail-Login abschalten") ist ausdrücklich **nicht** gewollt und soll auch nicht
 vorgeschlagen werden. Die bewusst akzeptierte Folge: Die Sicherheitsuntergrenze eines
 Kontos ist dauerhaft die Mailbox. Der Gegenwert ist, dass niemand sich aussperren kann.
+
+**Facebook/Strava laufen aus (seit #1661, 21.12.2026):** Der Mitgliederbereich fordert OAuth-Konten auf, einen
+Passkey einzurichten bzw. eine Mailadresse zu hinterlegen (57 der 69 Strava-Konten hatten keine) und dann die
+Verbindung zu trennen (`OauthDisconnectController`, POST + CSRF `oauth_disconnect_<dienst>`). Getrennt wird nur,
+wenn `User::hasMailLogin()` oder ein Passkey bleibt — sonst sperrt sich das Konto aus. Die Login-Buttons gibt es
+noch; sie zu entfernen ist ein eigener Schritt (#1390).
+
+**OAuth2-Server für MCP** (`league/oauth2-server-bundle`, Doku `docs/mcp-server.md`): Die Consent-Zustimmung ist an die
+angezeigte Anfrage gebunden (`App\OAuth2\AuthorizationConsent`, CSRF `oauth2_consent_<request_id>`), Rücksprung nie an eine
+Adresse aus dem Request. Schreib-Scopes kommen nur ins Token, wenn ein Admin sie ausdrücklich ankreuzt
+(`OAuth2ScopeResolveListener`, gebunden an die `code_challenge` der Anfrage); ein Token ohne Scopes entsteht nie, weil
+league beim Refresh sonst auf alle Client-Scopes zurückfiele (`RefreshScopeGuard`). `redirect_uris` prüft
+`RedirectUriPolicy` bei Registrierung **und** `/authorize` (auch Altclients). Widerruf unter `/profile/connected-apps`. Tokens tragen die Mailadresse als Kennung, Konten
+ohne Adresse bekommen keine. **Über Facebook/Strava entstehen weiter neue Konten** (F37; #1673 hatte das kurz
+abgeschaltet, auf Entscheidung des Nutzers vom 21.12.2026 zurückgenommen). `UserProvider::createUser()` übernimmt die
+Adresse **nur von Facebook**, normalisiert wie `EmailNormalizer`,
+nur wenn sie gültig ist (`Mime\Address`) und kein anderes Konto sie in irgendeiner Schreibweise trägt
+(`UserRepository::isEmailTaken()`). Sonst — und bei Strava immer — entsteht das Konto ohne Adresse mit der Kennung
+`account:<webauthnUserHandle>`; der Handle wird vor der Anmeldung gespeichert. Der Nickname des Anbieters wird nur
+Benutzername, wenn `UsernameGuard` ihn erlaubt (nicht reserviert, nicht verwechselbar, nicht vergeben), sonst
+`User::DEFAULT_USERNAME`. Ein OAuth-Login landet nie in einem fremden Konto, nur in dem mit derselben Anbieter-ID.
+**Annahme, nicht belegt:** dass Facebooks `email` bestätigt ist. Meta sagt nur, das Feld fehle ohne *gültige* Adresse;
+„bestätigt“ ist gängige Praxis, keine Zusage. Wäre eine unbestätigte Adresse dabei, ginge die Vorab-Übernahme einer noch
+freien Adresse wieder (bestehende Konten sind nie betroffen). Der Nutzer hat am 21.12.2026 mit diesem Restrisiko entschieden.
+Im Test läuft die OAuth2-Persistenz wie in Prod über Doctrine.
+
+**Kennung der Konten (`User::getUserIdentifier()`):** die Mailadresse, bei Konten ohne Adresse (kein `@`,
+`hasMailLogin()` falsch) `account:<webauthnUserHandle>`. Vorher war sie dort leer, und Symfony 8 ließ diese Konten
+nicht mehr hinein („Empty user identifier“). Aufgelöst wird über `UserRepository::findOneByUserIdentifier()` im
+Provider `users` (`AccountUserProvider`) und im WebAuthn-`UserEntityRepository`; die Ersatzkennung gilt nur, solange
+das Konto keine Adresse hat. Für sie entsteht **nie** ein Anmeldelink (`AccountCreatingLoginLinkHandler`). Die
+Kennung ist vertraulich (Adresse bzw. Handle) und gehört in keine Ausgabe.
 
 **Passkeys (WebAuthn)** laufen über `web-auth/webauthn-symfony-bundle`. Was daran nicht
 selbsterklärend ist:
@@ -248,7 +339,7 @@ selbsterklärend ist:
   und nimmt den Benutzernamen aus dem Request-Body. Passkeys an ein bestehendes Konto
   hängen stattdessen die Controller aus `webauthn.controllers.creation` mit dem
   sitzungsbasierten `CurrentUserEntityGuesser`, zusätzlich verlangt `access_control`
-  `ROLE_USER` auf `/passkey/register`. **Keins von beidem lockern**, sonst kann sich jeder
+  `IS_AUTHENTICATED_FULLY` auf `/passkey/register`. **Keins von beidem lockern**, sonst kann sich jeder
   einen Passkey auf ein fremdes Konto legen.
 - Die Anmeldung läuft per `fetch()`, eine Server-Umleitung käme nie im Fenster an.
   `PasskeyLoginSuccessHandler` antwortet deshalb mit `redirectUrl` (dem Target Path der

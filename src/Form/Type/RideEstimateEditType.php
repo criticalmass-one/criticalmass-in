@@ -2,6 +2,7 @@
 
 namespace App\Form\Type;
 
+use App\Entity\RideEstimate;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
@@ -14,7 +15,7 @@ class RideEstimateEditType extends AbstractType
         $builder
             ->add('estimatedParticipants', IntegerType::class, [
                 'required' => true,
-                'attr' => ['min' => 0],
+                'attr' => ['min' => 0, 'max' => RideEstimate::MAX_ESTIMATED_PARTICIPANTS],
             ])
             ->add('dateTime', DateTimeType::class, [
                 'required' => true,

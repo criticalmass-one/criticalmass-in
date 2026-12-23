@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Security\ApiToken\ApiAccess;
 use App\Entity\City;
 use App\Entity\CityActivity;
 use App\Serializer\CriticalSerializerInterface;
@@ -25,6 +26,7 @@ class CityActivityController extends BaseController
     #[OA\Tag(name: 'CityActivity')]
     #[OA\RequestBody(description: 'JSON representation of the city activity data', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 201, description: 'Activity score created successfully')]
+    #[ApiAccess(serviceOnly: true)]
     public function createAction(Request $request, City $city): JsonResponse
     {
         $data = json_decode($request->getContent(), true);
@@ -43,7 +45,7 @@ class CityActivityController extends BaseController
 
         $this->managerRegistry->getManager()->flush();
 
-        return $this->createStandardResponse($cityActivity, [], JsonResponse::HTTP_CREATED);
+        return $this->createStandardResponse($cityActivity, ['groups' => ['city-activity']], JsonResponse::HTTP_CREATED);
     }
 
     /** @param array<string, mixed> $data */

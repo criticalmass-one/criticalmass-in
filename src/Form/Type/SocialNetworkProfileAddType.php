@@ -13,11 +13,14 @@ class SocialNetworkProfileAddType extends SocialNetworkProfileType
         $builder
             ->add('identifier', TextType::class, [
                 'required' => true,
+                'constraints' => $this->identifierConstraints(),
             ])
             ->add('network', ChoiceType::class, [
                 'choices' => $this->getNetworkList(),
                 'placeholder' => '(automatisch erkennen)',
                 'required' => false,
             ]);
+
+        $this->addIdentifierNormalizer($builder);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\DataExport;
 
+use App\Entity\ApiToken;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Entity\Participation;
 use App\Entity\Photo;
@@ -9,7 +10,6 @@ use App\Entity\Ride;
 use App\Entity\Track;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpFoundation\UrlHelper;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
@@ -25,7 +25,6 @@ class UserDataExporter
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ObjectRouterInterface $objectRouter,
-        private readonly UrlHelper $urlHelper,
         private readonly string $uploadDestinationTrack,
     ) {
     }
@@ -74,6 +73,13 @@ class UserDataExporter
             'email' => $user->getEmail(),
             'angelegt' => $user->getCreatedAt()?->format(\DATE_ATOM),
             'farbe' => sprintf('#%02x%02x%02x', $user->getColorRed(), $user->getColorGreen(), $user->getColorBlue()),
+            'api_tokens' => array_map(static fn (ApiToken $apiToken): array => [
+                'name' => $apiToken->getName(),
+                'zweck' => $apiToken->getPurpose(),
+                'angelegt' => $apiToken->getCreatedAt()->format(\DATE_ATOM),
+                'zuletzt_benutzt' => $apiToken->getLastUsedAt()?->format(\DATE_ATOM),
+                'widerrufen' => $apiToken->getRevokedAt()?->format(\DATE_ATOM),
+            ], $this->entityManager->getRepository(ApiToken::class)->findBy(['user' => $user], ['id' => 'ASC'])),
         ];
     }
 
@@ -155,7 +161,7 @@ class UserDataExporter
                 (string) $photo->getDescription(),
                 $this->status($photo->isEnabled(), $photo->isDeleted()),
                 $visible ? $this->objectRouter->generate($photo, null, [], UrlGeneratorInterface::ABSOLUTE_URL) : '',
-                $visible && $photo->getImageName() ? $this->urlHelper->getAbsoluteUrl('/photos/' . rawurlencode($photo->getImageName())) : '',
+                $visible && $photo->getImageName() ? $this->objectRouter->generate($photo, 'caldera_criticalmass_photo_download', [], UrlGeneratorInterface::ABSOLUTE_URL) : '',
             ];
         }
 

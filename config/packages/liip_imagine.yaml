@@ -26,12 +26,12 @@ liip_imagine:
 
     filter_sets:
         gallery_photo_thumb:
-            data_loader: photo_flysystem_loader
+            data_loader: photo_guarded_loader
             quality: 40
             filters:
                 thumbnail: { size: [400, 300], mode: inset }
         gallery_photo_standard:
-            data_loader: photo_flysystem_loader
+            data_loader: photo_guarded_loader
             quality: 60
             filters:
                 thumbnail: { size: [1600, 1600], mode: inset }
@@ -40,13 +40,13 @@ liip_imagine:
                     size: 0.15
                     position: bottomright
         gallery_photo_blurred:
-            data_loader: photo_flysystem_loader
+            data_loader: photo_guarded_loader
             quality: 30
             filters:
                 thumbnail: { size: [800, 800], mode: inset }
                 fast_blur_filter: ~
         gallery_photo_large:
-            data_loader: photo_flysystem_loader
+            data_loader: photo_guarded_loader
             quality: 60
             filters:
                 thumbnail: { size: [2000, 2000], mode: inset }
@@ -56,51 +56,67 @@ liip_imagine:
                     position: bottomright
 
         user_profile_photo_medium:
-            data_loader: user_photo_flysystem_loader
+            data_loader: user_photo_guarded_loader
             quality: 75
             filters:
                 thumbnail: { size: [512, 512], mode: inset }
         user_profile_photo_small:
-            data_loader: user_photo_flysystem_loader
+            data_loader: user_photo_guarded_loader
             quality: 50
             filters:
                 thumbnail: { size: [128, 128], mode: inset }
         user_profile_photo_timelapse:
-            data_loader: user_photo_flysystem_loader
+            data_loader: user_photo_guarded_loader
             quality: 30
             filters:
                 thumbnail: { size: [50, 50], mode: inset }
 
         city_image_wide:
-            data_loader: city_image_flysystem_loader
+            data_loader: city_image_guarded_loader
             quality: 60
             filters:
                 thumbnail: { size: [1400, 400], mode: inset }
 
         ride_image_wide:
-            data_loader: ride_image_flysystem_loader
+            data_loader: ride_image_guarded_loader
             quality: 60
             filters:
                 thumbnail: { size: [1140, 250], mode: inset }
         ride_photo_preview:
-            data_loader: ride_image_flysystem_loader
+            data_loader: ride_image_guarded_loader
             quality: 50
             filters:
                 thumbnail: { size: [600, 600], mode: inset }
         facebook_preview_image:
-            data_loader: ride_image_flysystem_loader
+            data_loader: ride_image_guarded_loader
             quality: 60
             filters:
                 thumbnail: { size: [1600, 1600], mode: inset }
 
         twitter_summary_large_image:
-            data_loader: ride_image_flysystem_loader
+            data_loader: ride_image_guarded_loader
+            quality: 50
+            filters:
+                thumbnail: { size: [800, 800], mode: inset }
+
+        # Vorschaubilder (og:image, twitter:image) je Quelle: Jeder Filter
+        # laedt nur aus dem Speicher seines Loaders. Die beiden Filter oben
+        # gehoeren den Touren; fuer Fotos und Staedte liefen sie ins Leere (404).
+        # Fotos nutzen gallery_photo_standard (mit Wasserzeichen, siehe SeoPage).
+        city_facebook_preview_image:
+            data_loader: city_image_guarded_loader
+            quality: 60
+            filters:
+                thumbnail: { size: [1600, 1600], mode: inset }
+
+        city_twitter_summary_large_image:
+            data_loader: city_image_guarded_loader
             quality: 50
             filters:
                 thumbnail: { size: [800, 800], mode: inset }
 
         frontpage_teaser_large:
-            data_loader: frontpage_teaser_flysystem_loader
+            data_loader: frontpage_teaser_guarded_loader
             quality: 75
             filters:
                 thumbnail: { size: [2000, 2000], mode: inset }

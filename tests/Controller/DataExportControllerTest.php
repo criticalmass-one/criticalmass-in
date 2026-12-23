@@ -122,7 +122,7 @@ class DataExportControllerTest extends AbstractControllerTestCase
 
         self::assertNotEmpty($visible);
         self::assertStringStartsWith('http', $visible[0][6]);
-        self::assertStringContainsString('/photos/', $visible[0][7]);
+        self::assertStringContainsString('/download', $visible[0][7]);
 
         foreach ($hidden as $row) {
             self::assertSame(['', ''], [$row[6], $row[7]]);

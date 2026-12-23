@@ -2,11 +2,14 @@
 
 namespace App\Entity;
 
+use App\Validator\Constraint\SafeImage;
 use App\EntityInterface\PhotoInterface;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\HttpFoundation\File\File;
+use Symfony\Component\Serializer\Attribute\Ignore;
+use Symfony\Component\Validator\Constraints as Assert;
 use Vich\UploaderBundle\Mapping\Attribute as Vich;
 
 #[Vich\Uploadable]
@@ -21,6 +24,7 @@ class FrontpageTeaser implements PhotoInterface
 
     #[ORM\ManyToOne(targetEntity: 'User', inversedBy: 'frontpageTeasers')]
     #[ORM\JoinColumn(name: 'user_id', referencedColumnName: 'id')]
+    #[Ignore]
     protected ?User $user = null;
 
     #[ORM\ManyToOne(targetEntity: 'City', inversedBy: 'frontpageTeasers')]
@@ -34,15 +38,20 @@ class FrontpageTeaser implements PhotoInterface
     protected ?string $text = null;
 
     #[Vich\UploadableField(mapping: 'frontpage_teaser', fileNameProperty: 'imageName', size: 'imageSize', mimeType: 'imageMimeType')]
+    #[Assert\File(maxSize: '30M', mimeTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'])]
+    #[SafeImage]
+    #[Ignore]
     protected ?File $imageFile = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     protected ?string $imageName = null;
 
     #[ORM\Column(type: 'integer', nullable: true)]
+    #[Ignore]
     protected ?int $imageSize = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    #[Ignore]
     protected ?string $imageMimeType = null;
 
     #[ORM\Column(type: 'smallint', nullable: true)]
@@ -52,6 +61,7 @@ class FrontpageTeaser implements PhotoInterface
     protected \DateTime $createdAt;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
+    #[Ignore]
     protected ?\DateTime $updatedAt = null;
 
     #[ORM\Column(type: 'datetime', nullable: true)]

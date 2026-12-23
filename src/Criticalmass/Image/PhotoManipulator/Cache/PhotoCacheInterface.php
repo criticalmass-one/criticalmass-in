@@ -8,4 +8,11 @@ interface PhotoCacheInterface
 {
     public function recachePhoto(ManipulateablePhotoInterface $photo): PhotoCacheInterface;
     public function clearImageCache(ManipulateablePhotoInterface $photo): PhotoCacheInterface;
+
+    /**
+     * Entfernt alle Liip-Fassungen eines Pfades, unabhaengig davon, welcher
+     * Datensatz ihn heute traegt — etwa den bisherigen Namen eines Fotos, der
+     * gerade zur Sicherung geworden ist.
+     */
+    public function clearCachedPath(string $path): PhotoCacheInterface;
 }

@@ -46,7 +46,7 @@ class StatusPostController extends AbstractController
         PaginatorInterface $paginator,
         PostRepository $postRepository,
         FeatureManagerInterface $featureManager,
-        #[MapEntity(mapping: ['username' => 'username'])] User $user
+        #[MapEntity(expr: 'repository.findOneByUsernameOldestFirst(username)')] User $user
     ): Response {
         $this->denyUnlessActive($featureManager);
 

@@ -103,12 +103,16 @@ class Builder extends AbstractBuilder
             if ($this->getUser()?->hasRole('ROLE_ADMIN')) {
                 $menu['Benutzerkonto']->addChild('Gemeldete Beiträge', ['route' => 'caldera_criticalmass_moderation_reports']);
                 $menu['Benutzerkonto']->addChild('Ausgeblendete Fotos', ['route' => 'caldera_criticalmass_moderation_hidden_photos']);
+                $menu['Benutzerkonto']->addChild('API-Tokens', ['route' => 'caldera_criticalmass_moderation_api_tokens']);
             }
 
             $menu['Benutzerkonto']->addChild('divider2', ['attributes' => ['class' => 'dropdown-divider-wrapper']]);
 
+            // Abmelden geht nur per POST mit CSRF-Token (security.yaml); das
+            // Menue-Template rendert den Eintrag deshalb als Formular.
             $menu['Benutzerkonto']
-                ->addChild('Abmelden', ['route' => 'logout']);
+                ->addChild('Abmelden', ['route' => 'logout'])
+                ->setExtra('post_csrf_token_id', 'logout');
         } else {
             $menu
                 ->addChild('Anmelden', ['route' => 'login']);

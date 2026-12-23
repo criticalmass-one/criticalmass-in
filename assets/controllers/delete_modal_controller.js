@@ -8,6 +8,7 @@ export default class extends Controller {
     static values = {
         title: String,
         text: String,
+        token: String,
         size: { type: String, default: 'md' }
     }
 
@@ -45,7 +46,7 @@ export default class extends Controller {
     }
 
     performDeleteRequest(url) {
-        fetch(url, { method: 'DELETE' })
+        fetch(url, { method: 'POST', body: new URLSearchParams({ _token: this.tokenValue }) })
             .then(response => {
                 if (response.ok) {
                     location.reload();

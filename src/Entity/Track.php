@@ -151,6 +151,7 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
     #[Vich\UploadableField(mapping: 'track_file', fileNameProperty: 'trackFilename', size: 'trackSize', mimeType: 'trackMimeType')]
     #[Assert\File(maxSize: '20M', mimeTypes: ['application/gpx+xml', 'application/xml', 'text/xml', 'application/octet-stream', 'application/vnd.ant.fit', 'text/plain', 'application/gzip', 'application/x-gzip'])]
     #[ValidTrackFile(groups: [self::VALIDATION_GROUP_UPLOAD])]
+    #[Ignore]
     protected ?File $trackFile = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
@@ -323,7 +324,7 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
         return $this->getPolylineByResolution($resolution)?->getPolyline();
     }
 
-    #[Groups(['timelapse'])]
+    #[Groups(['track-color'])]
     #[SerializedName('colorRed')]
     public function getColorRed(): ?int
     {
@@ -334,7 +335,7 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
         return null;
     }
 
-    #[Groups(['timelapse'])]
+    #[Groups(['track-color'])]
     #[SerializedName('colorGreen')]
     public function getColorGreen(): ?int
     {
@@ -345,7 +346,7 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
         return null;
     }
 
-    #[Groups(['timelapse'])]
+    #[Groups(['track-color'])]
     #[SerializedName('colorBlue')]
     public function getColorBlue(): ?int
     {
@@ -461,6 +462,7 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
         return $this;
     }
 
+    #[Ignore]
     public function getStravaActivityId(): ?int
     {
         return (int)$this->stravaActitityId;

@@ -1,4 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
+import { safeUrl } from '../lib/safe_html';
 
 /**
  * Passkeys anlegen und sich damit anmelden.
@@ -136,7 +137,8 @@ export default class extends Controller {
 
         // Wollte jemand eine geschützte Seite öffnen, nennt der Server sie hier
         // (PasskeyLoginSuccessHandler). Sonst geht es zum Standardziel.
-        window.location.href = result.redirectUrl || this.redirectUrlValue;
+        // Nur http(s) oder seitenintern -- nie ein javascript:-Ziel.
+        window.location.href = safeUrl(result.redirectUrl) || this.redirectUrlValue;
     }
 
     /**

@@ -1,0 +1,50 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% block title %}Zugriffe: {{ apiToken.name }}{% endblock %}
+
+{% block breadcrumb %}
+    {% if administration %}
+        {{ breadcrumb.item('API-Tokens', path('caldera_criticalmass_moderation_api_tokens')) }}
+    {% else %}
+        {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}
+        {{ breadcrumb.item('API-Tokens', path('criticalmass_user_profile_api_token_list')) }}
+    {% endif %}
+    {{ breadcrumb.active(apiToken.name) }}
+{% endblock %}
+
+{% block content %}
+    <div class="container">
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white">
+                <i class="far fa-list text-primary me-2"></i>Zugriffe mit {{ apiToken.name }}
+                <span class="badge bg-secondary ms-1">{{ pagination.getTotalItemCount }}</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0" id="api-access-log">
+                    <thead>
+                        <tr><th>Zeit</th><th>Anfrage</th><th>Status</th><th>Fehlendes Recht</th><th class="text-end">Dauer</th><th>IP-Adresse</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for access in pagination %}
+                            <tr>
+                                <td class="text-nowrap">{{ access.createdAt|date('d.m.Y H:i:s') }}</td>
+                                <td class="text-break"><code>{{ access.method }} {{ access.path }}</code></td>
+                                <td>{{ access.status }}</td>
+                                <td>{{ access.missingScope }}</td>
+                                <td class="text-end text-nowrap">{{ access.durationMs }} ms</td>
+                                <td class="text-nowrap">{{ access.ip }}</td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="6" class="text-muted text-center py-4">Keine Zugriffe</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-center">
+            {{ knp_pagination_render(pagination) }}
+        </div>
+    </div>
+{% endblock %}

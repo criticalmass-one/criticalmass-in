@@ -81,7 +81,7 @@ class RideController extends AbstractController
 
         if ($ride->getImageName()) {
             $seoPage->setPreviewPhoto($ride);
-        } elseif ($featuredPhoto && $featuredPhoto->isEnabled() && !$featuredPhoto->isDeleted()) {
+        } elseif ($featuredPhoto && $featuredPhoto->isPubliclyVisible()) {
             $seoPage->setPreviewPhoto($featuredPhoto);
         }
 

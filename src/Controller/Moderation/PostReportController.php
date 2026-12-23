@@ -2,8 +2,10 @@
 
 namespace App\Controller\Moderation;
 
+use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Controller\AbstractController;
-use App\Criticalmass\FriendlyCaptcha\FriendlyCaptchaInterface;
+use App\Criticalmass\Captcha\CaptchaInterface;
+use App\Criticalmass\Mail\EmailNormalizer;
 use App\Criticalmass\Moderation\ModerationMailer;
 use App\Criticalmass\Router\PostUrlGenerator;
 use App\Entity\Post;
@@ -24,6 +26,13 @@ use Symfony\Component\Routing\Attribute\Route;
  *
  * Melden kann jeder, auch ohne Konto (Art. 16 DSA). Gaeste hinterlassen eine
  * Adresse und loesen ein Captcha.
+ *
+ * Die Adresse eines Gastes ist unbestaetigt, jede Meldung schickt ihr aber eine
+ * Mail (Sicherheitspruefung F19). Deshalb: je Adresse und Beitrag nur eine
+ * offene Meldung, Eingangsbestaetigungen je Adresse gedrosselt (report_receipt)
+ * und ohne fremden Text (ModerationMailer). Die Admins hoeren je Beitrag und
+ * Grund nur von der ersten offenen Meldung: Kommt zu einer offenen Spam-Meldung
+ * eine wegen rechtswidriger Inhalte hinzu, erfahren sie davon.
  */
 class PostReportController extends AbstractController
 {
@@ -32,8 +41,9 @@ class PostReportController extends AbstractController
         private readonly PostReportRepository $reportRepository,
         private readonly PostUrlGenerator $postUrlGenerator,
         private readonly ModerationMailer $mailer,
-        private readonly FriendlyCaptchaInterface $friendlyCaptcha,
-        #[Target] private readonly RateLimiterFactoryInterface $postReportLimiter
+        private readonly CaptchaInterface $captcha,
+        #[Target] private readonly RateLimiterFactoryInterface $postReportLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $reportReceiptLimiter,
     ) {
         parent::__construct($managerRegistry);
     }
@@ -69,13 +79,13 @@ class PostReportController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            if (null === $user && !$this->friendlyCaptcha->checkCaptcha($request)) {
+            if (null === $user && !$this->captcha->checkCaptcha($request)) {
                 $this->addFlash('danger', 'Die Prüfung, ob du ein Mensch bist, hat nicht geklappt. Bitte versuche es noch einmal.');
 
                 return $this->render('Moderation/report.html.twig', ['post' => $post, 'postUrl' => $postUrl, 'form' => $form]);
             }
 
-            $limiterKey = null !== $user ? 'user-' . $user->getId() : 'ip-' . $request->getClientIp();
+            $limiterKey = null !== $user ? 'user-' . $user->getId() : 'ip-' . ClientNetwork::of($request);
 
             if (!$this->postReportLimiter->create($limiterKey)->consume()->isAccepted()) {
                 $this->addFlash('danger', 'Du hast in der letzten Stunde schon viele Beiträge gemeldet. Bitte versuche es später noch einmal.');
@@ -83,11 +93,31 @@ class PostReportController extends AbstractController
                 return $this->redirect($postUrl);
             }
 
+            $guestEmail = null === $user ? (string) $report->getReporterEmail() : null;
+
+            if (null !== $guestEmail && $this->reportRepository->hasOpenGuestReportByEmail($post, $guestEmail)) {
+                $this->addFlash('info', 'Zu diesem Beitrag liegt deine Meldung schon vor. Wir melden uns, sobald wir entschieden haben.');
+
+                return $this->redirect($postUrl);
+            }
+
+            $adminsKnow = null !== $report->getReason()
+                && $this->reportRepository->hasOpenReportWithReason($post, $report->getReason());
+
             $em = $this->managerRegistry->getManager();
             $em->persist($report);
             $em->flush();
 
-            $this->mailer->reportReceived($report);
+            if (!$adminsKnow) {
+                $this->mailer->notifyAdmins($report);
+            }
+
+            // Konten haben eine bestaetigte Adresse; die eines Gastes bekommt nur
+            // ein paar Bestaetigungen am Tag, egal wer meldet.
+            if (null === $guestEmail
+                || $this->reportReceiptLimiter->create(EmailNormalizer::limiterKey($guestEmail))->consume()->isAccepted()) {
+                $this->mailer->confirmReceipt($report);
+            }
 
             $this->addFlash('success', 'Danke für deine Meldung. Ein Mensch aus unserem Team schaut sich den Beitrag an.');
 

@@ -107,7 +107,7 @@
                         <tbody>
                             {% for ride in rides %}
                                 {% set weather = ride.weathers.first %}
-                                {% if weather %}
+                                {% if weather and not weather.fromNullIsland %}
                                     <tr>
                                         <td>
                                             {% set ridePath = object_path(ride) %}

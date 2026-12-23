@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Security\ApiToken\ApiAccess;
 use App\Entity\City;
 use App\Entity\Location;
 use App\Repository\LocationRepository;
@@ -19,6 +20,7 @@ class LocationController extends BaseController
      * Retrieve a list of locations of a city.
      */
     #[Route(path: '/api/{citySlug}/location', name: 'caldera_criticalmass_rest_location_list', methods: ['GET'], priority: 190)]
+    #[ApiAccess]
     #[OA\Tag(name: 'Location')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
@@ -26,20 +28,21 @@ class LocationController extends BaseController
     {
         $locationList = $this->managerRegistry->getRepository(Location::class)->findLocationsByCity($city);
 
-        return $this->createStandardResponse($locationList);
+        return $this->createStandardResponse($locationList, ['groups' => ['location']]);
     }
 
     /**
      * Show details of a specified location.
      */
     #[Route(path: '/api/{citySlug}/location/{slug}', name: 'caldera_criticalmass_rest_location_show', methods: ['GET'], priority: 190)]
+    #[ApiAccess]
     #[OA\Tag(name: 'Location')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'locationSlug', in: 'path', description: 'Slug of the location', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function showLocationAction(#[MapEntity(mapping: ['slug' => 'slug'])] Location $location): JsonResponse
     {
-        return $this->createStandardResponse($location);
+        return $this->createStandardResponse($location, ['groups' => ['location']]);
     }
 
     /**
@@ -52,6 +55,7 @@ class LocationController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the title is missing')]
     #[OA\Response(response: 409, description: 'Returned when a location with this slug already exists in the city')]
+    #[ApiAccess(serviceOnly: true)]
     public function createLocationAction(Request $request, City $city, SluggerInterface $slugger, LocationRepository $locationRepository): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);
@@ -88,7 +92,7 @@ class LocationController extends BaseController
         $manager->persist($location);
         $manager->flush();
 
-        return $this->createStandardResponse($location);
+        return $this->createStandardResponse($location, ['groups' => ['location']]);
     }
 
     /**
@@ -101,6 +105,7 @@ class LocationController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of the location fields to update', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the location does not exist in the city')]
+    #[ApiAccess(serviceOnly: true)]
     public function updateLocationAction(Request $request, City $city, string $slug, LocationRepository $locationRepository): JsonResponse
     {
         $location = $locationRepository->findOneBy(['city' => $city, 'slug' => $slug]);
@@ -137,7 +142,7 @@ class LocationController extends BaseController
 
         $this->managerRegistry->getManager()->flush();
 
-        return $this->createStandardResponse($location);
+        return $this->createStandardResponse($location, ['groups' => ['location']]);
     }
 
     /**
@@ -149,6 +154,7 @@ class LocationController extends BaseController
     #[OA\Parameter(name: 'slug', in: 'path', description: 'Slug of the location', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the location does not exist in the city')]
+    #[ApiAccess(serviceOnly: true)]
     public function deleteLocationAction(City $city, string $slug, LocationRepository $locationRepository): JsonResponse
     {
         $location = $locationRepository->findOneBy(['city' => $city, 'slug' => $slug]);

@@ -200,6 +200,27 @@ class Post
         return $this->enabled ?? true;
     }
 
+    /**
+     * Darf der Beitrag ohne Ansehen der Person ausgeliefert werden (F14)?
+     *
+     * Nein, wenn er selbst zurueckgezogen ist, wenn sein Thema zurueckgezogen ist
+     * (withdrawThread schaltet nur das Thema ab, nicht die Beitraege) oder wenn er
+     * an einem Foto haengt, das nicht oeffentlich ist. Die Listen bilden dieselbe
+     * Regel in der Abfrage nach (VisiblePostQuery).
+     */
+    public function isPubliclyVisible(): bool
+    {
+        if (!$this->getEnabled()) {
+            return false;
+        }
+
+        if (null !== $this->thread && !$this->thread->getEnabled()) {
+            return false;
+        }
+
+        return null === $this->photo || $this->photo->isPubliclyVisible();
+    }
+
     public function setEnabled(bool $enabled): Post
     {
         $this->enabled = $enabled;

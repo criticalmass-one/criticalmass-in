@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\MassTrackImport\Matching;
 
+use App\Criticalmass\Geo\PointReduction\PointCap;
 use App\Entity\Ride;
 use App\Entity\TrackPolyline;
 use App\Enum\PolylineResolution;
@@ -67,7 +68,9 @@ class TrackPolylineReferenceRouteProvider implements ReferenceRouteProviderInter
         $routes = [];
 
         foreach ($rows as $row) {
-            $pairs = \Polyline::pair(\Polyline::decode($row['polyline']));
+            // Aeltere grobe Polylinien sind nicht begrenzt (Fund G11); fuer den Vergleich
+            // genuegt dieselbe Hoechstzahl wie fuer neue.
+            $pairs = PointCap::cap(\Polyline::pair(\Polyline::decode($row['polyline'])), PolylineResolution::COARSE->maxPoints());
             $route = [];
 
             foreach ($pairs as $pair) {
