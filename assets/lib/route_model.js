@@ -9,10 +9,20 @@
 // Stuetzpunkte und Abschnitte werden nie veraendert, nur ersetzt. Eine
 // Momentaufnahme fuer „Rueckgaengig“ ist deshalb nur ein Verweis auf zwei Listen
 // und kostet auch bei 20.000 Punkten nichts.
+//
+// Zur Route gehoert das Profil, mit dem der Routing-Dienst ihre Abschnitte
+// rechnet. Es ist Teil des Verlaufs: „Rueckgaengig“ nimmt auch einen
+// Profilwechsel zurueck.
 
 import polylineEncoded from 'polyline-encoded';
 
-/** Der Abschnitt folgt Wegen; `pending` heisst: noch nicht gerechnet, vorerst gerade. */
+/**
+ * Der Abschnitt folgt Wegen; `pending` heisst: fuer das Profil der Route noch nicht
+ * gerechnet. Ein neuer Abschnitt liegt solange gerade, einer nach einem
+ * Profilwechsel behaelt solange seinen alten Verlauf. Gespeichert wird das als
+ * `pending: true` am Stuetzpunkt, an dem der Abschnitt ankommt — dem alten
+ * Verlauf ist sonst nicht anzusehen, dass er noch zum vorigen Profil gehoert.
+ */
 export const MODE_ROUTED = 'routed';
 /** Der Abschnitt ist eine gerade Linie. */
 export const MODE_STRAIGHT = 'straight';
@@ -20,6 +30,9 @@ export const MODE_STRAIGHT = 'straight';
 export const MODE_IMPORTED = 'imported';
 
 const MODES = [MODE_ROUTED, MODE_STRAIGHT, MODE_IMPORTED];
+
+/** Gilt, solange niemand ein Profil nennt — der Standard des Servers (RoutingProfile::DEFAULT). */
+export const DEFAULT_PROFILE = 'trekking';
 
 // Dieselben Grenzen prueft der Server (PlannedRoute::MAX_POINTS, RouteWaypointDeriver::MAX_WAYPOINTS).
 export const MAX_WAYPOINTS = 250;
@@ -102,20 +115,27 @@ export class RouteModel {
     constructor() {
         this.waypoints = [];
         this.segments = [];
+        this.profile = DEFAULT_PROFILE;
         this.undoStack = [];
         this.redoStack = [];
     }
 
     /**
      * Liest, was der Server liefert: die kodierte Polylinie, die Hoehen (ein Wert
-     * je Punkt oder null) und die Stuetzpunkte [{i, mode}] mit ihrem Index in der
-     * Polylinie. `mode` gehoert zu dem Abschnitt, der am Stuetzpunkt ankommt.
+     * je Punkt oder null), die Stuetzpunkte [{i, mode, pending}] mit ihrem Index in
+     * der Polylinie und das Profil. `mode` und `pending` gehoeren zu dem Abschnitt,
+     * der am Stuetzpunkt ankommt.
      *
      * Passen die Stuetzpunkte nicht zur Polylinie, bleibt der Verlauf als ein
      * einziger Abschnitt erhalten.
      */
-    static fromSaved({ polyline, elevations, waypoints } = {}) {
+    static fromSaved({ polyline, elevations, waypoints, profile } = {}) {
         const model = new RouteModel();
+
+        if ('string' === typeof profile && '' !== profile) {
+            model.profile = profile;
+        }
+
         const coordinates = decodePolyline('string' === typeof polyline ? polyline : '');
 
         if (!coordinates.length) {
@@ -129,11 +149,12 @@ export class RouteModel {
             || (last > 0 ? [{ i: 0, mode: MODE_IMPORTED }, { i: last, mode: MODE_IMPORTED }] : [{ i: 0, mode: MODE_STRAIGHT }]);
 
         model.waypoints = marks.map(({ i }) => [points[i][0], points[i][1]]);
-        model.segments = marks.slice(1).map(({ i, mode }, k) => {
+        model.segments = marks.slice(1).map(({ i, mode, pending }, k) => {
             const from = marks[k].i;
 
-            // Ein Abschnitt, der Wegen folgen soll und nur aus Anfang und Ende besteht, ist noch nicht gerechnet.
-            return makeSegment(mode, points.slice(from, i + 1), MODE_ROUTED === mode && 1 === i - from);
+            // Noch nicht gerechnet ist ein Abschnitt, der Wegen folgen soll und nur aus Anfang
+            // und Ende besteht — oder der es von sich sagt (alter Verlauf nach einem Profilwechsel).
+            return makeSegment(mode, points.slice(from, i + 1), MODE_ROUTED === mode && (1 === i - from || true === pending));
         });
 
         return model;
@@ -167,7 +188,15 @@ export class RouteModel {
                 points.push(segment.points[j]);
             }
 
-            marks.push({ lat: waypoint[0], lon: waypoint[1], i: points.length - 1, mode: segment.mode });
+            const mark = { lat: waypoint[0], lon: waypoint[1], i: points.length - 1, mode: segment.mode };
+
+            // Sonst gaelte ein Abschnitt, der nach einem Profilwechsel noch seinen alten Verlauf
+            // hat, nach dem Neuladen oder Speichern als gerechnet und wuerde nie mehr gefragt.
+            if (segment.pending) {
+                mark.pending = true;
+            }
+
+            marks.push(mark);
         });
 
         const heights = points.map((point) => (null === point[2] ? null : Math.round(point[2] * 10) / 10));
@@ -176,6 +205,7 @@ export class RouteModel {
             polyline: encodePolyline(points),
             elevations: heights.some((height) => null !== height) ? heights : null,
             waypoints: marks,
+            profile: this.profile,
         };
     }
 
@@ -360,6 +390,25 @@ export class RouteModel {
         return true;
     }
 
+    /**
+     * Wechselt das Profil. Alle Abschnitte, die Wegen folgen, gelten danach als
+     * nicht gerechnet und werden neu geholt — sie behalten aber ihren Verlauf, bis
+     * der neue da ist. Bleibt der Dienst aus, liegt die Route so weiter auf Wegen
+     * statt auf Luftlinien.
+     */
+    setProfile(profile) {
+        if ('string' !== typeof profile || '' === profile || profile === this.profile) {
+            return false;
+        }
+
+        this.record();
+        this.profile = profile;
+        // Neue Nummern: Eine Antwort, die noch fuer das alte Profil unterwegs ist, passt nicht mehr.
+        this.segments = this.segments.map((segment) => (MODE_ROUTED === segment.mode ? makeSegment(MODE_ROUTED, segment.points, true) : segment));
+
+        return true;
+    }
+
     /** Stellt einen Abschnitt auf „gerade“ oder „Wege folgen“ um. */
     setMode(segmentIndex, mode) {
         const segment = this.segments[segmentIndex];
@@ -421,6 +470,7 @@ export class RouteModel {
         this.record();
         this.waypoints = other.waypoints;
         this.segments = other.segments;
+        this.profile = other.profile;
 
         return true;
     }
@@ -459,12 +509,13 @@ export class RouteModel {
     }
 
     snapshot() {
-        return { waypoints: this.waypoints, segments: this.segments };
+        return { waypoints: this.waypoints, segments: this.segments, profile: this.profile };
     }
 
-    restore({ waypoints, segments }) {
+    restore({ waypoints, segments, profile }) {
         this.waypoints = waypoints;
         this.segments = segments;
+        this.profile = profile;
     }
 
     // ---------- Routing ----------
@@ -506,7 +557,7 @@ export class RouteModel {
             const segments = state.segments.slice();
             segments[k] = Object.freeze({ id, mode: MODE_ROUTED, pending: false, ...measured(course) });
 
-            return { waypoints: state.waypoints, segments };
+            return { ...state, segments };
         };
 
         this.restore(patch(this.snapshot()));
@@ -566,7 +617,7 @@ function validMarks(waypoints, last) {
         previous = mark.i;
     }
 
-    return 0 === waypoints[0].i && previous === last ? waypoints.map(({ i, mode }) => ({ i, mode })) : null;
+    return 0 === waypoints[0].i && previous === last ? waypoints.map(({ i, mode, pending }) => ({ i, mode, pending: true === pending })) : null;
 }
 
 /**

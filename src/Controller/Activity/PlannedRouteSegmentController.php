@@ -14,6 +14,8 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\LockInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
@@ -29,14 +31,31 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  *
  * Antworten: 200 mit einem Eintrag je Abschnitt (null, wo kein Weg gefunden wurde),
  * 400 bei unbrauchbarer Anfrage, 403 ohne gültiges Token oder wenn die Sitzung während
- * des Rechnens endete, 429 mit `Retry-After`, wenn das Kontingent leer ist, 503 ohne
- * Routing-Dienst. Auf 429 wartet der Editor und holt nach, auf 503 zeichnet er gerade
- * Linien.
+ * des Rechnens endete, 429 mit `Retry-After`, wenn das Kontingent leer ist oder für das
+ * Konto schon gerechnet wird, 503 ohne Routing-Dienst oder wenn er für keinen Abschnitt
+ * antwortet. Auf 429 wartet der Editor und holt nach; auf 503 bleiben die Abschnitte
+ * offen, und nach drei Ausfällen in Folge fragt die Seite nicht mehr.
+ *
+ * Je Konto rechnet nur ein Aufruf zugleich. Der Routing-Dienst hat so viele Threads, wie
+ * ein Aufruf Abschnitte zugleich schickt (`BRouterClient::PARALLEL`), und bricht bei mehr
+ * Verbindungen die älteste Rechnung ab. Zwei Fenster des Editors oder ein Neuladen,
+ * während der alte Aufruf noch rechnet, brächten ihn sonst darüber.
  */
 #[IsGranted('ROLE_ACTIVITIES')]
 class PlannedRouteSegmentController extends AbstractController
 {
     public const string CSRF_TOKEN_ID = 'planned_route_segment';
+
+    /** Die Sperre je Konto heißt so, gefolgt von der Nummer des Kontos. */
+    public const string LOCK_PREFIX = 'route-segment-';
+
+    /** So lange wartet ein Aufruf darauf, dass der vorige desselben Kontos fertig ist. */
+    public const float LOCK_WAIT_SECONDS = 1.0;
+
+    /** Länger als die Frist des Routing-Clients; freigegeben wird die Sperre ohnehin selbst. */
+    private const float LOCK_TTL_SECONDS = 30.0;
+
+    private const int LOCK_POLL_MICROSECONDS = 50_000;
 
     #[Route('/aktivitaeten/routen/abschnitt', name: 'caldera_planned_route_segment', methods: ['POST'], priority: 260)]
     public function segmentAction(
@@ -46,6 +65,7 @@ class PlannedRouteSegmentController extends AbstractController
         SegmentRouterInterface $router,
         #[Target] RateLimiterFactoryInterface $routeSegmentLimiter,
         TokenStorageInterface $tokenStorage,
+        LockFactory $lockFactory,
     ): JsonResponse {
         // Der Körper ist JSON, das Token reist deshalb als Kopfzeile.
         if (!$this->isCsrfTokenValid(self::CSRF_TOKEN_ID, (string) $request->headers->get('X-CSRF-Token', ''))) {
@@ -62,26 +82,37 @@ class PlannedRouteSegmentController extends AbstractController
             return $this->answer(Response::HTTP_SERVICE_UNAVAILABLE);
         }
 
-        // Gezählt wird je Abschnitt, nicht je Aufruf.
-        $limit = $routeSegmentLimiter->create('user-' . $user->getId())->consume(count($batch->segments));
-
-        if (!$limit->isAccepted()) {
-            $response = $this->answer(Response::HTTP_TOO_MANY_REQUESTS);
-            $response->headers->set('Retry-After', (string) max(1, $limit->getRetryAfter()->getTimestamp() - time()));
-
-            return $response;
-        }
-
         // Die Sitzung liegt in einer Datei und bleibt bis zum Ende der Anfrage gesperrt.
-        // Ohne Freigabe warteten alle anderen Anfragen des Kontos, solange gerechnet wird.
+        // Ohne Freigabe warteten alle anderen Anfragen des Kontos, solange hier gewartet
+        // und gerechnet wird.
         $session = $request->hasSession() && $request->getSession()->isStarted() ? $request->getSession() : null;
         $sessionId = $session?->getId();
         $session?->save();
 
-        try {
-            $routed = $router->route($batch->profile, $batch->segments);
-        } catch (SegmentRoutingException) {
-            $routed = null;
+        $routed = null;
+        $retryAfter = null;
+        $lock = $lockFactory->createLock(self::LOCK_PREFIX . $user->getId(), self::LOCK_TTL_SECONDS);
+
+        if ($this->acquire($lock)) {
+            try {
+                // Gezählt wird je Abschnitt, nicht je Aufruf — und erst mit der Sperre: Wer
+                // nur auf den vorigen Aufruf wartet, verbraucht kein Kontingent.
+                $limit = $routeSegmentLimiter->create('user-' . $user->getId())->consume(count($batch->segments));
+
+                if ($limit->isAccepted()) {
+                    try {
+                        $routed = $router->route($batch->profile, $batch->segments);
+                    } catch (SegmentRoutingException) {
+                        // Bleibt null: 503.
+                    }
+                } else {
+                    $retryAfter = max(1, $limit->getRetryAfter()->getTimestamp() - time());
+                }
+            } finally {
+                $lock->release();
+            }
+        } else {
+            $retryAfter = 1;
         }
 
         // Am Ende der Anfrage schreibt Symfony die Anmeldung in die Sitzung zurück und
@@ -99,6 +130,13 @@ class PlannedRouteSegmentController extends AbstractController
             }
         }
 
+        if (null !== $retryAfter) {
+            $response = $this->answer(Response::HTTP_TOO_MANY_REQUESTS);
+            $response->headers->set('Retry-After', (string) $retryAfter);
+
+            return $response;
+        }
+
         if (null === $routed) {
             return $this->answer(Response::HTTP_SERVICE_UNAVAILABLE);
         }
@@ -107,6 +145,25 @@ class PlannedRouteSegmentController extends AbstractController
             'polyline' => RouteGeometry::encodePolyline($segment->points),
             'elevations' => RouteGeometry::elevations($segment->points),
         ] : null, $routed)]);
+    }
+
+    /**
+     * Holt die Sperre des Kontos und wartet dafür kurz. Die echte Uhr, nicht die gestellte
+     * der Tests: Gewartet wird auf einen anderen Prozess.
+     */
+    private function acquire(LockInterface $lock): bool
+    {
+        $deadline = \microtime(true) + self::LOCK_WAIT_SECONDS;
+
+        while (!$lock->acquire(false)) {
+            if (\microtime(true) >= $deadline) {
+                return false;
+            }
+
+            \usleep(self::LOCK_POLL_MICROSECONDS);
+        }
+
+        return true;
     }
 
     /**

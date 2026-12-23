@@ -55,7 +55,10 @@
                     <button type="button" class="btn btn-outline-secondary" data-{{ c }}-target="home" data-action="{{ c }}#backToStart" title="Zurück zum Start" aria-label="Zurück zum Start" disabled><i class="far fa-flag-checkered" aria-hidden="true"></i></button>
                     <button type="button" class="btn btn-outline-secondary" data-{{ c }}-target="clear" data-action="{{ c }}#clear" title="Leeren" aria-label="Leeren" disabled><i class="far fa-trash-alt" aria-hidden="true"></i></button>
                 </div>
-                <span class="route-editor__distance" data-{{ c }}-target="distance" aria-live="polite"></span>
+                <span class="route-editor__numbers" aria-live="polite">
+                    <span data-{{ c }}-target="distance"></span>
+                    <span data-{{ c }}-target="ascent" title="Anstieg"></span>
+                </span>
             </div>
 
             <div class="route-editor__row">
@@ -64,6 +67,19 @@
                     <button type="button" class="btn btn-outline-primary" data-{{ c }}-target="mode" data-action="{{ c }}#setMode" data-{{ c }}-mode-param="routed">Wege folgen</button>
                 </div>
             </div>
+
+            {# Ohne Routing-Dienst gibt es nichts zu wählen; das Feld reist trotzdem mit. #}
+            <div class="route-editor__row{{ routing ? '' : ' d-none' }}">
+                {{ form_label(form.profile, null, { label_attr: { class: 'visually-hidden' } }) }}
+                {{ form_widget(form.profile, { attr: {
+                    class: 'form-select-sm',
+                    'data-map--route-editor-target': 'profile',
+                    'data-action': 'change->' ~ c ~ '#changeProfile',
+                } }) }}
+            </div>
+            {{ form_errors(form.profile) }}
+
+            <div class="route-editor__profile" data-{{ c }}-target="chart" hidden></div>
 
             {{ form_widget(form.polyline, { attr: { 'data-map--route-editor-target': 'polyline' } }) }}
             {{ form_widget(form.waypoints, { attr: { 'data-map--route-editor-target': 'waypoints' } }) }}

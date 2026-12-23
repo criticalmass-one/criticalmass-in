@@ -3,6 +3,7 @@
 namespace App\Criticalmass\PlannedRoute;
 
 use App\Criticalmass\MassTrackImport\Matching\TrackRideMatcher;
+use App\Criticalmass\TrackAnalysis\DistanceSeries;
 use App\Criticalmass\TrackAnalysis\ElevationGain;
 
 /**
@@ -64,6 +65,44 @@ final class RouteGeometry
         $elevations = array_map(static fn (RoutePoint $point): ?float => $point->elevation, $points);
 
         return [] !== array_filter($elevations, static fn (?float $elevation): bool => null !== $elevation) ? $elevations : null;
+    }
+
+    /**
+     * Das Höhenprofil als Messreihe über die Strecke, in der Form, die auch die Auswertung
+     * einer Aufzeichnung liefert (`TrackAnalysis::$series`): Kilometer und mittlere Höhe je
+     * Stück der Strecke. Die Einteilung ist dieselbe (`DistanceSeries`), und so zeichnet es
+     * derselbe Controller (`track-analysis`).
+     *
+     * Null, wenn weniger als zwei Punkte eine Höhe haben. Stücke ohne Höhe (gerade
+     * gezeichnete Abschnitte) bleiben leer; die Kurve überbrückt sie.
+     *
+     * @param list<RoutePoint> $points
+     *
+     * @return array{distance: list<float>, elevation: list<float|null>}|null
+     */
+    public static function profileSeries(array $points, int $maxBuckets = DistanceSeries::MAX_BUCKETS): ?array
+    {
+        $count = count($points);
+        $known = count(array_filter($points, static fn (RoutePoint $point): bool => null !== $point->elevation));
+
+        if ($known < 2) {
+            return null;
+        }
+
+        $meters = [0.0];
+
+        for ($index = 1; $index < $count; ++$index) {
+            $meters[] = $meters[$index - 1] + self::meters($points[$index - 1], $points[$index]);
+        }
+
+        $buckets = DistanceSeries::buckets($count, $maxBuckets);
+        $elevation = DistanceSeries::means($meters, array_map(static fn (RoutePoint $point): ?float => $point->elevation, $points), $buckets);
+
+        if (null === $elevation) {
+            return null;
+        }
+
+        return ['distance' => DistanceSeries::distances($meters[$count - 1], $buckets), 'elevation' => $elevation];
     }
 
     /**

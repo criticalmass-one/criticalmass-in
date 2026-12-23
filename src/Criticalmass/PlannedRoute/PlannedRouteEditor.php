@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\PlannedRoute;
 
+use App\Criticalmass\PlannedRoute\Routing\RoutingProfile;
 use App\Entity\PlannedRoute;
 
 /**
@@ -14,7 +15,11 @@ use App\Entity\PlannedRoute;
  */
 class PlannedRouteEditor
 {
-    /** Der Abschnitt folgt Wegen; liegen nur zwei Punkte darin, ist er noch nicht gerechnet. */
+    /**
+     * Der Abschnitt folgt Wegen. Noch nicht gerechnet ist er, wenn nur zwei Punkte darin
+     * liegen oder sein Stützpunkt `pending` trägt — das zweite nach einem Profilwechsel:
+     * Der Abschnitt behält dann seinen alten Verlauf, bis der neue da ist.
+     */
     public const string MODE_ROUTED = 'routed';
 
     /** Der Abschnitt ist eine gerade Linie. */
@@ -35,15 +40,14 @@ class PlannedRouteEditor
     public const string MESSAGE_TOO_MANY_POINTS = 'Die Route hat zu viele Punkte.';
     public const string MESSAGE_TOO_MANY_WAYPOINTS = 'Die Route hat zu viele Stützpunkte.';
 
-    /** Höhen außerhalb dieser Grenzen gibt es auf der Erde nicht. */
-    private const float MIN_ELEVATION = -500.0;
-    private const float MAX_ELEVATION = 9000.0;
-
     /**
      * Die Werte für das Formular. Eine importierte Route war noch nie im Editor und hat
      * keine Stützpunkte: Sie werden hier abgeleitet und erst mit dem Speichern Teil der Route.
      *
-     * @return array{title: string, polyline: string, waypoints: string, elevations: string}
+     * Das Profil ist das, mit dem die Route gerechnet wurde; ohne Angabe (und bei einem Namen,
+     * den es nicht mehr gibt) der Standard.
+     *
+     * @return array{title: string, polyline: string, waypoints: string, elevations: string, profile: string}
      */
     public function formData(PlannedRoute $route): array
     {
@@ -55,6 +59,7 @@ class PlannedRouteEditor
             'polyline' => $route->getPolyline(),
             'waypoints' => json_encode($waypoints, \JSON_THROW_ON_ERROR),
             'elevations' => null !== $elevations ? json_encode($elevations, \JSON_THROW_ON_ERROR) : '',
+            'profile' => (RoutingProfile::tryFrom((string) $route->getProfile()) ?? RoutingProfile::DEFAULT)->value,
         ];
     }
 
@@ -62,10 +67,20 @@ class PlannedRouteEditor
      * Übernimmt den abgeschickten Stand in die Route. Geprüft wird alles, bevor sich an der
      * Route etwas ändert.
      *
+     * `$profile` ist das Profil, mit dem der Editor Abschnitte rechnen ließ. In der Route
+     * steht es nur, wenn sie überhaupt einen Abschnitt hat, der Wegen folgt — eine von Hand
+     * gezeichnete oder importierte Route hat kein Profil.
+     *
      * @throws PlannedRouteEditException
      */
-    public function apply(PlannedRoute $route, string $polyline, string $waypoints, string $elevations): void
+    public function apply(PlannedRoute $route, string $polyline, string $waypoints, string $elevations, ?string $profile = null): void
     {
+        $routingProfile = null;
+
+        if (null !== $profile && '' !== $profile) {
+            $routingProfile = RoutingProfile::tryFrom($profile) ?? throw new PlannedRouteEditException(self::MESSAGE_INVALID);
+        }
+
         $coordinates = $this->coordinates($polyline);
         $heights = $this->elevations($elevations, count($coordinates));
 
@@ -88,9 +103,26 @@ class PlannedRouteEditor
             ->setPolyline(RouteGeometry::encodePolyline($points))
             ->setElevations(RouteGeometry::elevations($points))
             ->setWaypoints($marks)
+            ->setProfile($this->hasRoutedSegment($marks) ? $routingProfile?->value : null)
             ->setDistance(round($distance, 3))
             ->setElevationGain(null !== $elevationGain ? round($elevationGain, 1) : null)
             ->touch();
+    }
+
+    /**
+     * Der erste Stützpunkt zählt nicht: Seine Art beschreibt keinen Abschnitt.
+     *
+     * @param list<array{lat: float, lon: float, i: int, mode: string, pending?: true}> $marks
+     */
+    private function hasRoutedSegment(array $marks): bool
+    {
+        foreach (array_slice($marks, 1) as $mark) {
+            if (self::MODE_ROUTED === $mark['mode']) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -160,8 +192,7 @@ class PlannedRouteEditor
                 continue;
             }
 
-            if ((!is_int($value) && !is_float($value)) || !is_finite((float) $value)
-                || $value < self::MIN_ELEVATION || $value > self::MAX_ELEVATION) {
+            if ((!is_int($value) && !is_float($value)) || !RoutePoint::isElevation((float) $value)) {
                 throw new PlannedRouteEditException(self::MESSAGE_INVALID);
             }
 
@@ -175,9 +206,14 @@ class PlannedRouteEditor
      * Stützpunkte zeigen mit `i` in die Polylinie: der erste auf den Anfang, der letzte auf
      * das Ende, dazwischen streng aufsteigend. Ihre Lage kommt aus der Polylinie.
      *
+     * `pending` ist das Einzige, was sich hier nicht nachrechnen lässt: ob der Verlauf eines
+     * Abschnitts noch zum gewählten Profil gehört. Übernommen wird nur ein echtes `true` an
+     * einem Abschnitt, der Wegen folgt; der Editor fragt solche Abschnitte beim nächsten
+     * Öffnen erneut.
+     *
      * @param list<RoutePoint> $points
      *
-     * @return list<array{lat: float, lon: float, i: int, mode: string}>
+     * @return list<array{lat: float, lon: float, i: int, mode: string, pending?: true}>
      *
      * @throws PlannedRouteEditException
      */
@@ -208,12 +244,18 @@ class PlannedRouteEditor
             }
 
             $previous = $index;
-            $waypoints[] = [
+            $waypoint = [
                 'lat' => $points[$index]->latitude,
                 'lon' => $points[$index]->longitude,
                 'i' => $index,
                 'mode' => $mode,
             ];
+
+            if ($position > 0 && self::MODE_ROUTED === $mode && true === ($value['pending'] ?? null)) {
+                $waypoint['pending'] = true;
+            }
+
+            $waypoints[] = $waypoint;
         }
 
         if ($previous !== $last) {

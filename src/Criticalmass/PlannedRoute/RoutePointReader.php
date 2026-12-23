@@ -15,10 +15,6 @@ use phpGPX\Models\Point;
  */
 class RoutePointReader
 {
-    /** Höhen außerhalb dieses Bereichs sind Messfehler oder Platzhalter. */
-    private const float MIN_ELEVATION = -500.0;
-    private const float MAX_ELEVATION = 9000.0;
-
     public function read(GpxFile $gpxFile): ParsedRoute
     {
         $best = [];
@@ -85,7 +81,8 @@ class RoutePointReader
 
         $elevation = null !== $point->elevation ? (float) $point->elevation : null;
 
-        if (null !== $elevation && (!is_finite($elevation) || $elevation < self::MIN_ELEVATION || $elevation > self::MAX_ELEVATION)) {
+        // Außerhalb der Grenzen: Messfehler oder Platzhalter.
+        if (null !== $elevation && !RoutePoint::isElevation($elevation)) {
             $elevation = null;
         }
 

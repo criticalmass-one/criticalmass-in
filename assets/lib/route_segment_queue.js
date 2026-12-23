@@ -1,4 +1,4 @@
-import { meters } from './route_model.js';
+import { DEFAULT_PROFILE, meters } from './route_model.js';
 
 // Holt fuer den Routeneditor die Abschnitte nach, die Wegen folgen sollen und
 // noch nicht gerechnet sind. Kennt weder Karte noch Netz: Wie gefragt wird,
@@ -7,9 +7,12 @@ import { meters } from './route_model.js';
 //
 // Regeln:
 // - Es laeuft immer nur ein Aufruf; er nimmt bis zu `batchSize` Abschnitte mit.
-// - 429 heisst warten und nachholen, nicht begradigen.
-// - 503 heisst: Es gibt keinen Dienst. Danach wird auf dieser Seite nicht mehr
-//   gefragt; die Abschnitte bleiben offen.
+// - 429 heisst warten und nachholen, nicht begradigen: Das Kontingent ist leer,
+//   oder fuer das Konto rechnet noch ein anderer Aufruf (zweites Fenster, Neuladen).
+// - 503 heisst: Der Dienst hat diesmal nicht geantwortet. Die Abschnitte bleiben
+//   offen wie bei „kein Weg“. Erst nach MAX_OUTAGES Ausfaellen in Folge wird auf
+//   dieser Seite nicht mehr gefragt — ein einzelner Aussetzer (Neustart des
+//   Dienstes, ein Abschnitt, an dem er scheitert) schaltet das Routing nicht ab.
 // - Ein Abschnitt, fuer den der Dienst keinen Weg findet, bleibt offen und wird
 //   erst mit retry() wieder versucht (beim Speichern, beim naechsten Oeffnen).
 
@@ -17,6 +20,7 @@ import { meters } from './route_model.js';
 export const MAX_SEGMENT_METERS = 50000;
 
 const MAX_WAIT_SECONDS = 120;
+const MAX_OUTAGES = 3;
 const CACHE_ENTRIES = 500;
 
 export class SegmentQueue {
@@ -26,18 +30,19 @@ export class SegmentQueue {
      * @param {(id: number, points: Array<number[]>) => boolean} options.resolve traegt einen gerechneten Verlauf ein; false, wenn es den Abschnitt nicht mehr gibt
      * @param {(batch: {profile: string, segments: Array<{from: number[], to: number[]}>}) => Promise<{status: number, retryAfter?: number, segments?: Array<Array<number[]>|null>}>} options.request
      * @param {(milliseconds: number) => Promise<void>} [options.wait]
-     * @param {string} [options.profile]
+     * @param {string|(() => string)} [options.profile] das Profil oder woher es kommt; gefragt wird vor jedem Aufruf
      * @param {number} [options.batchSize]
      */
-    constructor({ pending, resolve, request, wait = defaultWait, profile = 'trekking', batchSize = 8 }) {
+    constructor({ pending, resolve, request, wait = defaultWait, profile = DEFAULT_PROFILE, batchSize = 8 }) {
         this.pending = pending;
         this.resolve = resolve;
         this.request = request;
         this.wait = wait;
-        this.profile = profile;
+        this.profileOf = 'function' === typeof profile ? profile : () => profile;
         this.batchSize = batchSize;
 
         this.unavailable = false;
+        this.outages = 0;
         this.failed = new Set();
         this.cache = new Map();
         this.running = null;
@@ -73,9 +78,11 @@ export class SegmentQueue {
     async run() {
         while (!this.stopped && !this.unavailable) {
             const batch = [];
+            // Einmal je Aufruf: Wechselt das Profil, waehrend die Antwort unterwegs ist, gehoert sie zum alten.
+            const profile = this.profileOf();
 
             for (const segment of this.open()) {
-                const known = this.cache.get(this.key(segment));
+                const known = this.cache.get(this.key(segment, profile));
 
                 if (known) {
                     if (!this.resolve(segment.id, known)) {
@@ -96,7 +103,7 @@ export class SegmentQueue {
 
             try {
                 answer = await this.request({
-                    profile: this.profile,
+                    profile,
                     segments: batch.map(({ from, to }) => ({ from: [from[0], from[1]], to: [to[0], to[1]] })),
                 });
             } catch (error) {
@@ -116,10 +123,18 @@ export class SegmentQueue {
             }
 
             if (503 === answer.status) {
-                this.unavailable = true;
+                batch.forEach((segment) => this.failed.add(segment.id));
 
-                return;
+                if (++this.outages >= MAX_OUTAGES) {
+                    this.unavailable = true;
+
+                    return;
+                }
+
+                continue;
             }
+
+            this.outages = 0;
 
             const segments = 200 === answer.status && Array.isArray(answer.segments) ? answer.segments : [];
 
@@ -127,7 +142,7 @@ export class SegmentQueue {
                 const points = segments[index];
 
                 if (Array.isArray(points) && points.length > 1 && this.resolve(segment.id, points)) {
-                    this.remember(this.key(segment), points);
+                    this.remember(this.key(segment, profile), points);
                 } else {
                     // Auch wenn es den Abschnitt inzwischen nicht mehr gibt: nicht noch einmal fragen.
                     this.failed.add(segment.id);
@@ -136,8 +151,8 @@ export class SegmentQueue {
         }
     }
 
-    key({ from, to }) {
-        return [this.profile, from[0].toFixed(5), from[1].toFixed(5), to[0].toFixed(5), to[1].toFixed(5)].join('|');
+    key({ from, to }, profile) {
+        return [profile, from[0].toFixed(5), from[1].toFixed(5), to[0].toFixed(5), to[1].toFixed(5)].join('|');
     }
 
     // Nur im Speicher dieser Seite: Wer einen Punkt hin- und zurueckschiebt, fragt nicht zweimal.

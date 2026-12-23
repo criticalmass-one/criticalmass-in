@@ -61,9 +61,10 @@ class PlannedRoute
      *
      * `mode` beschreibt den Abschnitt, der an diesem Stützpunkt ankommt (`routed`,
      * `straight` oder `imported`, siehe PlannedRouteEditor); am ersten Stützpunkt bedeutet
-     * er nichts. Ein Abschnitt `routed` mit nur zwei Punkten ist noch nicht gerechnet.
+     * er nichts. Ein Abschnitt `routed` ist noch nicht gerechnet, wenn er nur zwei Punkte
+     * hat oder sein Stützpunkt `pending: true` trägt (alter Verlauf nach einem Profilwechsel).
      *
-     * @var list<array{lat: float, lon: float, i: int, mode: string}>|null
+     * @var list<array{lat: float, lon: float, i: int, mode: string, pending?: true}>|null
      */
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $waypoints = null;
@@ -173,7 +174,7 @@ class PlannedRoute
     }
 
     /**
-     * @return list<array{lat: float, lon: float, i: int, mode: string}>|null
+     * @return list<array{lat: float, lon: float, i: int, mode: string, pending?: true}>|null
      */
     public function getWaypoints(): ?array
     {
@@ -181,7 +182,7 @@ class PlannedRoute
     }
 
     /**
-     * @param list<array{lat: float, lon: float, i: int, mode: string}>|null $waypoints
+     * @param list<array{lat: float, lon: float, i: int, mode: string, pending?: true}>|null $waypoints
      */
     public function setWaypoints(?array $waypoints): self
     {
