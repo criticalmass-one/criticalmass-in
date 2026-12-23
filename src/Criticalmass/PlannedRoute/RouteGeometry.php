@@ -67,6 +67,65 @@ final class RouteGeometry
     }
 
     /**
+     * Liest eine kodierte Polylinie als Paare aus Breite und Länge; null, wenn sie keine
+     * ist (fremde Zeichen, abgeschnitten, ungerade Zahl von Werten, Werte jenseits der Erde).
+     *
+     * Eigener Leser statt `\Polyline::decode()`: Der liest mit `ord(substr(…))` und löst
+     * damit seit PHP 8.5 je Zeichen eine Deprecation aus — bei 20.000 Punkten weit über
+     * hunderttausend —, und er nimmt jeden Unsinn an.
+     *
+     * @return list<array{float, float}>|null
+     */
+    public static function decodeCoordinates(string $polyline): ?array
+    {
+        $length = strlen($polyline);
+        $coordinates = [];
+        $latitude = 0;
+        $longitude = 0;
+        $index = 0;
+
+        while ($index < $length) {
+            foreach ([0, 1] as $axis) {
+                $result = 0;
+                $shift = 0;
+
+                do {
+                    // Sechs Zeichen reichen für jede Entfernung auf der Erde.
+                    if ($index >= $length || $shift > 25) {
+                        return null;
+                    }
+
+                    $byte = ord($polyline[$index++]) - 63;
+
+                    if ($byte < 0 || $byte > 63) {
+                        return null;
+                    }
+
+                    $result |= ($byte & 0x1F) << $shift;
+                    $shift += 5;
+                } while ($byte >= 0x20);
+
+                $delta = 1 === ($result & 1) ? ~($result >> 1) : $result >> 1;
+
+                if (0 === $axis) {
+                    $latitude += $delta;
+                } else {
+                    $longitude += $delta;
+                }
+            }
+
+            if (abs($latitude) > 9_000_000 || abs($longitude) > 18_000_000) {
+                return null;
+            }
+
+            // (float): PHP teilt zwei ganze Zahlen ohne Rest zu einer ganzen Zahl.
+            $coordinates[] = [(float) ($latitude / 100_000), (float) ($longitude / 100_000)];
+        }
+
+        return $coordinates;
+    }
+
+    /**
      * Passt die Höhenliste nicht zur Polylinie, gilt die Route als ohne Höhen — lieber
      * keine als die falsche am falschen Punkt.
      *
@@ -76,11 +135,7 @@ final class RouteGeometry
      */
     public static function decode(string $polyline, ?array $elevations = null): array
     {
-        if ('' === $polyline) {
-            return [];
-        }
-
-        $pairs = \Polyline::pair(\Polyline::decode($polyline));
+        $pairs = self::decodeCoordinates($polyline) ?? [];
         $elevations = null !== $elevations && count($elevations) === count($pairs) ? array_values($elevations) : null;
         $points = [];
 
