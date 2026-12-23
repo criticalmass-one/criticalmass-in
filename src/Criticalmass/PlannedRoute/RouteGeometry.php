@@ -2,25 +2,21 @@
 
 namespace App\Criticalmass\PlannedRoute;
 
+use App\Criticalmass\MassTrackImport\Matching\TrackRideMatcher;
+use App\Criticalmass\TrackAnalysis\ElevationGain;
+
 /**
  * Rechnet mit Routenverläufen: Länge, Anstieg und die Übersetzung zwischen Punktliste
  * und dem, was in der Zeile steht (kodierte Polylinie plus Höhenliste).
  */
 final class RouteGeometry
 {
-    private const float EARTH_RADIUS_METERS = 6_371_000.0;
-
-    /** Höhenänderungen unter dieser Schwelle sind Rauschen — wie im TrackAnalyzer. */
-    private const float ELEVATION_THRESHOLD_METERS = 3.0;
-
+    /**
+     * Luftlinie in Metern — dieselbe Formel wie beim Zuordnen von Tracks.
+     */
     public static function meters(RoutePoint $a, RoutePoint $b): float
     {
-        $latitudeA = deg2rad($a->latitude);
-        $latitudeB = deg2rad($b->latitude);
-        $h = sin(($latitudeB - $latitudeA) / 2) ** 2
-            + cos($latitudeA) * cos($latitudeB) * sin(deg2rad($b->longitude - $a->longitude) / 2) ** 2;
-
-        return 2 * self::EARTH_RADIUS_METERS * asin(min(1.0, sqrt($h)));
+        return TrackRideMatcher::meters($a->latitude, $a->longitude, $b->latitude, $b->longitude);
     }
 
     /**
@@ -38,37 +34,14 @@ final class RouteGeometry
     }
 
     /**
-     * Summe der Anstiege in Metern; null, wenn kein Punkt eine Höhe hat.
+     * Summe der Anstiege in Metern; null, wenn kein Punkt eine Höhe hat. Gerechnet wie bei
+     * einer Aufzeichnung.
      *
      * @param list<RoutePoint> $points
      */
     public static function elevationGain(array $points): ?float
     {
-        $reference = null;
-        $gain = 0.0;
-
-        foreach ($points as $point) {
-            if (null === $point->elevation) {
-                continue;
-            }
-
-            if (null === $reference) {
-                $reference = $point->elevation;
-
-                continue;
-            }
-
-            $difference = $point->elevation - $reference;
-
-            if ($difference >= self::ELEVATION_THRESHOLD_METERS) {
-                $gain += $difference;
-                $reference = $point->elevation;
-            } elseif ($difference <= -self::ELEVATION_THRESHOLD_METERS) {
-                $reference = $point->elevation;
-            }
-        }
-
-        return null !== $reference ? $gain : null;
+        return ElevationGain::sum(array_map(static fn (RoutePoint $point): ?float => $point->elevation, $points));
     }
 
     /**
