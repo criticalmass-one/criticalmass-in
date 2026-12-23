@@ -1,0 +1,74 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+{% import 'Activity/_macros.html.twig' as macros %}
+
+{% block title %}Leistungskurve{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}
+    {{ breadcrumb.item('Deine Aktivitäten', path('caldera_activity_list')) }}
+    {{ breadcrumb.active('Leistungskurve') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container main-container" id="activity-power">
+        <h1>Leistungskurve</h1>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                {{ form_start(form, {attr: {class: 'row g-2 align-items-end mb-3', 'data-controller': 'auto-submit'}}) }}
+                    <div class="col-6 col-md-3">
+                        {{ form_label(form.sport, null, {label_attr: {class: 'form-label'}}) }}
+                        {{ form_widget(form.sport, {attr: {class: 'form-select', 'data-action': 'change->auto-submit#submit'}}) }}
+                    </div>
+                    <div class="col-6 col-md-2">
+                        {{ form_label(form.year, null, {label_attr: {class: 'form-label'}}) }}
+                        {{ form_widget(form.year, {attr: {class: 'form-select', 'data-action': 'change->auto-submit#submit'}}) }}
+                    </div>
+                    <noscript>
+                        <div class="col-auto"><button type="submit" class="btn btn-primary">Anzeigen</button></div>
+                    </noscript>
+                {{ form_end(form) }}
+
+                {% if records is not empty %}
+                    {% set curves = [{ label: year ? year ~ '' : 'Alle Jahre', points: records|map(record => { x: record.seconds, y: record.watts }) }] %}
+                    {% if year %}
+                        {% set curves = curves|merge([{ label: 'Alle Jahre', points: allTimeRecords|map(record => { x: record.seconds, y: record.watts }) }]) %}
+                    {% endif %}
+                    <div style="position: relative; height: 320px;"
+                         data-controller="power-curve"
+                         data-power-curve-curves-value="{{ curves|json_encode }}"></div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Dauer</th>
+                            <th class="text-end">Leistung</th>
+                            <th>Aktivität</th>
+                            <th>Datum</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for record in records %}
+                            <tr>
+                                <td class="text-nowrap">{{ macros.duration(record.seconds) }}</td>
+                                <td class="text-end text-nowrap">{{ record.watts|number_format(0, ',', '.') }}&nbsp;W</td>
+                                <td><a href="{{ path('caldera_activity_view', { id: record.activityId }) }}">{{ record.title }}</a></td>
+                                <td class="text-nowrap">{{ record.startedAt|date('d.m.Y', record.timezone) }}</td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="4" class="text-muted">Keine Leistungsdaten.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+{% endblock %}

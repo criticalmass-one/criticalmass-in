@@ -79,6 +79,14 @@ class Activity
     #[ORM\Column(type: 'float', nullable: true)]
     private ?float $maxPower = null;
 
+    /**
+     * Beste Durchschnittsleistung (Watt) je Dauer (Sekunden); null ohne Leistungsmesser.
+     *
+     * @var array<int, int>|null
+     */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $powerCurve = null;
+
     /** Kodierte Polylinie, auf etwa 10 m ausgedünnt. */
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $polyline = null;
@@ -298,6 +306,24 @@ class Activity
     public function setMaxPower(?float $maxPower): self
     {
         $this->maxPower = $maxPower;
+
+        return $this;
+    }
+
+    /**
+     * @return array<int, int>|null
+     */
+    public function getPowerCurve(): ?array
+    {
+        return $this->powerCurve;
+    }
+
+    /**
+     * @param array<int, int>|null $powerCurve
+     */
+    public function setPowerCurve(?array $powerCurve): self
+    {
+        $this->powerCurve = $powerCurve;
 
         return $this;
     }

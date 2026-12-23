@@ -6,6 +6,16 @@
     {%- endif -%}
 {%- endmacro -%}
 
+{%- macro duration(seconds) -%}
+    {%- if seconds < 60 -%}
+        {{- seconds }}&nbsp;s
+    {%- elseif seconds < 3600 -%}
+        {{- seconds // 60 }}&nbsp;min
+    {%- else -%}
+        {{- seconds // 3600 }}&nbsp;h
+    {%- endif -%}
+{%- endmacro -%}
+
 {%- macro tile(icon, color, label, value, columns = 'col-6 col-md-3 col-lg-2') -%}
     <div class="{{ columns }}">
         <div class="d-flex align-items-center">

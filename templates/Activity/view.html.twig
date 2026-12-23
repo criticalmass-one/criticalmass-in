@@ -76,6 +76,17 @@
                                  data-track-analysis-series-value="{{ analysis.series|json_encode }}"></div>
                         {% endif %}
 
+                        {% if activity.powerCurve %}
+                            <h2 class="h6 mt-4">Leistungskurve</h2>
+                            {% set points = [] %}
+                            {% for seconds, watts in activity.powerCurve %}
+                                {% set points = points|merge([{ x: seconds, y: watts }]) %}
+                            {% endfor %}
+                            <div style="position: relative; height: 220px;"
+                                 data-controller="power-curve"
+                                 data-power-curve-curves-value="{{ [{ label: activity.displayTitle, points: points }]|json_encode }}"></div>
+                        {% endif %}
+
                         {% if analysis and analysis.bestEfforts is not empty %}
                             <h2 class="h6 mt-4">Bestzeiten</h2>
                             <table class="table table-sm mb-0" id="activity-best-efforts">

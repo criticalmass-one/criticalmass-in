@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Activity;
 
+use App\Criticalmass\Activity\Power\PowerCurveCalculator;
 use App\Criticalmass\Geo\TrackFile\TrackFileNormalizer;
 use App\Criticalmass\MassTrackImport\Matching\GpxTrackReader;
 use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\TrackFileFormat;
@@ -32,6 +33,7 @@ class ActivityImporter
         private readonly GpxPointReader $pointReader,
         private readonly GpxTrackReader $trackReader,
         private readonly TrackAnalyzer $analyzer,
+        private readonly PowerCurveCalculator $powerCurveCalculator,
         private readonly ActivityFileStorage $storage,
         private readonly ActivityRepository $activityRepository,
         private readonly EntityManagerInterface $entityManager,
@@ -89,6 +91,7 @@ class ActivityImporter
             ->setMaxHeartRate($analysis->heartRate['max'] ?? null)
             ->setAveragePower(isset($analysis->power['average']) ? round($analysis->power['average'], 1) : null)
             ->setMaxPower($analysis->power['max'] ?? null)
+            ->setPowerCurve($this->powerCurveCalculator->calculate($points))
             ->setPolyline($this->encodePolyline($points))
             ->setStart((float) $start->latitude, (float) $start->longitude)
             ->setFileHash($fileHash)

@@ -189,6 +189,51 @@ class ActivityControllerTest extends AbstractControllerTestCase
         $this->assertResponseRedirects('/aktivitaeten/kalender/2024');
     }
 
+    public function testThePowerCurveShowsOwnRecordsPerYear(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $this->activity($owner, 'Starke Fahrt', 'Ride', '2024-05-03 16:00:00', 300);
+        $weaker = $this->activity($owner, 'Lockere Fahrt', 'Ride', '2025-05-03 16:00:00', 180);
+        $this->activity($owner, 'Ohne Sensor', 'Ride', '2025-05-04 16:00:00');
+        $this->activity($this->otherUser(), 'Fremde Fahrt', 'Ride', '2025-05-05 10:00:00', 900);
+
+        $crawler = $client->request('GET', '/aktivitaeten/leistung');
+        $this->assertResponseIsSuccessful();
+        $text = str_replace("\u{a0}", ' ', $crawler->filter('#activity-power tbody')->text());
+        $this->assertStringContainsString('5 min', $text);
+        $this->assertStringContainsString('300 W', $text);
+        $this->assertStringContainsString('Starke Fahrt', $text);
+        $this->assertStringNotContainsString('Lockere Fahrt', $text);
+        $this->assertStringNotContainsString('Fremde Fahrt', $text);
+
+        $crawler = $client->request('GET', '/aktivitaeten/leistung?year=2025');
+        $text = str_replace("\u{a0}", ' ', $crawler->filter('#activity-power tbody')->text());
+        $this->assertStringContainsString('180 W', $text);
+        $this->assertStringContainsString('Lockere Fahrt', $text);
+        $curves = json_decode((string) $crawler->filter('[data-controller="power-curve"]')->attr('data-power-curve-curves-value'), true);
+        $this->assertSame(['2025', 'Alle Jahre'], array_column($curves, 'label'));
+        $this->assertSame(['x' => 1, 'y' => 180], $curves[0]['points'][0]);
+        $this->assertSame(['x' => 1, 'y' => 300], $curves[1]['points'][0]);
+
+        $crawler = $client->request('GET', '/aktivitaeten/' . $weaker->getId());
+        $this->assertCount(1, $crawler->filter('[data-controller="power-curve"]'));
+    }
+
+    public function testThePowerCurveWithoutSensorDataIsEmpty(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $activity = $this->activity($owner, 'Ohne Sensor', 'Ride', '2025-05-04 16:00:00');
+
+        $crawler = $client->request('GET', '/aktivitaeten/leistung');
+        $this->assertResponseIsSuccessful();
+        $this->assertCount(0, $crawler->filter('[data-controller="power-curve"]'));
+
+        $crawler = $client->request('GET', '/aktivitaeten/' . $activity->getId());
+        $this->assertCount(0, $crawler->filter('[data-controller="power-curve"]'));
+    }
+
     private function grant(KernelBrowser $client, string $email): User
     {
         $user = $this->getUser($email);
@@ -212,10 +257,10 @@ class ActivityControllerTest extends AbstractControllerTestCase
             ->getSingleResult();
     }
 
-    private function activity(User $user, string $title, string $sport, string $start): Activity
+    private function activity(User $user, string $title, string $sport, string $start, ?int $watts = null): Activity
     {
         $file = tempnam(sys_get_temp_dir(), 'activity_');
-        file_put_contents($file, ActivityTestFiles::gpx($start));
+        file_put_contents($file, ActivityTestFiles::gpx($start, watts: $watts));
 
         $result = static::getContainer()->get(ActivityImporter::class)->import($user, $file, 'fahrt.gpx', new ActivityMetadata(self::SOURCE, null, $title, $sport));
         unlink($file);

@@ -114,6 +114,22 @@ class ActivityRepository extends ServiceEntityRepository
             ->getResult();
     }
 
+    /**
+     * Nur Aktivitäten mit Leistungsmesser, früheste zuerst.
+     *
+     * @return list<array{id: int, title: ?string, sport: ActivitySport, startedAt: \DateTime, timezone: string, powerCurve: array<int, int>}>
+     */
+    public function findPowerCurves(User $user, ?ActivitySport $sport = null, ?int $year = null): array
+    {
+        return $this->filtered($user, $sport, $year)
+            ->select('a.id, a.title, a.sport, a.startedAt, a.timezone, a.powerCurve')
+            ->andWhere('a.powerCurve IS NOT NULL')
+            ->orderBy('a.startedAt', 'ASC')
+            ->addOrderBy('a.id', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+    }
+
     private function filtered(User $user, ?ActivitySport $sport, ?int $year): QueryBuilder
     {
         $builder = $this->createQueryBuilder('a')

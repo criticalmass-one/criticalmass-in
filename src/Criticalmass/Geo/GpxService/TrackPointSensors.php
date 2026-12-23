@@ -73,6 +73,16 @@ final class TrackPointSensors
         }
     }
 
+    /**
+     * Leistung in Watt; gelesen wird die Schreibweise, die apply() und normalize() hinterlassen.
+     */
+    public static function power(Point $point): ?float
+    {
+        $value = $point->extensions?->unsupported[self::POWER] ?? null;
+
+        return is_numeric($value) ? (float) $value : null;
+    }
+
     private static function extensions(Point $point): Extensions
     {
         // phpGPX dokumentiert das Feld als nie leer, es ist aber null bis zur ersten Erweiterung.
