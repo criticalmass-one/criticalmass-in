@@ -8,6 +8,8 @@ use App\Criticalmass\PlannedRoute\PlannedRouteEditor;
 use App\Criticalmass\PlannedRoute\PlannedRouteGpxWriter;
 use App\Criticalmass\PlannedRoute\PlannedRouteImporter;
 use App\Criticalmass\PlannedRoute\PlannedRouteImportException;
+use App\Criticalmass\PlannedRoute\RouteGeometry;
+use App\Criticalmass\PlannedRoute\Routing\RoutingProfile;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRouterInterface;
 use App\Entity\PlannedRoute;
 use App\Entity\User;
@@ -259,6 +261,7 @@ class PlannedRouteController extends AbstractController
                     (string) $form->get('polyline')->getData(),
                     (string) $form->get('waypoints')->getData(),
                     (string) $form->get('elevations')->getData(),
+                    (string) $form->get('profile')->getData(),
                 );
                 $plannedRoute->setTitle((string) $form->get('title')->getData());
 
@@ -300,6 +303,9 @@ class PlannedRouteController extends AbstractController
             'deleteForm' => $this->deleteForm($formFactory, $plannedRoute)->createView(),
             'heatUrls' => $this->heatUrls($plannedRoute->getUser()),
             'savedDraft' => $savedDraft,
+            'profile' => RoutingProfile::tryFrom((string) $plannedRoute->getProfile()),
+            // Das Höhenprofil: dieselbe Form wie die Messreihen einer Aufzeichnung.
+            'series' => RouteGeometry::profileSeries(RouteGeometry::decode($plannedRoute->getPolyline(), $plannedRoute->getElevations())),
         ]));
     }
 

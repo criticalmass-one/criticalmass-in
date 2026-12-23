@@ -175,7 +175,8 @@ class PlannedRouteEditorTest extends TestCase
     {
         $editor = new PlannedRouteEditor();
 
-        $this->assertSame(['title' => '', 'polyline' => '', 'waypoints' => '[]', 'elevations' => ''], $editor->formData(new PlannedRoute()));
+        // Ohne Angabe fängt der Editor mit dem Standardprofil an.
+        $this->assertSame(['title' => '', 'polyline' => '', 'waypoints' => '[]', 'elevations' => '', 'profile' => 'trekking'], $editor->formData(new PlannedRoute()));
 
         $waypoints = [
             ['lat' => 53.25, 'lon' => 10.41, 'i' => 0, 'mode' => 'straight'],
@@ -187,6 +188,53 @@ class PlannedRouteEditorTest extends TestCase
 
         $this->assertSame($waypoints, json_decode($data['waypoints'], true));
         $this->assertSame('', $data['elevations']);
+
+        // Das gespeicherte Profil steht wieder in der Auswahl; eines, das es nicht mehr gibt, wird zum Standard.
+        $this->assertSame('gravel', $editor->formData($route->setProfile('gravel'))['profile']);
+        $this->assertSame('trekking', $editor->formData($route->setProfile('safety'))['profile']);
+    }
+
+    public function testTheProfileIsOnlyKeptForRoutesThatFollowWays(): void
+    {
+        $editor = new PlannedRouteEditor();
+        $polyline = RouteGeometry::encodePolyline($this->line(5));
+        $route = new PlannedRoute();
+
+        // Der erste Stützpunkt beschreibt keinen Abschnitt; hier folgt der zweite Abschnitt Wegen.
+        $routed = (string) json_encode([['i' => 0, 'mode' => 'straight'], ['i' => 2, 'mode' => 'straight'], ['i' => 4, 'mode' => 'routed']]);
+        $editor->apply($route, $polyline, $routed, '', 'fastbike-verylowtraffic');
+        $this->assertSame('fastbike-verylowtraffic', $route->getProfile());
+
+        // Wird die Route wieder ganz von Hand geführt, hat sie kein Profil mehr.
+        $editor->apply($route, $polyline, $this->marks([0, 2, 4], PlannedRouteEditor::MODE_STRAIGHT), '', 'gravel');
+        $this->assertNull($route->getProfile());
+
+        $editor->apply($route, $polyline, (string) json_encode([['i' => 0, 'mode' => 'routed'], ['i' => 4, 'mode' => 'imported']]), '', 'gravel');
+        $this->assertNull($route->getProfile());
+
+        // Ohne Angabe bleibt die Spalte leer, auch mit Abschnitten entlang von Wegen.
+        $editor->apply($route, $polyline, $routed, '', 'mtb');
+        $editor->apply($route, $polyline, $routed, '');
+        $this->assertNull($route->getProfile());
+    }
+
+    public function testAnUnknownProfileIsRejectedAndLeavesTheRouteAlone(): void
+    {
+        $editor = new PlannedRouteEditor();
+        $polyline = RouteGeometry::encodePolyline($this->line(3));
+        $route = (new PlannedRoute())->setProfile('trekking')->setTitle('Bleibt');
+
+        foreach (['car-vario', '../trekking', 'TREKKING'] as $profile) {
+            try {
+                $editor->apply($route, $polyline, $this->marks([0, 2], PlannedRouteEditor::MODE_ROUTED), '', $profile);
+                $this->fail('Dieses Profil gibt es nicht: ' . $profile);
+            } catch (PlannedRouteEditException $exception) {
+                $this->assertSame(PlannedRouteEditor::MESSAGE_INVALID, $exception->getMessage());
+            }
+        }
+
+        $this->assertSame('trekking', $route->getProfile());
+        $this->assertSame('', $route->getPolyline());
     }
 
     /**

@@ -67,6 +67,64 @@ final class RouteGeometry
     }
 
     /**
+     * Das Höhenprofil als Messreihe über die Strecke, in der Form, die auch die Auswertung
+     * einer Aufzeichnung liefert (`TrackAnalysis::$series`): Kilometer und mittlere Höhe je
+     * Stück der Strecke. So zeichnet es derselbe Controller (`track-analysis`).
+     *
+     * Null, wenn weniger als zwei Punkte eine Höhe haben. Stücke ohne Höhe (gerade
+     * gezeichnete Abschnitte) bleiben leer; die Kurve überbrückt sie.
+     *
+     * @param list<RoutePoint> $points
+     *
+     * @return array{distance: list<float>, elevation: list<float|null>}|null
+     */
+    public static function profileSeries(array $points, int $maxBuckets = 400): ?array
+    {
+        $count = count($points);
+        $known = count(array_filter($points, static fn (RoutePoint $point): bool => null !== $point->elevation));
+
+        if ($known < 2) {
+            return null;
+        }
+
+        $meters = [0.0];
+
+        for ($index = 1; $index < $count; ++$index) {
+            $meters[] = $meters[$index - 1] + self::meters($points[$index - 1], $points[$index]);
+        }
+
+        $total = $meters[$count - 1];
+
+        if ($total <= 0.0) {
+            return null;
+        }
+
+        $buckets = max(2, min($maxBuckets, $count));
+        $sums = array_fill(0, $buckets, 0.0);
+        $counts = array_fill(0, $buckets, 0);
+
+        foreach ($points as $index => $point) {
+            if (null === $point->elevation) {
+                continue;
+            }
+
+            $bucket = min($buckets - 1, (int) floor($meters[$index] / $total * $buckets));
+            $sums[$bucket] += $point->elevation;
+            ++$counts[$bucket];
+        }
+
+        $distance = [];
+        $elevation = [];
+
+        for ($bucket = 0; $bucket < $buckets; ++$bucket) {
+            $distance[] = round(($bucket + 0.5) / $buckets * $total / 1000, 3);
+            $elevation[] = $counts[$bucket] > 0 ? round($sums[$bucket] / $counts[$bucket], 1) : null;
+        }
+
+        return ['distance' => $distance, 'elevation' => $elevation];
+    }
+
+    /**
      * Liest eine kodierte Polylinie als Paare aus Breite und Länge; null, wenn sie keine
      * ist (fremde Zeichen, abgeschnitten, ungerade Zahl von Werten, Werte jenseits der Erde).
      *

@@ -29,6 +29,58 @@ class RouteGeometryTest extends TestCase
         $this->assertSame(20.0, RouteGeometry::elevationGain($points));
     }
 
+    public function testTheElevationProfileIsASeriesOverTheDistance(): void
+    {
+        // 101 Punkte nach Norden, je 0,001 Grad (rund 111 m) und einen Meter höher: 11,1 km, 100 m.
+        $points = [];
+
+        for ($i = 0; $i <= 100; ++$i) {
+            $points[] = new RoutePoint(53.0 + $i / 1000, 10.0, 50.0 + $i);
+        }
+
+        $series = RouteGeometry::profileSeries($points, 10);
+
+        $this->assertNotNull($series);
+        $this->assertSame(['distance', 'elevation'], array_keys($series));
+        $this->assertCount(10, $series['distance']);
+        $this->assertCount(10, $series['elevation']);
+        // Die Mitte des ersten und des letzten Zehntels der Strecke.
+        $this->assertEqualsWithDelta(0.556, $series['distance'][0], 0.002);
+        $this->assertEqualsWithDelta(10.564, $series['distance'][9], 0.01);
+        $this->assertEqualsWithDelta(54.5, $series['elevation'][0], 0.6);
+        $this->assertEqualsWithDelta(145.0, $series['elevation'][9], 0.6);
+
+        // Nie mehr Stücke als Punkte.
+        $this->assertCount(3, (array) (RouteGeometry::profileSeries(array_slice($points, 0, 3))['distance'] ?? null));
+    }
+
+    public function testStretchesWithoutElevationStayEmptyInTheProfile(): void
+    {
+        // Ein gerade gezeichneter Abschnitt zwischen zwei gerechneten: zwei Punkte ohne Höhe.
+        $points = [
+            new RoutePoint(53.000, 10.0, 10.0),
+            new RoutePoint(53.001, 10.0, 12.0),
+            new RoutePoint(53.002, 10.0),
+            new RoutePoint(53.010, 10.0),
+            new RoutePoint(53.011, 10.0, 30.0),
+            new RoutePoint(53.012, 10.0, 31.0),
+        ];
+
+        $series = RouteGeometry::profileSeries($points, 4);
+
+        $this->assertNotNull($series);
+        $this->assertSame([11.0, null, null, 30.5], $series['elevation']);
+    }
+
+    public function testThereIsNoElevationProfileWithoutAtLeastTwoElevations(): void
+    {
+        $this->assertNull(RouteGeometry::profileSeries([]));
+        $this->assertNull(RouteGeometry::profileSeries([new RoutePoint(53.0, 10.0), new RoutePoint(53.1, 10.0)]));
+        $this->assertNull(RouteGeometry::profileSeries([new RoutePoint(53.0, 10.0, 5.0), new RoutePoint(53.1, 10.0)]));
+        // Zwei Höhen am selben Ort sind keine Strecke.
+        $this->assertNull(RouteGeometry::profileSeries([new RoutePoint(53.0, 10.0, 5.0), new RoutePoint(53.0, 10.0, 6.0)]));
+    }
+
     public function testWithoutElevationsThereIsNoGain(): void
     {
         $this->assertNull(RouteGeometry::elevationGain([new RoutePoint(53.0, 10.0), new RoutePoint(53.1, 10.0)]));

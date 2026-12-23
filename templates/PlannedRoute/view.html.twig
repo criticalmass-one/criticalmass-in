@@ -60,7 +60,18 @@
                             {% if route.elevationGain is not null %}
                                 {{ macros.tile('mountain', 'secondary', 'Anstieg', route.elevationGain|number_format(0, ',', '.') ~ '&nbsp;m') }}
                             {% endif %}
+                            {% if profile %}
+                                {{ macros.tile('bicycle', 'primary', 'Profil', profile.label|e, 'col-12 col-md-4 col-lg-3') }}
+                            {% endif %}
                         </div>
+
+                        {# Dieselbe Kurve wie bei einer Aufzeichnung; die Karte oben zeigt die Stelle unter dem Zeiger. #}
+                        {% if series %}
+                            <div class="mt-4"
+                                 id="planned-route-profile"
+                                 data-controller="track-analysis"
+                                 data-track-analysis-series-value="{{ series|json_encode }}"></div>
+                        {% endif %}
                     </div>
                 </div>
             </div>
