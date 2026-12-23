@@ -1,0 +1,105 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+{% import 'Activity/_macros.html.twig' as macros %}
+
+{% block title %}{{ activity.displayTitle }}{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}
+    {{ breadcrumb.item('Deine Aktivitäten', path('caldera_activity_list')) }}
+    {{ breadcrumb.active(activity.displayTitle) }}
+{% endblock %}
+
+{% block content %}
+    <div class="container main-container" id="activity-view">
+        <div class="row">
+            <div class="col-md-12">
+                <h1>{{ activity.displayTitle }}</h1>
+                <p class="text-muted">
+                    <i class="far fa-{{ activity.sport.icon }} me-1"></i>{{ activity.sport.label }}
+                    · {{ activity.startedAt|date('d.m.Y H:i', activity.timezone) }}&nbsp;Uhr
+                </p>
+            </div>
+        </div>
+
+        {% if activity.polyline %}
+            <div class="row mb-4">
+                <div class="col-md-12">
+                    <div class="card border-0 shadow-sm overflow-hidden">
+                        <div
+                                id="map"
+                                class="map"
+                                style="height: 400px;"
+                                data-controller="map--map"
+                                data-map--map-polyline-value="{{ activity.polyline }}"
+                                data-map--map-polyline-color-value="{{ activity.user.color }}"
+                        ></div>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        <div class="row mb-4">
+            <div class="col-md-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                        <div class="row g-3" id="activity-numbers">
+                            {{ macros.tile('route', 'success', 'Distanz', activity.distance|number_format(2, ',', '.') ~ '&nbsp;km') }}
+                            {{ macros.tile('stopwatch', 'info', 'Bewegungszeit', macros.clock(activity.movingSeconds)) }}
+                            {{ macros.tile('clock', 'info', 'Gesamtzeit', macros.clock(activity.elapsedSeconds)) }}
+                            {% if activity.averageSpeed %}
+                                {{ macros.tile('tachometer-alt', 'primary', 'Ø Tempo', activity.averageSpeed|number_format(1, ',', '.') ~ '&nbsp;km/h') }}
+                            {% endif %}
+                            {% if activity.maxSpeed %}
+                                {{ macros.tile('tachometer-alt-fast', 'primary', 'Höchsttempo', activity.maxSpeed|number_format(1, ',', '.') ~ '&nbsp;km/h') }}
+                            {% endif %}
+                            {% if activity.elevationGain is not null %}
+                                {{ macros.tile('mountain', 'secondary', 'Anstieg', activity.elevationGain|number_format(0, ',', '.') ~ '&nbsp;m') }}
+                            {% endif %}
+                            {% if activity.averageHeartRate %}
+                                {{ macros.tile('heartbeat', 'danger', 'Herzfrequenz', 'Ø ' ~ activity.averageHeartRate|number_format(0) ~ ' / max. ' ~ activity.maxHeartRate|number_format(0) ~ '&nbsp;bpm') }}
+                            {% endif %}
+                            {% if activity.averagePower %}
+                                {{ macros.tile('bolt', 'warning', 'Leistung', 'Ø ' ~ activity.averagePower|number_format(0) ~ ' / max. ' ~ activity.maxPower|number_format(0) ~ '&nbsp;W') }}
+                            {% endif %}
+                            {% if analysis and analysis.cadence %}
+                                {{ macros.tile('sync-alt', 'secondary', 'Trittfrequenz', 'Ø ' ~ analysis.cadence.average|number_format(0) ~ '&nbsp;U/min') }}
+                            {% endif %}
+                            {% if analysis and analysis.temperature %}
+                                {{ macros.tile('thermometer-half', 'secondary', 'Temperatur', analysis.temperature.min|number_format(0) ~ '–' ~ analysis.temperature.max|number_format(0) ~ '&nbsp;°C') }}
+                            {% endif %}
+                        </div>
+
+                        {% if analysis and analysis.series.distance is defined %}
+                            <div class="mt-4"
+                                 data-controller="track-analysis"
+                                 data-track-analysis-series-value="{{ analysis.series|json_encode }}"></div>
+                        {% endif %}
+
+                        {% if analysis and analysis.bestEfforts is not empty %}
+                            <h2 class="h6 mt-4">Bestzeiten</h2>
+                            <table class="table table-sm mb-0" id="activity-best-efforts">
+                                <thead>
+                                    <tr>
+                                        <th>Distanz</th>
+                                        <th>Zeit</th>
+                                        <th>Tempo</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for effort in analysis.bestEfforts %}
+                                        <tr>
+                                            <td>{{ effort.kilometers }}&nbsp;km</td>
+                                            <td>{{ macros.clock(effort.seconds) }}</td>
+                                            <td>{{ effort.speedKmh|number_format(1, ',', '.') }}&nbsp;km/h</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

@@ -2113,6 +2113,12 @@ parameters:
 			path: src/Entity/City.php
 
 		-
+			message: '#^Property App\\Entity\\Activity\:\:\$id \(int\|null\) is never assigned int so it can be removed from the property type\.$#'
+			identifier: property.unusedType
+			count: 1
+			path: src/Entity/Activity.php
+
+		-
 			message: '#^Property App\\Entity\\CityActivity\:\:\$id \(int\|null\) is never assigned int so it can be removed from the property type\.$#'
 			identifier: property.unusedType
 			count: 1

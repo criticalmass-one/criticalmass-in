@@ -185,6 +185,18 @@ Everything is confirmed on **one review page** at `/upload/review` (`UnifiedRevi
 
 **Frontend note:** the uploader is **Uppy** (`assets/controllers/unified_upload_controller.js`), no Compressor plugin so image EXIF survives. The `@uppy/*` packages are declared in `package.json`, but `package-lock.json` is **frozen** — `webpack`/`@babel/core` are not declared deps and survive only via the committed lock, so any re-resolution (`npm install`/`yarn install`) breaks the tree; use `npm ci`, and regenerate the lock deliberately when adding frontend deps. Frontend assets are **not** built in CI.
 
+### Aktivitäten (private Aufzeichnungen, später caldera.cc)
+
+Seit 12/2026 können Nutzer **alle** eigenen Aufzeichnungen ablegen, nicht nur die einer Critical Mass — als Ersatz für das, was Strava über seine API nicht mehr hergibt. Der Bereich soll später unter dem Namen **caldera.cc** laufen (selbe App, selbe Konten, zweite Adresse mit eigenem Rahmen; Entscheidung des Nutzers vom 16.12.2026). **Vorerst nur für Konten mit `ROLE_ACTIVITIES`** (`bin/console criticalmass:user:role <konto> ROLE_ACTIVITIES`).
+
+- **`Activity` ist eine eigene Tabelle und bewusst kein Track ohne Tour.** Aktivitäten beginnen an der Haustür. Alles, was Tracks liest (Statistik, API, Stadtseiten, Timeline, Datenexport), kennt die Tabelle nicht — so kann nichts durchsickern. Wer hier etwas „wiederverwendet“ und Aktivitäten in `track` schreibt, macht sie öffentlich.
+- **Nur der Besitzer sieht eine Aktivität**, auch Admins nicht; fremde Nummern ergeben 404 (`ActivityController`, `/aktivitaeten`, `/aktivitaeten/{id}`).
+- **Import:** `ActivityImporter` (`Criticalmass/Activity/`) nimmt GPX, FIT, TCX, auch `.gz` (`TrackFileNormalizer`), rechnet die Kennzahlen mit dem `TrackAnalyzer` und schreibt sie fertig in die Zeile — Listen, Summen und später Kalender brauchen die Datei nicht. Dieselbe Datei (SHA-1 des Originals je Nutzer) wird nur einmal angenommen. Der Importer flusht nicht.
+- **Dateien** liegen gepackt als `var/activities/<user>/<hh>/<hash>.gpx.gz` (`ActivityFileStorage`, Flysystem `flysystem_activity`), **außerhalb des Web-Verzeichnisses**. `var/activities` ist kein Cache: bei Deploy und Serverumzug mitnehmen, nie mit `var/` aufräumen.
+- **Strava-Export einlesen:** `bin/console criticalmass:activities:import-strava-export <konto> <verzeichnis> [--timezone=Europe/Berlin] [--limit=N] [--dry-run]` liest den entpackten Kontoexport (`activities.csv` + `activities/`). Wiederholbar, ein abgebrochener Lauf setzt fort. `StravaExportReader` verlässt sich auf die Reihenfolge der ersten Spalten (Nummer, Datum, Name, Art) und erkennt die Dateispalte am Inhalt — Strava übersetzt die Spaltenköpfe in die Kontosprache. Zeilen ohne Datei (Krafttraining, von Hand eingetragen) werden gezählt und ausgelassen.
+- **Zeit:** `startedAt` ist UTC, `timezone` nennt die Zone, in der der Tag zählt. Der Jahresfilter der Liste schneidet vorerst an UTC-Jahresgrenzen.
+- **Noch nicht gebaut:** Kalender und Wochenbalken, Feed mit Kartenbildern, eigene Heatmap, Leistungskurve, Fitness/Form, Upload im Browser, Löschen/Bearbeiten, Aufnahme in den Datenexport (`/profile/export`), der Rahmen für caldera.cc.
+
 ### Sichtbarkeit von Fotos und der Liip-Cache
 
 nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu fragen. Deshalb gilt:
