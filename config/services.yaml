@@ -7,8 +7,9 @@ parameters:
     # keine Karten; maps.jetzt wird dann gar nicht gefragt.
     env(MAPS_JETZT_URL): 'https://maps.jetzt'
     env(MAPS_JETZT_TOKEN): ''
-    # Routing-Dienst fuer den Routeneditor (BRouter, nur lokal erreichbar). Leer
-    # heisst: kein Dienst, der Editor zeichnet gerade Linien.
+    # Routing-Dienst fuer den Routeneditor (BRouter, nur lokal erreichbar):
+    # Adresse ohne Pfad, etwa http://127.0.0.1:17777. Leer heisst: kein Dienst,
+    # der Editor zeichnet gerade Linien.
     env(ROUTING_URL): ''
     locale: de
     secret: '%env(APP_SECRET)%'
@@ -171,8 +172,22 @@ services:
     App\Criticalmass\SocialNetwork\FeedsApi\FeedItemProviderInterface:
         alias: App\Criticalmass\SocialNetwork\FeedsApi\FeedItemProvider
 
+    # Eigener HTTP-Client fuer den Routing-Dienst, bewusst nicht der gemeinsame
+    # `http_client`: Der schreibt jede Adresse ins Log, und in dieser Adresse
+    # stehen die Koordinaten (oft die Haustuer). Dieser hier hat keinen Logger
+    # und taucht in keiner Aufzeichnung des Profilers auf.
+    app.routing_http_client:
+        class: Symfony\Contracts\HttpClient\HttpClientInterface
+        factory: ['Symfony\Component\HttpClient\HttpClient', 'create']
+        autowire: false
+        autoconfigure: false
+
+    App\Criticalmass\PlannedRoute\Routing\BRouterClient:
+        arguments:
+            $client: '@app.routing_http_client'
+
     App\Criticalmass\PlannedRoute\Routing\SegmentRouterInterface:
-        alias: App\Criticalmass\PlannedRoute\Routing\PlaceholderSegmentRouter
+        alias: App\Criticalmass\PlannedRoute\Routing\BRouterClient
 
     App\Criticalmass\Timeline\TimelineInterface:
         alias: App\Criticalmass\Timeline\CachedTimeline
