@@ -13,6 +13,7 @@ hwi_oauth:
                 csrf: true
         strava:
             type:                strava
+            class:               App\Security\OAuth\StravaResourceOwner
             client_id:           '%strava.client_id%'
             client_secret:       '%strava.secret%'
             options:
