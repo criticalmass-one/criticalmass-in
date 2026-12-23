@@ -292,14 +292,14 @@ class PlannedRouteControllerTest extends AbstractControllerTestCase
         }
     }
 
-    public function testTheListIgnoresSortingAndRefusesFiltering(): void
+    public function testTheListIgnoresSortingAndFiltering(): void
     {
         $client = static::createClient();
         $owner = $this->grant($client, self::OWNER_EMAIL);
         $this->route($owner, 'Feierabendrunde');
         $this->route($owner, 'Sonntagsrunde');
 
-        foreach (['sort=x', 'sort=r.nichts', 'sort=r.polyline&direction=asc', 'sort[]=r.title', 'filterValue=Feier*'] as $query) {
+        foreach (['sort=x', 'sort=r.nichts', 'sort=r.polyline&direction=asc', 'sort[]=r.title', 'filterValue=Feier*', 'filterField=r.title&filterValue=Feier*', 'filterField=r.polyline&filterValue=x', 'filterField=x&filterValue=1'] as $query) {
             $crawler = $client->request('GET', '/aktivitaeten/routen?' . $query);
 
             $this->assertResponseIsSuccessful($query);
@@ -307,12 +307,6 @@ class PlannedRouteControllerTest extends AbstractControllerTestCase
             $text = $crawler->filter('#planned-route-list tbody')->text();
             $this->assertStringContainsString('Feierabendrunde', $text, $query);
             $this->assertStringContainsString('Sonntagsrunde', $text, $query);
-        }
-
-        foreach (['filterField=r.title&filterValue=Feier*', 'filterField=r.polyline&filterValue=*', 'filterField=x&filterValue=1'] as $query) {
-            $client->request('GET', '/aktivitaeten/routen?' . $query);
-
-            $this->assertResponseStatusCodeSame(400, $query);
         }
     }
 
