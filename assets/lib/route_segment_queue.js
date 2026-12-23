@@ -8,8 +8,10 @@ import { meters } from './route_model.js';
 // Regeln:
 // - Es laeuft immer nur ein Aufruf; er nimmt bis zu `batchSize` Abschnitte mit.
 // - 429 heisst warten und nachholen, nicht begradigen.
-// - 503 heisst: Es gibt keinen Dienst. Danach wird auf dieser Seite nicht mehr
-//   gefragt; die Abschnitte bleiben offen.
+// - 503 heisst: Der Dienst hat diesmal nicht geantwortet. Die Abschnitte bleiben
+//   offen wie bei „kein Weg“. Erst nach MAX_OUTAGES Ausfaellen in Folge wird auf
+//   dieser Seite nicht mehr gefragt — ein einzelner Aussetzer (Neustart des
+//   Dienstes, ein Abschnitt, an dem er scheitert) schaltet das Routing nicht ab.
 // - Ein Abschnitt, fuer den der Dienst keinen Weg findet, bleibt offen und wird
 //   erst mit retry() wieder versucht (beim Speichern, beim naechsten Oeffnen).
 
@@ -17,6 +19,7 @@ import { meters } from './route_model.js';
 export const MAX_SEGMENT_METERS = 50000;
 
 const MAX_WAIT_SECONDS = 120;
+const MAX_OUTAGES = 3;
 const CACHE_ENTRIES = 500;
 
 export class SegmentQueue {
@@ -38,6 +41,7 @@ export class SegmentQueue {
         this.batchSize = batchSize;
 
         this.unavailable = false;
+        this.outages = 0;
         this.failed = new Set();
         this.cache = new Map();
         this.running = null;
@@ -118,10 +122,18 @@ export class SegmentQueue {
             }
 
             if (503 === answer.status) {
-                this.unavailable = true;
+                batch.forEach((segment) => this.failed.add(segment.id));
 
-                return;
+                if (++this.outages >= MAX_OUTAGES) {
+                    this.unavailable = true;
+
+                    return;
+                }
+
+                continue;
             }
+
+            this.outages = 0;
 
             const segments = 200 === answer.status && Array.isArray(answer.segments) ? answer.segments : [];
 
