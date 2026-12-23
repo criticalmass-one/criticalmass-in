@@ -1,14 +1,16 @@
 import BaseMapController from './base_map_controller';
 import L from 'leaflet';
+import polylineEncoded from 'polyline-encoded';
 import { ActivityHeatUnderlay } from '../../lib/activity_heat_underlay';
-import { decodePolyline, MODE_ROUTED, MODE_STRAIGHT, RouteModel } from '../../lib/route_model';
+import { freePadding } from '../../lib/map_helpers';
+import { readDraft, removeForeignDrafts, writeDraft } from '../../lib/route_draft';
+import { MODE_ROUTED, MODE_STRAIGHT, RouteModel } from '../../lib/route_model';
 import { SegmentQueue } from '../../lib/route_segment_queue';
 import { ROUTE_CASING, ROUTE_COLOR } from '../../lib/route_style';
 
 // So lange wartet das Speichern hoechstens auf Abschnitte, die noch gerechnet werden.
 const SAVE_WAIT_MILLISECONDS = 4000;
 
-const DRAFT_PREFIX = 'criticalmass.route.draft.';
 const DRAFT_DELAY_MILLISECONDS = 400;
 
 // Ein Doppelklick sind zwei Klicks an fast derselben Stelle; der zweite setzt keinen Punkt.
@@ -67,6 +69,7 @@ export default class extends BaseMapController {
         this.preview = L.polyline([], { color: ROUTE_COLOR, weight: 2, dashArray: '4 6', interactive: false }).addTo(this.map);
 
         this.model = RouteModel.fromSaved(this.readFields());
+        removeForeignDrafts(this.draftKeyValue);
         this.restoreDraft();
 
         this.queue = new SegmentQueue({
@@ -108,6 +111,8 @@ export default class extends BaseMapController {
         }
 
         this.heat = new ActivityHeatUnderlay(this.map, this.heatUrlsValue, {
+            // Unten rechts wie die Zoom-Knoepfe: Oben liegt auf dem Telefon das Bedienfeld darueber.
+            position: 'bottomright',
             // Eine neue Route beginnt dort, wo man sonst faehrt — solange niemand die Karte angefasst hat.
             onFirstLines: (bounds) => {
                 if (this.map && !this.touched && !this.model.waypoints.length && bounds.isValid()) {
@@ -394,7 +399,7 @@ export default class extends BaseMapController {
         this.undoTarget.disabled = !this.model.canUndo();
         this.redoTarget.disabled = !this.model.canRedo();
         this.reverseTarget.disabled = count < 2;
-        this.homeTarget.disabled = count < 2 || this.model.isClosed();
+        this.homeTarget.disabled = count < 2 || this.model.isClosed() || !this.model.canAppend();
         this.clearTarget.disabled = 0 === count;
         this.saveTarget.disabled = count < 2 || this.submitting;
 
@@ -425,15 +430,10 @@ export default class extends BaseMapController {
         this.map.fitBounds(bounds, { ...this.padding(), maxZoom: 16 });
     }
 
-    // Das Bedienfeld schwebt ueber der Karte; eingepasst wird in den freien Teil:
-    // rechts daneben oder, wo es die ganze Breite einnimmt, darunter.
+    // Das Bedienfeld schwebt ueber der Karte; eingepasst wird in den freien Teil daneben oder darunter.
     padding() {
-        const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = this.panelTarget;
-
         return {
-            paddingTopLeft: offsetWidth < this.element.clientWidth / 2
-                ? [offsetLeft + offsetWidth + 30, 40]
-                : [30, offsetTop + offsetHeight + 30],
+            paddingTopLeft: freePadding(this.panelTarget, this.element, 30),
             paddingBottomRight: [60, 40],
         };
     }
@@ -455,8 +455,6 @@ export default class extends BaseMapController {
         this.polylineTarget.value = this.model.waypoints.length > 1 ? saved.polyline : '';
         this.waypointsTarget.value = JSON.stringify(saved.waypoints);
         this.elevationsTarget.value = saved.elevations ? JSON.stringify(saved.elevations) : '';
-
-        return saved;
     }
 
     async submit(event) {
@@ -494,11 +492,15 @@ export default class extends BaseMapController {
         event.target.submit();
     }
 
+    // Der Entwurf bleibt stehen: Ob das Speichern klappt, steht erst mit der Antwort
+    // fest. Endet es an der Drossel, der Anmeldung oder einer Fehlerseite, ist der
+    // Stand beim naechsten Oeffnen wieder da; nach dem Erfolg raeumt ihn die
+    // Routenansicht weg (planned_route_map_controller.js).
     finishSubmit() {
         this.submitting = true;
         this.queue.stop();
         this.writeFields();
-        this.clearDraft();
+        this.flushDraft();
     }
 
     onBeforeUnload(event) {
@@ -509,34 +511,21 @@ export default class extends BaseMapController {
     }
 
     // ---------- Entwurf ----------
-    // Im sessionStorage: Der Stand uebersteht ein Neuladen und endet mit dem Tab,
-    // statt auf einem geteilten Geraet liegen zu bleiben.
-
-    get draftStorageKey() {
-        return DRAFT_PREFIX + this.draftKeyValue;
-    }
+    // Der ungespeicherte Stand im Browser, siehe lib/route_draft.js.
 
     saveDraft() {
         clearTimeout(this.draftTimer);
+        this.draftTimer = setTimeout(() => this.flushDraft(), DRAFT_DELAY_MILLISECONDS);
+    }
 
-        this.draftTimer = setTimeout(() => {
-            try {
-                window.sessionStorage.setItem(this.draftStorageKey, JSON.stringify(this.model.toSaved()));
-            } catch (error) {
-                // Speicher voll oder gesperrt: dann ohne Entwurf.
-            }
-        }, DRAFT_DELAY_MILLISECONDS);
+    flushDraft() {
+        clearTimeout(this.draftTimer);
+        writeDraft(this.draftKeyValue, this.model.toSaved());
     }
 
     // Als ein Schritt ueber dem gespeicherten Stand: „Rueckgaengig“ fuehrt dorthin zurueck.
     restoreDraft() {
-        let draft = null;
-
-        try {
-            draft = parseJson(window.sessionStorage.getItem(this.draftStorageKey) || '');
-        } catch (error) {
-            return;
-        }
+        const draft = readDraft(this.draftKeyValue);
 
         if (!draft || 'string' !== typeof draft.polyline) {
             return;
@@ -550,16 +539,6 @@ export default class extends BaseMapController {
 
         this.model.adopt(RouteModel.fromSaved(draft));
         this.dirty = true;
-    }
-
-    clearDraft() {
-        clearTimeout(this.draftTimer);
-
-        try {
-            window.sessionStorage.removeItem(this.draftStorageKey);
-        } catch (error) {
-            // Nichts zu tun.
-        }
     }
 
     // ---------- Routing ----------
@@ -601,7 +580,7 @@ export default class extends BaseMapController {
                     return null;
                 }
 
-                const coordinates = decodePolyline(segment.polyline);
+                const coordinates = polylineEncoded.decode(segment.polyline);
                 const heights = Array.isArray(segment.elevations) && segment.elevations.length === coordinates.length ? segment.elevations : null;
 
                 return coordinates.map(([lat, lng], i) => [lat, lng, heights && Number.isFinite(heights[i]) ? heights[i] : null]);

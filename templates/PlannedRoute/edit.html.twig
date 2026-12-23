@@ -13,8 +13,8 @@
          data-{{ c }}-segment-url-value="{{ path('caldera_planned_route_segment') }}"
          data-{{ c }}-csrf-value="{{ csrf_token('planned_route_segment') }}"
          data-{{ c }}-routing-value="{{ routing ? 'true' : 'false' }}"
-         data-{{ c }}-heat-urls-value="{{ heatmapYears|map(year => path('caldera_activity_heatmap_tracks', { year: year }))|json_encode }}"
-         data-{{ c }}-draft-key-value="{{ route.id ? route.id ~ '-' ~ route.updatedAt|date('U') : 'neu' }}"
+         data-{{ c }}-heat-urls-value="{{ heatUrls|json_encode }}"
+         data-{{ c }}-draft-key-value="{{ draftKey }}"
          data-{{ c }}-zoom-value="6">
         <div class="route-editor__map" data-{{ c }}-target="map"></div>
 

@@ -17,6 +17,8 @@ abstract class AbstractController extends AbstractFrameworkController
 
     }
 
+    protected const string MESSAGE_THROTTLED = 'Zu viele Änderungen in kurzer Zeit. Bitte warte einen Moment.';
+
     /**
      * Zieht einen Token je angemeldetem Nutzer ab; ist der Eimer leer, gibt es eine 429.
      *
@@ -24,12 +26,24 @@ abstract class AbstractController extends AbstractFrameworkController
      */
     protected function throttle(RateLimiterFactoryInterface $limiter): void
     {
+        $retryAfter = $this->secondsUntilAccepted($limiter);
+
+        if (null !== $retryAfter) {
+            throw new TooManyRequestsHttpException($retryAfter, self::MESSAGE_THROTTLED);
+        }
+    }
+
+    /**
+     * Zieht einen Token je angemeldetem Nutzer ab. Ist der Eimer leer, kommen die Sekunden
+     * bis zum nächsten Versuch zurück, sonst null. Für Seiten, die eine Absage selbst
+     * zeigen wollen, statt die Fehlerseite an die Stelle der Arbeit des Nutzers zu setzen.
+     */
+    protected function secondsUntilAccepted(RateLimiterFactoryInterface $limiter): ?int
+    {
         $user = $this->getUser();
         $key = $user instanceof User ? 'user-' . $user->getId() : 'user-' . $user?->getUserIdentifier();
         $limit = $limiter->create($key)->consume();
 
-        if (!$limit->isAccepted()) {
-            throw new TooManyRequestsHttpException(max(1, $limit->getRetryAfter()->getTimestamp() - time()), 'Zu viele Änderungen in kurzer Zeit. Bitte warte einen Moment.');
-        }
+        return $limit->isAccepted() ? null : max(1, $limit->getRetryAfter()->getTimestamp() - time());
     }
 }

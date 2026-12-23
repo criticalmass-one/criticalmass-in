@@ -132,7 +132,7 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
     public function testTheEmptyEditorKnowsItsEndpointAndStartsWithoutRouting(): void
     {
         $client = static::createClient();
-        $this->grant($client, self::OWNER_EMAIL);
+        $owner = $this->grant($client, self::OWNER_EMAIL);
 
         $crawler = $client->request('GET', '/aktivitaeten/routen/neu');
 
@@ -145,7 +145,8 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertNotSame('', (string) $editor->attr('data-map--route-editor-csrf-value'));
         // Ohne ROUTING_URL gibt es keinen Dienst: Neue Abschnitte entstehen gerade.
         $this->assertSame('false', $editor->attr('data-map--route-editor-routing-value'));
-        $this->assertSame('neu', $editor->attr('data-map--route-editor-draft-key-value'));
+        // Der Entwurf im Browser hängt am Konto: Der Nächste am selben Gerät bekommt ihn nicht.
+        $this->assertSame($owner->getId() . '-neu', $editor->attr('data-map--route-editor-draft-key-value'));
         $this->assertCount(1, $editor->filter('[data-map--route-editor-target="map"]'));
 
         $form = $crawler->selectButton('Speichern')->form();
@@ -200,7 +201,7 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertPrivate($client);
         $this->assertStringContainsString('Route bearbeiten', $crawler->filter('title')->text());
         $this->assertStringNotContainsString('Deich', $crawler->filter('head')->html(), 'Der Name einer privaten Route gehört nicht in den Seitentitel.');
-        $this->assertStringStartsWith($route->getId() . '-', (string) $this->editor($crawler)->attr('data-map--route-editor-draft-key-value'));
+        $this->assertStringStartsWith($owner->getId() . '-' . $route->getId() . '-', (string) $this->editor($crawler)->attr('data-map--route-editor-draft-key-value'));
 
         $form = $crawler->selectButton('Speichern')->form();
         $this->assertSame('Runde über den Deich', $form['planned_route[title]']->getValue());
@@ -300,6 +301,90 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertResponseStatusCodeSame(422);
         $this->manager()->clear();
         $this->assertSame($before, $this->manager()->getRepository(PlannedRoute::class)->count(['user' => $owner]));
+    }
+
+    public function testTheDraftIsOnlyClearedOnceTheRouteIsSaved(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $line = RouteGeometry::encodePolyline($this->points(3));
+        $marks = '[{"i": 0, "mode": "straight"}, {"i": 2, "mode": "straight"}]';
+        $savedDraft = fn (Crawler $crawler): ?string => $crawler->filter('[data-controller="map--planned-route-map"]')->attr('data-map--planned-route-map-saved-draft-value');
+
+        // Ein abgelehnter Stand: kein Hinweis für die Routenansicht, der Entwurf bleibt.
+        $existing = $this->route($owner, 'Feierabendrunde');
+        $existingId = (int) $existing->getId();
+        $crawler = $client->request('GET', '/aktivitaeten/routen/' . $existingId . '/bearbeiten');
+        $existingKey = (string) $this->editor($crawler)->attr('data-map--route-editor-draft-key-value');
+        $this->assertStringStartsWith($owner->getId() . '-' . $existingId . '-', $existingKey);
+        $form = $crawler->selectButton('Speichern')->form();
+        $form['planned_route[title]'] = '';
+        $crawler = $client->submit($form);
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertSame($existingKey, $this->editor($crawler)->attr('data-map--route-editor-draft-key-value'), 'Nach einer Absage gilt derselbe Entwurf weiter.');
+        $this->assertSame('', $savedDraft($client->request('GET', '/aktivitaeten/routen/' . $existingId)));
+
+        // Eine neue Route: Erst die Ansicht nach dem Speichern nennt den erledigten Entwurf, und nur einmal.
+        $form = $client->request('GET', '/aktivitaeten/routen/neu')->selectButton('Speichern')->form();
+        $form['planned_route[title]'] = 'Neu gezeichnet';
+        $form['planned_route[polyline]'] = $line;
+        $form['planned_route[waypoints]'] = $marks;
+        $client->submit($form);
+        $route = $this->created($client);
+
+        $this->assertSame('', $savedDraft($client->request('GET', '/aktivitaeten/routen/' . $existingId)), 'Eine andere Route räumt den Entwurf nicht weg.');
+        $crawler = $client->request('GET', '/aktivitaeten/routen/' . $route->getId());
+        $this->assertResponseIsSuccessful();
+        $this->assertPrivate($client);
+        $this->assertSame($owner->getId() . '-neu', $savedDraft($crawler));
+        $this->assertSame('', $savedDraft($client->request('GET', '/aktivitaeten/routen/' . $route->getId())));
+
+        // Eine vorhandene Route: erledigt ist der Entwurf zu dem Stand, mit dem der Editor geöffnet wurde.
+        $form = $client->request('GET', '/aktivitaeten/routen/' . $existingId . '/bearbeiten')->selectButton('Speichern')->form();
+        $client->submit($form);
+        $this->assertResponseRedirects('/aktivitaeten/routen/' . $existingId);
+        $this->assertSame($existingKey, $savedDraft($client->followRedirect()));
+    }
+
+    public function testTheThrottleAnswersWithTheFormAndKeepsWhatWasDrawn(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $route = $this->route($owner, 'Feierabendrunde');
+        $polyline = $route->getPolyline();
+        $line = RouteGeometry::encodePolyline($this->points(3));
+
+        $limiter = static::getContainer()->get('limiter.track_edit')->create('user-' . $owner->getId());
+        $limiter->reset();
+        $this->assertTrue($limiter->consume(20)->isAccepted());
+
+        $form = $client->request('GET', '/aktivitaeten/routen/' . $route->getId() . '/bearbeiten')->selectButton('Speichern')->form();
+        $form['planned_route[title]'] = 'Zu schnell';
+        $form['planned_route[polyline]'] = $line;
+        $form['planned_route[waypoints]'] = '[{"i": 0, "mode": "straight"}, {"i": 2, "mode": "straight"}]';
+        $form['planned_route[elevations]'] = '';
+        $crawler = $client->submit($form);
+
+        // Keine Fehlerseite: Das Formular kommt mit dem abgeschickten Stand zurück.
+        $this->assertResponseStatusCodeSame(429);
+        $this->assertPrivate($client);
+        $this->assertGreaterThanOrEqual(1, (int) $client->getResponse()->headers->get('Retry-After'));
+        $this->assertStringContainsString('Zu viele Änderungen', $this->editor($crawler)->text());
+
+        $form = $crawler->selectButton('Speichern')->form();
+        $this->assertSame('Zu schnell', $form['planned_route[title]']->getValue());
+        $this->assertSame($line, $form['planned_route[polyline]']->getValue());
+
+        $unchanged = $this->reload($route);
+        $this->assertNotNull($unchanged);
+        $this->assertSame('Feierabendrunde', $unchanged->getTitle());
+        $this->assertSame($polyline, $unchanged->getPolyline());
+
+        // Mit Kontingent geht derselbe Stand durch.
+        $limiter->reset();
+        $client->submit($form);
+        $this->assertResponseRedirects('/aktivitaeten/routen/' . $route->getId());
+        $this->assertSame('Zu schnell', $this->reload($route)?->getTitle());
     }
 
     public function testForeignAndUnknownRoutesAreNotFound(): void

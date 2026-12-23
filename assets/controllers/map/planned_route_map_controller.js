@@ -1,11 +1,16 @@
 import BaseMapController from './base_map_controller';
 import L from 'leaflet';
+import polylineEncoded from 'polyline-encoded';
 import { ActivityHeatUnderlay } from '../../lib/activity_heat_underlay';
-import { decodePolyline } from '../../lib/route_model';
+import { removeDraft } from '../../lib/route_draft';
 import { ROUTE_CASING, ROUTE_COLOR } from '../../lib/route_style';
 
 // Die Ansicht einer geplanten Route: der Verlauf mit Anfang und Ende, darunter
 // die eigene Heatmap (lib/activity_heat_underlay.js).
+//
+// Kommt die Seite nach dem Speichern aus dem Editor, nennt sie dessen Entwurf
+// (`savedDraft`): Erst jetzt steht fest, dass die Route gespeichert ist, und der
+// Entwurf kann weg.
 //
 // Die Schreibweise der naechsten Zeile ist vorgegeben: Der
 // lazy-controller-loader erkennt genau diesen einzeiligen Kommentar.
@@ -15,12 +20,17 @@ export default class extends BaseMapController {
         ...BaseMapController.values,
         polyline: String,
         heatUrls: Array,
+        savedDraft: String,
     };
 
     connect() {
+        if (this.savedDraftValue) {
+            removeDraft(this.savedDraftValue);
+        }
+
         super.connect();
 
-        const latLngs = decodePolyline(this.polylineValue);
+        const latLngs = polylineEncoded.decode(this.polylineValue);
 
         if (latLngs.length) {
             const casing = L.polyline(latLngs, { color: ROUTE_CASING, weight: 8, opacity: 0.9, interactive: false }).addTo(this.map);

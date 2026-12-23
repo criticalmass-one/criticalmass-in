@@ -44,7 +44,8 @@
                             style="height: 400px;"
                             data-controller="map--planned-route-map"
                             data-map--planned-route-map-polyline-value="{{ route.polyline }}"
-                            data-map--planned-route-map-heat-urls-value="{{ heatmapYears|map(year => path('caldera_activity_heatmap_tracks', { year: year }))|json_encode }}"
+                            data-map--planned-route-map-heat-urls-value="{{ heatUrls|json_encode }}"
+                            data-map--planned-route-map-saved-draft-value="{{ savedDraft }}"
                     ></div>
                 </div>
             </div>
