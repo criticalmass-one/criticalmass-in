@@ -252,6 +252,17 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Groups(['ride-list'])]
     private ?string $disabledReasonMessage = null;
 
+    /**
+     * Alle Routenverläufe, die diese Tour je hatte, auch die ersetzten und entfernten.
+     * Welcher gilt, sagt RideRouteRepository::findActiveForRide(). Die Collection gibt
+     * es, damit der RideMerger die Zeilen beim Zusammenführen umhängen kann.
+     *
+     * @var Collection<int, RideRoute>
+     */
+    #[ORM\OneToMany(targetEntity: RideRoute::class, mappedBy: 'ride', fetch: 'LAZY')]
+    #[Ignore]
+    private Collection $rideRoutes;
+
     public function __construct()
     {
         $this->dateTime = new \DateTime();
@@ -266,6 +277,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
         $this->participations = new ArrayCollection();
         $this->socialNetworkProfiles = new ArrayCollection();
         $this->trackImportCandidates = new ArrayCollection();
+        $this->rideRoutes = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -1050,6 +1062,30 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
                 $trackImportCandidate->setRide(null);
             }
         }
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, RideRoute>
+     */
+    public function getRideRoutes(): Collection
+    {
+        return $this->rideRoutes;
+    }
+
+    public function addRideRoute(RideRoute $rideRoute): self
+    {
+        if (!$this->rideRoutes->contains($rideRoute)) {
+            $this->rideRoutes->add($rideRoute);
+        }
+
+        return $this;
+    }
+
+    public function removeRideRoute(RideRoute $rideRoute): self
+    {
+        $this->rideRoutes->removeElement($rideRoute);
 
         return $this;
     }

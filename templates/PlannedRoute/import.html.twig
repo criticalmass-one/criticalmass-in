@@ -21,6 +21,7 @@
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-body">
                 {{ form_start(form) }}
+                    {{ form_errors(form) }}
                     {{ form_row(form.file) }}
                     {{ form_row(form.title) }}
                     <button type="submit" class="btn btn-primary" data-controller="submit-disabler" data-action="click->submit-disabler#disable">Importieren</button>

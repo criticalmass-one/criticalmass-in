@@ -2497,6 +2497,12 @@ parameters:
 			path: src/Entity/RideEstimate.php
 
 		-
+			message: '#^Property App\\Entity\\RideRoute\:\:\$id \(int\|null\) is never assigned int so it can be removed from the property type\.$#'
+			identifier: property.unusedType
+			count: 1
+			path: src/Entity/RideRoute.php
+
+		-
 			message: '#^Method App\\Entity\\SocialNetworkProfile\:\:getAdditionalData\(\) return type has no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1

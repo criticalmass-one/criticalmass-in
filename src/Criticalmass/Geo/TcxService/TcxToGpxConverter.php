@@ -15,21 +15,22 @@ use phpGPX\Models\Track as GpxTrack;
  *
  * Strava legt im Gesamtexport manche Originale als TCX ab — oft mit Leerzeichen vor der
  * XML-Deklaration, an denen ein strenger Parser scheitert.
+ *
+ * Der Konverter prüft selbst nichts: Kodierung, DTD-Sperre und Zählgrenzen liegen im
+ * TrackFileNormalizer. Deshalb nimmt er nur Text entgegen, den der Normalizer schon
+ * geprüft hat, und liest keine Datei selbst.
  */
 class TcxToGpxConverter
 {
+    /**
+     * Was vor dem Parsen vom Dateianfang entfernt wird — die Zeichen, die ltrim() auch ohne
+     * Angabe entfernt. TrackFileNormalizer::assertXmlEncoding() überspringt genau diese
+     * Zeichen, bevor es die XML-Deklaration sucht: Geprüft werden muss, was beim Parser
+     * ankommt. Wer hier mehr entfernt (etwa ein BOM), muss die Prüfung dort nachziehen.
+     */
+    public const string LEADING_PADDING = " \n\r\t\v\x00";
+
     private const string NAMESPACE = 'http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2';
-
-    public function convertFileToGpxFile(string $tcxFilePath): GpxFile
-    {
-        $content = file_get_contents($tcxFilePath);
-
-        if (false === $content) {
-            throw new \RuntimeException('Die TCX-Datei konnte nicht gelesen werden.');
-        }
-
-        return $this->convertStringToGpxFile($content);
-    }
 
     public function convertStringToGpxFile(string $content): GpxFile
     {
@@ -49,7 +50,7 @@ class TcxToGpxConverter
     {
         $document = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
-        $loaded = $document->loadXML(ltrim($content), LIBXML_NONET);
+        $loaded = $document->loadXML(ltrim($content, self::LEADING_PADDING), LIBXML_NONET);
         libxml_use_internal_errors($previous);
 
         if (!$loaded) {

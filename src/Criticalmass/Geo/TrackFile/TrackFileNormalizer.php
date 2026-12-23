@@ -24,6 +24,18 @@ use Symfony\Contracts\Service\ResetInterface;
  */
 class TrackFileNormalizer implements ResetInterface
 {
+    public const string UNSUPPORTED_ENCODING_MESSAGE = 'Die Datei ist nicht als UTF-8 gespeichert oder enthält Binärdaten.';
+
+    /**
+     * Erlaubte Angaben in der XML-Deklaration. In all diesen Kodierungen stehen die
+     * ASCII-Zeichen als dieselben einzelnen Bytes wie in UTF-8 — nur dann sehen die
+     * Prüfungen auf den Rohbytes dasselbe „<“, „=“ und „<!DOCTYPE“ wie der Parser.
+     */
+    private const array XML_ENCODINGS = ['UTF-8', 'UTF8', 'US-ASCII', 'ASCII', 'ISO-8859-1', 'ISO-8859-15', 'WINDOWS-1252'];
+
+    /** Leerraum nach der XML-Spezifikation: Tab, Zeilenvorschub, Wagenrücklauf, Leerzeichen. */
+    private const string XML_SPACE = '\x09\x0A\x0D\x20';
+
     /** GPX-Punkte: Trackpunkte, Routenpunkte und Wegpunkte, auch mit Präfix. */
     private const string GPX_POINT_PATTERN = '/<(?:[A-Za-z_][\w.-]*:)?(?:trkpt|rtept|wpt)[\s>\/]/';
 
@@ -126,14 +138,18 @@ class TrackFileNormalizer implements ResetInterface
     }
 
     /**
-     * Prüft das XML, bevor ein Parser es anfasst: keine DTD, nicht mehr Knoten, Punkte und
-     * Track-Container als TrackFileLimits erlaubt. Gezählt wird mit substr_count() und
-     * Mustern ohne Treffer-Array — konstanter Speicher, ein paar Durchläufe über den Text.
+     * Prüft das XML, bevor ein Parser es anfasst: eine Kodierung, in der die Rohbytes
+     * lesbar sind, keine DTD, nicht mehr Knoten, Punkte und Track-Container als
+     * TrackFileLimits erlaubt. Gezählt wird mit substr_count() und Mustern ohne
+     * Treffer-Array — konstanter Speicher, ein paar Durchläufe über den Text.
      *
-     * @throws \RuntimeException wenn eine Grenze überschritten ist
+     * @throws \RuntimeException wenn die Kodierung nicht erlaubt oder eine Grenze überschritten ist
      */
     public static function assertXmlLimits(string $xml, string $format): void
     {
+        // Zuerst: Alles Weitere liest Bytes und gilt nur, wenn der Parser dieselben Zeichen sieht.
+        self::assertXmlEncoding($xml);
+
         // GPX und TCX haben keine DTD. Ohne sie gibt es keine Entitäten, die libxml als
         // eigene Knoten anlegt oder aufbläht — und die Knotenzählung unten bleibt vollständig.
         if (false !== stripos($xml, '<!DOCTYPE') || false !== stripos($xml, '<!ENTITY')) {
@@ -165,6 +181,73 @@ class TrackFileNormalizer implements ResetInterface
             if (false === $count || $count > $limit) {
                 throw new \RuntimeException(TrackFileLimits::tooComplexMessage());
             }
+        }
+    }
+
+    /**
+     * Lehnt jede Datei ab, die libxml anders liest als die Byte-Prüfungen in assertXmlLimits().
+     *
+     * libxml erkennt die Kodierung an den ersten Bytes (BOM, UTF-16/UTF-32 ohne BOM,
+     * EBCDIC) und an der XML-Deklaration (über iconv auch UTF-7 und vieles mehr). In all
+     * diesen Kodierungen steht „<!DOCTYPE“ nicht als diese Bytes in der Datei: Die
+     * DTD-Sperre und die Zählung von Knoten und Punkten träfen nichts, der Parser läse
+     * die Datei trotzdem.
+     *
+     * @throws \RuntimeException wenn die Datei nicht UTF-8 oder eine ASCII-verträgliche Kodierung ist
+     */
+    private static function assertXmlEncoding(string $xml): void
+    {
+        // UTF-16 und UTF-32 brauchen für jedes ASCII-Zeichen Nullbytes, mit und ohne BOM.
+        // Abgelehnt wird jedes Nullbyte, auch am Dateianfang und am Dateiende: Was libxml
+        // damit macht, hängt von der Fassung ab (2.9 hört am Ende dort auf zu lesen, 2.14
+        // lehnt die Datei ab), und ltrim() im TCX-Konverter entfernt führende Nullbytes.
+        if (str_contains($xml, "\x00")) {
+            throw new \RuntimeException(self::UNSUPPORTED_ENCODING_MESSAGE);
+        }
+
+        // Ein UTF-8-BOM ist erlaubt. Davor oder dahinter wird übersprungen, was der
+        // TCX-Konverter vor dem Parsen vom Dateianfang entfernt — geprüft wird, was beim
+        // Parser ankommt. Wiederholt, damit keine Folge aus beidem die Deklaration verdeckt.
+        $start = 0;
+
+        do {
+            $before = $start;
+            $start += strspn($xml, TcxToGpxConverter::LEADING_PADDING, $start);
+
+            if (0 === substr_compare($xml, "\xEF\xBB\xBF", $start, 3)) {
+                $start += 3;
+            }
+        } while ($start !== $before);
+
+        // UTF-16-BOM in beiden Richtungen (die UTF-32-BOMs beginnen genauso oder mit einem
+        // Nullbyte) und „<?xm“ in EBCDIC, woran libxml diese Kodierung ohne BOM erkennt.
+        foreach (["\xFF\xFE", "\xFE\xFF", "\x4C\x6F\xA7\x94"] as $signature) {
+            if (0 === substr_compare($xml, $signature, $start, strlen($signature))) {
+                throw new \RuntimeException(self::UNSUPPORTED_ENCODING_MESSAGE);
+            }
+        }
+
+        if (1 !== preg_match('/\G<\?xml[' . self::XML_SPACE . ']/', $xml, $matches, 0, $start)) {
+            // Ohne Deklaration liest libxml UTF-8.
+            return;
+        }
+
+        // Die Deklaration reicht bis zum ersten „>“; fehlt es, ist es die ganze Datei.
+        $declaration = substr($xml, $start, strcspn($xml, '>', $start));
+        $mentions = substr_count(strtolower($declaration), 'encoding');
+
+        if (0 === $mentions) {
+            return;
+        }
+
+        $pattern = '/[' . self::XML_SPACE . ']encoding[' . self::XML_SPACE . ']*=[' . self::XML_SPACE . ']*(["\'])([A-Za-z][A-Za-z0-9._-]*)\1/';
+
+        // Im Zweifel ablehnen: mehrere Angaben, eine unlesbare oder eine, die nicht auf der Liste steht.
+        if (1 !== $mentions
+            || 1 !== preg_match($pattern, $declaration, $matches)
+            || !in_array(strtoupper($matches[2]), self::XML_ENCODINGS, true)
+        ) {
+            throw new \RuntimeException(self::UNSUPPORTED_ENCODING_MESSAGE);
         }
     }
 
