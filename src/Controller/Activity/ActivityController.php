@@ -8,9 +8,12 @@ use App\Criticalmass\Activity\Power\PowerRecordProvider;
 use App\Entity\Activity;
 use App\Entity\User;
 use App\Form\Type\ActivityFilterType;
+use App\Form\Type\UserHeatmapFilterType;
 use App\Repository\ActivityRepository;
 use Knp\Component\Pager\PaginatorInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -88,6 +91,39 @@ class ActivityController extends AbstractController
             'year' => $year,
             'form' => $form->createView(),
         ]);
+    }
+
+    #[Route('/aktivitaeten/heatmap', name: 'caldera_activity_heatmap', methods: ['GET'], priority: 260)]
+    public function heatmapAction(#[CurrentUser] User $user, ActivityRepository $repository, FormFactoryInterface $formFactory): Response
+    {
+        $yearRange = $repository->findYearRange($user);
+        $years = null !== $yearRange ? range($yearRange[1], $yearRange[0]) : [];
+
+        return $this->render('Activity/heatmap.html.twig', [
+            'form' => $formFactory->createNamed('', UserHeatmapFilterType::class, null, [
+                'years' => $years,
+                'sports' => $repository->findSports($user),
+            ])->createView(),
+            'years' => $years,
+        ]);
+    }
+
+    /**
+     * Jahresweise, weil der ganze Bestand mehrere Megabyte groß ist; der Browser holt
+     * alle Jahre nacheinander und filtert danach selbst.
+     */
+    #[Route('/aktivitaeten/heatmap/{year}', name: 'caldera_activity_heatmap_tracks', requirements: ['year' => '\d{4}'], methods: ['GET'], priority: 260)]
+    public function heatmapTracksAction(int $year, #[CurrentUser] User $user, ActivityRepository $repository): JsonResponse
+    {
+        $response = new JsonResponse(['tracks' => array_map(static fn (array $row): array => [
+            'date' => (clone $row['startedAt'])->setTimezone(new \DateTimeZone($row['timezone']))->format('Y-m-d'),
+            'sport' => $row['sport']->value,
+            'polyline' => $row['polyline'],
+        ], $repository->findHeatmapRows($user, $year))]);
+        $response->setPrivate();
+        $response->headers->addCacheControlDirective('no-store');
+
+        return $response;
     }
 
     #[Route('/aktivitaeten/kalender', name: 'caldera_activity_calendar', methods: ['GET'], priority: 260)]

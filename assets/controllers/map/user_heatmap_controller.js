@@ -3,18 +3,22 @@ import L from 'leaflet';
 import polylineEncoded from 'polyline-encoded';
 import { HeatLineLayer, projectLine } from '../../lib/heat_line_layer';
 
-// Alle eigenen Tracks als Heatmap. Der Bestand kommt einmal in einem Stueck,
-// Jahr, Zeitraum und Stadt filtern danach im Browser. Das Jahr ist nur eine
-// Abkuerzung fuer Von und Bis.
+// Alle eigenen Tracks oder Aktivitaeten als Heatmap. Der Bestand kommt einmal,
+// bei vielen Aktivitaeten in Stuecken; Jahr, Zeitraum und die Auswahl (Stadt
+// oder Sportart) filtern danach im Browser. Das Jahr ist nur eine Abkuerzung
+// fuer Von und Bis.
 //
 // Die Schreibweise der naechsten Zeile ist vorgegeben: Der
 // lazy-controller-loader erkennt genau diesen einzeiligen Kommentar.
 /* stimulusFetch: 'lazy' */
 export default class extends BaseMapController {
-    static targets = ['map', 'filter', 'count', 'year', 'from', 'until', 'city'];
+    static targets = ['map', 'filter', 'count', 'year', 'from', 'until', 'category'];
     static values = {
         ...BaseMapController.values,
-        url: String,
+        urls: Array,
+        counting: Boolean,
+        singular: String,
+        plural: String,
     };
 
     get mapElement() {
@@ -28,13 +32,19 @@ export default class extends BaseMapController {
 
         this.map.zoomControl.setPosition('bottomright');
         this.addFullscreenControl();
-        this.layer = new HeatLineLayer().addTo(this.map);
+        this.layer = new HeatLineLayer({ counting: this.countingValue }).addTo(this.map);
         this.restoreFilter();
 
-        let data;
-
         try {
-            data = await this.loadJson(this.urlValue);
+            for (const url of this.urlsValue) {
+                const data = await this.loadJson(url);
+
+                if (!this.map) {
+                    return;
+                }
+
+                this.addTracks(data.tracks);
+            }
         } catch (e) {
             console.warn('[user-heatmap] Tracks konnten nicht geladen werden', e);
 
@@ -45,20 +55,32 @@ export default class extends BaseMapController {
             return;
         }
 
-        if (!this.map) {
-            return;
+        if (this.map && !this.tracks.length) {
+            this.filter();
         }
+    }
 
-        for (const { date, city, polyline } of data.tracks) {
+    addTracks(tracks) {
+        const first = !this.tracks.length;
+
+        for (const { polyline, ...track } of tracks) {
             const latLngs = polylineEncoded.decode(polyline);
 
             if (latLngs.length > 1) {
-                this.tracks.push({ date, city, latLngBounds: L.latLngBounds(latLngs), ...projectLine(latLngs) });
+                this.tracks.push({ ...track, latLngBounds: L.latLngBounds(latLngs), ...projectLine(latLngs) });
             }
         }
 
+        if (!this.tracks.length) {
+            return;
+        }
+
         this.filter();
-        this.fitToTracks();
+
+        // Spaeter nachgeladene Stuecke verschieben den Ausschnitt nicht mehr.
+        if (first) {
+            this.fitToTracks();
+        }
     }
 
     // ---------- Filter ----------
@@ -80,7 +102,7 @@ export default class extends BaseMapController {
         this.changeFilter();
     }
 
-    changeCity() {
+    changePlace() {
         this.filter();
         this.fitToTracks();
     }
@@ -100,15 +122,16 @@ export default class extends BaseMapController {
     filter() {
         const from = this.fromTarget.value;
         const until = this.untilTarget.value;
-        const city = this.hasCityTarget ? this.cityTarget.value : '';
+        const key = this.hasCategoryTarget ? this.categoryTarget.name : null;
+        const category = key ? this.categoryTarget.value : '';
 
-        this.visible = this.tracks.filter((track) => (!city || track.city === city)
+        this.visible = this.tracks.filter((track) => (!category || track[key] === category)
             && (!from || (track.date && track.date >= from))
             && (!until || (track.date && track.date <= until)));
 
         this.layer.setLines(this.visible);
-        this.countTarget.textContent = 1 === this.visible.length ? '1 Track' : `${this.visible.length} Tracks`;
-        this.updateAddress({ from, until, city });
+        this.countTarget.textContent = `${this.visible.length.toLocaleString('de-DE')} ${1 === this.visible.length ? this.singularValue : this.pluralValue}`;
+        this.updateAddress({ from, until, ...(key && { [key]: category }) });
     }
 
     fitToTracks() {
@@ -117,7 +140,7 @@ export default class extends BaseMapController {
         }
 
         const bounds = L.latLngBounds([]);
-        this.visible.forEach((track) => bounds.extend(track.latLngBounds));
+        coreOf(this.visible).forEach((track) => bounds.extend(track.latLngBounds));
         this.map.fitBounds(bounds, {
             paddingTopLeft: this.filterPadding(),
             paddingBottomRight: [50, 30],
@@ -157,11 +180,11 @@ export default class extends BaseMapController {
         this.untilTarget.value = params.get('until') || '';
         this.syncYear();
 
-        if (this.hasCityTarget) {
-            this.cityTarget.value = params.get('city') || '';
+        if (this.hasCategoryTarget) {
+            this.categoryTarget.value = params.get(this.categoryTarget.name) || '';
 
-            if (-1 === this.cityTarget.selectedIndex) {
-                this.cityTarget.value = '';
+            if (-1 === this.categoryTarget.selectedIndex) {
+                this.categoryTarget.value = '';
             }
         }
     }
@@ -208,4 +231,21 @@ export default class extends BaseMapController {
 
         control.addTo(this.map);
     }
+}
+
+// Bei sehr vielen Tracks wuerde eine einzige Urlaubsfahrt den Ausschnitt auf
+// halb Europa aufziehen: Eingepasst wird dann nur, wo die meisten liegen.
+function coreOf(tracks) {
+    if (tracks.length < 300) {
+        return tracks;
+    }
+
+    const middle = ({ bounds }, axis) => (bounds.min[axis] + bounds.max[axis]) / 2;
+    const ranges = ['x', 'y'].map((axis) => {
+        const sorted = Float64Array.from(tracks, (track) => middle(track, axis)).sort();
+
+        return [axis, sorted[Math.floor(sorted.length * 0.1)], sorted[Math.floor(sorted.length * 0.9)]];
+    });
+
+    return tracks.filter((track) => ranges.every(([axis, from, until]) => middle(track, axis) >= from && middle(track, axis) <= until));
 }

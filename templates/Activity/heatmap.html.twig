@@ -1,0 +1,14 @@
+{% extends 'Template/FullscreenTemplate.html.twig' %}
+
+{% block title %}Heatmap deiner Aktivitäten{% endblock %}
+
+{% block content %}
+    {{ include('Profile/Heatmap/_map.html.twig', {
+        form: form,
+        urls: years|map(year => path('caldera_activity_heatmap_tracks', { year: year })),
+        title: 'Heatmap',
+        singular: 'Aktivität',
+        plural: 'Aktivitäten',
+        counting: true
+    }, with_context: false) }}
+{% endblock %}
