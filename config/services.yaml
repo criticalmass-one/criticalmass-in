@@ -49,6 +49,8 @@ parameters:
     upload_destination.activity: '%kernel.project_dir%/var/activities'
     # Gelöschte Fotos, nur für Administratoren sichtbar; Aufbau wie public/ (photos/, media/cache/<filter>/).
     photo.hidden_directory: '%kernel.project_dir%/var/photos-hidden'
+    # Zaehlerstaende der Drosseln, ausserhalb von var/cache (siehe cache.rate_limiter).
+    rate_limiter.directory: '%kernel.project_dir%/var/rate_limiter/%kernel.environment%'
     assets_version: '%env(ASSETS_VERSION)%'
     # Eigenes Captcha (captcha.maltehuebner.dev); Sitekey und Secret nur in .env.local
     captcha_server_url: '%env(CAPTCHA_SERVER_URL)%'
@@ -325,6 +327,19 @@ services:
             $namespace: ''
             $defaultLifetime: 600
             $directory: '%kernel.project_dir%/var/login_link/%kernel.environment%'
+
+    # Zaehlerstaende aller Drosseln (rate_limiter.yaml), ersetzt den gleichnamigen
+    # Pool von Symfony. Aus demselben Grund wie cache.login_link nicht unter
+    # var/cache: Dort fingen Tages- und Stundengrenzen nach jedem Deploy von vorn an.
+    # Abgelaufene Eintraege raeumt `cache:pool:prune` weg, von selbst verschwinden
+    # sie hier nicht mehr. Zuruecksetzen: `cache:pool:clear cache.rate_limiter`.
+    cache.rate_limiter:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments:
+            - ''
+            - 0
+            - '%rate_limiter.directory%'
+        tags: ['cache.pool']
 
     # Gescheiterte Bildfassungen merken, parallele Erstaufrufe sperren (Fund G2).
     App\Criticalmass\Imagine\Rendition\GuardedFilterService:
