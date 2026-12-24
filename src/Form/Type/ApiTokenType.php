@@ -19,21 +19,21 @@ class ApiTokenType extends AbstractType
     {
         $builder
             ->add('name', TextType::class, ['label' => 'Name', 'attr' => ['maxlength' => 100]])
-            ->add('purpose', TextareaType::class, ['label' => 'Zweck', 'attr' => ['maxlength' => 1000, 'rows' => 3]])
+            ->add('purpose', TextareaType::class, ['label' => 'Wofür brauchst du das Token?', 'attr' => ['maxlength' => 1000, 'rows' => 3]])
             ->add('variant', EnumType::class, [
                 'class' => ApiTokenVariant::class,
                 'choice_label' => static fn (ApiTokenVariant $variant): string => $variant->label(),
                 'choice_attr' => static fn (ApiTokenVariant $variant): array => ['data-action' => 'api-token-form#update']
                     + (ApiTokenVariant::ReadOnly === $variant ? ['data-api-token-form-target' => 'readOnly'] : []),
-                'label' => 'Zugang',
+                'label' => 'Was soll das Token dürfen?',
                 'expanded' => true,
-                'constraints' => [new NotNull(message: 'Bitte wähle den Zugang.')],
+                'constraints' => [new NotNull(message: 'Bitte wähle eine der beiden Möglichkeiten.')],
             ])
             ->add('requestedScopes', EnumType::class, [
                 'class' => ApiScope::class,
                 'choice_label' => static fn (ApiScope $scope): string => $scope->label(),
                 'choice_attr' => static fn (ApiScope $scope): array => $scope->isWrite() ? ['data-api-token-form-target' => 'write'] : [],
-                'label' => 'Gewünschte Rechte',
+                'label' => 'Welche Rechte brauchst du?',
                 'multiple' => true,
                 'expanded' => true,
             ]);

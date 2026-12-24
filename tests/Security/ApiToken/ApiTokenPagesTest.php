@@ -20,7 +20,7 @@ final class ApiTokenPagesTest extends AbstractApiTokenTestCase
         $crawler = $this->client->request('GET', '/profile/api-tokens');
         self::assertResponseIsSuccessful();
 
-        $form = $crawler->selectButton('Token erzeugen')->form();
+        $form = $crawler->selectButton('Token beantragen')->form();
         $values = $form->getPhpValues();
         $values['api_token']['name'] = 'Mein Programm';
         $values['api_token']['purpose'] = 'Statistik';
@@ -48,7 +48,7 @@ final class ApiTokenPagesTest extends AbstractApiTokenTestCase
     {
         $this->login(self::USER);
         $crawler = $this->client->request('GET', '/profile/api-tokens');
-        $this->client->submit($crawler->selectButton('Token erzeugen')->form([
+        $this->client->submit($crawler->selectButton('Token beantragen')->form([
             'api_token[name]' => 'Ohne Rechte',
             'api_token[purpose]' => 'Nichts',
         ]));
@@ -60,7 +60,7 @@ final class ApiTokenPagesTest extends AbstractApiTokenTestCase
     private function requestVariant(string $name, array $scopes, ?string $variant): Crawler
     {
         $crawler = $this->client->request('GET', '/profile/api-tokens');
-        $values = $crawler->selectButton('Token erzeugen')->form()->getPhpValues();
+        $values = $crawler->selectButton('Token beantragen')->form()->getPhpValues();
         $values['api_token']['name'] = $name;
         $values['api_token']['purpose'] = 'Test';
         $values['api_token']['requestedScopes'] = array_map(fn (ApiScope $scope): string => $this->choice($crawler, $scope->label()), $scopes);
@@ -167,7 +167,7 @@ final class ApiTokenPagesTest extends AbstractApiTokenTestCase
 
         $crawler = $this->client->request('GET', '/profile/api-tokens');
         self::assertCount(50, $crawler->filter('li[id^=api-token-]'));
-        self::assertCount(1, $crawler->selectButton('Token erzeugen'));
+        self::assertCount(1, $crawler->selectButton('Token beantragen'));
 
         $crawler = $this->client->request('GET', '/profile/api-tokens?page=2');
         self::assertGreaterThanOrEqual(10, $crawler->filter('li[id^=api-token-]')->count());
@@ -238,7 +238,7 @@ final class ApiTokenPagesTest extends AbstractApiTokenTestCase
     private function requestToken(string $name, string $purpose): array
     {
         $crawler = $this->client->request('GET', '/profile/api-tokens');
-        $values = $crawler->selectButton('Token erzeugen')->form()->getPhpValues();
+        $values = $crawler->selectButton('Token beantragen')->form()->getPhpValues();
         $values['api_token']['name'] = $name;
         $values['api_token']['purpose'] = $purpose;
         $values['api_token']['requestedScopes'] = [$this->choice($crawler, ApiScope::TrackRead->label())];
