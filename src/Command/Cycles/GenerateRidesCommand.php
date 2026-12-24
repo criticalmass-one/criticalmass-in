@@ -24,14 +24,19 @@ class GenerateRidesCommand extends Command
 {
     private string $rideGeneratorBaseUrl;
 
+    /** @var array<string, string> */
+    private array $rideGeneratorAuthHeaders;
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly HttpClientInterface $httpClient,
         private readonly SerializerInterface $serializer,
         private readonly ValidatorInterface $validator,
         string $criticalmassRideGeneratorUrl,
+        #[\SensitiveParameter] string $criticalmassRideGeneratorToken,
     ) {
         $this->rideGeneratorBaseUrl = rtrim($criticalmassRideGeneratorUrl, '/');
+        $this->rideGeneratorAuthHeaders = '' === $criticalmassRideGeneratorToken ? [] : ['X-API-Token' => $criticalmassRideGeneratorToken];
 
         parent::__construct();
     }
@@ -222,7 +227,7 @@ class GenerateRidesCommand extends Command
     private function fetchRidePreview(string $citySlug, \DateTime $fromDate, \DateTime $untilDate): array
     {
         $response = $this->httpClient->request('POST', $this->rideGeneratorBaseUrl . '/api/preview', [
-            'headers' => ['Content-Type' => 'application/json'],
+            'headers' => ['Content-Type' => 'application/json'] + $this->rideGeneratorAuthHeaders,
             'json' => [
                 'citySlug' => $citySlug,
                 'fromDate' => $fromDate->format(\DateTimeInterface::ATOM),

@@ -4,6 +4,7 @@ namespace Tests\Controller;
 
 use App\Entity\CityCycle;
 use App\Entity\Ride;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -17,6 +18,16 @@ class CityCycleExecuteControllerTest extends AbstractControllerTestCase
     /** Anfragen an den ride-generator, die der Test gesehen hat. */
     private int $generatorCalls = 0;
 
+    /** @var list<string> Kopfzeilen der letzten Anfrage an den ride-generator. */
+    private array $generatorHeaders = [];
+
+    protected function tearDown(): void
+    {
+        unset($_ENV['CRITICALMASS_RIDE_GENERATOR_TOKEN'], $_SERVER['CRITICALMASS_RIDE_GENERATOR_TOKEN']);
+
+        parent::tearDown();
+    }
+
     private function client(): KernelBrowser
     {
         $client = static::createClient();
@@ -25,8 +36,9 @@ class CityCycleExecuteControllerTest extends AbstractControllerTestCase
         $this->generatorCalls = 0;
 
         // Der Tourengenerator liefert keine Touren, so legt der Test nichts an.
-        static::getContainer()->set('http_client', new MockHttpClient(function (): MockResponse {
+        static::getContainer()->set('http_client', new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
             ++$this->generatorCalls;
+            $this->generatorHeaders = $options['headers'];
 
             return new MockResponse('[]');
         }));
@@ -83,6 +95,31 @@ class CityCycleExecuteControllerTest extends AbstractControllerTestCase
             ->select('COUNT(r.id)')
             ->getQuery()
             ->getSingleScalarResult();
+    }
+
+    /**
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function generatorTokenProvider(): iterable
+    {
+        yield 'kein Token' => ['', []];
+        yield 'nur Leerzeichen' => [' ', []];
+        yield 'Token gesetzt' => ['generator-token', ['X-API-Token: generator-token']];
+    }
+
+    /**
+     * @param list<string> $expectedHeaders
+     */
+    #[DataProvider('generatorTokenProvider')]
+    public function testPreviewSendsTheGeneratorTokenOnlyWhenConfigured(string $token, array $expectedHeaders): void
+    {
+        $_ENV['CRITICALMASS_RIDE_GENERATOR_TOKEN'] = $_SERVER['CRITICALMASS_RIDE_GENERATOR_TOKEN'] = $token;
+
+        $this->preview($this->client(), 'hamburg', $this->cycle('hamburg'));
+
+        self::assertSame(1, $this->generatorCalls);
+        self::assertContains('Content-Type: application/json', $this->generatorHeaders);
+        self::assertSame($expectedHeaders, array_values(preg_grep('/^X-API-Token:/i', $this->generatorHeaders)));
     }
 
     /**

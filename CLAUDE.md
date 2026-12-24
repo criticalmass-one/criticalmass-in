@@ -381,7 +381,8 @@ nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu f
 
 Rides are not entered by hand — they are generated from `CityCycle` recurrence patterns by
 the **separate `ride-generator` app** (`POST /api/preview`, URL in
-`CRITICALMASS_RIDE_GENERATOR_URL`). The generated period runs out every few months and has
+`CRITICALMASS_RIDE_GENERATOR_URL`; `CRITICALMASS_RIDE_GENERATOR_TOKEN` is sent as `X-API-Token`
+when set and has to match `API_AUTH_TOKEN` there). The generated period runs out every few months and has
 to be refilled; on 2026-08-29 rides ended after August 2026 and Sept–Dec 2026 were generated
 (952 rides / ~240 cities).
 
