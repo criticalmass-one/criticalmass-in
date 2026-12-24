@@ -5,15 +5,20 @@ namespace Tests\Controller;
 use App\Criticalmass\Captcha\CaptchaInterface;
 use App\Criticalmass\Mail\EmailNormalizer;
 use App\Criticalmass\Router\PostUrlGenerator;
+use App\Entity\Board;
+use App\Entity\City;
+use App\Entity\Photo;
 use App\Entity\Post;
 use App\Entity\PostReport;
 use App\Entity\Ride;
+use App\Entity\Thread;
 use App\Entity\User;
 use App\Enum\PostReportReasonEnum;
 use App\Enum\PostReportStatusEnum;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Session\FlashBagAwareSessionInterface;
 use Symfony\Component\Mime\Email;
 
 /**
@@ -56,26 +61,41 @@ class PostReportControllerTest extends AbstractControllerTestCase
     private function resetLimiter(string $key): void
     {
         static::getContainer()->get('limiter.post_report')->create($key)->reset();
+
+        // Bei Gaesten zaehlt vor dem Captcha ein zweiter Begrenzer, ohne Praefix.
+        if (str_starts_with($key, 'ip-')) {
+            static::getContainer()->get('limiter.post_report_attempt')->create(substr($key, 3))->reset();
+        }
     }
 
     /**
      * Ersetzt das Captcha, das sonst den Captcha-Server fragen wuerde.
      * Ohne disableReboot() baute der naechste Request den Container neu.
+     *
+     * @return CaptchaInterface&object{checks: int}
      */
-    private function stubCaptcha(KernelBrowser $client, bool $solved): void
+    private function stubCaptcha(KernelBrowser $client, bool $solved): CaptchaInterface
     {
         $client->disableReboot();
 
-        static::getContainer()->set(CaptchaInterface::class, new class($solved) implements CaptchaInterface {
+        $captcha = new class($solved) implements CaptchaInterface {
+            public int $checks = 0;
+
             public function __construct(private readonly bool $solved)
             {
             }
 
             public function checkCaptcha(Request $request): bool
             {
+                ++$this->checks;
+
                 return $this->solved;
             }
-        });
+        };
+
+        static::getContainer()->set(CaptchaInterface::class, $captcha);
+
+        return $captcha;
     }
 
     /**
@@ -223,6 +243,60 @@ class PostReportControllerTest extends AbstractControllerTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    public function testPostsOfAWithdrawnThreadHaveNoReportPage(): void
+    {
+        $client = static::createClient();
+        $em = static::getContainer()->get('doctrine')->getManager();
+
+        $title = 'Zurueckgezogenes Thema ' . uniqid();
+        $thread = (new Thread())
+            ->setTitle($title)
+            ->setSlug('zurueckgezogenes-thema-' . uniqid())
+            ->setBoard($em->getRepository(Board::class)->findOneBy([]))
+            ->setEnabled(false);
+        $post = (new Post())
+            ->setThread($thread)
+            ->setUser($this->getUser(self::AUTHOR))
+            ->setText('Beitrag in ' . $title);
+
+        $em->persist($thread);
+        $em->persist($post);
+        $em->flush();
+
+        $client->request('GET', sprintf('/post/%d/report', $post->getId()));
+
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testCommentsOnAHiddenPhotoHaveNoReportPage(): void
+    {
+        $client = static::createClient();
+        $em = static::getContainer()->get('doctrine')->getManager();
+
+        $photo = (new Photo())
+            ->setUser($this->getUser(self::AUTHOR))
+            ->setCity($em->getRepository(City::class)->findOneBy([]))
+            ->setCreationDateTime(new \DateTime())
+            ->setEnabled(false);
+        $photo->setImageName('ausgeblendet.jpg');
+        $post = (new Post())
+            ->setPhoto($photo)
+            ->setUser($this->getUser(self::AUTHOR))
+            ->setText('Kommentar zum Foto ' . uniqid());
+
+        $em->persist($photo);
+        $em->persist($post);
+        $em->flush();
+
+        $client->request('GET', sprintf('/post/%d/report', $post->getId()));
+
+        self::assertResponseStatusCodeSame(404);
+
+        $em->remove($post);
+        $em->remove($photo);
+        $em->flush();
+    }
+
     public function testGuestsReportWithAnAddressAndACaptcha(): void
     {
         $client = static::createClient();
@@ -244,12 +318,36 @@ class PostReportControllerTest extends AbstractControllerTestCase
     {
         $client = static::createClient();
         $this->stubCaptcha($client, false);
+        $this->resetLimiter('ip-127.0.0.1');
         $post = $this->createPost();
 
         $this->submitReport($client, $post, 'SPAM', '', 'gast@example.org');
 
         self::assertResponseIsSuccessful();
         self::assertCount(0, $this->reportsFor($post));
+    }
+
+    public function testGuestAttemptsAreLimitedBeforeTheCaptchaIsChecked(): void
+    {
+        $client = static::createClient();
+        $captcha = $this->stubCaptcha($client, false);
+        $client->setServerParameter('REMOTE_ADDR', '192.0.2.50');
+        $this->resetLimiter('ip-192.0.2.50');
+        $post = $this->createPost();
+
+        for ($i = 1; $i <= 20; ++$i) {
+            $this->submitReport($client, $post, 'SPAM', '', 'gast@example.org');
+            self::assertResponseIsSuccessful();
+        }
+
+        $this->submitReport($client, $post, 'SPAM', 'Bleibt stehen', 'gast@example.org');
+
+        self::assertResponseStatusCodeSame(429);
+        self::assertSame(20, $captcha->checks);
+        self::assertSelectorTextContains('#form-post-report textarea', 'Bleibt stehen');
+        self::assertCount(0, $this->reportsFor($post));
+
+        $this->resetLimiter('ip-192.0.2.50');
     }
 
     public function testGuestsMustLeaveAnAddress(): void
@@ -355,6 +453,22 @@ class PostReportControllerTest extends AbstractControllerTestCase
         }
     }
 
+    /**
+     * Liest und leert die Meldungen, die die naechste Seite zeigen wuerde.
+     *
+     * @return array<string, array<mixed>>
+     */
+    private function flashes(KernelBrowser $client): array
+    {
+        $session = $client->getRequest()->getSession();
+        self::assertInstanceOf(FlashBagAwareSessionInterface::class, $session);
+
+        $flashes = $session->getFlashBag()->all();
+        $session->save();
+
+        return $flashes;
+    }
+
     public function testAGuestCannotReportTheSamePostTwiceWithTheSameAddress(): void
     {
         $client = static::createClient();
@@ -365,8 +479,15 @@ class PostReportControllerTest extends AbstractControllerTestCase
         $post = $this->createPost();
 
         $this->submitReport($client, $post, 'SPAM', '', $guest);
+        $firstLocation = $client->getResponse()->headers->get('Location');
+        $firstFlashes = $this->flashes($client);
         $this->markMails();
         $this->submitReport($client, $post, 'SPAM', '', ' ' . strtoupper($guest));
+
+        // Die Antwort ist dieselbe wie bei der ersten Meldung.
+        self::assertResponseRedirects($firstLocation);
+        self::assertNotSame([], $firstFlashes);
+        self::assertSame($firstFlashes, $this->flashes($client));
 
         self::assertCount(1, $this->reportsFor($post));
         self::assertSame([], $this->mailsTo(strtoupper($guest)));

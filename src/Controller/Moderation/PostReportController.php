@@ -43,6 +43,7 @@ class PostReportController extends AbstractController
         private readonly ModerationMailer $mailer,
         private readonly CaptchaInterface $captcha,
         #[Target] private readonly RateLimiterFactoryInterface $postReportLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $postReportAttemptLimiter,
         #[Target] private readonly RateLimiterFactoryInterface $reportReceiptLimiter,
     ) {
         parent::__construct($managerRegistry);
@@ -53,7 +54,7 @@ class PostReportController extends AbstractController
         Request $request,
         #[MapEntity(mapping: ['postId' => 'id'])] Post $post
     ): Response {
-        if (!$post->getEnabled()) {
+        if (!$post->isPubliclyVisible()) {
             throw $this->createNotFoundException('Dieser Beitrag ist nicht mehr sichtbar.');
         }
 
@@ -79,6 +80,17 @@ class PostReportController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
+            // Vor dem Captcha: Jede Pruefung fragt den Captcha-Server.
+            if (null === $user && !$this->postReportAttemptLimiter->create(ClientNetwork::of($request))->consume()->isAccepted()) {
+                $this->addFlash('danger', 'Zu viele Versuche. Bitte versuche es später noch einmal.');
+
+                return $this->render('Moderation/report.html.twig', [
+                    'post' => $post,
+                    'postUrl' => $postUrl,
+                    'form' => $form,
+                ], new Response(status: Response::HTTP_TOO_MANY_REQUESTS));
+            }
+
             if (null === $user && !$this->captcha->checkCaptcha($request)) {
                 $this->addFlash('danger', 'Die Prüfung, ob du ein Mensch bist, hat nicht geklappt. Bitte versuche es noch einmal.');
 
@@ -96,9 +108,10 @@ class PostReportController extends AbstractController
             $guestEmail = null === $user ? (string) $report->getReporterEmail() : null;
 
             if (null !== $guestEmail && $this->reportRepository->hasOpenGuestReportByEmail($post, $guestEmail)) {
-                $this->addFlash('info', 'Zu diesem Beitrag liegt deine Meldung schon vor. Wir melden uns, sobald wir entschieden haben.');
-
-                return $this->redirect($postUrl);
+                // Gespeichert wird nichts, die Antwort ist dieselbe wie bei einer
+                // neuen Meldung: Die Adresse ist unbestaetigt, und wer gemeldet
+                // hat, erfaehrt niemand.
+                return $this->reportAccepted($postUrl);
             }
 
             $adminsKnow = null !== $report->getReason()
@@ -119,9 +132,7 @@ class PostReportController extends AbstractController
                 $this->mailer->confirmReceipt($report);
             }
 
-            $this->addFlash('success', 'Danke für deine Meldung. Ein Mensch aus unserem Team schaut sich den Beitrag an.');
-
-            return $this->redirect($postUrl);
+            return $this->reportAccepted($postUrl);
         }
 
         return $this->render('Moderation/report.html.twig', [
@@ -129,5 +140,12 @@ class PostReportController extends AbstractController
             'postUrl' => $postUrl,
             'form' => $form,
         ]);
+    }
+
+    private function reportAccepted(string $postUrl): Response
+    {
+        $this->addFlash('success', 'Danke für deine Meldung. Ein Mensch aus unserem Team schaut sich den Beitrag an.');
+
+        return $this->redirect($postUrl);
     }
 }

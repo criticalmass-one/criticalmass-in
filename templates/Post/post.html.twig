@@ -36,7 +36,7 @@
                         {% endif %}
                     </div>
                     {# Melden kann jeder, auch ohne Konto — nur nicht den eigenen Beitrag. #}
-                    {% set canReport = post.enabled and (app.user is null or app.user != post.user) %}
+                    {% set canReport = post.publiclyVisible and (app.user is null or app.user != post.user) %}
                     <div class="text-muted small text-nowrap">
                         <a href="#post-{{ post.id }}" class="text-muted text-decoration-none">
                             {% if postNumber is defined %}<span class="me-2">#{{ postNumber }}</span>{% endif %}
