@@ -4,6 +4,9 @@
     {% set pastRide = false %}
 {% endif %}
 
+{# Der Routenverlauf gehört zur sichtbaren Tour: bei abgesagter Tour weder Linie noch Datei. #}
+{% set rideRoute = ride.enabled ? rideRoute|default(null) : null %}
+
 <style>
     .map-expanded {
         position: relative;
@@ -46,6 +49,9 @@
                         data-map--ride-map-latitude-value="{{ ride.city.latitude }}"
                         data-map--ride-map-longitude-value="{{ ride.city.longitude }}"
                         data-map--ride-map-has-location-value="false"
+                    {% endif %}
+                    {% if rideRoute %}
+                        data-map--ride-map-route-polyline-value="{{ rideRoute.polyline }}"
                     {% endif %}
                 ></div>
                 <button type="button" class="btn btn-light btn-sm position-absolute top-0 end-0 m-2 shadow" style="z-index: 1000;" data-action="map-expand#toggle" title="Karte vergrößern">
@@ -177,6 +183,24 @@
                             </div>
                         </div>
                     {% endif %}
+
+                    {# Routenverlauf #}
+                    {% if rideRoute %}
+                        <div class="col-6" id="ride-route">
+                            <div class="d-flex align-items-center">
+                                <div class="bg-primary bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center me-2" style="width: 36px; height: 36px; min-width: 36px;">
+                                    <i class="far fa-route text-primary"></i>
+                                </div>
+                                <div>
+                                    <small class="text-muted d-block">Routenverlauf</small>
+                                    <strong>{{ rideRoute.distance|number_format(1, ',', '.') }}&nbsp;km</strong>
+                                    <a href="{{ object_path(ride, 'caldera_criticalmass_ride_route_gpx') }}" class="btn btn-outline-primary btn-sm ms-1 py-0" rel="nofollow">
+                                        <i class="far fa-download me-1"></i>GPX
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    {% endif %}
                 </div>
 
                 {% if pastRide %}
@@ -209,7 +233,7 @@
                                 <button type="button" class="btn btn-outline-primary btn-sm"
                                     data-controller="hint-modal"
                                     data-modal-hint-title="{{ 'hint_modal.ride.estimate_add_button.title'|trans }}"
-                                    data-modal-hint-text="{{ 'hint_modal.ride.estimate_add_button.text'|trans({'%city%': ride.city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
+                                    data-modal-hint-text="{{ 'hint_modal.ride.estimate_add_button.text'|hint_trans({'%city%': ride.city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
                                     data-modal-hint-size="md">
                                     <i class="far fa-users me-1"></i>
                                     <span class="d-none d-sm-inline">Schätzen</span>

@@ -101,11 +101,30 @@ class ThreadRepository extends ServiceEntityRepository
             ->where($builder->expr()->eq('t.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('t.slug', ':slug'))
-            ->setParameter('slug', $slug);
+            ->setParameter('slug', $slug)
+            ->orderBy('t.id', 'ASC')
+            ->setMaxResults(1);
 
-        $query = $builder->getQuery();
+        return $builder->getQuery()->getOneOrNullResult();
+    }
 
-        return $query->getSingleResult();
+    /**
+     * Loest die Adresse eines Themas eindeutig auf (F20).
+     *
+     * Bis 12/2026 bekamen neue Themen den Slug ungeprueft aus dem Titel, es gibt
+     * also Bestandsdubletten. Ohne Sortierung entschied PostgreSQL, welches Thema
+     * unter der Adresse erscheint, und die Moderation (zurueckziehen, sperren,
+     * anheften) konnte das falsche treffen. Das aelteste Thema behaelt seine Adresse.
+     */
+    public function findOneBySlugOldestFirst(string $slug): ?Thread
+    {
+        return $this->createQueryBuilder('t')
+            ->where('t.slug = :slug')
+            ->setParameter('slug', $slug)
+            ->orderBy('t.id', 'ASC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
     }
 
     public function findForTimelineThreadCollector(?\DateTime $startDateTime = null, ?\DateTime $endDateTime = null, ?int $limit = null): array

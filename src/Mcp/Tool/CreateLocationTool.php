@@ -2,12 +2,14 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Geo\CoordinatePayload;
 use App\Entity\Location;
 use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\String\Slugger\SluggerInterface;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * Write-Tool: legt einen Treffpunkt (Location) für eine Stadt an.
@@ -19,6 +21,7 @@ final class CreateLocationTool implements McpToolInterface
         private readonly ManagerRegistry $registry,
         private readonly SluggerInterface $slugger,
         private readonly CriticalSerializerInterface $serializer,
+        private readonly ValidatorInterface $validator,
     ) {
     }
 
@@ -57,6 +60,10 @@ final class CreateLocationTool implements McpToolInterface
         $city = $this->resolver->city((string) ($arguments['citySlug'] ?? ''));
         $data = \is_array($arguments['location'] ?? null) ? $arguments['location'] : [];
 
+        if ([] !== $errors = CoordinatePayload::errors($data)) {
+            throw new McpToolException('Validierung fehlgeschlagen: ' . implode(' ', $errors));
+        }
+
         $title = trim((string) ($data['title'] ?? ''));
 
         if ('' === $title) {
@@ -74,12 +81,18 @@ final class CreateLocationTool implements McpToolInterface
             throw new McpToolException(sprintf('In dieser Stadt existiert bereits eine Location mit dem Slug "%s".', $slug));
         }
 
+        $description = isset($data['description']) ? (string) $data['description'] : null;
+
+        if (0 < \count($violations = $this->validator->validatePropertyValue(Location::class, 'description', $description))) {
+            throw new McpToolException(sprintf('location.description: %s', $violations[0]->getMessage()));
+        }
+
         $location = new Location();
         $location
             ->setCity($city)
             ->setTitle($title)
             ->setSlug($slug)
-            ->setDescription(isset($data['description']) ? (string) $data['description'] : null)
+            ->setDescription($description)
             ->setLatitude(isset($data['latitude']) ? (float) $data['latitude'] : null)
             ->setLongitude(isset($data['longitude']) ? (float) $data['longitude'] : null);
 
@@ -87,6 +100,6 @@ final class CreateLocationTool implements McpToolInterface
         $manager->persist($location);
         $manager->flush();
 
-        return $this->serializer->serialize($location, 'json', []);
+        return $this->serializer->serialize($location, 'json', ['groups' => ['location']]);
     }
 }

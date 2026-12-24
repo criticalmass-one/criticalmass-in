@@ -36,6 +36,29 @@ framework:
                 adapter: cache.adapter.filesystem
                 default_lifetime: 2592000
 
+            # Linien des Routen-Overlays je Stadt, Jahr und Quelle. Die Seite
+            # ist anonym und lud bei jedem Aufruf alle Tracks einer Stadt samt
+            # Polylinien (Fund G11). Eine Stunde, wie der Browser-Cache.
+            # Mit Tags: RouteOverlayCacheInvalidator leert eine Stadt, sobald
+            # sich einer ihrer Tracks aendert (geloescht, deaktiviert, neu).
+            cache.route_overlay:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 3600
+                tags: true
+
+            # Bildfassungen, deren Berechnung gescheitert ist (Bildbombe, von
+            # ImageMagick abgelehnt). Ohne dieses Gedaechtnis rechnete jede
+            # Anfrage an die oeffentliche Resolve-Route neu (Fund G2).
+            cache.image_failures:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 86400
+
+            # Vorschaubilder der Upload-Kandidaten auf der Pruefseite (Fund
+            # G10): einmal berechnet statt bei jedem Aufruf.
+            cache.candidate_preview:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 86400
+
     translator: { fallbacks: [de] }
     form: ~
     csrf_protection:
@@ -74,6 +97,17 @@ when@prod:
 when@test:
     framework:
         test: true
+        # Zwischenspeicher, die sonst Laeufe ueberdauern und Tests von der
+        # Vorgeschichte abhaengig machten.
+        cache:
+            pools:
+                cache.route_overlay:
+                    adapter: cache.adapter.array
+                    tags: true
+                cache.image_failures:
+                    adapter: cache.adapter.array
+                cache.candidate_preview:
+                    adapter: cache.adapter.array
         session:
             storage_factory_id: session.storage.factory.mock_file
         profiler: { enabled: true, collect: false }

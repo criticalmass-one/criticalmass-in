@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\Geo\CoordinatePayload;
 use App\Security\ApiToken\ApiAccess;
 use App\Entity\City;
 use App\Entity\Location;
@@ -13,6 +14,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\String\Slugger\SluggerInterface;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class LocationController extends BaseController
 {
@@ -28,7 +30,7 @@ class LocationController extends BaseController
     {
         $locationList = $this->managerRegistry->getRepository(Location::class)->findLocationsByCity($city);
 
-        return $this->createStandardResponse($locationList);
+        return $this->createStandardResponse($locationList, ['groups' => ['location']]);
     }
 
     /**
@@ -42,7 +44,7 @@ class LocationController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function showLocationAction(#[MapEntity(mapping: ['slug' => 'slug'])] Location $location): JsonResponse
     {
-        return $this->createStandardResponse($location);
+        return $this->createStandardResponse($location, ['groups' => ['location']]);
     }
 
     /**
@@ -53,10 +55,10 @@ class LocationController extends BaseController
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\RequestBody(description: 'JSON representation of the location', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    #[OA\Response(response: 400, description: 'Returned when the title is missing')]
+    #[OA\Response(response: 400, description: 'Returned when the title is missing or the description is too long')]
     #[OA\Response(response: 409, description: 'Returned when a location with this slug already exists in the city')]
     #[ApiAccess(serviceOnly: true)]
-    public function createLocationAction(Request $request, City $city, SluggerInterface $slugger, LocationRepository $locationRepository): JsonResponse
+    public function createLocationAction(Request $request, City $city, SluggerInterface $slugger, LocationRepository $locationRepository, ValidatorInterface $validator): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);
 
@@ -79,12 +81,22 @@ class LocationController extends BaseController
             return $this->createErrors(JsonResponse::HTTP_CONFLICT, ['slug' => sprintf('A location with slug "%s" already exists in this city.', $slug)]);
         }
 
+        $description = isset($payload['description']) ? (string) $payload['description'] : null;
+
+        if (0 < count($violations = $validator->validatePropertyValue(Location::class, 'description', $description))) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['description' => $violations[0]->getMessage()]);
+        }
+
+        if ([] !== $errors = CoordinatePayload::errors($payload)) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errors);
+        }
+
         $location = new Location();
         $location
             ->setCity($city)
             ->setTitle($title)
             ->setSlug($slug)
-            ->setDescription(isset($payload['description']) ? (string) $payload['description'] : null)
+            ->setDescription($description)
             ->setLatitude(isset($payload['latitude']) ? (float) $payload['latitude'] : null)
             ->setLongitude(isset($payload['longitude']) ? (float) $payload['longitude'] : null);
 
@@ -92,7 +104,7 @@ class LocationController extends BaseController
         $manager->persist($location);
         $manager->flush();
 
-        return $this->createStandardResponse($location);
+        return $this->createStandardResponse($location, ['groups' => ['location']]);
     }
 
     /**
@@ -106,7 +118,7 @@ class LocationController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the location does not exist in the city')]
     #[ApiAccess(serviceOnly: true)]
-    public function updateLocationAction(Request $request, City $city, string $slug, LocationRepository $locationRepository): JsonResponse
+    public function updateLocationAction(Request $request, City $city, string $slug, LocationRepository $locationRepository, ValidatorInterface $validator): JsonResponse
     {
         $location = $locationRepository->findOneBy(['city' => $city, 'slug' => $slug]);
 
@@ -120,6 +132,10 @@ class LocationController extends BaseController
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['body' => 'A JSON object is required.']);
         }
 
+        if ([] !== $errors = CoordinatePayload::errors($payload)) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errors);
+        }
+
         if (array_key_exists('title', $payload)) {
             $title = trim((string) $payload['title']);
             if ('' === $title) {
@@ -129,7 +145,13 @@ class LocationController extends BaseController
         }
 
         if (array_key_exists('description', $payload)) {
-            $location->setDescription(null === $payload['description'] ? null : (string) $payload['description']);
+            $description = null === $payload['description'] ? null : (string) $payload['description'];
+
+            if (0 < count($violations = $validator->validatePropertyValue(Location::class, 'description', $description))) {
+                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['description' => $violations[0]->getMessage()]);
+            }
+
+            $location->setDescription($description);
         }
 
         if (array_key_exists('latitude', $payload)) {
@@ -142,7 +164,7 @@ class LocationController extends BaseController
 
         $this->managerRegistry->getManager()->flush();
 
-        return $this->createStandardResponse($location);
+        return $this->createStandardResponse($location, ['groups' => ['location']]);
     }
 
     /**

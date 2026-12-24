@@ -3,6 +3,8 @@
 
 {% form_theme userEmailForm 'Form/theme.html.twig' %}
 
+{% block analytics %}{% endblock %}
+
 {% block title %}Dein Benutzerprofil{% endblock %}
 
 {% block breadcrumb %}
@@ -17,11 +19,6 @@
                 <h2>
                     E-Mail-Adresse ändern
                 </h2>
-
-                <p class="lead">
-                    Hier kannst du deine E-Mail-Adresse ändern &mdash; denk daran, dich beim nächsten Mal mit deiner
-                    neuen E-Mail-Adresse einzuloggen.
-                </p>
             </div>
         </div>
 
@@ -34,10 +31,6 @@
                         <i class="far fa-envelope text-primary me-2"></i>Deine E-Mail-Adresse
                     </div>
                     <div class="card-body">
-                        <p>
-                            Deine E-Mail-Adresse wird selbstverständlich nirgendwo öffentlich angezeigt.
-                        </p>
-
                         {{ form_errors(userEmailForm.email) }}
 
                         <div class="mb-3">

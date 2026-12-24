@@ -1,0 +1,61 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Deine Routen{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}
+    {{ breadcrumb.item('Deine Aktivitäten', path('caldera_activity_list')) }}
+    {{ breadcrumb.active('Deine Routen') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container main-container" id="planned-route-list">
+        <div class="row">
+            <div class="col-md-12">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h1>Deine Routen</h1>
+                    <div class="d-flex gap-2">
+                        <a class="btn btn-primary btn-sm" href="{{ path('caldera_planned_route_new') }}"><i class="far fa-plus me-1"></i>Neue Route</a>
+                        <a class="btn btn-outline-primary btn-sm" href="{{ path('caldera_planned_route_import') }}"><i class="far fa-file-import me-1"></i>GPX importieren</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Titel</th>
+                            <th class="text-end">Distanz</th>
+                            <th class="text-end">Anstieg</th>
+                            <th class="text-end">Geändert</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for route in routes %}
+                            <tr>
+                                <td><a href="{{ path('caldera_planned_route_view', { id: route.id }) }}">{{ route.title }}</a></td>
+                                <td class="text-end text-nowrap">{{ route.distance|number_format(1, ',', '.') }}&nbsp;km</td>
+                                <td class="text-end text-nowrap">{% if route.elevationGain is not null %}{{ route.elevationGain|number_format(0, ',', '.') }}&nbsp;m{% endif %}</td>
+                                <td class="text-end text-nowrap">{{ route.updatedAt|date('d.m.Y', 'Europe/Berlin') }}</td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="4" class="text-muted">Keine Routen.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="navigation d-flex justify-content-center">
+            {{ knp_pagination_render(routes) }}
+        </div>
+    </div>
+{% endblock %}

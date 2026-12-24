@@ -77,7 +77,7 @@
                                             class="btn btn-light btn-sm"
                                             data-controller="hint-modal"
                                             data-modal-hint-title="{{ 'hint_modal.city.options_button.title'|trans }}"
-                                            data-modal-hint-text="{{ 'hint_modal.city.options_button.text'|trans({'%city%': city.city}) }}"
+                                            data-modal-hint-text="{{ 'hint_modal.city.options_button.text'|hint_trans({'%city%': city.city}) }}"
                                             data-modal-hint-size="md">
                                         <i class="far fa-cogs me-1"></i>Optionen
                                     </button>
@@ -144,7 +144,7 @@
                                         class="btn btn-outline-success btn-sm"
                                         data-controller="hint-modal"
                                         data-modal-hint-title="{{ 'hint_modal.city.options_button.title'|trans }}"
-                                        data-modal-hint-text="{{ 'hint_modal.city.options_button.text'|trans({'%city%': city.city}) }}"
+                                        data-modal-hint-text="{{ 'hint_modal.city.options_button.text'|hint_trans({'%city%': city.city}) }}"
                                         data-modal-hint-size="md">
                                     <i class="far fa-cogs me-1"></i>Optionen
                                 </button>
@@ -220,7 +220,7 @@
                                     <div class="col-6 col-sm-4 col-md-3">
                                         <a href="{{ object_path(photo) }}" class="d-block">
                                             <img loading="lazy" class="img-fluid rounded"
-                                                 src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}"
+                                                 src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}"
                                                  alt="Foto aus {{ city.city }}"/>
                                         </a>
                                     </div>

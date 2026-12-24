@@ -2,10 +2,16 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Geo\CoordinatePayload;
+use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
 use App\Mcp\Support\EntityResolver;
+use App\Entity\Photo;
+use App\Entity\User;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * Write-Tool: aktualisiert die Eigenschaften eines Fotos (per ID):
@@ -16,7 +22,14 @@ final class UpdatePhotoTool implements McpToolInterface
     public function __construct(
         private readonly EntityResolver $resolver,
         private readonly ManagerRegistry $registry,
+        // Schreib-Scopes bekommen ueber MCP nur Administratoren: Was sie an
+        // fremden Fotos ausblenden, gilt als Moderationsentscheidung (F25); bei
+        // eigenen bleibt es ihre Entscheidung als Hochladende. Die
+        // Liip-Fassungen raeumt PhotoVisibilityListener nach dem Flush weg (F16).
+        private readonly PhotoVisibilityChanger $visibilityChanger,
+        private readonly Security $security,
         private readonly CriticalSerializerInterface $serializer,
+        private readonly ValidatorInterface $validator,
     ) {
     }
 
@@ -59,22 +72,32 @@ final class UpdatePhotoTool implements McpToolInterface
         $photo = $this->resolver->photo((int) $arguments['photoId']);
         $data = \is_array($arguments['photo'] ?? null) ? $arguments['photo'] : [];
 
+        if ([] !== $errors = CoordinatePayload::errors($data)) {
+            throw new McpToolException('Validierung fehlgeschlagen: ' . implode(' ', $errors));
+        }
+
         if (array_key_exists('description', $data)) {
-            $photo->setDescription(null === $data['description'] ? null : (string) $data['description']);
+            $description = null === $data['description'] ? null : (string) $data['description'];
+
+            if (0 < \count($violations = $this->validator->validatePropertyValue(Photo::class, 'description', $description))) {
+                throw new McpToolException(sprintf('photo.description: %s', $violations[0]->getMessage()));
+            }
+
+            $photo->setDescription($description);
         }
 
         if (array_key_exists('enabled', $data)) {
             if (!\is_bool($data['enabled'])) {
                 throw new McpToolException('photo.enabled muss ein Boolean sein.');
             }
-            $photo->setEnabled($data['enabled']);
+            $this->visibilityChanger->setEnabled($photo, $data['enabled'], $this->actor(), true);
         }
 
         if (array_key_exists('deleted', $data)) {
             if (!\is_bool($data['deleted'])) {
                 throw new McpToolException('photo.deleted muss ein Boolean sein.');
             }
-            $photo->setDeleted($data['deleted']);
+            $this->visibilityChanger->setDeleted($photo, $data['deleted'], $this->actor(), true);
         }
 
         if (array_key_exists('latitude', $data)) {
@@ -88,5 +111,12 @@ final class UpdatePhotoTool implements McpToolInterface
         $this->registry->getManager()->flush();
 
         return $this->serializer->serialize($photo, 'json', ['groups' => ['photo-details']]);
+    }
+
+    private function actor(): ?User
+    {
+        $user = $this->security->getUser();
+
+        return $user instanceof User ? $user : null;
     }
 }

@@ -24,6 +24,7 @@ use League\Bundle\OAuth2ServerBundle\ValueObject\RedirectUri;
 use League\Bundle\OAuth2ServerBundle\ValueObject\Scope;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 
 /**
  * Basis für MCP-Integrationstests: meldet einen User an, registriert einen
@@ -154,13 +155,16 @@ abstract class AbstractMcpTestCase extends WebTestCase
         ]);
 
         $crawler = $this->client->request('GET', $authorizeUrl);
-        $consentAuthorizeUrl = $crawler->filter('input[name="authorize_url"]')->attr('value');
+        $form = $crawler->selectButton('Erlauben')->form();
 
-        $this->client->request('POST', '/oauth2/consent', [
-            'client_id' => 'mcp-test',
-            'authorize_url' => $consentAuthorizeUrl,
-            'consent' => 'approve',
-        ]);
+        // Schreibrechte gibt es nur, wenn ein Administrator sie ankreuzt.
+        foreach ($form->all() as $field) {
+            if ($field instanceof ChoiceFormField && str_starts_with($field->getName(), 'write_scopes[')) {
+                $field->tick();
+            }
+        }
+
+        $this->client->submit($form);
         $this->client->followRedirect();
 
         $location = (string) $this->client->getResponse()->headers->get('Location');

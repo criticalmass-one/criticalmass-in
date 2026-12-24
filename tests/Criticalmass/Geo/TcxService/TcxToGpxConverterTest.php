@@ -43,7 +43,7 @@ class TcxToGpxConverterTest extends TestCase
 
     public function testRejectsAFileWithoutPositions(): void
     {
-        $this->expectException(\RuntimeException::class);
+        $this->expectException(\App\Criticalmass\Geo\TrackFile\NoGpsPointsException::class);
 
         (new TcxToGpxConverter())->convertStringToGpxFile('<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Biking"><Lap><Track><Trackpoint><Time>2026-11-27T17:30:00Z</Time></Trackpoint></Track></Lap></Activity></Activities></TrainingCenterDatabase>');
     }

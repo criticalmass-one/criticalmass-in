@@ -45,6 +45,7 @@ class PhotoFilePurger
 
         $photo->setEnabled(false);
         $photo->setDeleted(true);
+        $photo->setHiddenByModeration(true);
         $this->entityManager->flush();
 
         $this->logger->notice('Photo files purged', [

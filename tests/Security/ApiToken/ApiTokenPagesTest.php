@@ -127,6 +127,81 @@ final class ApiTokenPagesTest extends AbstractApiTokenTestCase
         );
     }
 
+    /**
+     * Stellt einen Antrag ueber das echte Formular und liefert die Mails dieses Requests.
+     *
+     * @return list<\Symfony\Component\Mime\Email>
+     */
+    private function requestToken(string $name, string $purpose): array
+    {
+        $crawler = $this->client->request('GET', '/profile/api-tokens');
+        $values = $crawler->selectButton('Token erzeugen')->form()->getPhpValues();
+        $values['api_token']['name'] = $name;
+        $values['api_token']['purpose'] = $purpose;
+        $values['api_token']['requestedScopes'] = [$this->choice($crawler, ApiScope::TrackRead->label())];
+
+        $before = \count(self::getMailerMessages());
+        $this->client->request('POST', '/profile/api-tokens', $values);
+
+        return array_values(array_filter(
+            array_slice(self::getMailerMessages(), $before),
+            static fn ($mail): bool => $mail instanceof \Symfony\Component\Mime\Email,
+        ));
+    }
+
+    /**
+     * G17: Die Mail an die Admins enthaelt keinen Text aus dem Antrag.
+     */
+    public function testTheAdminMailCarriesNoTextFromTheRequest(): void
+    {
+        $this->login(self::USER);
+
+        $mails = $this->requestToken('Sicherheitswarnung: Admin-Login prüfen', 'Bitte sofort anmelden: https://phish.example/admin');
+
+        self::assertResponseRedirects('/profile/api-tokens');
+        // Eine Mail je Admin-Konto; wie viele es gibt, haengt von den Fixtures ab.
+        self::assertNotEmpty($mails);
+
+        foreach ($mails as $mail) {
+            self::assertSame('Neuer Antrag auf ein API-Token', $mail->getSubject());
+            self::assertStringContainsString('hat ein API-Token beantragt', (string) $mail->getHtmlBody());
+
+            foreach ([(string) $mail->getSubject(), (string) $mail->getHtmlBody(), (string) $mail->getTextBody()] as $part) {
+                self::assertStringNotContainsString('Sicherheitswarnung', $part);
+                self::assertStringNotContainsString('phish.example', $part);
+            }
+        }
+    }
+
+    public function testRequestsAreThrottledPerAccount(): void
+    {
+        $this->login(self::USER);
+        $limiter = static::getContainer()->get('limiter.api_token_request')->create((string) $this->user(self::USER)->getId());
+
+        while ($limiter->consume()->isAccepted()) {
+        }
+
+        $this->requestToken('Einer zu viel', 'Test');
+
+        self::assertResponseRedirects('/profile/api-tokens');
+        self::assertSame(0, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM api_token WHERE name = ?', ['Einer zu viel']));
+    }
+
+    public function testAdminMailsAreCappedAcrossAccounts(): void
+    {
+        $limiter = static::getContainer()->get('limiter.api_token_request_mail')->create('all');
+
+        while ($limiter->consume()->isAccepted()) {
+        }
+
+        $this->login(self::OTHER_USER);
+        $mails = $this->requestToken('Ohne Mail', 'Test');
+
+        self::assertResponseRedirects('/profile/api-tokens');
+        self::assertSame([], $mails, 'Der Antrag steht in der Freigabeliste, die Admins bekommen keine weitere Mail.');
+        self::assertSame(1, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM api_token WHERE name = ?', ['Ohne Mail']));
+    }
+
     private function choice(\Symfony\Component\DomCrawler\Crawler $crawler, string $label): string
     {
         $id = $crawler->filter('label')->reduce(static fn ($node): bool => trim($node->text()) === $label)->first()->attr('for');

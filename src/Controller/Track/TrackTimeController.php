@@ -13,6 +13,8 @@ use Symfony\Component\Form\Extension\Core\Type\TimeType;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -30,7 +32,8 @@ class TrackTimeController extends AbstractController
         ObjectRouterInterface $objectRouter,
         EventDispatcherInterface $eventDispatcher,
         GpxServiceInterface $gpxService,
-        Track $track
+        Track $track,
+        #[Target] RateLimiterFactoryInterface $trackEditLimiter,
     ): Response {
         $form = $this->createFormBuilder($track)
             ->setAction($objectRouter->generate($track, 'caldera_criticalmass_track_time'))
@@ -39,6 +42,8 @@ class TrackTimeController extends AbstractController
             ->getForm();
 
         if (Request::METHOD_POST === $request->getMethod()) {
+            $this->throttle($trackEditLimiter);
+
             return $this->timePostAction($request, $eventDispatcher, $gpxService, $track, $form);
         }
 

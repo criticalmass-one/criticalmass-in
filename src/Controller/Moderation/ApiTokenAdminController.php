@@ -4,6 +4,7 @@ namespace App\Controller\Moderation;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\ApiToken\ApiTokenMailer;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\ApiToken;
 use App\Entity\User;
 use App\Form\Type\ApiTokenDecisionType;
@@ -36,7 +37,7 @@ class ApiTokenAdminController extends AbstractController
         FormFactoryInterface $formFactory,
         PaginatorInterface $paginator,
     ): Response {
-        $apiTokens = $paginator->paginate($apiTokenRepository->findForAdministrationQuery(), max(1, $request->query->getInt('page', 1)), self::TOKENS_PER_PAGE);
+        $apiTokens = $paginator->paginate($apiTokenRepository->findForAdministrationQuery(), PageNumber::fromRequest($request), self::TOKENS_PER_PAGE);
         $decisionForms = [];
         $revokeForms = [];
 
@@ -111,7 +112,7 @@ class ApiTokenAdminController extends AbstractController
             'administration' => true,
             'pagination' => $paginator->paginate(
                 $accessLogRepository->findForTokenQuery($apiToken),
-                max(1, $request->query->getInt('page', 1)),
+                PageNumber::fromRequest($request),
                 self::LOG_PER_PAGE,
             ),
         ]);

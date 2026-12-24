@@ -19,22 +19,28 @@ class PhotoManipulator extends AbstractPhotoManipulator
 
     public function censor(array $areaDataList, int $displayWidth): PhotoManipulatorInterface
     {
-        $factor = $this->image->getSize()->getWidth() / $displayWidth;
+        $areas = CensorAreaList::parse($areaDataList, $displayWidth);
 
-        foreach ($areaDataList as $areaData) {
-            $x = (float) ($areaData['x'] ?? $areaData->x ?? 0);
-            $y = (float) ($areaData['y'] ?? $areaData->y ?? 0);
-            $width = (float) ($areaData['width'] ?? $areaData->width ?? 0);
-            $height = (float) ($areaData['height'] ?? $areaData->height ?? 0);
+        if (null === $areas) {
+            throw new \InvalidArgumentException('Invalid censor areas.');
+        }
 
-            if ($width <= 0 || $height <= 0) {
+        $imageSize = $this->image->getSize();
+        $factor = $imageSize->getWidth() / $displayWidth;
+
+        foreach ($areas as $area) {
+            $x = (int) ($area['x'] * $factor);
+            $y = (int) ($area['y'] * $factor);
+
+            // Auf das Bild zuschneiden: Ein Bereich ueber den Rand hinaus liess crop() scheitern.
+            $width = min((int) ($area['width'] * $factor), $imageSize->getWidth() - $x);
+            $height = min((int) ($area['height'] * $factor), $imageSize->getHeight() - $y);
+
+            if (0 >= $width || 0 >= $height) {
                 continue;
             }
 
-            $topLeftPoint = new Point((int) ($x * $factor), (int) ($y * $factor));
-            $dimension = new Box((int) ($width * $factor), (int) ($height * $factor));
-
-            $this->applyBlurArea($topLeftPoint, $dimension);
+            $this->applyBlurArea(new Point($x, $y), new Box($width, $height));
         }
 
         return $this;

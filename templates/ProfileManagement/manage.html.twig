@@ -1,6 +1,8 @@
 {% extends 'Template/StandardTemplate.html.twig' %}
 {% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
 
+{% block analytics %}{% endblock %}
+
 {% block title %}Dein Benutzerprofil{% endblock %}
 
 {% block breadcrumb %}
@@ -33,7 +35,77 @@
             </div>
         {% endfor %}
 
-        {% if passkeyCounter == 0 %}
+        {% for flashMessage in app.session.flashbag.get('danger') %}
+            <div class="row">
+                <div class="col-md-10 offset-md-1">
+                    <div class="alert alert-dismissible alert-danger" role="alert">
+                        {{ flashMessage }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+
+        {% set user = app.user %}
+        {% set oauthServices = [] %}
+        {% if user.facebookId %}{% set oauthServices = oauthServices|merge({facebook: 'Facebook'}) %}{% endif %}
+        {% if user.stravaId %}{% set oauthServices = oauthServices|merge({strava: 'Strava'}) %}{% endif %}
+
+        {% if oauthServices is not empty %}
+            {% set canDisconnect = user.hasMailLogin or passkeyCounter > 0 %}
+            <div class="row" id="oauth-migration-hint">
+                <div class="col-md-10 offset-md-1">
+                    <div class="alert alert-warning" role="alert">
+                        <h5 class="alert-heading">
+                            <i class="far fa-exclamation-triangle me-2"></i>Anmeldung über {{ oauthServices|join(' und ') }} wird abgeschaltet
+                        </h5>
+
+                        <p>
+                            Wir möchten criticalmass.in unabhängiger von großen Plattformen machen und werden die Anmeldung über {{ oauthServices|join(' und ') }} deshalb künftig abschalten.
+                            {% if canDisconnect %}
+                                Du kommst schon heute {% if user.hasMailLogin and passkeyCounter > 0 %}mit deinem Passkey oder per Anmeldelink{% elseif passkeyCounter > 0 %}mit deinem Passkey{% else %}per Anmeldelink{% endif %} in dein Konto und kannst die Verbindung zu {{ oauthServices|join(' und ') }} jetzt trennen.
+                                Dein Konto und deine Inhalte bleiben dabei erhalten.
+                            {% else %}
+                                Damit du weiterhin in dein Konto kommst, richte bitte einen Passkey ein oder hinterlege deine E-Mail-Adresse für den Anmeldelink.
+                                Danach kannst du die Verbindung zu {{ oauthServices|join(' und ') }} trennen.
+                            {% endif %}
+                        </p>
+
+                        <div class="d-flex flex-wrap gap-2">
+                            {% if passkeyCounter == 0 %}
+                                <a class="btn btn-primary btn-sm" href="{{ path('criticalmass_user_profile_passkey_list') }}">
+                                    <i class="far fa-key me-1"></i>Passkey einrichten
+                                </a>
+                            {% endif %}
+
+                            {% if not user.hasMailLogin %}
+                                <a class="btn btn-outline-primary btn-sm" href="{{ path('criticalmass_user_usermanagement_editemail') }}">
+                                    <i class="far fa-envelope me-1"></i>E-Mail-Adresse hinterlegen
+                                </a>
+                            {% endif %}
+
+                            {% if canDisconnect %}
+                                {% for service, name in oauthServices %}
+                                    {% if is_granted('IS_AUTHENTICATED_FULLY') %}
+                                        <form method="post" action="{{ path('criticalmass_user_oauth_disconnect', {service: service}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('oauth_disconnect_' ~ service) }}">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                                <i class="far fa-unlink me-1"></i>Verbindung zu {{ name }} trennen
+                                            </button>
+                                        </form>
+                                    {% else %}
+                                        {# Trennen verlangt eine frische Anmeldung, der Weg fuehrt ueber /login und zurueck. #}
+                                        <a class="btn btn-outline-danger btn-sm" href="{{ path('criticalmass_user_reauthenticate', {target: 'profile'}) }}">
+                                            <i class="far fa-unlink me-1"></i>Verbindung zu {{ name }} trennen
+                                        </a>
+                                    {% endif %}
+                                {% endfor %}
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% elseif passkeyCounter == 0 %}
             <div class="row">
                 <div class="col-md-10 offset-md-1">
                     <div class="alert alert-info d-md-flex align-items-center gap-3" role="alert">
@@ -159,6 +231,9 @@
                                         <a class="btn btn-outline-info btn-sm" href="{{ path('caldera_criticalmass_track_list') }}">
                                             <i class="far fa-route me-1"></i>Tracks verwalten
                                         </a>
+                                        <a class="btn btn-outline-info btn-sm" href="{{ path('criticalmass_user_heatmap') }}">
+                                            <i class="far fa-map me-1"></i>Heatmap
+                                        </a>
                                     </div>
                                 {% endif %}
                             </div>
@@ -223,11 +298,6 @@
                                 <i class="far fa-envelope text-warning me-2"></i>E-Mail-Adresse ändern
                             </div>
                             <div class="card-body d-flex flex-column">
-                                <p>
-                                    Hier kannst du deine E-Mail-Adresse ändern. Bedenke bitte, dass du dich künftig
-                                    mit deinen neuen Benutzerdaten einloggen musst.
-                                </p>
-
                                 <div class="mt-auto text-center">
                                     <a class="btn btn-outline-warning btn-sm"
                                        href="{{ path('criticalmass_user_usermanagement_editemail') }}">
@@ -270,6 +340,40 @@
                                        href="{{ path('criticalmass_user_profile_api_token_list') }}">
                                         <i class="far fa-code me-1"></i>API-Tokens verwalten
                                     </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="card border-0 shadow-sm h-100">
+                            <div class="card-header bg-white">
+                                <i class="far fa-plug text-primary me-2"></i>Verbundene Apps
+                            </div>
+                            <div class="card-body d-flex flex-column">
+                                <div class="mt-auto text-center">
+                                    <a class="btn btn-outline-primary btn-sm"
+                                       href="{{ path('criticalmass_user_profile_connected_apps') }}">
+                                        <i class="far fa-plug me-1"></i>Verbundene Apps verwalten
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="card border-0 shadow-sm h-100">
+                            <div class="card-header bg-white">
+                                <i class="far fa-sign-out text-danger me-2"></i>Andere Geräte
+                            </div>
+                            <div class="card-body d-flex flex-column">
+                                <div class="mt-auto text-center">
+                                    <form method="post" action="{{ path('criticalmass_user_sign_out_other_devices') }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('sign_out_other_devices') }}">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                                            <i class="far fa-sign-out me-1"></i>Auf allen anderen Geräten abmelden
+                                        </button>
+                                    </form>
                                 </div>
                             </div>
                         </div>

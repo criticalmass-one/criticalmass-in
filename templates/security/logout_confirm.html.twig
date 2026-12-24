@@ -1,0 +1,18 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+
+{% block title %}Abmelden{% endblock %}
+
+{% block content %}
+    <div class="container">
+        <div class="login-card">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-4">
+                    <form method="post" action="{{ path('logout') }}">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+                        <button type="submit" class="btn btn-primary btn-lg w-100">Abmelden</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

@@ -2,11 +2,11 @@
 
 namespace App\Repository;
 
-use App\Enum\PolylineResolution;
 use App\Entity\City;
 use App\Entity\Ride;
 use App\Entity\Track;
 use App\Entity\User;
+use App\Enum\PolylineResolution;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\Query;
 use Doctrine\Persistence\ManagerRegistry;
@@ -254,6 +254,36 @@ class TrackRepository extends ServiceEntityRepository
         }
 
         return $builder->getQuery();
+    }
+
+    /**
+     * Schmale Zeilen statt Entities: Ein Nutzer hat bis zu 300 Tracks mit
+     * zusammen 180.000 Punkten.
+     *
+     * @return list<array{rideDateTime: \DateTime|null, startDateTime: \DateTime|null, city: string|null, timezone: string|null, polyline?: string}>
+     */
+    public function findHeatmapRows(User $user, bool $withPolyline): array
+    {
+        $builder = $this->createQueryBuilder('t')
+            ->select('r.dateTime AS rideDateTime', 't.startDateTime', 'c.city', 'c.timezone')
+            ->join('t.trackPolylines', 'tp', 'WITH', 'tp.resolution = :resolution')
+            ->leftJoin('t.ride', 'r')
+            ->leftJoin('r.city', 'c')
+            ->where('t.user = :user')
+            ->andWhere('t.enabled = true')
+            ->andWhere('t.deleted = false')
+            // Leere Polylinien gibt es im Bestand (seit 02/2026 1.041 Stueck);
+            // sie zeichnen nichts und duerfen deshalb auch nicht mitzaehlen.
+            ->andWhere("tp.polyline <> ''")
+            ->setParameter('user', $user)
+            ->setParameter('resolution', PolylineResolution::MEDIUM->value)
+            ->orderBy('t.id', 'ASC');
+
+        if ($withPolyline) {
+            $builder->addSelect('tp.polyline');
+        }
+
+        return $builder->getQuery()->getArrayResult();
     }
 
     public function countByCity(City $city): int

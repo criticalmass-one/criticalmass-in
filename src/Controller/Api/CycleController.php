@@ -43,21 +43,16 @@ class CycleController extends BaseController
         $validFromString = $request->query->getAlnum('validFrom');
         $validUntilString = $request->query->getAlnum('validUntil');
 
-        if ($validFromString) {
-            $validFrom = new \DateTime($validFromString);
-        } else {
-            $validFrom = null;
-        }
-
-        if ($validUntilString) {
-            $validUntil = new \DateTime($validUntilString);
-        } else {
-            $validUntil = null;
+        try {
+            $validFrom = $validFromString ? new \DateTime($validFromString) : null;
+            $validUntil = $validUntilString ? new \DateTime($validUntilString) : null;
+        } catch (\Exception) {
+            return new JsonResponse(['error' => 'validFrom/validUntil must be a date (YYYYMMDD).'], Response::HTTP_BAD_REQUEST);
         }
 
         $cycleList = $this->managerRegistry->getRepository(CityCycle::class)->findForApi($city, $region, $validFrom, $validUntil, $validNow, $dayOfWeek, $weekOfMonth);
 
-        return $this->createStandardResponse($cycleList);
+        return $this->createStandardResponse($cycleList, ['groups' => CityCycle::API_GROUPS]);
     }
 
     /**
@@ -72,7 +67,7 @@ class CycleController extends BaseController
     {
         $cycleList = $cityCycleRepository->findByCity($city);
 
-        return $this->createStandardResponse($cycleList);
+        return $this->createStandardResponse($cycleList, ['groups' => CityCycle::API_GROUPS]);
     }
 
     /**
@@ -111,7 +106,7 @@ class CycleController extends BaseController
         $manager->persist($newCycle);
         $manager->flush();
 
-        return $this->createStandardResponse($newCycle);
+        return $this->createStandardResponse($newCycle, ['groups' => CityCycle::API_GROUPS]);
     }
 
     /**
@@ -153,7 +148,7 @@ class CycleController extends BaseController
         $manager = $this->managerRegistry->getManager();
         $manager->flush();
 
-        return $this->createStandardResponse($cycle);
+        return $this->createStandardResponse($cycle, ['groups' => CityCycle::API_GROUPS]);
     }
 
     /**

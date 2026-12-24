@@ -6,6 +6,8 @@ use App\Criticalmass\Forum\ForumNotifier;
 use App\Criticalmass\Forum\ContentWithdrawal;
 use App\Criticalmass\Forum\ForumStatistics;
 use App\Criticalmass\Router\ObjectRouterInterface;
+use App\Criticalmass\TextParser\TextLength;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\Board;
 use App\Repository\BoardRepository;
 use App\Repository\CityRepository;
@@ -29,6 +31,9 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
+use Symfony\Component\Validator\Constraints as Assert;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\String\Slugger\SluggerInterface;
 
@@ -39,9 +44,13 @@ class BoardController extends AbstractController
     public const RESULTS_PER_PAGE = 20;
     public const MINIMUM_SEARCH_LENGTH = 3;
 
+    public const MAXIMUM_TITLE_LENGTH = 200;
+
     public function __construct(
         ManagerRegistry $managerRegistry,
         private readonly SluggerInterface $slugger,
+        #[Target] private readonly RateLimiterFactoryInterface $forumPostLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $forumThreadLimiter,
     ) {
         parent::__construct($managerRegistry);
     }
@@ -71,7 +80,7 @@ class BoardController extends AbstractController
         if (mb_strlen($term) >= self::MINIMUM_SEARCH_LENGTH) {
             $results = $paginator->paginate(
                 $postRepository->querySearchInForum($term),
-                max(1, $request->query->getInt('page', 1)),
+                PageNumber::fromRequest($request),
                 self::RESULTS_PER_PAGE
             );
         }
@@ -107,7 +116,7 @@ class BoardController extends AbstractController
             $subscribeUrl = $this->generateUrl('caldera_criticalmass_forum_subscribe_city', ['citySlug' => $city->getMainSlugString()]);
         }
 
-        $threads = $paginator->paginate($query, max(1, $request->query->getInt('page', 1)), self::THREADS_PER_PAGE);
+        $threads = $paginator->paginate($query, PageNumber::fromRequest($request), self::THREADS_PER_PAGE);
 
         return $this->render('Board/list_threads.html.twig', [
             'threads' => $threads,
@@ -132,7 +141,7 @@ class BoardController extends AbstractController
 
         $posts = $paginator->paginate(
             $postRepository->queryPostsForThread($thread),
-            max(1, $request->query->getInt('page', 1)),
+            PageNumber::fromRequest($request),
             self::POSTS_PER_PAGE
         );
 
@@ -156,7 +165,7 @@ class BoardController extends AbstractController
         Request $request,
         ObjectRouterInterface $objectRouter,
         ThreadRepository $threadRepository,
-        #[MapEntity(mapping: ['threadSlug' => 'slug'])] Thread $thread
+        Thread $thread
     ): Response {
         $this->denyWithdrawnThread($thread);
         $this->denyAccessUnlessGranted('edit', $thread);
@@ -186,7 +195,7 @@ class BoardController extends AbstractController
     public function lockThreadAction(
         Request $request,
         ObjectRouterInterface $objectRouter,
-        #[MapEntity(mapping: ['threadSlug' => 'slug'])] Thread $thread
+        Thread $thread
     ): Response {
         $this->denyWithdrawnThread($thread);
         $this->denyAccessUnlessGranted('lock', $thread);
@@ -208,7 +217,7 @@ class BoardController extends AbstractController
     public function pinThreadAction(
         Request $request,
         ObjectRouterInterface $objectRouter,
-        #[MapEntity(mapping: ['threadSlug' => 'slug'])] Thread $thread
+        Thread $thread
     ): Response {
         $this->denyWithdrawnThread($thread);
         $this->denyAccessUnlessGranted('pin', $thread);
@@ -233,7 +242,7 @@ class BoardController extends AbstractController
         BoardRepository $boardRepository,
         CityRepository $cityRepository,
         ForumStatistics $forumStatistics,
-        #[MapEntity(mapping: ['threadSlug' => 'slug'])] Thread $thread
+        Thread $thread
     ): Response {
         $this->denyWithdrawnThread($thread);
         $this->denyAccessUnlessGranted('move', $thread);
@@ -300,7 +309,7 @@ class BoardController extends AbstractController
         Request $request,
         ObjectRouterInterface $objectRouter,
         ContentWithdrawal $contentWithdrawal,
-        #[MapEntity(mapping: ['threadSlug' => 'slug'])] Thread $thread
+        Thread $thread
     ): Response {
         $this->denyAccessUnlessGranted('delete', $thread);
         $this->denyInvalidToken($request, 'forum-moderate');
@@ -348,7 +357,15 @@ class BoardController extends AbstractController
      */
     protected function uniqueThreadSlug(string $title, Thread $thread, ThreadRepository $threadRepository): string
     {
-        $base = $this->slugger->slug($title)->lower()->toString();
+        // Umlaute werden zu zwei Zeichen (ae), ein Titel mit 200 Zeichen ergibt so
+        // bis zu 400. Die Spalte fasst 255, Platz bleibt fuer den Zaehler.
+        $base = rtrim($this->slugger->slug($title)->lower()->truncate(240)->toString(), '-');
+
+        // Ein Titel nur aus Satzzeichen ergaebe einen leeren Slug und damit keine Adresse.
+        if ('' === $base) {
+            $base = 'thema';
+        }
+
         $slug = $base;
         $suffix = 1;
 
@@ -371,10 +388,28 @@ class BoardController extends AbstractController
     ): Response {
         $board = $board ?? $city;
 
+        // Board und City haben beide einen Schalter; abgeschaltete Foren nehmen
+        // keine Themen an (F26), sonst gingen Mails an deren Abonnenten.
+        if (!($board instanceof Board || $board instanceof City) || !$board->getEnabled()) {
+            throw $this->createNotFoundException('Dieses Forum gibt es nicht.');
+        }
+
         $data = [];
         $form = $this->createFormBuilder($data)
-            ->add('title', TextType::class)
-            ->add('message', TextareaType::class)
+            ->add('title', TextType::class, [
+                'constraints' => [
+                    new Assert\NotBlank(message: 'Bitte gib dem Thema einen Titel.'),
+                    new Assert\Length(max: self::MAXIMUM_TITLE_LENGTH),
+                ],
+                'attr' => ['maxlength' => self::MAXIMUM_TITLE_LENGTH],
+            ])
+            ->add('message', TextareaType::class, [
+                'constraints' => [
+                    new Assert\NotBlank(message: 'Bitte schreib etwas.'),
+                    new Assert\Length(max: TextLength::POST, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks']),
+                ],
+                'attr' => ['maxlength' => TextLength::POST],
+            ])
             ->getForm();
 
         if (Request::METHOD_POST === $request->getMethod()) {
@@ -397,6 +432,22 @@ class BoardController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
+            /** @var User $author */
+            $author = $this->getUser();
+            $limiterKey = (string) $author->getId();
+
+            // Erst die Themen-, dann die Beitragsgrenze: Ein abgewiesenes Thema soll
+            // nicht auch noch das Kontingent fuer Antworten aufbrauchen.
+            if (!$this->forumThreadLimiter->create($limiterKey)->consume()->isAccepted()
+                || !$this->forumPostLimiter->create($limiterKey)->consume()->isAccepted()) {
+                $this->addFlash('danger', 'Du hast in der letzten Stunde schon viele Beiträge im Forum geschrieben. Bitte versuche es später noch einmal.');
+
+                return $this->render('Board/add_thread.html.twig', [
+                    'board' => $board,
+                    'form' => $form->createView(),
+                ], new Response(null, Response::HTTP_TOO_MANY_REQUESTS));
+            }
+
             $data = $form->getData();
 
             $thread = new Thread();
@@ -413,14 +464,15 @@ class BoardController extends AbstractController
             $thread->setTitle($data['title']);
             $thread->setFirstPost($post);
             $thread->setLastPost($post);
-            $thread->setSlug($this->slugger->slug($data['title'])->lower()->toString());
+            // Wie beim Umbenennen: Die Adresse eines neuen Themas darf keine bestehende
+            // ueberdecken (F20), sonst traefen Aufrufe, Antworten und Moderation das falsche.
+            /** @var ThreadRepository $threadRepository */
+            $threadRepository = $this->managerRegistry->getRepository(Thread::class);
+            $thread->setSlug($this->uniqueThreadSlug((string) $data['title'], $thread, $threadRepository));
 
             $board->setLastThread($thread);
             $board->incPostNumber();
             $board->incThreadNumber();
-
-            /** @var User $author */
-            $author = $this->getUser();
 
             $post->setUser($author);
             $author->incForumPostCount();

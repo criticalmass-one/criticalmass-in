@@ -243,4 +243,39 @@ class FeedsApiClientTest extends TestCase
 
         $this->client->createProfile('https://example.com', 'unknown_network');
     }
+
+    /**
+     * Fund G13: Ohne eigene Grenze hielt ein haengender Feeds-Dienst jede
+     * Seitenansicht mit Beitraegen bis zum default_socket_timeout fest.
+     */
+    public function testReadsAreBoundedInTime(): void
+    {
+        $this->httpClient->expects($this->once())
+            ->method('request')
+            ->with('GET', $this->anything(), $this->callback(static function (array $options): bool {
+                return FeedsApiClient::IDLE_TIMEOUT === $options['timeout']
+                    && isset($options['max_duration'])
+                    && $options['max_duration'] > 0
+                    && $options['max_duration'] <= FeedsApiClient::CLI_READ_MAX_DURATION;
+            }))
+            ->willReturn($this->createMockResponse(200, ['member' => []]));
+
+        $this->client->getNetworks();
+    }
+
+    public function testWebReadsGetAShortLimit(): void
+    {
+        self::assertLessThanOrEqual(5.0, FeedsApiClient::WEB_READ_MAX_DURATION);
+        self::assertLessThanOrEqual(10.0, FeedsApiClient::IDLE_TIMEOUT);
+    }
+
+    public function testWritesHaveAnIdleTimeoutToo(): void
+    {
+        $this->httpClient->expects($this->once())
+            ->method('request')
+            ->with('DELETE', $this->anything(), $this->callback(static fn (array $options): bool => FeedsApiClient::IDLE_TIMEOUT === $options['timeout']))
+            ->willReturn($this->createMockResponse(204, []));
+
+        $this->client->deleteProfile(1);
+    }
 }

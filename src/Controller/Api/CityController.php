@@ -2,7 +2,9 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Repository\RegionRepository;
+use App\Criticalmass\City\NewCityCheck;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
 use App\Criticalmass\CitySlug\Handler\CitySlugHandler;
@@ -10,7 +12,6 @@ use App\Entity\City;
 use App\Entity\CitySlug;
 use App\Repository\CityRepository;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
-use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -82,7 +83,7 @@ class CityController extends BaseController
     #[OA\Parameter(name: 'orderDirection', in: 'query', description: 'Sort ascending or descending.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'distanceOrderDirection', in: 'query', description: 'Enable distance sorting in combination with radius query.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'startValue', in: 'query', description: 'Start ordered list with provided value.', schema: new OA\Schema(type: 'string'))]
-    #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10.', schema: new OA\Schema(type: 'integer'))]
+    #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10, at most 2000.', schema: new OA\Schema(type: 'integer'))]
     #[OA\Parameter(name: 'extended', in: 'query', description: 'Set true to retrieve a more detailed list.', schema: new OA\Schema(type: 'boolean'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function listAction(
@@ -90,7 +91,7 @@ class CityController extends BaseController
         DataQueryManagerInterface $dataQueryManager,
         CityRepository $cityRepository,
     ): JsonResponse {
-        $queryParameterList = RequestToListConverter::convert($request);
+        $queryParameterList = ListParameterConverter::convert($request, City::class);
         $cityList = $dataQueryManager->query($queryParameterList, City::class);
 
         // slugs gehoert zur Gruppe ride-list und wuerde sonst je Stadt einzeln geladen
@@ -117,9 +118,7 @@ class CityController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function showAction(City $city): JsonResponse
     {
-        $groups = ['ride-list'];
-
-        return $this->createStandardResponse($city, $groups);
+        return $this->createStandardResponse($city, ['groups' => City::DETAIL_GROUPS]);
     }
 
     /**
@@ -130,15 +129,12 @@ class CityController extends BaseController
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city to be created', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\RequestBody(description: 'JSON representation of city', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
+    #[OA\Response(response: 400, description: 'Returned when the submitted city is invalid')]
     #[OA\Response(response: 409, description: 'Returned when a city with this slug already exists')]
     #[ApiAccess(ApiScope::CityWrite)]
-    public function createCityAction(Request $request, string $citySlug, ValidatorInterface $validator, RegionRepository $regionRepository): JsonResponse
+    public function createCityAction(Request $request, string $citySlug, ValidatorInterface $validator, NewCityCheck $newCityCheck): JsonResponse
     {
-        $manager = $this->managerRegistry->getManager();
-
-        $existingSlug = $manager->getRepository(CitySlug::class)->findOneBy(['slug' => $citySlug]);
-
-        if ($existingSlug) {
+        if (null !== $newCityCheck->findTakenSlug($citySlug)) {
             return $this->createErrors(JsonResponse::HTTP_CONFLICT, ['slug' => sprintf('A city with slug "%s" already exists.', $citySlug)]);
         }
 
@@ -154,27 +150,28 @@ class CityController extends BaseController
         if (null !== $user = $this->apiTokenUser()) {
             $payload = json_decode($request->getContent(), true);
             $regionSlug = \is_array($payload) && \is_string($payload['region'] ?? null) ? $payload['region'] : '';
-            $region = $regionRepository->findOneBySlugWithParents($regionSlug);
+            $region = $newCityCheck->findRegion($regionSlug);
 
-            // Ohne Region samt Land und Kontinent laesst sich eine Stadt auf der Webseite nicht bearbeiten.
-            if (null === $region?->getParent()?->getParent()?->getParent()) {
+            if (null === $region) {
                 return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['region' => 'The slug of an existing region is required.']);
             }
 
             $city->setRegion($region)->setUser($user);
+        }
 
-            if (0 < count($violations = $validator->validate($city))) {
-                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, [$violations[0]->getPropertyPath() => $violations[0]->getMessage()]);
-            }
+        if (0 < count($violations = $validator->validate($city))) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, [$violations[0]->getPropertyPath() => $violations[0]->getMessage()]);
         }
 
         $citySlugs = CitySlugHandler::createSlugsForCity($city);
 
-        foreach ($citySlugs as $slug) {
-            if (null !== $manager->getRepository(CitySlug::class)->findOneBy(['slug' => $slug->getSlug()])) {
-                return $this->createErrors(JsonResponse::HTTP_CONFLICT, ['slug' => sprintf('A city with slug "%s" already exists.', $slug->getSlug())]);
-            }
+        $takenSlug = $newCityCheck->findTakenSlug(...array_map(static fn (CitySlug $slug): string => $slug->getSlug(), array_values($citySlugs)));
+
+        if (null !== $takenSlug) {
+            return $this->createErrors(JsonResponse::HTTP_CONFLICT, ['slug' => sprintf('A city with slug "%s" already exists.', $takenSlug)]);
         }
+
+        $manager = $this->managerRegistry->getManager();
 
         foreach ($citySlugs as $slug) {
             $slug->setCity($city);

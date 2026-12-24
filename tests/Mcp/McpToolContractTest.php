@@ -80,6 +80,16 @@ final class McpToolContractTest extends KernelTestCase
         self::assertSame(array_values(array_unique($names)), $names, 'Tool-Namen müssen eindeutig sein');
     }
 
+    /**
+     * In der Datenbank wird nichts endgueltig geloescht, nur abgeschaltet.
+     */
+    public function testNoToolRemovesEntities(): void
+    {
+        foreach (glob(__DIR__ . '/../../src/Mcp/Tool/*.php') ?: [] as $file) {
+            self::assertStringNotContainsString('->remove(', (string) file_get_contents($file), basename($file));
+        }
+    }
+
     public function testThereAreManyTools(): void
     {
         $count = iterator_count(self::toolClassProvider());

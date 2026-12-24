@@ -11,7 +11,10 @@ final class McpWriteAccessTest extends AbstractMcpTestCase
     public function testUserCannotWriteDespiteGrantedScope(): void
     {
         $city = $this->createCity('Unveraendert');
-        $token = $this->obtainAccessToken('city:write');
+        // Nur city:write anzufragen, lehnt /authorize fuer Nicht-Admins gleich
+        // ab (es bliebe nichts zuzustimmen); mit einem Lese-Scope gibt es ein
+        // Token, aber ohne den Schreib-Scope.
+        $token = $this->obtainAccessToken('city:read city:write');
 
         $result = $this->callTool($token, 'update_city', [
             'citySlug' => $city->getMainSlugString(),

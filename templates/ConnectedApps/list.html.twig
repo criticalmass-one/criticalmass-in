@@ -1,0 +1,53 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Verbundene Apps{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}
+    {{ breadcrumb.active('Verbundene Apps') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container" id="connected-apps">
+        {{ include('Flash/_flash.html.twig') }}
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white">
+                <i class="far fa-plug text-primary me-2"></i>Verbundene Apps
+            </div>
+            <ul class="list-group list-group-flush">
+                {% for app in apps %}
+                    <li class="list-group-item" id="connected-app-{{ app.clientIdentifier }}">
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                            <div>
+                                <strong>{{ app.name }}</strong>
+                                <div class="small text-muted">
+                                    {{ app.redirectHosts|join(', ') }} · gültig bis {{ app.validUntil|date('d.m.Y H:i') }}
+                                </div>
+                                <div class="mt-1">
+                                    {% for label in app.scopeLabels %}
+                                        <span class="badge bg-light text-muted border">{{ label }}</span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            <form method="post"
+                                  action="{{ path('criticalmass_user_profile_connected_apps_revoke', { clientId: app.clientIdentifier }) }}"
+                                  class="d-inline"
+                                  data-controller="confirm-submit"
+                                  data-confirm-submit-message-value="{{ app.name }} kann danach nicht mehr auf dein Konto zugreifen."
+                                  data-action="submit->confirm-submit#confirm">
+                                <input type="hidden" name="_token" value="{{ csrf_token('oauth_app_revoke_' ~ app.clientIdentifier) }}">
+                                <button type="submit" class="btn btn-outline-danger btn-sm">Widerrufen</button>
+                            </form>
+                        </div>
+                    </li>
+                {% else %}
+                    <li class="list-group-item text-muted">Keine verbundenen Apps</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+{% endblock %}

@@ -1,6 +1,7 @@
 import BaseMapController from './base_map_controller';
 import L from 'leaflet';
 import polylineEncoded from 'polyline-encoded';
+import { safeUrl } from '../../lib/safe_html';
 
 const COLORS = {
     tracks: '#337ab7',
@@ -44,7 +45,7 @@ export default class extends BaseMapController {
             }
 
             const link = document.createElement('a');
-            link.href = line.url;
+            link.href = safeUrl(line.url) ?? '#';
             link.textContent = `${line.date} ${line.title}`;
 
             L.polyline(latLngs, {

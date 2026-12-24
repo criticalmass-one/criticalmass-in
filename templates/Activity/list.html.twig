@@ -1,0 +1,92 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+{% import 'Activity/_macros.html.twig' as macros %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Deine Aktivitäten{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}
+    {{ breadcrumb.active('Deine Aktivitäten') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container main-container" id="activity-list">
+        <div class="row">
+            <div class="col-md-12">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h1>Deine Aktivitäten</h1>
+                    <div class="d-flex gap-2">
+                        <a class="btn btn-outline-primary btn-sm" href="{{ path('caldera_activity_calendar') }}"><i class="far fa-calendar-alt me-1"></i>Kalender</a>
+                        <a class="btn btn-outline-primary btn-sm" href="{{ path('caldera_activity_heatmap') }}"><i class="far fa-map me-1"></i>Heatmap</a>
+                        <a class="btn btn-outline-primary btn-sm" href="{{ path('caldera_activity_power') }}"><i class="far fa-bolt me-1"></i>Leistungskurve</a>
+                        <a class="btn btn-outline-primary btn-sm" href="{{ path('caldera_planned_route_list') }}"><i class="far fa-route me-1"></i>Routen</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                {{ form_start(form, {attr: {class: 'row g-2 align-items-end mb-3', 'data-controller': 'auto-submit'}}) }}
+                    <div class="col-6 col-md-3">
+                        {{ form_label(form.sport, null, {label_attr: {class: 'form-label'}}) }}
+                        {{ form_widget(form.sport, {attr: {class: 'form-select', 'data-action': 'change->auto-submit#submit'}}) }}
+                    </div>
+                    <div class="col-6 col-md-2">
+                        {{ form_label(form.year, null, {label_attr: {class: 'form-label'}}) }}
+                        {{ form_widget(form.year, {attr: {class: 'form-select', 'data-action': 'change->auto-submit#submit'}}) }}
+                    </div>
+                    <noscript>
+                        <div class="col-auto"><button type="submit" class="btn btn-primary">Anzeigen</button></div>
+                    </noscript>
+                {{ form_end(form) }}
+
+                <div class="row g-3" id="activity-totals">
+                    {{ macros.tile('list', 'primary', 'Aktivitäten', totals.count|number_format(0, ',', '.')) }}
+                    {{ macros.tile('route', 'success', 'Distanz', totals.distance|number_format(1, ',', '.') ~ '&nbsp;km') }}
+                    {{ macros.tile('stopwatch', 'info', 'Bewegungszeit', (totals.movingSeconds / 3600)|number_format(0, ',', '.') ~ '&nbsp;h') }}
+                    {{ macros.tile('mountain', 'secondary', 'Anstieg', totals.elevationGain|number_format(0, ',', '.') ~ '&nbsp;m') }}
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Sport</th>
+                            <th>Datum</th>
+                            <th>Titel</th>
+                            <th class="text-end">Zeit</th>
+                            <th class="text-end">Distanz</th>
+                            <th class="text-end">Anstieg</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for activity in activities %}
+                            <tr>
+                                <td><i class="far fa-{{ activity.sport.icon }} me-1 text-muted"></i>{{ activity.sport.label }}</td>
+                                <td class="text-nowrap">{{ activity.startedAt|date('d.m.Y H:i', activity.timezone) }}</td>
+                                <td><a href="{{ path('caldera_activity_view', { id: activity.id }) }}">{{ activity.displayTitle }}</a></td>
+                                <td class="text-end">{{ macros.clock(activity.movingSeconds) }}</td>
+                                <td class="text-end text-nowrap">{% if activity.distance > 0 %}{{ activity.distance|number_format(2, ',', '.') }}&nbsp;km{% endif %}</td>
+                                <td class="text-end text-nowrap">{% if activity.elevationGain is not null %}{{ activity.elevationGain|number_format(0, ',', '.') }}&nbsp;m{% endif %}</td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="6" class="text-muted">Keine Aktivitäten.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="navigation d-flex justify-content-center">
+            {{ knp_pagination_render(activities) }}
+        </div>
+    </div>
+{% endblock %}

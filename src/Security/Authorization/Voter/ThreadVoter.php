@@ -8,7 +8,8 @@ use App\Entity\User;
 class ThreadVoter extends AbstractVoter
 {
     /**
-     * Wer das Thema eröffnet hat, darf seinen Titel ändern — erkennbar am Autor des ersten Beitrags.
+     * Wer das Thema eröffnet hat, darf seinen Titel ändern, solange es offen ist
+     * (wie PostVoter::canEdit()). Danach nur noch Admins.
      */
     protected function canEdit(Thread $thread, User $user): bool
     {
@@ -16,9 +17,7 @@ class ThreadVoter extends AbstractVoter
             return true;
         }
 
-        $firstPost = $thread->getFirstPost();
-
-        return null !== $firstPost && $user === $firstPost->getUser();
+        return $this->isOpener($thread, $user) && $thread->isOpenForPosts() && !$thread->isLocked();
     }
 
     /**
@@ -47,6 +46,16 @@ class ThreadVoter extends AbstractVoter
      */
     protected function canDelete(Thread $thread, User $user): bool
     {
-        return $this->canEdit($thread, $user);
+        return $user->hasRole('ROLE_ADMIN') || $this->isOpener($thread, $user);
+    }
+
+    /**
+     * Erkennbar am Autor des ersten Beitrags.
+     */
+    private function isOpener(Thread $thread, User $user): bool
+    {
+        $firstPost = $thread->getFirstPost();
+
+        return null !== $firstPost && $user === $firstPost->getUser();
     }
 }

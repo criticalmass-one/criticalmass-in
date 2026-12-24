@@ -16,12 +16,15 @@ use App\Event\Track\TrackHiddenEvent;
 use App\Event\Track\TrackShownEvent;
 use App\Event\Track\TrackTimeEvent;
 use App\Event\Track\TrackTrimmedEvent;
+use App\Event\Track\TrackUploadedEvent;
 use App\EventSubscriber\TrackEventSubscriber;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use phpGPX\Models\GpxFile;
+use phpGPX\Models\Point;
 
 final class TrackEventSubscriberTest extends TestCase
 {
@@ -106,8 +109,10 @@ final class TrackEventSubscriberTest extends TestCase
         $start = new \DateTime('2024-05-31 19:00:00');
         $end = new \DateTime('2024-05-31 21:00:00');
 
-        $this->gpxService->method('getStartDateTime')->with($track)->willReturn($start);
-        $this->gpxService->method('getEndDateTime')->with($track)->willReturn($end);
+        // Die Datei wird einmal gelesen, nicht je Start und Ende.
+        $this->gpxService->expects(self::once())->method('getPointsInRange')->with($track)->willReturn([self::point('2024-05-31 19:00:00'), self::point('2024-05-31 20:00:00'), self::point('2024-05-31 21:00:00')]);
+        $this->gpxService->expects(self::never())->method('getStartDateTime');
+        $this->gpxService->expects(self::never())->method('getEndDateTime');
         $this->manager->expects(self::once())->method('flush');
 
         $this->subscriber->onTrackTime(new TrackTimeEvent($track));
@@ -123,8 +128,7 @@ final class TrackEventSubscriberTest extends TestCase
         $track = (new Track())->setRide($this->ride);
         $track->setStartDateTime($start);
 
-        $this->gpxService->method('getStartDateTime')->willReturn(null);
-        $this->gpxService->method('getEndDateTime')->willReturn(null);
+        $this->gpxService->method('getPointsInRange')->willReturn([]);
 
         $this->subscriber->onTrackTime(new TrackTimeEvent($track));
 
@@ -150,12 +154,21 @@ final class TrackEventSubscriberTest extends TestCase
         }
 
         $trimmed = '_p~iF~ps|U_ulLnnqC';
-        $this->gpxService->method('generatePolylineAtResolution')->willReturn($trimmed);
-        $this->gpxService->method('generateLatLngList')->willReturn('');
-        $this->gpxService->method('calculateDistance')->willReturn(1.5);
+        $points = [self::point('2024-05-31T19:00:00Z'), self::point('2024-05-31T20:30:00Z')];
+
+        // Die Datei wird einmal gelesen, nicht je Auflösung, Punktliste, Zeit und Länge.
+        $this->gpxService->expects(self::once())->method('getPointsInRange')->with($track)->willReturn($points);
+        $this->gpxService->expects(self::never())->method('loadFromTrack');
+        $this->gpxService->method('generatePolylineFromPoints')->with($points)->willReturn($trimmed);
+        $this->gpxService->method('generateLatLngListFromPoints')->with($points)->willReturn('');
+        $this->gpxService->method('calculateDistanceFromPoints')->with($points)->willReturn(1.5);
         $this->estimateConverter->method('addEstimateFromTrack')->willReturnSelf();
 
         $this->subscriber->onTrackTrimmed(new TrackTrimmedEvent($track));
+
+        self::assertSame(1.5, $track->getDistance());
+        self::assertEquals(new \DateTime('2024-05-31T19:00:00Z'), $track->getStartDateTime());
+        self::assertEquals(new \DateTime('2024-05-31T20:30:00Z'), $track->getEndDateTime());
 
         self::assertCount(count(PolylineResolution::cases()), $track->getTrackPolylines());
 
@@ -166,6 +179,46 @@ final class TrackEventSubscriberTest extends TestCase
             self::assertSame($trimmed, $polyline->getPolyline());
             self::assertSame(2, $polyline->getNumPoints());
         }
+    }
+
+    #[Test]
+    public function uploadReadsTheGpxFileOnlyOnce(): void
+    {
+        $user = $this->createMock(\App\Entity\User::class);
+        $track = (new Track())->setRide($this->ride)->setUser($user);
+        $points = [self::point('2024-05-31T19:00:00Z'), self::point('2024-05-31T20:30:00Z')];
+        $segment = new \phpGPX\Models\Segment();
+        $segment->points = $points;
+        $gpxTrack = new \phpGPX\Models\Track();
+        $gpxTrack->segments[] = $segment;
+        $gpxTrack->recalculateStats();
+        $gpxFile = new GpxFile();
+        $gpxFile->tracks[] = $gpxTrack;
+
+        $this->gpxService->expects(self::once())->method('loadFromTrack')->with($track)->willReturn($gpxFile);
+        $this->gpxService->expects(self::once())->method('getPointsFromGpxFile')->with($gpxFile)->willReturn($points);
+        $this->gpxService->expects(self::never())->method('getPointsInRange');
+        $this->gpxService->expects(self::never())->method('getPoints');
+        $this->gpxService->expects(self::exactly(count(PolylineResolution::cases())))->method('generatePolylineFromPoints')->with($points)->willReturn('_p~iF~ps|U');
+        $this->gpxService->expects(self::once())->method('generateLatLngListFromPoints')->with($points)->willReturn('[]');
+        $this->estimateConverter->method('addEstimateFromTrack')->willReturnSelf();
+
+        $this->subscriber->onTrackUploaded(new TrackUploadedEvent($track));
+
+        self::assertSame(2, $track->getPoints());
+        self::assertSame(0, $track->getStartPoint());
+        self::assertSame(1, $track->getEndPoint());
+        self::assertCount(count(PolylineResolution::cases()), $track->getTrackPolylines());
+    }
+
+    private static function point(string $time): Point
+    {
+        $point = new Point(Point::TRACKPOINT);
+        $point->latitude = 53.55;
+        $point->longitude = 9.99;
+        $point->time = new \DateTime($time);
+
+        return $point;
     }
 
     #[Test]

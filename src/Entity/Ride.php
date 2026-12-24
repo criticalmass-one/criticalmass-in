@@ -2,6 +2,8 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\TextParser\TextLength;
+use App\Validator\Constraint\SafeImage;
 use App\Criticalmass\Geo\Coord\Coord;
 use App\Criticalmass\Geo\Coord\CoordInterface;
 use App\Criticalmass\Router\Attribute as Routing;
@@ -65,8 +67,10 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Groups(['extended-ride-list', 'ride-details'])]
     protected ?City $city = null;
 
+    // Ausgegeben wird nur getVisibleTracks(): Die Collection enthaelt auch
+    // gesperrte und geloeschte Tracks (F3, 21.12.2026).
     #[ORM\OneToMany(targetEntity: 'Track', mappedBy: 'ride', fetch: 'LAZY')]
-    #[Groups(['extended-ride-list', 'ride-details'])]
+    #[Ignore]
     protected Collection $tracks;
 
     #[ORM\OneToMany(targetEntity: 'Subride', mappedBy: 'ride', fetch: 'LAZY')]
@@ -88,12 +92,14 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?string $description = null;
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Ignore]
     protected ?string $socialDescription = null;
@@ -111,12 +117,14 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?string $location = null;
 
+    #[Assert\Range(min: -90, max: 90)]
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?float $latitude = 0.0;
 
+    #[Assert\Range(min: -180, max: 180)]
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
     #[ORM\Column(type: 'float', nullable: true)]
@@ -137,6 +145,8 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
+    // smallint: Werte darueber endeten als Datenbankfehler mit 500 (F12).
+    #[Assert\Range(min: 0, max: 32767)]
     #[ORM\Column(type: 'smallint', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?int $estimatedParticipants = null;
@@ -155,7 +165,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     // EXTRA_LAZY: der Zaehler auf der Tourseite braucht nur ein COUNT statt aller Beitraege
     #[ORM\OneToMany(targetEntity: 'Post', mappedBy: 'ride', fetch: 'EXTRA_LAZY')]
-    #[Groups(['extended-ride-list', 'ride-details'])]
+    #[Ignore]
     protected Collection $posts;
 
     #[ORM\OneToMany(targetEntity: 'Photo', mappedBy: 'ride', fetch: 'LAZY')]
@@ -163,7 +173,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     protected Collection $photos;
 
     #[ORM\OneToMany(targetEntity: 'SocialNetworkProfile', mappedBy: 'ride', cascade: ['persist', 'remove'])]
-    #[Groups(['extended-ride-list', 'ride-details'])]
+    #[Ignore]
     protected ?Collection $socialNetworkProfiles = null;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
@@ -209,6 +219,9 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     protected Collection $weathers;
 
     #[Vich\UploadableField(mapping: 'ride_photo', fileNameProperty: 'imageName', size: 'imageSize', mimeType: 'imageMimeType')]
+    #[Assert\File(maxSize: '30M', mimeTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'])]
+    #[SafeImage]
+    #[Ignore]
     protected ?File $imageFile = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
@@ -240,9 +253,21 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Ignore]
     private Collection $trackImportCandidates;
 
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['ride-list'])]
     private ?string $disabledReasonMessage = null;
+
+    /**
+     * Alle Routenverläufe, die diese Tour je hatte, auch die ersetzten und entfernten.
+     * Welcher gilt, sagt RideRouteRepository::findActiveForRide(). Die Collection gibt
+     * es, damit der RideMerger die Zeilen beim Zusammenführen umhängen kann.
+     *
+     * @var Collection<int, RideRoute>
+     */
+    #[ORM\OneToMany(targetEntity: RideRoute::class, mappedBy: 'ride', fetch: 'LAZY')]
+    #[Ignore]
+    private Collection $rideRoutes;
 
     public function __construct()
     {
@@ -258,6 +283,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
         $this->participations = new ArrayCollection();
         $this->socialNetworkProfiles = new ArrayCollection();
         $this->trackImportCandidates = new ArrayCollection();
+        $this->rideRoutes = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -572,6 +598,22 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
         return $this->tracks;
     }
 
+    /**
+     * Was die API unter `tracks` ausgibt: nur freigegebene, nicht geloeschte
+     * Tracks. Gesperrte und geloeschte haben ihre Besitzer bewusst
+     * zurueckgezogen (F3 der Sicherheitspruefung vom 21.12.2026).
+     *
+     * @return list<Track>
+     */
+    #[SerializedName('tracks')]
+    #[Groups(['extended-ride-list', 'ride-details'])]
+    public function getVisibleTracks(): array
+    {
+        return $this->tracks
+            ->filter(fn (Track $track): bool => $track->getEnabled() && !$track->getDeleted())
+            ->getValues();
+    }
+
     public function addPost(Post $post): Ride
     {
         $this->posts->add($post);
@@ -589,6 +631,20 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function getPosts(): Collection
     {
         return $this->posts;
+    }
+
+    /**
+     * Was die API unter `posts` ausgibt: nur freigeschaltete Beitraege.
+     *
+     * @return list<Post>
+     */
+    #[SerializedName('posts')]
+    #[Groups(['extended-ride-list', 'ride-details'])]
+    public function getVisiblePosts(): array
+    {
+        return $this->posts
+            ->filter(fn (Post $post): bool => $post->isPubliclyVisible())
+            ->getValues();
     }
 
     public function addPhoto(Photo $photo): Ride
@@ -924,6 +980,24 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
         return $this->socialNetworkProfiles;
     }
 
+    /**
+     * Was die API unter `social_network_profiles` ausgibt: nur aktive Profile.
+     *
+     * @return list<SocialNetworkProfile>
+     */
+    #[SerializedName('social_network_profiles')]
+    #[Groups(['extended-ride-list', 'ride-details'])]
+    public function getVisibleSocialNetworkProfiles(): array
+    {
+        if (null === $this->socialNetworkProfiles) {
+            return [];
+        }
+
+        return $this->socialNetworkProfiles
+            ->filter(fn (SocialNetworkProfile $profile): bool => $profile->isEnabled())
+            ->getValues();
+    }
+
     public function removeSocialNetworkProfile(SocialNetworkProfile $socialNetworkProfile): Ride
     {
         $this->socialNetworkProfiles->removeElement($socialNetworkProfile);
@@ -941,6 +1015,16 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function isEnabled(): bool
     {
         return $this->enabled;
+    }
+
+    /**
+     * Touren abgeschalteter Staedte nehmen keine Kommentare an. Abgesagte Touren
+     * bleiben kommentierbar, etwa fuer Rueckfragen zur Absage.
+     */
+    #[Ignore]
+    public function isOpenForPosts(): bool
+    {
+        return null === $this->city || $this->city->isEnabled();
     }
 
     public function getDisabledReason(): ?RideDisabledReasonEnum
@@ -994,6 +1078,30 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
                 $trackImportCandidate->setRide(null);
             }
         }
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, RideRoute>
+     */
+    public function getRideRoutes(): Collection
+    {
+        return $this->rideRoutes;
+    }
+
+    public function addRideRoute(RideRoute $rideRoute): self
+    {
+        if (!$this->rideRoutes->contains($rideRoute)) {
+            $this->rideRoutes->add($rideRoute);
+        }
+
+        return $this;
+    }
+
+    public function removeRideRoute(RideRoute $rideRoute): self
+    {
+        $this->rideRoutes->removeElement($rideRoute);
 
         return $this;
     }

@@ -2,10 +2,12 @@
 
 namespace Tests\Controller;
 
+use App\Criticalmass\RouteOverlay\CityRouteOverlayProvider;
 use App\Entity\Ride;
 use App\Entity\Track;
 use App\Enum\PolylineResolution;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
@@ -151,5 +153,109 @@ class CityRouteOverlayControllerTest extends AbstractControllerTestCase
         $client->request('GET', '/hamburg/statistic');
 
         self::assertSelectorExists('#route-overlay-link[href="/hamburg/routen"]');
+    }
+
+    /**
+     * Fund G11: Jeder anonyme Abruf lud alle Tracks der Stadt samt Polylinien.
+     * Der zweite Abruf derselben Auswahl kommt aus dem Zwischenspeicher. (Ueber
+     * zwei Requests laesst sich das im Test nicht zeigen: der Kernel setzt die
+     * Pools zwischen Requests zurueck.)
+     */
+    public function testARepeatedRequestDoesNotLoadTheTracksAgain(): void
+    {
+        static::createClient();
+        $city = $this->rideWithTracks()->getCity();
+
+        /** @var CityRouteOverlayProvider $provider */
+        $provider = static::getContainer()->get(CityRouteOverlayProvider::class);
+
+        $first = $provider->lines($city, null, [CityRouteOverlayProvider::SOURCE_TRACKS]);
+        self::assertNotEmpty($first);
+
+        /** @var DebugDataHolder $queries */
+        $queries = static::getContainer()->get('doctrine.debug_data_holder');
+        $queries->reset();
+
+        self::assertSame($first, $provider->lines($city, null, [CityRouteOverlayProvider::SOURCE_TRACKS]));
+        self::assertSame([], array_merge(...array_values($queries->getData())), 'Der zweite Abruf fragt die Datenbank nicht.');
+
+        // Ein anderes Jahr ist ein eigener Eintrag und fragt wieder.
+        $provider->lines($city, 2020, [CityRouteOverlayProvider::SOURCE_TRACKS]);
+        self::assertNotSame([], array_merge(...array_values($queries->getData())));
+    }
+
+    /**
+     * Einwand zu #1674: Der Zwischenspeicher wurde bei keiner Track-Aenderung
+     * geleert. Ein geloeschter oder deaktivierter Track stand bis zu einer
+     * Stunde weiter in der anonymen Overlay-JSON.
+     */
+    public function testADeletedTrackLeavesTheCachedOverlayRightAway(): void
+    {
+        static::createClient();
+        $ride = $this->rideWithTracks();
+        $city = $ride->getCity();
+        $doctrine = static::getContainer()->get(ManagerRegistry::class);
+        $manager = $doctrine->getManager();
+
+        /** @var CityRouteOverlayProvider $provider */
+        $provider = static::getContainer()->get(CityRouteOverlayProvider::class);
+        $sources = [CityRouteOverlayProvider::SOURCE_TRACKS];
+
+        $hidden = [];
+
+        try {
+            // Alle sichtbaren Tracks der Tour ausblenden; der erste Abruf liegt schon im Speicher.
+            self::assertContains($ride->getId(), array_column($provider->lines($city, null, $sources), 'rideId'));
+
+            foreach ($manager->getRepository(Track::class)->findBy(['ride' => $ride, 'enabled' => true, 'deleted' => false]) as $track) {
+                $track->setDeleted(true);
+                $hidden[] = $track->getId();
+            }
+
+            $manager->flush();
+
+            self::assertNotContains($ride->getId(), array_column($provider->lines($city, null, $sources), 'rideId'));
+        } finally {
+            foreach ($hidden as $id) {
+                $manager->find(Track::class, $id)?->setDeleted(false);
+            }
+
+            $manager->flush();
+        }
+
+        self::assertContains($ride->getId(), array_column($provider->lines($city, null, $sources), 'rideId'), 'Wieder sichtbar, wieder im Overlay.');
+    }
+
+    public function testADisabledTrackLeavesTheCachedOverlayRightAway(): void
+    {
+        static::createClient();
+        $ride = $this->rideWithTracks();
+        $city = $ride->getCity();
+        $manager = static::getContainer()->get(ManagerRegistry::class)->getManager();
+
+        /** @var CityRouteOverlayProvider $provider */
+        $provider = static::getContainer()->get(CityRouteOverlayProvider::class);
+        $sources = [CityRouteOverlayProvider::SOURCE_TRACKS];
+
+        $before = $provider->lines($city, null, $sources);
+        $line = array_values(array_filter($before, static fn (array $line): bool => $line['rideId'] === $ride->getId()))[0];
+
+        $tracks = $manager->getRepository(Track::class)->findBy(['ride' => $ride, 'enabled' => true, 'deleted' => false]);
+
+        try {
+            foreach ($tracks as $track) {
+                $track->setEnabled(false);
+            }
+
+            $manager->flush();
+
+            self::assertNotContains($line['polyline'], array_column($provider->lines($city, null, $sources), 'polyline'));
+        } finally {
+            foreach ($tracks as $track) {
+                $track->setEnabled(true);
+            }
+
+            $manager->flush();
+        }
     }
 }

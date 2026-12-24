@@ -48,8 +48,11 @@ class GenerateProfilePhotosCommand extends Command
         $progress = new ProgressBar($output, count($userList));
         $table = new Table($output);
 
+        $formerFilenames = [];
+
         /** @var User $user */
         foreach ($userList as $user) {
+            $formerFilenames[] = $user->getImageName();
             $filename = $this->profilePhotoGenerator->setUser($user)->generate();
 
             $table->addRow([$user->getUsername(), $filename]);
@@ -61,7 +64,11 @@ class GenerateProfilePhotosCommand extends Command
         }
 
         $this->registry->getManager()->flush();
-        
+
+        foreach (array_filter($formerFilenames) as $formerFilename) {
+            $this->profilePhotoGenerator->discard($formerFilename);
+        }
+
         $progress->finish();
         $table->render();
 
@@ -71,7 +78,8 @@ class GenerateProfilePhotosCommand extends Command
     protected function findUsers(bool $all = false): array
     {
         if ($all) {
-            return $this->registry->getRepository(User::class)->findAll();
+            // Ein selbst hochgeladenes Foto ersetzt der Generator nie.
+            return $this->registry->getRepository(User::class)->findBy(['ownProfilePhoto' => false]);
         } else {
             return $this->registry->getRepository(User::class)->findWithoutProfilePhoto();
         }

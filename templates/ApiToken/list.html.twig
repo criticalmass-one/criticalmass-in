@@ -1,6 +1,8 @@
 {% extends 'Template/StandardTemplate.html.twig' %}
 {% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
 
+{% block analytics %}{% endblock %}
+
 {% block title %}API-Tokens{% endblock %}
 
 {% block breadcrumb %}
@@ -66,12 +68,17 @@
                     <i class="far fa-plus text-primary me-2"></i>API-Token beantragen
                 </div>
                 <div class="card-body">
-                    {{ form_start(form) }}
-                        {{ form_row(form.name) }}
-                        {{ form_row(form.purpose) }}
-                        {{ form_row(form.requestedScopes) }}
-                        <button type="submit" class="btn btn-primary">Token erzeugen</button>
-                    {{ form_end(form) }}
+                    {% if form %}
+                        {{ form_start(form) }}
+                            {{ form_row(form.name) }}
+                            {{ form_row(form.purpose) }}
+                            {{ form_row(form.requestedScopes) }}
+                            <button type="submit" class="btn btn-primary">Token erzeugen</button>
+                        {{ form_end(form) }}
+                    {% else %}
+                        {# Nur mit frischer Anmeldung; der Weg fuehrt ueber /login und zurueck. #}
+                        <a class="btn btn-primary" href="{{ path('criticalmass_user_reauthenticate', {target: 'api-tokens'}) }}">Token beantragen</a>
+                    {% endif %}
                 </div>
             </div>
     </div>

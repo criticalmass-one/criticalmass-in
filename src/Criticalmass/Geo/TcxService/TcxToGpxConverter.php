@@ -3,6 +3,7 @@
 namespace App\Criticalmass\Geo\TcxService;
 
 use App\Criticalmass\Geo\GpxService\TrackPointSensors;
+use App\Criticalmass\Geo\TrackFile\NoGpsPointsException;
 use phpGPX\Models\GpxFile;
 use phpGPX\Models\Metadata;
 use phpGPX\Models\Point;
@@ -14,27 +15,42 @@ use phpGPX\Models\Track as GpxTrack;
  *
  * Strava legt im Gesamtexport manche Originale als TCX ab — oft mit Leerzeichen vor der
  * XML-Deklaration, an denen ein strenger Parser scheitert.
+ *
+ * Der Konverter prüft selbst nichts: Kodierung, DTD-Sperre und Zählgrenzen liegen im
+ * TrackFileNormalizer. Deshalb nimmt er nur Text entgegen, den der Normalizer schon
+ * geprüft hat, und liest keine Datei selbst.
  */
 class TcxToGpxConverter
 {
+    /**
+     * Was vor dem Parsen vom Dateianfang entfernt wird — die Zeichen, die ltrim() auch ohne
+     * Angabe entfernt. TrackFileNormalizer::assertXmlEncoding() überspringt genau diese
+     * Zeichen, bevor es die XML-Deklaration sucht: Geprüft werden muss, was beim Parser
+     * ankommt. Wer hier mehr entfernt (etwa ein BOM), muss die Prüfung dort nachziehen.
+     */
+    public const string LEADING_PADDING = " \n\r\t\v\x00";
+
     private const string NAMESPACE = 'http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2';
-
-    public function convertFileToGpxFile(string $tcxFilePath): GpxFile
-    {
-        $content = file_get_contents($tcxFilePath);
-
-        if (false === $content) {
-            throw new \RuntimeException('Die TCX-Datei konnte nicht gelesen werden.');
-        }
-
-        return $this->convertStringToGpxFile($content);
-    }
 
     public function convertStringToGpxFile(string $content): GpxFile
     {
+        return $this->convert($content, true);
+    }
+
+    /**
+     * Alle Messpunkte ohne Lage, für Aufzeichnungen ohne GPS. Nur im Speicher zu
+     * gebrauchen: Als GPX geschrieben wäre das Ergebnis ungültig.
+     */
+    public function convertStringToSensorFile(string $content): GpxFile
+    {
+        return $this->convert($content, false);
+    }
+
+    private function convert(string $content, bool $withPosition): GpxFile
+    {
         $document = new \DOMDocument();
         $previous = libxml_use_internal_errors(true);
-        $loaded = $document->loadXML(ltrim($content), LIBXML_NONET);
+        $loaded = $document->loadXML(ltrim($content, self::LEADING_PADDING), LIBXML_NONET);
         libxml_use_internal_errors($previous);
 
         if (!$loaded) {
@@ -57,7 +73,7 @@ class TcxToGpxConverter
             $latitude = $xpath->evaluate('string(tcx:Position/tcx:LatitudeDegrees)', $trackpoint);
             $longitude = $xpath->evaluate('string(tcx:Position/tcx:LongitudeDegrees)', $trackpoint);
 
-            if ('' === $time || '' === $latitude || '' === $longitude) {
+            if ('' === $time || ($withPosition && ('' === $latitude || '' === $longitude))) {
                 continue;
             }
 
@@ -70,8 +86,12 @@ class TcxToGpxConverter
             $altitude = $xpath->evaluate('string(tcx:AltitudeMeters)', $trackpoint);
 
             $point = new Point(Point::TRACKPOINT);
-            $point->latitude = (float) $latitude;
-            $point->longitude = (float) $longitude;
+
+            if ($withPosition) {
+                $point->latitude = (float) $latitude;
+                $point->longitude = (float) $longitude;
+            }
+
             $point->elevation = '' !== $altitude ? (float) $altitude : null;
             $point->time = $dateTime->setTimezone(new \DateTimeZone('UTC'));
 
@@ -87,7 +107,9 @@ class TcxToGpxConverter
         }
 
         if ([] === $points) {
-            throw new \RuntimeException('Die TCX-Datei enthält keine GPS-Punkte.');
+            throw $withPosition
+                ? new NoGpsPointsException('Die TCX-Datei enthält keine GPS-Punkte.')
+                : new \RuntimeException('Die TCX-Datei enthält keine Messpunkte.');
         }
 
         $segment = new Segment();

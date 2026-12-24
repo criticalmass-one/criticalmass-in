@@ -2,9 +2,9 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Serializer\CriticalSerializerInterface;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
-use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -26,8 +26,8 @@ abstract class AbstractDataQueryTool implements McpToolInterface
     abstract protected function entityClass(): string;
 
     /**
-     * Serialisierungs-Groups. Leeres Array bedeutet "kein Groups-Kontext"
-     * (Default-Serialisierung, wie bei den gruppenlosen API-Endpunkten).
+     * Serialisierungs-Groups. Pflicht: Entities werden nie ohne Gruppen
+     * ausgegeben (CriticalSerializer verweigert das).
      *
      * @param array<string, mixed> $arguments
      *
@@ -50,17 +50,14 @@ abstract class AbstractDataQueryTool implements McpToolInterface
         $request = Request::create('/', 'GET', $this->toQueryParameters($arguments));
 
         try {
-            $parameterList = RequestToListConverter::convert($request);
+            $parameterList = ListParameterConverter::convert($request, $this->entityClass());
             $result = $this->dataQueryManager->query($parameterList, $this->entityClass());
             $this->afterQuery($result);
         } catch (\Throwable $exception) {
             throw new McpToolException(sprintf('Abfrage fehlgeschlagen: %s', $exception->getMessage()));
         }
 
-        $groups = $this->groups($arguments);
-        $context = [] === $groups ? [] : ['groups' => $groups];
-
-        return $this->serializer->serialize($result, 'json', $context);
+        return $this->serializer->serialize($result, 'json', ['groups' => $this->groups($arguments)]);
     }
 
     /**

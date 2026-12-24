@@ -1,0 +1,163 @@
+// Der Routeneditor: Karte über die ganze Fläche, das Bedienfeld schwebt darüber.
+// Aufbau wie die persönliche Heatmap (_user_heatmap.scss); die Seite scrollt nicht.
+
+$route-editor-navbar-height: 56px;
+$route-editor-line: #14171a;
+
+.route-editor {
+    position: relative;
+    height: calc(100vh - #{$route-editor-navbar-height});
+    height: calc(100dvh - #{$route-editor-navbar-height});
+    overflow: hidden;
+}
+
+.route-editor__map {
+    position: absolute;
+    inset: 0;
+    // Eigene Ebene: Leaflets Bedienelemente reichen bis z-index 1000.
+    z-index: 0;
+    cursor: crosshair;
+
+    .leaflet-grab {
+        cursor: crosshair;
+    }
+
+    .leaflet-dragging .leaflet-grab {
+        cursor: grabbing;
+    }
+}
+
+.route-editor__panel {
+    position: absolute;
+    top: .75rem;
+    left: .75rem;
+    z-index: 1;
+    width: 19rem;
+    max-width: calc(100% - 1.5rem);
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    padding: .7rem .8rem;
+    background: rgba(#fff, .95);
+    border-radius: .5rem;
+    box-shadow: 0 2px 10px rgba(#000, .2);
+
+    .alert {
+        margin: 0;
+        padding: .4rem .6rem;
+        font-size: .85rem;
+    }
+
+    .invalid-feedback {
+        display: block;
+    }
+}
+
+.route-editor__row {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    min-width: 0;
+
+    > .form-control {
+        min-width: 0;
+    }
+}
+
+.route-editor__tools {
+    // Mit dem Anstieg passen die Zahlen nicht mehr neben die Knöpfe: Sie rutschen dann als
+    // Ganzes in die nächste Zeile, die Knöpfe bleiben links beisammen.
+    flex-wrap: wrap;
+}
+
+.route-editor__numbers {
+    display: flex;
+    gap: .6rem;
+    margin-left: auto;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+
+    // Der Anstieg steht nur da, wenn die Route Höhen kennt.
+    > span:empty {
+        display: none;
+    }
+}
+
+// Das Höhenprofil unter den Werkzeugen. Kein eigenes `display`: Der Controller
+// blendet das Feld über `hidden` aus, solange die Route keine Höhen hat.
+.route-editor__profile {
+    min-width: 0;
+}
+
+// Stützpunkte: 32 Pixel Trefferfläche, der sichtbare Punkt darin ist kleiner.
+// Mit `.leaflet-marker-icon` davor, weil Leaflets Stylesheet erst mit der Karte nachgeladen
+// wird und sein `display: block` sonst gewinnt — der Punkt wäre dann ein schmaler Strich.
+.leaflet-marker-icon.route-editor__waypoint,
+.route-editor__waypoint {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+
+    span {
+        width: 14px;
+        height: 14px;
+        border: 3px solid $route-editor-line;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(#000, .4);
+    }
+
+    &--start span,
+    &--end span {
+        width: 18px;
+        height: 18px;
+        border-color: #fff;
+    }
+
+    &--start span {
+        background: #198754;
+    }
+
+    &--end span {
+        background: #dc3545;
+    }
+}
+
+.route-editor__popup-frame .leaflet-popup-content {
+    margin: .5rem;
+}
+
+.route-editor__popup {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    white-space: nowrap;
+}
+
+// Der Schalter für die Heatmap im Hintergrund, auf jeder Karte mit diesem Hintergrund.
+.activity-heat-toggle {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    color: #d9480f !important;
+
+    &--off {
+        color: #adb5bd !important;
+    }
+}
+
+@media (max-width: 575px) {
+    .route-editor__panel {
+        right: .75rem;
+        width: auto;
+        gap: .35rem;
+        padding: .5rem .6rem;
+    }
+
+    // Auf dem Telefon bleibt die Fläche der Karte; der Anstieg steht als Zahl im Feld.
+    .route-editor__profile {
+        display: none;
+    }
+}

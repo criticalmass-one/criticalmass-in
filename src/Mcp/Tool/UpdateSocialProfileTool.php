@@ -2,14 +2,29 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Entity\SocialNetworkProfile;
+use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
+use App\Serializer\CriticalSerializerInterface;
+use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * Write-Tool: spiegelt POST /api/{citySlug}/socialnetwork-profiles/{id}.
  */
 final class UpdateSocialProfileTool extends AbstractWriteTool
 {
+    public function __construct(
+        ManagerRegistry $registry,
+        CriticalSerializerInterface $serializer,
+        ValidatorInterface $validator,
+        McpActor $actor,
+        private readonly NetworkManagerInterface $networkManager,
+    ) {
+        parent::__construct($registry, $serializer, $validator, $actor);
+    }
+
     public function name(): string
     {
         return 'update_social_profile';
@@ -49,8 +64,14 @@ final class UpdateSocialProfileTool extends AbstractWriteTool
         }
 
         $this->deserializeInto(\is_array($arguments['profile'] ?? null) ? $arguments['profile'] : [], $profile);
+
+        if (!$this->networkManager->hasNetwork((string) $profile->getNetwork())) {
+            throw new McpToolException('profile.network ist kein bekanntes Netzwerk.');
+        }
+
+        $this->validateEntity($profile);
         $this->flush();
 
-        return $this->serializer->serialize($profile, 'json', []);
+        return $this->serializer->serialize($profile, 'json', ['groups' => ['socialnetwork-profile', SocialNetworkProfile::INTERNAL_GROUP]]);
     }
 }

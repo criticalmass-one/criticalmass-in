@@ -37,6 +37,7 @@ final class LastLoginSubscriberTest extends TestCase
         $this->subscriber($manager)->onInteractiveLogin($this->event($user));
         $after = new \DateTime();
 
+        self::assertTrue($user->isEnabled(), 'signing in enables the account');
         self::assertNotNull($user->getLastLogin());
         self::assertGreaterThanOrEqual($before->getTimestamp(), $user->getLastLogin()->getTimestamp());
         self::assertLessThanOrEqual($after->getTimestamp(), $user->getLastLogin()->getTimestamp());

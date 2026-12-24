@@ -3,19 +3,25 @@
 namespace App\Controller\Photo;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
+use App\Criticalmass\Image\PhotoManipulator\CensorAreaList;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulatorInterface;
 use App\Criticalmass\Router\ObjectRouterInterface;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\Photo;
 use App\Entity\Ride;
+use App\Entity\User;
 use App\Form\Type\PhotoCoordType;
 use App\Repository\PhotoRepository;
 use App\Repository\TrackRepository;
 use Knp\Component\Pager\PaginatorInterface;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -43,7 +49,7 @@ class PhotoManagementController extends AbstractController
 
         $pagination = $paginator->paginate(
             $query,
-            $request->query->getInt('page', 1),
+            PageNumber::fromRequest($request),
             32
         );
 
@@ -55,12 +61,13 @@ class PhotoManagementController extends AbstractController
 
     #[IsGranted('edit', 'photo')]
     #[Route('/managephotos/{id}/delete', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_delete', methods: ['POST'], priority: 170)]
-    public function deleteAction(Request $request, Photo $photo, ManagerRegistry $registry): Response
+    public function deleteAction(Request $request, Photo $photo, ManagerRegistry $registry, PhotoVisibilityChanger $visibilityChanger): Response
     {
         $this->denyUnlessCsrfTokenValid($request, 'photo_delete_', $photo);
         $this->saveReferer($request);
 
-        $photo->setDeleted(true);
+        // Die Liip-Fassungen raeumt PhotoVisibilityListener nach dem Flush weg.
+        $visibilityChanger->setDeleted($photo, true, $this->currentUser(), $this->isGranted('ROLE_ADMIN'));
 
         $registry->getManager()->flush();
 
@@ -79,7 +86,7 @@ class PhotoManagementController extends AbstractController
 
         $pagination = $paginator->paginate(
             $query,
-            $request->query->getInt('page', 1),
+            PageNumber::fromRequest($request),
             32
         );
 
@@ -91,12 +98,14 @@ class PhotoManagementController extends AbstractController
 
     #[IsGranted('edit', 'photo')]
     #[Route('/photo/{id}/toggle', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_toggle', methods: ['POST'], priority: 170)]
-    public function toggleAction(Request $request, Photo $photo, ManagerRegistry $registry): Response
+    public function toggleAction(Request $request, Photo $photo, ManagerRegistry $registry, PhotoVisibilityChanger $visibilityChanger): Response
     {
         $this->denyUnlessCsrfTokenValid($request, 'photo_toggle_', $photo);
         $this->saveReferer($request);
 
-        $photo->setEnabled(!$photo->isEnabled());
+        // Ein von der Moderation ausgeblendetes Foto schaltet nur die
+        // Moderation wieder ein (F25); der Changer wirft sonst eine 403.
+        $visibilityChanger->setEnabled($photo, !$photo->isEnabled(), $this->currentUser(), $this->isGranted('ROLE_ADMIN'));
 
         $registry->getManager()->flush();
 
@@ -195,9 +204,16 @@ class PhotoManagementController extends AbstractController
 
     #[IsGranted('edit', 'photo')]
     #[Route('/photo/{id}/rotate', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_rotate', methods: ['POST'], priority: 170)]
-    public function rotateAction(Request $request, Photo $photo, PhotoManipulatorInterface $photoManipulator): Response
-    {
+    public function rotateAction(
+        Request $request,
+        Photo $photo,
+        PhotoManipulatorInterface $photoManipulator,
+        #[Target] RateLimiterFactoryInterface $photoRotateLimiter,
+    ): Response {
         $this->denyUnlessCsrfTokenValid($request, 'photo_rotate_', $photo);
+        // Gleicher teurer Pfad wie Zensieren (ganzes Bild dekodieren, alle Fassungen
+        // neu bauen), das Token ist wiederverwendbar (F31).
+        $this->throttle($photoRotateLimiter);
         $this->saveReferer($request);
 
         // The template forms post direction=left|right; rotate right (clockwise)
@@ -219,10 +235,11 @@ class PhotoManagementController extends AbstractController
         Request $request,
         Photo $photo,
         PhotoManipulatorInterface $photoManipulator,
+        #[Target] RateLimiterFactoryInterface $photoCensorLimiter,
         ?UserInterface $user = null
     ): Response {
         if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->censorPostAction($request, $photo, $photoManipulator, $user);
+            return $this->censorPostAction($request, $photo, $photoManipulator, $photoCensorLimiter, $user);
         }
 
         return $this->censorGetAction($photo, $photoManipulator, $user);
@@ -242,23 +259,36 @@ class PhotoManagementController extends AbstractController
         Request $request,
         Photo $photo,
         PhotoManipulatorInterface $photoManipulator,
+        RateLimiterFactoryInterface $photoCensorLimiter,
         ?UserInterface $user = null
     ): Response {
-        $areaDataList = json_decode($request->getContent(), true);
+        // Der Koerper ist JSON, das Token kommt deshalb als Kopfzeile oder in der
+        // Adresse (F31). Ohne Token loeste jede Seite derselben Site das Zensieren aus.
+        $token = (string) ($request->headers->get('X-CSRF-Token') ?? $request->query->get('_token', ''));
 
-        if (!is_array($areaDataList) || 0 === count($areaDataList)) {
+        if (!$this->isCsrfTokenValid('photo_censor_' . $photo->getId(), $token)) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+
+        $displayWidth = $request->query->getInt('width');
+
+        try {
+            $areaDataList = json_decode($request->getContent(), true, 4, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
             return new Response(null, Response::HTTP_BAD_REQUEST);
         }
 
-        $displayWidth = (int) $request->query->get('width');
+        $areas = CensorAreaList::parse($areaDataList, $displayWidth);
 
-        if ($displayWidth <= 0) {
+        if (null === $areas) {
             return new Response(null, Response::HTTP_BAD_REQUEST);
         }
+
+        $this->throttle($photoCensorLimiter);
 
         $newFilename = $photoManipulator
             ->open($photo)
-            ->censor($areaDataList, $displayWidth)
+            ->censor($areas, $displayWidth)
             ->save();
 
         return new Response($newFilename);
@@ -273,6 +303,13 @@ class PhotoManagementController extends AbstractController
         if (!$this->isCsrfTokenValid($intent . $photo->getId(), (string) $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
+    }
+
+    private function currentUser(): ?User
+    {
+        $user = $this->getUser();
+
+        return $user instanceof User ? $user : null;
     }
 
     protected function saveReferer(Request $request): ?string

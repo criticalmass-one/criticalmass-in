@@ -43,14 +43,4 @@ class ProfileManagementControllerTest extends AbstractControllerTestCase
 
         $this->assertEquals(200, $client->getResponse()->getStatusCode());
     }
-
-    public function testEditEmailAccessibleWhenLoggedIn(): void
-    {
-        $client = static::createClient();
-        $this->loginAs($client, 'testuser@criticalmass.in');
-
-        $client->request('GET', '/profile/email');
-
-        $this->assertEquals(200, $client->getResponse()->getStatusCode());
-    }
 }

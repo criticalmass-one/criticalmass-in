@@ -63,7 +63,10 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: intl, pdo_pgsql
+          # imagick wie in der Produktion (liip_imagine faehrt auf
+          # `driver: imagick`): Nur damit laeuft die Resolve-Route der
+          # Bildfassungen mit dem echten Treiber (LiipResolveBackupAccessTest).
+          extensions: intl, pdo_pgsql, imagick
 
       - uses: actions/cache@v4
         with:

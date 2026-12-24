@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Criticalmass\Router\Attribute as Routing;
 use App\EntityInterface\AuditableInterface;
 use App\EntityInterface\RouteableInterface;
@@ -41,6 +42,7 @@ class Subride implements AuditableInterface, SocialNetworkProfileAble, Routeable
     #[Groups(['subride-list', 'extended-subride-list'])]
     protected ?string $title = null;
 
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['subride-list', 'extended-subride-list'])]
     protected ?string $description = null;
@@ -62,10 +64,12 @@ class Subride implements AuditableInterface, SocialNetworkProfileAble, Routeable
     #[Groups(['subride-list', 'extended-subride-list'])]
     protected ?string $location = null;
 
+    #[Assert\Range(min: -90, max: 90)]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['subride-list', 'extended-subride-list'])]
     protected ?float $latitude = null;
 
+    #[Assert\Range(min: -180, max: 180)]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['subride-list', 'extended-subride-list'])]
     protected ?float $longitude = null;

@@ -1,0 +1,74 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+{% import 'Activity/_macros.html.twig' as macros %}
+
+{% set monthNames = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'] %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Kalender {{ calendar.year }}{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}
+    {{ breadcrumb.item('Deine Aktivitäten', path('caldera_activity_list')) }}
+    {{ breadcrumb.active('Kalender ' ~ calendar.year) }}
+{% endblock %}
+
+{% block content %}
+    <div class="container main-container" id="activity-calendar-year">
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body d-flex justify-content-between align-items-center">
+                {% if yearRange and calendar.year > yearRange[0] %}
+                    <a class="btn btn-outline-primary btn-sm" rel="prev" href="{{ path('caldera_activity_calendar_year', { year: calendar.year - 1 }) }}"><i class="far fa-chevron-left me-1"></i>{{ calendar.year - 1 }}</a>
+                {% else %}<span></span>{% endif %}
+
+                <h1 class="h4 mb-0">Kalender <span class="text-primary">{{ calendar.year }}</span></h1>
+
+                {% if yearRange and calendar.year < yearRange[1] %}
+                    <a class="btn btn-outline-primary btn-sm" rel="next" href="{{ path('caldera_activity_calendar_year', { year: calendar.year + 1 }) }}">{{ calendar.year + 1 }}<i class="far fa-chevron-right ms-1"></i></a>
+                {% else %}<span></span>{% endif %}
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <div class="row g-3 align-items-end">
+                    <div class="col-12 col-lg-6">
+                        <div class="d-flex align-items-end" style="height: 60px; gap: 2px;" role="img" aria-label="Bewegungszeit je Woche">
+                            {% for seconds in calendar.weeks %}
+                                <div class="bg-primary flex-fill" style="height: {{ (seconds / calendar.maxWeekSeconds * 100)|round(1) }}%; min-height: 1px;" title="{{ (seconds / 3600)|number_format(1, ',', '.') }} h"></div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-6">
+                        <div class="row g-3" id="activity-calendar-totals">
+                            {{ macros.tile('stopwatch', 'info', 'Stunden', (calendar.totals.movingSeconds / 3600)|number_format(0, ',', '.'), 'col-4') }}
+                            {{ macros.tile('route', 'success', 'Kilometer', calendar.totals.distance|number_format(1, ',', '.'), 'col-4') }}
+                            {{ macros.tile('list', 'primary', 'Aktivitäten', calendar.totals.count|number_format(0, ',', '.'), 'col-4') }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            {% for month in calendar.months %}
+                <div class="col-6 col-md-4 col-lg-3">
+                    <a class="card border-0 shadow-sm h-100 text-decoration-none text-body"
+                       href="{{ path('caldera_activity_calendar_month', { year: calendar.year, month: '%02d'|format(month.month) }) }}">
+                        <div class="card-body">
+                            <div class="text-end text-muted text-uppercase small">{{ monthNames[month.month - 1] }}</div>
+                            <div class="fs-3">{{ (month.movingSeconds / 3600)|number_format(0, ',', '.') }}</div>
+                            <div class="text-muted small">Stunden · {{ month.distance|number_format(0, ',', '.') }}&nbsp;km · {{ month.count }}</div>
+                            <div class="d-flex align-items-end mt-3" style="height: 48px; gap: 1px;">
+                                {% for seconds in month.days %}
+                                    <div class="bg-dark flex-fill" style="height: {{ (seconds / calendar.maxDaySeconds * 100)|round(1) }}%; min-height: 1px;"></div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </a>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+{% endblock %}

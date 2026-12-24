@@ -45,7 +45,7 @@ class CityActivityController extends BaseController
 
         $this->managerRegistry->getManager()->flush();
 
-        return $this->createStandardResponse($cityActivity, [], JsonResponse::HTTP_CREATED);
+        return $this->createStandardResponse($cityActivity, ['groups' => ['city-activity']], JsonResponse::HTTP_CREATED);
     }
 
     /** @param array<string, mixed> $data */

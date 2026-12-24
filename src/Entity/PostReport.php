@@ -15,6 +15,9 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * dann eine Adresse hinterlassen (`reporterEmail`). Beide erfahren, wie
  * entschieden wurde (Art. 16 Abs. 5 DSA). Wird der Beitrag entfernt, geht die
  * Begruendung in `decisionNote` auch an den Autor (Art. 17 DSA).
+ *
+ * Die Adresse eines Gastes wird eine Frist nach der Entscheidung geleert
+ * (criticalmass:post-reports:clear-reporter-emails); die Meldung selbst bleibt.
  */
 #[ORM\Table(name: 'post_report')]
 #[ORM\Entity(repositoryClass: 'App\Repository\PostReportRepository')]
@@ -34,7 +37,7 @@ class PostReport
     #[ORM\JoinColumn(name: 'reporter_id', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
     private ?User $reporter = null;
 
-    #[Assert\Email]
+    #[Assert\Email(mode: Assert\Email::VALIDATION_MODE_STRICT)]
     #[Assert\Length(max: 255)]
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     private ?string $reporterEmail = null;
@@ -108,7 +111,7 @@ class PostReport
 
     public function setReporterEmail(?string $reporterEmail): self
     {
-        $this->reporterEmail = $reporterEmail;
+        $this->reporterEmail = null === $reporterEmail ? null : trim($reporterEmail);
 
         return $this;
     }

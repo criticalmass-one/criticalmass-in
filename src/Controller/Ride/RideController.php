@@ -15,6 +15,7 @@ use App\Repository\ParticipationRepository;
 use App\Repository\PhotoRepository;
 use App\Repository\RideEstimateRepository;
 use App\Repository\RideRepository;
+use App\Repository\RideRouteRepository;
 use App\Repository\SubrideRepository;
 use App\Repository\TrackRepository;
 use App\Repository\WeatherRepository;
@@ -58,6 +59,7 @@ class RideController extends AbstractController
         PhotoRepository $photoRepository,
         RideEstimateRepository $rideEstimateRepository,
         SeoPageInterface $seoPage,
+        RideRouteRepository $rideRouteRepository,
         ?Ride $ride = null
     ): Response {
         if (!$ride) {
@@ -81,7 +83,7 @@ class RideController extends AbstractController
 
         if ($ride->getImageName()) {
             $seoPage->setPreviewPhoto($ride);
-        } elseif ($featuredPhoto && $featuredPhoto->isEnabled() && !$featuredPhoto->isDeleted()) {
+        } elseif ($featuredPhoto && $featuredPhoto->isPubliclyVisible()) {
             $seoPage->setPreviewPhoto($featuredPhoto);
         }
 
@@ -132,6 +134,9 @@ class RideController extends AbstractController
             'participation' => $participation,
             'location' => $locationRepository->findLocationForRide($ride),
             'estimateForm' => $estimateForm->createView(),
+            // Immer, nicht nur bei vergangenen Touren: Der Routenverlauf ist vor allem vor der Tour gefragt.
+            // Bei abgesagter Tour gibt es keinen.
+            'rideRoute' => $ride->isEnabled() ? $rideRouteRepository->findActiveForRide($ride) : null,
         ]);
     }
 }

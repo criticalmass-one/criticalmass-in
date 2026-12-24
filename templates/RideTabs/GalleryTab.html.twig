@@ -29,7 +29,7 @@
                             class="btn btn-success"
                             data-controller="hint-modal"
                             data-modal-hint-title="{{ 'hint_modal.ride.photo_upload_button.title'|trans }}"
-                            data-modal-hint-text="{{ 'hint_modal.ride.photo_upload_button.text'|trans({'%city%': ride.city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
+                            data-modal-hint-text="{{ 'hint_modal.ride.photo_upload_button.text'|hint_trans({'%city%': ride.city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
                             data-modal-hint-size="md">
                         <i class="far fa-camera"></i>
                         Fotos hochladen
@@ -63,7 +63,7 @@
                                 <div class="photo margin-bottom-medium text-center">
                                     <a href="{{ object_path(photo) }}">
                                         <img src="#"
-                                             data-src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}"/>
+                                             data-src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}"/>
                                     </a>
                                 </div>
                             </div>

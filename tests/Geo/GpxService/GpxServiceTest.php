@@ -8,6 +8,7 @@ use App\Enum\PolylineResolution;
 use phpGPX\Models\GpxFile;
 use phpGPX\Models\Point;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 
 class GpxServiceTest extends TestCase
@@ -631,5 +632,128 @@ class GpxServiceTest extends TestCase
 
         $this->assertStringContainsString('52.253218', $xmlString);
         $this->assertStringContainsString('10.539028', $xmlString);
+    }
+
+    // ============================================
+    // Point index (Review zu Fund G1)
+    // ============================================
+
+    /**
+     * Foto-Verortung und Zuschneide-Seite lasen bei jedem Aufruf die ganze GPX-Datei. Jetzt
+     * kommt das beim zweiten Mal aus dem Punktindex — auch wenn die Datei inzwischen
+     * unlesbar wäre.
+     */
+    public function testPointIndexIsCachedPerFileVersion(): void
+    {
+        [$gpxService, $track, $path] = $this->cachedServiceWithTrackCopy();
+
+        $searchTime = new \DateTime('2018-03-30T17:28:30Z');
+        $point = $gpxService->findPointAtTime($track, $searchTime);
+        $list = $gpxService->generateSimpleLatLngList($track);
+
+        // Gleiche Größe, gleiche Änderungszeit, aber kein GPX mehr.
+        $modified = filemtime($path);
+        file_put_contents($path, str_repeat('x', filesize($path)));
+        touch($path, $modified);
+
+        try {
+            $cachedPoint = $gpxService->findPointAtTime($track, $searchTime);
+            self::assertNotNull($cachedPoint);
+            self::assertSame($point->latitude, $cachedPoint->latitude);
+            self::assertSame($point->longitude, $cachedPoint->longitude);
+            self::assertSame($list, $gpxService->generateSimpleLatLngList($track));
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function testIndexGivesTheSameResultsAsTheGpxFile(): void
+    {
+        [$gpxService, $track, $path] = $this->cachedServiceWithTrackCopy();
+
+        try {
+            $points = $gpxService->getPoints($track);
+
+            $expected = [];
+            foreach ($points as $i => $point) {
+                if (0 === $i % 10) {
+                    $expected[] = sprintf('[%s,%s]', $point->latitude, $point->longitude);
+                }
+            }
+
+            self::assertSame('[' . implode(',', $expected) . ']', $gpxService->generateSimpleLatLngList($track));
+
+            foreach ([0, 7, 50, 100] as $i) {
+                $found = $gpxService->findPointAtTime($track, $points[$i]->time);
+                self::assertNotNull($found);
+                self::assertSame($points[$i]->latitude, $found->latitude);
+                self::assertSame($points[$i]->longitude, $found->longitude);
+                self::assertSame($points[$i]->time->getTimestamp(), $found->time->getTimestamp());
+            }
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function testRangeLimitsTheTimeSearch(): void
+    {
+        $points = $this->gpxService->getPoints($this->createMockTrack('braunschweig.gpx', 0, 1000));
+
+        $track = $this->createMockTrack('braunschweig.gpx', 10, 20);
+
+        // Vor dem Bereich: erster Punkt des Bereichs, danach: letzter.
+        self::assertSame($points[10]->latitude, $this->gpxService->findPointAtTime($track, $points[0]->time)->latitude);
+        self::assertSame($points[20]->latitude, $this->gpxService->findPointAtTime($track, $points[50]->time)->latitude);
+        self::assertNull($this->gpxService->findPointAtTime($this->createMockTrack('braunschweig.gpx', 20, 19), $points[15]->time));
+    }
+
+    public function testShiftingTheTimeInvalidatesTheIndex(): void
+    {
+        [$gpxService, $track, $path] = $this->cachedServiceWithTrackCopy();
+
+        try {
+            $points = $gpxService->getPoints($track);
+            $last = end($points);
+            $lastTime = clone $last->time;
+
+            self::assertSame($last->latitude, $gpxService->findPointAtTime($track, $lastTime)->latitude);
+
+            $gpxService->shiftTimeAndSave($track, new \DateInterval('P1D'));
+
+            // Einen Tag später beginnt der Track erst — die alte Endzeit liegt jetzt davor.
+            self::assertSame($points[0]->latitude, $gpxService->findPointAtTime($track, $lastTime)->latitude);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    private function createMockTrack(string $filename, int $startPoint, int $endPoint): Track
+    {
+        $track = $this->createMock(Track::class);
+        $track->method('getTrackFilename')->willReturn($filename);
+        $track->method('getStartPoint')->willReturn($startPoint);
+        $track->method('getEndPoint')->willReturn($endPoint);
+
+        return $track;
+    }
+
+    /**
+     * @return array{0: GpxService, 1: Track, 2: string}
+     */
+    private function cachedServiceWithTrackCopy(): array
+    {
+        $directory = sys_get_temp_dir();
+        $filename = uniqid('gpx_index_', true) . '.gpx';
+        copy($this->testGpxPath, $directory . '/' . $filename);
+
+        $gpxService = new GpxService(new ParameterBag(['upload_destination.track' => $directory]), new ArrayAdapter());
+
+        $track = $this->createMock(Track::class);
+        $track->method('getId')->willReturn(4711);
+        $track->method('getTrackFilename')->willReturn($filename);
+        $track->method('getStartPoint')->willReturn(0);
+        $track->method('getEndPoint')->willReturn(100_000);
+
+        return [$gpxService, $track, $directory . '/' . $filename];
     }
 }

@@ -4,6 +4,7 @@ namespace App\Controller\Profile;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\ApiToken\ApiTokenMailer;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\ApiToken;
 use App\Entity\User;
 use App\Form\Type\ApiTokenRevokeType;
@@ -16,6 +17,8 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -38,10 +41,27 @@ class ApiTokenController extends AbstractController
         FormFactoryInterface $formFactory,
         ApiTokenMailer $mailer,
         PaginatorInterface $paginator,
+        #[Target] RateLimiterFactoryInterface $apiTokenRequestLimiter,
+        #[Target] RateLimiterFactoryInterface $apiTokenRequestMailLimiter,
     ): Response {
+        // Hier entstehen Tokens (dauerhafter API-Zugang): nur mit frischer Anmeldung.
+        // Ansehen und widerrufen geht auch mit Remember-me.
+        if ($request->isMethod('POST')) {
+            $this->denyAccessUnlessGranted('IS_AUTHENTICATED_FULLY');
+        }
+
+        $fresh = $this->isGranted('IS_AUTHENTICATED_FULLY');
+
         $apiToken = new ApiToken($user);
         $form = $this->createForm(ApiTokenType::class, $apiToken);
         $form->handleRequest($request);
+
+        if ($form->isSubmitted() && $form->isValid()
+            && !$apiTokenRequestLimiter->create((string) $user->getId())->consume()->isAccepted()) {
+            $this->addFlash('danger', 'Du hast heute schon einige API-Tokens beantragt. Bitte versuche es morgen noch einmal.');
+
+            return $this->redirectToRoute('criticalmass_user_profile_api_token_list');
+        }
 
         if ($form->isSubmitted() && $form->isValid()) {
             $plainToken = $apiToken->generate();
@@ -50,8 +70,10 @@ class ApiTokenController extends AbstractController
             $manager->persist($apiToken);
             $manager->flush();
 
-            // Je Konto hoechstens eine Mail am Tag, offene Antraege stehen ohnehin gesammelt in der Liste.
-            if (1 === $apiTokenRepository->countRecentRequests($user)) {
+            // Je Konto hoechstens eine Mail am Tag und ueber alle Konten hoechstens
+            // api_token_request_mail; offene Antraege stehen ohnehin gesammelt in der Liste.
+            if (1 === $apiTokenRepository->countRecentRequests($user)
+                && $apiTokenRequestMailLimiter->create('all')->consume()->isAccepted()) {
                 $mailer->requested($apiToken);
             }
 
@@ -61,7 +83,7 @@ class ApiTokenController extends AbstractController
             return $this->redirectToRoute('criticalmass_user_profile_api_token_list');
         }
 
-        $apiTokens = $paginator->paginate($apiTokenRepository->findForUserQuery($user), max(1, $request->query->getInt('page', 1)), self::TOKENS_PER_PAGE);
+        $apiTokens = $paginator->paginate($apiTokenRepository->findForUserQuery($user), PageNumber::fromRequest($request), self::TOKENS_PER_PAGE);
         $revokeForms = [];
 
         foreach ($apiTokens as $existing) {
@@ -71,7 +93,7 @@ class ApiTokenController extends AbstractController
         }
 
         $response = $this->render('ApiToken/list.html.twig', [
-            'form' => $form->createView(),
+            'form' => $fresh ? $form->createView() : null,
             'apiTokens' => $apiTokens,
             'revokeForms' => $revokeForms,
             'plainToken' => $request->getSession()->remove(self::SESSION_KEY),
@@ -119,7 +141,7 @@ class ApiTokenController extends AbstractController
             'administration' => false,
             'pagination' => $paginator->paginate(
                 $accessLogRepository->findForTokenQuery($apiToken),
-                max(1, $request->query->getInt('page', 1)),
+                PageNumber::fromRequest($request),
                 self::LOG_PER_PAGE,
             ),
         ]);

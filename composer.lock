@@ -4,47 +4,8 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2b26d734bd8811d97c3b2b3e6b404217",
+    "content-hash": "fc434dbec12636907d2419d9ed20d590",
     "packages": [
-        {
-            "name": "adriangibbons/php-fit-file-analysis",
-            "version": "v3.2.4",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/adriangibbons/php-fit-file-analysis.git",
-                "reference": "8efd36b1b963f01c42dc5329626519c040dec664"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/adriangibbons/php-fit-file-analysis/zipball/8efd36b1b963f01c42dc5329626519c040dec664",
-                "reference": "8efd36b1b963f01c42dc5329626519c040dec664",
-                "shasum": ""
-            },
-            "require-dev": {
-                "phpunit/phpunit": "4.8.*",
-                "satooshi/php-coveralls": "^2.0",
-                "squizlabs/php_codesniffer": "2.*"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "adriangibbons\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "description": "A PHP class for analysing FIT files created by Garmin GPS devices",
-            "homepage": "https://github.com/adriangibbons/php-fit-file-analysis",
-            "keywords": [
-                "Fit",
-                "garmin"
-            ],
-            "support": {
-                "issues": "https://github.com/adriangibbons/php-fit-file-analysis/issues",
-                "source": "https://github.com/adriangibbons/php-fit-file-analysis/tree/master"
-            },
-            "abandoned": true,
-            "time": "2019-11-20T06:58:56+00:00"
-        },
         {
             "name": "beberlei/doctrineextensions",
             "version": "v1.5.0",
@@ -3604,16 +3565,16 @@
         },
         {
             "name": "maltehuebner/dataquery-bundle",
-            "version": "0.11.3",
+            "version": "0.11.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/maltehuebner/dataquery-bundle.git",
-                "reference": "8be671ae80983063d08dec120bc7192a77c5e469"
+                "reference": "de2dd5f3866efae93cd6492956f188df07db777e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/maltehuebner/dataquery-bundle/zipball/8be671ae80983063d08dec120bc7192a77c5e469",
-                "reference": "8be671ae80983063d08dec120bc7192a77c5e469",
+                "url": "https://api.github.com/repos/maltehuebner/dataquery-bundle/zipball/de2dd5f3866efae93cd6492956f188df07db777e",
+                "reference": "de2dd5f3866efae93cd6492956f188df07db777e",
                 "shasum": ""
             },
             "require": {
@@ -3627,7 +3588,8 @@
                 "doctrine/persistence": "^4.2",
                 "phpstan/phpstan": "^2.1",
                 "phpunit/phpunit": "^12.5",
-                "rector/rector": "^2.0"
+                "rector/rector": "^2.0",
+                "symfony/yaml": "^6.0|^7.0|^8.0"
             },
             "suggest": {
                 "beberlei/doctrineextensions": "To use the Doctrine Extensions integration",
@@ -3649,9 +3611,9 @@
             ],
             "support": {
                 "issues": "https://github.com/maltehuebner/dataquery-bundle/issues",
-                "source": "https://github.com/maltehuebner/dataquery-bundle/tree/0.11.3"
+                "source": "https://github.com/maltehuebner/dataquery-bundle/tree/0.11.4"
             },
-            "time": "2026-12-10T00:53:50+00:00"
+            "time": "2026-12-24T13:15:56+00:00"
         },
         {
             "name": "maltehuebner/ordered-entities-bundle",
@@ -8259,6 +8221,92 @@
                 }
             ],
             "time": "2026-12-14T11:32:11+00:00"
+        },
+        {
+            "name": "symfony/lock",
+            "version": "v8.2.1",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/symfony/lock.git",
+                "reference": "1304282f60fc3a34f44a30097f2e6c22021983a2"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/symfony/lock/zipball/1304282f60fc3a34f44a30097f2e6c22021983a2",
+                "reference": "1304282f60fc3a34f44a30097f2e6c22021983a2",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=8.4.1",
+                "psr/log": "^1|^2|^3"
+            },
+            "conflict": {
+                "doctrine/dbal": "<4.3",
+                "symfony/config": "<8.2",
+                "symfony/dependency-injection": "<8.2"
+            },
+            "require-dev": {
+                "doctrine/dbal": "^4.3",
+                "predis/predis": "^1.1|^2.0",
+                "symfony/config": "^8.2",
+                "symfony/dependency-injection": "^8.2",
+                "symfony/serializer": "^6.4|^7.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Symfony\\Component\\Lock\\": ""
+                },
+                "exclude-from-classmap": [
+                    "/Tests/"
+                ]
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Jérémy Derussé",
+                    "email": "jeremy@derusse.com"
+                },
+                {
+                    "name": "Symfony Community",
+                    "homepage": "https://symfony.com/contributors"
+                }
+            ],
+            "description": "Creates and manages locks, a mechanism to provide exclusive access to a shared resource",
+            "homepage": "https://symfony.com",
+            "keywords": [
+                "cas",
+                "flock",
+                "locking",
+                "mutex",
+                "redlock",
+                "semaphore"
+            ],
+            "support": {
+                "source": "https://github.com/symfony/lock/tree/v8.2.1"
+            },
+            "funding": [
+                {
+                    "url": "https://symfony.com/sponsor",
+                    "type": "custom"
+                },
+                {
+                    "url": "https://github.com/fabpot",
+                    "type": "github"
+                },
+                {
+                    "url": "https://github.com/nicolas-grekas",
+                    "type": "github"
+                },
+                {
+                    "url": "https://tidelift.com/funding/github/packagist/symfony/symfony",
+                    "type": "tidelift"
+                }
+            ],
+            "time": "2026-12-10T11:05:09+00:00"
         },
         {
             "name": "symfony/mailer",

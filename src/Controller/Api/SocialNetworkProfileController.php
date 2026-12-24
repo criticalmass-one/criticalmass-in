@@ -3,13 +3,17 @@
 namespace App\Controller\Api;
 
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
+use App\Criticalmass\Util\PageNumber;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiScope;
-use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
+use App\Security\ApiToken\ApiTokenAuthenticator;
+use App\Security\ServiceToken\ServiceToken;
+use App\Entity\ApiToken;
+use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileRegistrar;
+use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileReleaser;
 use App\Entity\City;
 use App\Entity\SocialNetworkProfile;
 use OpenApi\Attributes as OA;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,6 +22,9 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class SocialNetworkProfileController extends BaseController
 {
+    /** Wer schreibt, hat sich ausgewiesen und sieht auch den Abrufstatus. */
+    private const array WRITE_GROUPS = ['socialnetwork-profile', SocialNetworkProfile::INTERNAL_GROUP];
+
     /**
      * Search for social network profiles with pagination.
      *
@@ -32,11 +39,11 @@ class SocialNetworkProfileController extends BaseController
     #[OA\Parameter(name: 'page', in: 'query', description: 'Page number (0-based)', schema: new OA\Schema(type: 'integer', default: 0))]
     #[OA\Parameter(name: 'size', in: 'query', description: 'Number of items per page (max 1000)', schema: new OA\Schema(type: 'integer', default: 100))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function listSocialNetworkProfilesAction(Request $request, ?City $city = null): JsonResponse
+    public function listSocialNetworkProfilesAction(Request $request, ServiceToken $serviceToken, ?City $city = null): JsonResponse
     {
         $networkIdentifier = $request->query->get('networkIdentifier');
         $autoFetch = (bool)$request->query->get('autoFetch');
-        $page = max(0, $request->query->getInt('page', 0));
+        $page = min(PageNumber::MAX, max(0, $request->query->getInt('page', 0)));
         $size = min(1000, max(1, $request->query->getInt('size', 100)));
 
         if ($entities = $request->query->get('entities')) {
@@ -49,7 +56,7 @@ class SocialNetworkProfileController extends BaseController
         $repository = $this->managerRegistry->getRepository(SocialNetworkProfile::class);
         $paginatedResult = $repository->findPaginatedByProperties($page, $size, $networkIdentifier, $autoFetch, $city, $entityClassNames);
 
-        return $this->createPaginatedResponse($paginatedResult);
+        return $this->createPaginatedResponse($paginatedResult, ['groups' => $this->readGroups($request, $serviceToken)]);
     }
 
     /**
@@ -60,11 +67,11 @@ class SocialNetworkProfileController extends BaseController
     #[OA\Tag(name: 'Social Network Profile')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function listSocialNetworkProfilesCityAction(City $city): JsonResponse
+    public function listSocialNetworkProfilesCityAction(Request $request, ServiceToken $serviceToken, City $city): JsonResponse
     {
         $profileList = $this->managerRegistry->getRepository(SocialNetworkProfile::class)->findByCity($city);
 
-        return $this->createStandardResponse($profileList);
+        return $this->createStandardResponse($profileList, ['groups' => $this->readGroups($request, $serviceToken)]);
     }
 
     /**
@@ -96,7 +103,7 @@ class SocialNetworkProfileController extends BaseController
 
         $this->managerRegistry->getManager()->flush();
 
-        return $this->createStandardResponse($socialNetworkProfile);
+        return $this->createStandardResponse($socialNetworkProfile, ['groups' => self::WRITE_GROUPS]);
     }
 
     /**
@@ -111,8 +118,7 @@ class SocialNetworkProfileController extends BaseController
     public function createSocialNetworkProfileAction(
         Request $request,
         City $city,
-        FeedsApiClientInterface $feedsApiClient,
-        LoggerInterface $logger,
+        FeedsProfileRegistrar $feedsProfileRegistrar,
         ValidatorInterface $validator,
         NetworkManagerInterface $networkManager,
     ): JsonResponse {
@@ -142,42 +148,17 @@ class SocialNetworkProfileController extends BaseController
         $manager->persist($newSocialNetworkProfile);
         $manager->flush();
 
-        $feedsSynced = false;
+        $feedsSynced = $feedsProfileRegistrar->register($newSocialNetworkProfile);
 
-        if ($newSocialNetworkProfile->getIdentifier() && $newSocialNetworkProfile->getNetwork()) {
-            try {
-                $feedsProfile = $feedsApiClient->createProfile(
-                    $newSocialNetworkProfile->getIdentifier(),
-                    $newSocialNetworkProfile->getNetwork(),
-                );
-
-                $newSocialNetworkProfile->setFeedsProfileId($feedsProfile->getId());
-                $manager->flush();
-                $feedsSynced = true;
-
-                $logger->info('Created Feeds API profile {feedsId} for {network} "{identifier}" (city {city})', [
-                    'feedsId' => $feedsProfile->getId(),
-                    'network' => $newSocialNetworkProfile->getNetwork(),
-                    'identifier' => $newSocialNetworkProfile->getIdentifier(),
-                    'city' => $city->getSlug(),
-                ]);
-            } catch (\Throwable $e) {
-                // Best-effort enrichment, but it must not fail silently: the profile is
-                // created locally while the feed is NOT registered at feeds.maltehuebner.dev.
-                $logger->error('Failed to create profile in Feeds API for {network} "{identifier}" (city {city}): {error}', [
-                    'network' => $newSocialNetworkProfile->getNetwork(),
-                    'identifier' => $newSocialNetworkProfile->getIdentifier(),
-                    'city' => $city->getSlug(),
-                    'error' => $e->getMessage(),
-                    'exception' => $e,
-                ]);
-            }
+        if ($feedsSynced) {
+            $manager->flush();
         }
 
         // Surface the feeds-sync outcome so a failed enrichment is not mistaken for a
         // fully successful create (feeds_profile_id is null when sync failed).
         return $this->createStandardResponse(
             $newSocialNetworkProfile,
+            ['groups' => self::WRITE_GROUPS],
             headerList: ['X-Feeds-Sync' => $feedsSynced ? 'ok' : 'failed'],
         );
     }
@@ -193,22 +174,15 @@ class SocialNetworkProfileController extends BaseController
     #[ApiAccess(ApiScope::SocialNetworkWrite)]
     public function deleteSocialNetworkProfileAction(
         SocialNetworkProfile $socialNetworkProfile,
-        FeedsApiClientInterface $feedsApiClient,
-        LoggerInterface $logger,
+        FeedsProfileReleaser $feedsProfileReleaser,
     ): JsonResponse {
         $this->denyForeignProfile($socialNetworkProfile);
 
         // Wie auf der Webseite: Ein Token schaltet das Profil ab, geloescht wird es nicht.
+        // Bei feeds geloest wird nur, wenn kein anderes aktives Profil dieselbe
+        // Feeds-ID traegt.
         if (null !== $this->apiTokenUser()) {
-            if (null !== $feedsProfileId = $socialNetworkProfile->getFeedsProfileId()) {
-                try {
-                    $feedsApiClient->deleteProfile($feedsProfileId);
-                } catch (\Throwable $exception) {
-                    $logger->error('Failed to delete profile from Feeds API.', ['exception' => $exception]);
-                }
-            }
-
-            $socialNetworkProfile->setEnabled(false)->setFeedsProfileId(null);
+            $feedsProfileReleaser->disable($socialNetworkProfile);
             $this->managerRegistry->getManager()->flush();
 
             return new JsonResponse(['status' => 'ok', 'disabledProfileId' => $socialNetworkProfile->getId()]);
@@ -231,5 +205,23 @@ class SocialNetworkProfileController extends BaseController
         if (null !== $socialNetworkProfile->getUser()) {
             $this->denyForeignObject($socialNetworkProfile->getUser());
         }
+    }
+
+    /**
+     * Abrufstatus, Abruffehler und Feeds-ID bekommen nur die eigenen Dienste
+     * (X-Criticalmass-Token) und API-Tokens mit socialnetwork:read. Anonyme
+     * Leser sehen sie nicht, auch solange die Lesesperre aus ist (F3).
+     *
+     * @return list<string>
+     */
+    private function readGroups(Request $request, ServiceToken $serviceToken): array
+    {
+        $apiToken = $request->attributes->get(ApiTokenAuthenticator::REQUEST_ATTRIBUTE);
+
+        if ($serviceToken->istGueltig($request) || ($apiToken instanceof ApiToken && $apiToken->allows(ApiScope::SocialNetworkRead))) {
+            return self::WRITE_GROUPS;
+        }
+
+        return ['socialnetwork-profile'];
     }
 }

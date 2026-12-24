@@ -2,6 +2,7 @@
 
 namespace Tests\Controller;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Entity\Thread;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
@@ -72,6 +73,36 @@ class ForumEditorControllerTest extends AbstractControllerTestCase
         $client->request('POST', '/post/preview', ['message' => '   ']);
 
         self::assertStringContainsString('Noch nichts geschrieben', (string) $client->getResponse()->getContent());
+    }
+
+    public function testPreviewHasTheSameLimitAsThePost(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::AUTHOR);
+
+        $client->request('POST', '/post/preview', ['message' => str_repeat('a', TextLength::POST)]);
+        self::assertStringNotContainsString('zu lang', (string) $client->getResponse()->getContent());
+
+        $client->request('POST', '/post/preview', ['message' => str_repeat('a', TextLength::POST + 1)]);
+
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('Der Text ist zu lang', (string) $client->getResponse()->getContent());
+    }
+
+    public function testTooLongFirstPostIsRejected(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::AUTHOR);
+
+        $title = 'Zu lang ' . uniqid();
+        $form = $client->request('GET', '/boards/general/addthread')->selectButton('Speichern')->form();
+        $form['form[title]'] = $title;
+        $form['form[message]'] = str_repeat('a', TextLength::POST + 1);
+
+        $client->submit($form);
+
+        self::assertStringContainsString('Der Text ist zu lang', (string) $client->getResponse()->getContent());
+        self::assertNull(static::getContainer()->get('doctrine')->getRepository(Thread::class)->findOneBy(['title' => $title]));
     }
 
     public function testPreviewRequiresLogin(): void

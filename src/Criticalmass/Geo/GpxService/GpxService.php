@@ -10,15 +10,32 @@ use phpGPX\Models\Point;
 use phpGPX\Models\Segment;
 use phpGPX\Models\Track as GpxTrack;
 use phpGPX\phpGPX;
-use PointReduction\Algorithms\RadialDistance;
+use App\Criticalmass\Geo\PointReduction\PointCap;
+use App\Criticalmass\Geo\PointReduction\RadialDistance;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
+use Symfony\Contracts\Cache\CacheInterface;
+use Symfony\Contracts\Cache\ItemInterface;
 
 class GpxService implements GpxServiceInterface
 {
     private const LAT_LNG_LIST_SAMPLE_WIDTH = 10;
 
+    /** Ändert sich der Aufbau des Punktindex, wird diese Zahl erhöht. */
+    private const int POINT_INDEX_VERSION = 1;
+
+    /** Je Punkt: Unix-Zeit (int64), Breite und Länge (double, little-endian) — 24 Byte. */
+    private const string POINT_INDEX_FORMAT = 'qee';
+
+    private const string POINT_INDEX_UNPACK = 'qtime/elatitude/elongitude';
+
+    private const int POINT_INDEX_BYTES = 24;
+
+    /** Steht im Index für einen Punkt ohne Zeitstempel. */
+    private const int POINT_INDEX_NO_TIME = PHP_INT_MIN;
+
     public function __construct(
         private readonly ParameterBagInterface $parameterBag,
+        private readonly ?CacheInterface $cache = null,
     ) {
     }
 
@@ -31,10 +48,106 @@ class GpxService implements GpxServiceInterface
 
     public function loadFromTrack(Track $track): GpxFile
     {
-        $trackDirectory = $this->parameterBag->get('upload_destination.track');
-        $filename = sprintf('%s/%s', $trackDirectory, $track->getTrackFilename());
+        return $this->loadFromFile($this->trackFilePath($track));
+    }
 
-        return $this->loadFromFile($filename);
+    private function trackFilePath(Track $track): string
+    {
+        return sprintf('%s/%s', $this->parameterBag->get('upload_destination.track'), $track->getTrackFilename());
+    }
+
+    /**
+     * Zeit und Lage aller Punkte der Datei als Binärstring, je Dateistand gemerkt.
+     *
+     * 24 Byte je Punkt statt eines phpGPX-Objekts von rund 1 KB: Ein Track mit 200.000
+     * Punkten braucht 4,8 MB, gelesen ist das in Millisekunden statt Sekunden.
+     */
+    private function pointIndex(Track $track): string
+    {
+        $key = $this->pointIndexKey($track);
+
+        if (null === $this->cache || null === $key) {
+            return $this->buildPointIndex($track);
+        }
+
+        return $this->cache->get($key, function (ItemInterface $item) use ($track): string {
+            $item->expiresAfter(60 * 60 * 24 * 30);
+
+            return $this->buildPointIndex($track);
+        });
+    }
+
+    private function buildPointIndex(Track $track): string
+    {
+        $index = '';
+
+        foreach ($this->getPoints($track) as $point) {
+            $index .= pack(self::POINT_INDEX_FORMAT, $point->time ? $point->time->getTimestamp() : self::POINT_INDEX_NO_TIME, (float) $point->latitude, (float) $point->longitude);
+        }
+
+        return $index;
+    }
+
+    /**
+     * Track-ID, Dateiname, Änderungszeit und Größe: Ein neuer Upload bekommt einen neuen
+     * Namen, das Verschieben der Zeit schreibt die Datei neu.
+     */
+    private function pointIndexKey(Track $track): ?string
+    {
+        $id = $track->getId();
+        $filename = $track->getTrackFilename();
+
+        if (null === $id || null === $filename) {
+            return null;
+        }
+
+        $path = $this->trackFilePath($track);
+        clearstatcache(true, $path);
+        $modified = @filemtime($path);
+        $size = @filesize($path);
+
+        if (false === $modified || false === $size) {
+            return null;
+        }
+
+        return sprintf('gpx_point_index_%d_%d_%s_%d_%d', self::POINT_INDEX_VERSION, $id, sha1($filename), $modified, $size);
+    }
+
+    /**
+     * @return array{0: int, 1: float, 2: float} Zeit, Breite, Länge
+     */
+    private static function indexEntry(string $index, int $position): array
+    {
+        /** @var array{time: int, latitude: float, longitude: float} $entry */
+        $entry = unpack(self::POINT_INDEX_UNPACK, $index, $position * self::POINT_INDEX_BYTES);
+
+        return [$entry['time'], $entry['latitude'], $entry['longitude']];
+    }
+
+    private static function indexPoint(string $index, int $position): Point
+    {
+        [$timestamp, $latitude, $longitude] = self::indexEntry($index, $position);
+
+        $point = new Point(Point::TRACKPOINT);
+        $point->latitude = $latitude;
+        $point->longitude = $longitude;
+        $point->time = self::POINT_INDEX_NO_TIME === $timestamp ? null : new \DateTime(sprintf('@%d', $timestamp));
+
+        return $point;
+    }
+
+    /**
+     * Anfang und Ende (exklusiv) des Bereichs, genau wie array_slice($points, $start, $end - $start + 1).
+     *
+     * @return array{0: int, 1: int}
+     */
+    private static function sliceBounds(int $count, int $startPoint, int $endPoint): array
+    {
+        $first = $startPoint < 0 ? max(0, $count + $startPoint) : min($startPoint, $count);
+        $length = $endPoint - $startPoint + 1;
+        $stop = $length < 0 ? max($first, $count + $length) : min($count, $first + $length);
+
+        return [$first, $stop];
     }
 
     /**
@@ -42,13 +155,26 @@ class GpxService implements GpxServiceInterface
      */
     public function getPoints(Track $track): array
     {
-        $gpxFile = $this->loadFromTrack($track);
+        return $this->getPointsFromGpxFile($this->loadFromTrack($track));
+    }
 
+    /**
+     * Alle Punkte aller Tracks und Segmente, in der Reihenfolge der Datei.
+     *
+     * Bewusst nicht über phpGPX' Track::getPoints(): Das hängt die Segmente per
+     * array_merge() aneinander und braucht bei vielen Segmenten quadratische Zeit.
+     *
+     * @return Point[]
+     */
+    public function getPointsFromGpxFile(GpxFile $gpxFile): array
+    {
         $points = [];
 
         foreach ($gpxFile->tracks as $gpxTrack) {
-            foreach ($gpxTrack->getPoints() as $point) {
-                $points[] = $point;
+            foreach ($gpxTrack->segments as $segment) {
+                foreach ($segment->points as $point) {
+                    $points[] = $point;
+                }
             }
         }
 
@@ -71,33 +197,38 @@ class GpxService implements GpxServiceInterface
     }
 
     /**
-     * Binary search to find the point closest to the given datetime.
+     * Binäre Suche nach dem Punkt, der der Zeit am nächsten liegt.
+     *
+     * Läuft über den Punktindex statt über die GPX-Datei: Beim Foto-Upload auf der
+     * Tourseite wird jedes Foto ohne GPS-Daten so verortet. Vorher las das je Foto die
+     * ganze Datei, bei einem großen Track mehrere Sekunden.
+     *
+     * Der zurückgegebene Punkt trägt nur Lage und Zeit (UTC).
      */
     public function findPointAtTime(Track $track, \DateTimeInterface $dateTime, ?\DateTimeZone $timeZone = null): ?Point
     {
-        $points = $this->getPointsInRange($track);
+        $index = $this->pointIndex($track);
+        [$first, $stop] = self::sliceBounds(intdiv(strlen($index), self::POINT_INDEX_BYTES), $track->getStartPoint(), $track->getEndPoint());
 
-        if (empty($points)) {
+        if ($stop <= $first) {
             return null;
         }
 
         $targetTimestamp = $dateTime->getTimestamp();
 
-        $left = 0;
-        $right = count($points) - 1;
+        $left = $first;
+        $right = $stop - 1;
 
         while ($left <= $right) {
-            $mid = (int) floor(($left + $right) / 2);
-            $point = $points[$mid];
+            $mid = intdiv($left + $right, 2);
+            [$pointTimestamp] = self::indexEntry($index, $mid);
 
-            if (!$point->time) {
+            if (self::POINT_INDEX_NO_TIME === $pointTimestamp) {
                 return null;
             }
 
-            $pointTimestamp = $point->time->getTimestamp();
-
             if ($pointTimestamp === $targetTimestamp) {
-                return $point;
+                return self::indexPoint($index, $mid);
             }
 
             if ($pointTimestamp < $targetTimestamp) {
@@ -108,37 +239,34 @@ class GpxService implements GpxServiceInterface
         }
 
         // Return the closest point
-        if ($left >= count($points)) {
-            return $points[count($points) - 1];
+        if ($left >= $stop) {
+            return self::indexPoint($index, $stop - 1);
         }
 
-        if ($right < 0) {
-            return $points[0];
+        if ($right < $first) {
+            return self::indexPoint($index, $first);
         }
 
-        $leftPoint = $points[$left];
-        $rightPoint = $points[$right];
+        [$leftTimestamp] = self::indexEntry($index, $left);
+        [$rightTimestamp] = self::indexEntry($index, $right);
 
-        $leftDiff = abs($leftPoint->time->getTimestamp() - $targetTimestamp);
-        $rightDiff = abs($rightPoint->time->getTimestamp() - $targetTimestamp);
+        if (self::POINT_INDEX_NO_TIME === $leftTimestamp || self::POINT_INDEX_NO_TIME === $rightTimestamp) {
+            return null;
+        }
 
-        return $leftDiff < $rightDiff ? $leftPoint : $rightPoint;
+        return abs($leftTimestamp - $targetTimestamp) < abs($rightTimestamp - $targetTimestamp) ? self::indexPoint($index, $left) : self::indexPoint($index, $right);
     }
 
     public function generatePolylineAtResolution(Track $track, PolylineResolution $resolution): string
     {
-        $points = $this->getPointsInRange($track);
-        $pointList = $this->pointsToArray($points);
+        return $this->generatePolylineFromPoints($this->getPointsInRange($track), $resolution);
+    }
 
-        $reducer = new RadialDistance($pointList);
-        $reducedPointList = $reducer->reduce($resolution->tolerance());
+    public function generatePolylineFromPoints(array $points, PolylineResolution $resolution): string
+    {
+        $reduced = RadialDistance::reduce($this->pointsToArray($points), $resolution->tolerance());
 
-        $reducedList = [];
-        foreach ($reducedPointList as $point) {
-            $reducedList[] = [$point->x, $point->y];
-        }
-
-        return \Polyline::Encode($reducedList);
+        return \Polyline::Encode(PointCap::cap($reduced, $resolution->maxPoints()));
     }
 
     /**
@@ -146,7 +274,12 @@ class GpxService implements GpxServiceInterface
      */
     public function calculateDistance(Track $track): float
     {
-        $points = $this->getPointsInRange($track);
+        return $this->calculateDistanceFromPoints($this->getPointsInRange($track));
+    }
+
+    public function calculateDistanceFromPoints(array $points): float
+    {
+        $points = array_values($points);
 
         if (count($points) <= 1) {
             return 0.0;
@@ -175,10 +308,13 @@ class GpxService implements GpxServiceInterface
      */
     public function generateLatLngList(Track $track, int $sampleWidth = self::LAT_LNG_LIST_SAMPLE_WIDTH): string
     {
-        $points = $this->getPointsInRange($track);
+        return $this->generateLatLngListFromPoints($this->getPointsInRange($track), $sampleWidth);
+    }
 
+    public function generateLatLngListFromPoints(array $points, int $sampleWidth = self::LAT_LNG_LIST_SAMPLE_WIDTH): string
+    {
         $result = [];
-        foreach ($points as $index => $point) {
+        foreach (array_values($points) as $index => $point) {
             if ($index % $sampleWidth === 0) {
                 $result[] = sprintf('[%s,%s]', $point->latitude, $point->longitude);
             }
@@ -192,7 +328,6 @@ class GpxService implements GpxServiceInterface
      */
     public function getStartDateTime(Track $track): ?\DateTime
     {
-        $gpxFile = $this->loadFromTrack($track);
         $points = $this->getPointsInRange($track);
 
         if (empty($points)) {
@@ -240,16 +375,19 @@ class GpxService implements GpxServiceInterface
     /**
      * Generates a simple lat/lng list from all points (not just range).
      * Used for track range editing.
+     *
+     * Aus dem Punktindex: Die Seite zum Zuschneiden las sonst bei jedem Aufruf die ganze
+     * GPX-Datei, ohne Begrenzer und ohne Cache.
      */
     public function generateSimpleLatLngList(Track $track, int $sampleWidth = self::LAT_LNG_LIST_SAMPLE_WIDTH): string
     {
-        $allPoints = $this->getPoints($track);
+        $index = $this->pointIndex($track);
+        $count = intdiv(strlen($index), self::POINT_INDEX_BYTES);
 
         $result = [];
-        foreach ($allPoints as $index => $point) {
-            if ($index % $sampleWidth === 0) {
-                $result[] = sprintf('[%s,%s]', $point->latitude, $point->longitude);
-            }
+        for ($position = 0; $position < $count; $position += max(1, $sampleWidth)) {
+            [, $latitude, $longitude] = self::indexEntry($index, $position);
+            $result[] = sprintf('[%s,%s]', $latitude, $longitude);
         }
 
         return '[' . implode(',', $result) . ']';
@@ -274,10 +412,15 @@ class GpxService implements GpxServiceInterface
             }
         }
 
-        $trackDirectory = $this->parameterBag->get('upload_destination.track');
-        $filename = sprintf('%s/%s', $trackDirectory, $track->getTrackFilename());
+        $staleIndexKey = $this->pointIndexKey($track);
 
-        $gpxFile->save($filename, phpGPX::XML_FORMAT);
+        $gpxFile->save($this->trackFilePath($track), phpGPX::XML_FORMAT);
+
+        // Der Index hängt an Änderungszeit und Größe der Datei; beides kann nach dem
+        // Verschieben gleich bleiben (dieselbe Sekunde, gleich lange Zeitstempel).
+        if (null !== $this->cache && null !== $staleIndexKey) {
+            $this->cache->delete($staleIndexKey);
+        }
     }
 
     /**

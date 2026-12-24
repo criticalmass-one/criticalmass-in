@@ -6,14 +6,15 @@ können – Rides einer Stadt abfragen, Teilnahme melden usw.
 
 Der Server spricht **MCP über Streamable HTTP** (JSON-RPC 2.0) und ist per
 **OAuth 2.1** (Authorization Code + PKCE) abgesichert. Schreibende Aktionen
-laufen immer im Namen des eingeloggten Users.
+laufen immer im Namen des eingeloggten Users: Neue und geänderte Objekte tragen
+sein Konto, soweit sie eines kennen, und jeder Aufruf steht im Protokoll (unten).
 
 ## Endpunkte
 
 | Zweck | Methode & Pfad |
 |---|---|
 | MCP-Endpunkt (JSON-RPC) | `POST /mcp` |
-| Health-Check | `GET /mcp/health` |
+| Health-Check (nur `{"status": "ok"}`, keine Kontodaten) | `GET /mcp/health` |
 | Protected-Resource-Metadata (RFC 9728) | `GET /.well-known/oauth-protected-resource` |
 | Authorization-Server-Metadata (RFC 8414) | `GET /.well-known/oauth-authorization-server` |
 | Dynamic Client Registration (RFC 7591) | `POST /oauth2/register` |
@@ -33,15 +34,19 @@ Client Registration → Login + Consent → Token → MCP.
 | `track:read` | Tracks lesen |
 | `photo:read` | Fotos lesen |
 | `post:read` | Forenbeiträge lesen |
-| `track:write` | Tracks erstellen und bearbeiten |
-| `participation:write` | Teilnahme an Rides melden |
-| `estimate:write` | Teilnehmerzahlen schätzen |
-| `weather:write` | Wetterdaten zu Rides melden |
-| `ride:write` | Rides anlegen und bearbeiten |
-| `city:write` | Städte anlegen |
-| `cycle:write` | Termin-Zyklen anlegen und bearbeiten |
-| `socialnetwork:write` | Social-Network-Profile und -Feeds verwalten |
-| `activity:write` | Aktivitäts-Scores von Städten melden |
+| `track:write` | Tracks löschen, auch fremde |
+| `participation:write` | Eigene Teilnahme an Rides melden und ändern |
+| `estimate:write` | Teilnehmerzahlen schätzen und Schätzungen ändern, auch fremde |
+| `weather:write` | Wetterdaten zu Rides anlegen und ändern |
+| `ride:write` | Rides anlegen, ändern und abschalten, auch fremde |
+| `city:write` | Städte anlegen, ändern und abschalten |
+| `cycle:write` | Termin-Zyklen anlegen, ändern und beenden |
+| `socialnetwork:write` | Social-Network-Profile anlegen, ändern und abschalten, auch fremde |
+| `activity:write` | Aktivitäts-Scores von Städten festlegen |
+| `location:write` | Treffpunkte (Locations) anlegen und ändern |
+| `subride:write` | Subrides (Anfahrten) anlegen und ändern, auch fremde |
+| `post:write` | Beiträge schreiben, ändern und zurückziehen, auch fremde |
+| `photo:write` | Fotos ändern, ausblenden und löschen, auch fremde |
 
 `tools/list` zeigt nur Werkzeuge, deren Scope das Token besitzt; `tools/call`
 weist fehlende Scopes ab. Quelle der Wahrheit ist `App\OAuth2\OAuthScope`.
@@ -68,13 +73,16 @@ Die Tools spiegeln die REST-API (`/api/*`).
 | `list_ride_photos` | `photo:read` | `GET /api/{citySlug}/{rideIdentifier}/listPhotos` |
 | `list_posts` | `post:read` | `GET /api/post` |
 | `set_participation` | `participation:write` | Teilnahme melden (`yes`/`maybe`/`no`) |
-| `create_ride_estimate` | `estimate:write` | `POST /api/estimate` |
+| `create_ride_estimate` | `estimate:write` | `POST /api/estimate` (je Konto und Ride eine Schätzung) |
 | `set_weather` | `weather:write` | `PUT /api/{citySlug}/{rideIdentifier}/weather` |
 | `create_ride`, `update_ride` | `ride:write` | `PUT`/`POST /api/{citySlug}/{rideIdentifier}` |
-| `create_city` | `city:write` | `PUT /api/{citySlug}` |
+| `create_city` | `city:write` | `PUT /api/{citySlug}` (mit `region`) |
 | `create_cycle`, `update_cycle` | `cycle:write` | `PUT`/`POST /api/{citySlug}/cycles` |
+| `delete_cycle` | `cycle:write` | beendet den Zyklus, wie `DELETE` mit API-Token |
 | `create_social_profile`, `update_social_profile` | `socialnetwork:write` | `/api/{citySlug}/socialnetwork-profiles` |
-| `create_social_feeditem`, `update_social_feeditem` | `socialnetwork:write` | `/api/{citySlug}/socialnetwork-feeditems` |
+| `delete_social_profile` | `socialnetwork:write` | schaltet das Profil ab und löst es bei feeds, wie `DELETE` mit API-Token |
+| `create_post`, `update_post` | `post:write` | `PUT /api/{citySlug}/post`, `POST /api/post/{id}` (nur zu einem Ride, ohne `dateTime` und `enabled`) |
+| `delete_post` | `post:write` | zieht den Beitrag zurück, wie `DELETE` mit API-Token |
 | `create_city_activity` | `activity:write` | `POST /api/city/{citySlug}/activity` |
 
 Schreibende Tools erben von `AbstractWriteTool` (Deserialisierung mit der Group
@@ -83,9 +91,58 @@ Listen-Tools von `AbstractDataQueryTool`. Alle implementieren
 `App\Mcp\Tool\McpToolInterface` und werden über den Tag `app.mcp_tool`
 automatisch registriert.
 
+**Kein Werkzeug löscht Datensätze.** Die `delete_*`-Werkzeuge schalten ab wie die
+REST-API bei API-Tokens; Treffpunkte, Subrides, Wetter und Schätzungen haben
+keinen solchen Weg und deshalb kein Löschwerkzeug.
+
+**Protokoll:** Jeder Aufruf eines Schreib-Werkzeugs steht in `mcp_write_log`
+(`McpWriteLogger`): Zeit, Konto, OAuth-Client, Werkzeug, Ziel (nur Kennungen wie
+`citySlug` oder `postId`, nie Texte) und ob er geklappt hat.
+
 Mächtige Schreib-Tools (Anlage/Änderung von Rides, Städten, Cycles, Social-
 Network-Daten, Aktivitäts-Scores) sind über eigene `*:write`-Scopes abgesichert
 und damit nur mit ausdrücklicher Nutzer-Zustimmung im OAuth-Consent nutzbar.
+
+## Absicherung von Registrierung und Consent (Funde F4/F5/F30, 12/2026)
+
+- **Registrierung** (`POST /oauth2/register`) bleibt anonym, ist aber gedrosselt
+  (`oauth2_register`: 20 je IP und Stunde, `oauth2_register_global`: 2000 am
+  Tag; ist der globale Eimer leer, bekommen auch echte Connectoren 429 — im
+  Notfall den Schlüssel `global` im Pool `cache.rate_limiter` zurücksetzen).
+  Höchstens fünf `redirect_uris` à 512 Zeichen, nur `https` oder `http` auf
+  Loopback (`localhost`, `127.0.0.1`, `[::1]`), ohne Fragment, ohne Backslash,
+  ohne Zugangsdaten in der Adresse und mit schlichtem Hostnamen
+  (`App\OAuth2\RedirectUriPolicy`). Dieselbe Regel prüft `/authorize` für die
+  tatsächlich verwendete Adresse — auch bei Clients, die vor ihr registriert
+  wurden; die bekommen eine Fehlerseite statt der Consent-Seite.
+  `client_name` wird gesäubert und auf 100 Zeichen gekürzt. Eigene URL-Schemata
+  (z. B. `cursor://`) werden abgelehnt.
+- **Consent:** Die Seite zeigt den Ziel-Host der `redirect_uri`. Das Formular
+  trägt nur eine Kennung der angezeigten Anfrage plus CSRF-Token; die
+  Zustimmung gilt einmal und nur für dieselbe Anfrage (Client, `redirect_uri`,
+  Scopes, `state`, `code_challenge`, Nutzer). Zurück geht es immer an
+  `/authorize` mit der gespeicherten Query (`AuthorizationConsent`).
+- **Schreib-Scopes nie automatisch:** Ein Client darf sie anfragen, im Token
+  landen nur die, die ein Administrator auf der Consent-Seite einzeln ankreuzt
+  (`OAuth2ScopeResolveListener`). Die Freigabe gilt nur für
+  den Code genau dieser Anfrage (gebunden an ihre `code_challenge`, eingelöst
+  über den `code_verifier`). Ohne Haken bekommt der Client ein Token mit den
+  Lese-Scopes, ohne Fehler. Bleibt gar kein Scope übrig, scheitert der Tausch
+  mit `invalid_scope` (Nicht-Admins lehnt `/authorize` dann gleich ab): Ein
+  Token ohne Scopes bekäme beim Refresh sonst alle Scopes des Clients zurück.
+  `RefreshScopeGuard` lehnt einen Refresh mit leerer Scope-Liste zusätzlich ab.
+- **Abgelaufene Consent-Seiten** (30 Minuten, oder von zehn neueren Anfragen
+  verdrängt) zeigen eine Seite mit der Bitte, in der App neu zu verbinden.
+- **Widerruf:** Unter `/profile/connected-apps` („Verbundene Apps“) sieht jeder
+  Nutzer die Clients mit gültigem Token und widerruft sie per POST + CSRF
+  (`oauth_app_revoke_<client_id>`). `league:oauth2-server:clear-expired-tokens`
+  nicht laufen lassen: Es trennt Refresh-Tokens von ihrem Access-Token, danach
+  sind sie keinem Nutzer mehr zuzuordnen und nicht mehr widerrufbar.
+- **Aufräumen:** Stattdessen täglich per Cron
+  `criticalmass:oauth2:purge-expired-tokens` (`--dry-run` zählt nur). Der Befehl
+  löscht abgelaufene und widerrufene Tokens und Codes samt der darin
+  gespeicherten Kontokennung und behält jedes Access-Token, auf das noch ein
+  gültiges Refresh-Token zeigt. Clients löscht er nicht.
 
 ## Client einrichten
 

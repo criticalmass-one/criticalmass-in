@@ -3,26 +3,52 @@
 namespace App\Criticalmass\Image\PhotoManipulator\Cache;
 
 use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
-use Symfony\Component\HttpFoundation\Request;
+use App\Entity\Photo;
+use Liip\ImagineBundle\Imagine\Cache\Helper\PathHelper;
 
 class PhotoCache extends AbstractPhotoCache
 {
+    // Only warm the filters that actually load from the photo filesystem.
+    // The former `city_image_wide` call used the city loader, so a photo path
+    // was never found there and LiipImagine turned that into a 404 — which
+    // broke the rotate/censor action even though the image had already been
+    // written (#1438).
+    private const array PHOTO_FILTERS = ['gallery_photo_thumb', 'gallery_photo_standard', 'gallery_photo_large'];
+
     public function recachePhoto(ManipulateablePhotoInterface $photo): PhotoCacheInterface
     {
-        $this->clearImageCache($photo);
+        $path = $this->photoPath($photo);
 
-        $filename = $this->uploaderHelper->asset($photo, 'imageFile');
+        if ('' === $path) {
+            return $this;
+        }
 
-        $this->cacheManager->remove($filename);
+        $this->clearCachedPath($path);
 
-        // Only warm the filters that actually load from the photo filesystem.
-        // The former `city_image_wide` call used the city loader, so a photo path
-        // was never found there and LiipImagine turned that into a 404 — which
-        // broke the rotate/censor action even though the image had already been
-        // written (#1438).
-        foreach (['gallery_photo_thumb', 'gallery_photo_standard', 'gallery_photo_large'] as $filter) {
+        if ($photo instanceof Photo) {
+            // Private Fassungen (ausserhalb von public/) zeigen den Stand vor
+            // dem Drehen oder Zensieren. Blieben sie liegen, holte das naechste
+            // Wieder-Einblenden das unzensierte Bild zurueck nach
+            // public/media/cache (F17). Das Original ist eben geschrieben
+            // worden, keine von ihnen ist also die letzte Kopie.
+            $this->hiddenPhotoCache?->discardPrivateRenditions($photo);
+
+            if (!$photo->isPubliclyVisible()) {
+                // Ein nicht oeffentliches Foto bekommt keine Fassung unter
+                // public/media/cache — nginx lieferte sie jedem aus. Die
+                // private Bildroute berechnet sie bei Bedarf neu (F16).
+                return $this;
+            }
+        }
+
+        // Erzwungen neu berechnen statt nur Fehlendes zu ergaenzen: Ein
+        // Resolve-Aufruf, der die Datei noch vor dem Ueberschreiben gelesen
+        // hat, kann seine Fassung des unbearbeiteten Bildes nach dem Loeschen
+        // oben ablegen. Ohne `forced` hielte Liip diese Fassung fuer gueltig
+        // und liesse sie dauerhaft unter media/cache liegen (F2).
+        foreach (self::PHOTO_FILTERS as $filter) {
             try {
-                $this->imagineController->filterAction(new Request(), $filename, $filter);
+                $this->filterService->warmUpCache(PathHelper::urlPathToFilePath($path), $filter, null, true);
             } catch (\Throwable) {
                 // Warming the cache is best-effort: a failing filter must never
                 // turn a successful manipulation into an error response. The
@@ -35,10 +61,26 @@ class PhotoCache extends AbstractPhotoCache
 
     public function clearImageCache(ManipulateablePhotoInterface $photo): PhotoCacheInterface
     {
-        $path = $this->uploaderHelper->asset($photo, 'imageFile');
+        return $this->clearCachedPath($this->photoPath($photo));
+    }
 
+    public function clearCachedPath(string $path): PhotoCacheInterface
+    {
+        // Einen leeren Pfad filtert Liip heraus und loescht dann die
+        // Verzeichnisse aller Filter vollstaendig. Der Liip-Cache ist fuer
+        // rund 1.000 Fotos die einzige erhaltene Kopie — also nie ohne Pfad.
+        if ('' === trim($path, '/')) {
+            return $this;
+        }
+
+        // Ohne Filterliste entfernt Liip die Fassungen dieses Pfades in allen Filtern.
         $this->cacheManager->remove($path);
 
         return $this;
+    }
+
+    private function photoPath(ManipulateablePhotoInterface $photo): string
+    {
+        return (string) $this->uploaderHelper->asset($photo, 'imageFile');
     }
 }

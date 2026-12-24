@@ -28,11 +28,6 @@ class TrackAnalyzer
     /** Halbe Breite des Zeitfensters, über das das Tempo je Punkt gemittelt wird. */
     private const int SPEED_WINDOW_SECONDS = 15;
 
-    /** Höhenänderungen unter dieser Schwelle sind Rauschen. */
-    private const float ELEVATION_THRESHOLD_METERS = 3.0;
-
-    private const int SERIES_BUCKETS = 400;
-
     /** @var list<int> */
     private const array BEST_EFFORT_KILOMETERS = [1, 5, 10, 20, 50];
 
@@ -174,31 +169,7 @@ class TrackAnalyzer
      */
     private function elevationGain(array $points): ?float
     {
-        $reference = null;
-        $gain = 0.0;
-
-        foreach ($points as $point) {
-            if (null === $point['ele']) {
-                continue;
-            }
-
-            if (null === $reference) {
-                $reference = $point['ele'];
-
-                continue;
-            }
-
-            $difference = $point['ele'] - $reference;
-
-            if ($difference >= self::ELEVATION_THRESHOLD_METERS) {
-                $gain += $difference;
-                $reference = $point['ele'];
-            } elseif ($difference <= -self::ELEVATION_THRESHOLD_METERS) {
-                $reference = $point['ele'];
-            }
-        }
-
-        return null !== $reference ? $gain : null;
+        return ElevationGain::sum(array_map(static fn (array $point): ?float => $point['ele'], $points));
     }
 
     /**
@@ -281,8 +252,8 @@ class TrackAnalyzer
     }
 
     /**
-     * Mittelwerte je Abschnitt gleicher Länge, höchstens SERIES_BUCKETS Stück. Eine Reihe
-     * ohne einen einzigen Wert entfällt.
+     * Mittelwerte je Abschnitt gleicher Länge (`DistanceSeries`). Eine Reihe ohne einen
+     * einzigen Wert entfällt.
      *
      * @param list<array<string, float|int|null>> $points
      * @param list<float>                         $distance
@@ -299,41 +270,21 @@ class TrackAnalyzer
             return [];
         }
 
-        $fields = ['ele' => 'elevation', 'hr' => 'heartRate', 'cad' => 'cadence', 'temp' => 'temperature', 'power' => 'power'];
-        $buckets = min(self::SERIES_BUCKETS, $count);
-        $sums = [];
+        $buckets = DistanceSeries::buckets($count);
+        $rows = ['speed' => $speeds];
 
-        for ($i = 0; $i < $count; ++$i) {
-            $bucket = min($buckets - 1, (int) floor($distance[$i] / $total * $buckets));
-
-            $sums['speed'][$bucket][] = $speeds[$i];
-
-            foreach ($fields as $field => $name) {
-                if (null !== $points[$i][$field]) {
-                    $sums[$name][$bucket][] = (float) $points[$i][$field];
-                }
-            }
+        foreach (['ele' => 'elevation', 'hr' => 'heartRate', 'cad' => 'cadence', 'temp' => 'temperature', 'power' => 'power'] as $field => $name) {
+            $rows[$name] = array_map(static fn (array $point): float|int|null => $point[$field], $points);
         }
 
-        $series = ['distance' => []];
+        $series = ['distance' => DistanceSeries::distances($total, $buckets)];
 
-        for ($bucket = 0; $bucket < $buckets; ++$bucket) {
-            $series['distance'][] = round(($bucket + 0.5) / $buckets * $total / 1000, 3);
-        }
+        foreach ($rows as $name => $values) {
+            $means = DistanceSeries::means($distance, $values, $buckets);
 
-        foreach (array_merge(['speed'], array_values($fields)) as $name) {
-            if (!isset($sums[$name])) {
-                continue;
+            if (null !== $means) {
+                $series[$name] = $means;
             }
-
-            $values = [];
-
-            for ($bucket = 0; $bucket < $buckets; ++$bucket) {
-                $bucketValues = $sums[$name][$bucket] ?? [];
-                $values[] = [] !== $bucketValues ? round(array_sum($bucketValues) / count($bucketValues), 1) : null;
-            }
-
-            $series[$name] = $values;
         }
 
         return $series;

@@ -3,6 +3,7 @@
 namespace App\Controller\Photo;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\City;
 use App\Entity\Photo;
 use App\Entity\Ride;
@@ -37,7 +38,7 @@ class PhotoGalleryController extends AbstractController
 
         $pagination = $paginator->paginate(
             $query,
-            $request->query->getInt('page', 1),
+            PageNumber::fromRequest($request),
             32
         );
 

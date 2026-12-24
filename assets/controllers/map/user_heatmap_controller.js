@@ -1,0 +1,203 @@
+import BaseMapController from './base_map_controller';
+import L from 'leaflet';
+import { HeatLineLayer } from '../../lib/heat_line_layer';
+import { coreOf, loadHeatLines } from '../../lib/activity_heat_source';
+import { freePadding, iconControl } from '../../lib/map_helpers';
+
+// Alle eigenen Tracks oder Aktivitaeten als Heatmap. Der Bestand kommt einmal,
+// bei vielen Aktivitaeten in Stuecken; Jahr, Zeitraum und die Auswahl (Stadt
+// oder Sportart) filtern danach im Browser. Das Jahr ist nur eine Abkuerzung
+// fuer Von und Bis.
+//
+// Die Schreibweise der naechsten Zeile ist vorgegeben: Der
+// lazy-controller-loader erkennt genau diesen einzeiligen Kommentar.
+/* stimulusFetch: 'lazy' */
+export default class extends BaseMapController {
+    static targets = ['map', 'filter', 'count', 'year', 'from', 'until', 'category'];
+    static values = {
+        ...BaseMapController.values,
+        urls: Array,
+        counting: Boolean,
+        singular: String,
+        plural: String,
+    };
+
+    get mapElement() {
+        return this.mapTarget;
+    }
+
+    async connect() {
+        this.tracks = [];
+
+        super.connect();
+
+        this.map.zoomControl.setPosition('bottomright');
+        this.addFullscreenControl();
+        this.layer = new HeatLineLayer({ counting: this.countingValue }).addTo(this.map);
+        this.restoreFilter();
+
+        try {
+            if (!await loadHeatLines(this.urlsValue, (lines) => this.addTracks(lines), { alive: () => !!this.map })) {
+                return;
+            }
+        } catch (e) {
+            console.warn('[user-heatmap] Tracks konnten nicht geladen werden', e);
+
+            if (this.map) {
+                this.countTarget.textContent = 'Laden fehlgeschlagen';
+            }
+
+            return;
+        }
+
+        if (this.map && !this.tracks.length) {
+            this.filter();
+        }
+    }
+
+    // Nimmt Linien, wie activity_heat_source sie vorbereitet.
+    addTracks(lines) {
+        const first = !this.tracks.length;
+
+        for (const line of lines) {
+            this.tracks.push(line);
+        }
+
+        if (!this.tracks.length) {
+            return;
+        }
+
+        this.filter();
+
+        // Spaeter nachgeladene Stuecke verschieben den Ausschnitt nicht mehr.
+        if (first) {
+            this.fitToTracks();
+        }
+    }
+
+    // ---------- Filter ----------
+
+    submit(event) {
+        event.preventDefault();
+    }
+
+    changeYear() {
+        const year = this.yearTarget.value;
+
+        this.fromTarget.value = year ? `${year}-01-01` : '';
+        this.untilTarget.value = year ? `${year}-12-31` : '';
+        this.changeFilter();
+    }
+
+    changeDate() {
+        this.syncYear();
+        this.changeFilter();
+    }
+
+    changePlace() {
+        this.filter();
+        this.fitToTracks();
+    }
+
+    // Der Ausschnitt bleibt stehen, damit sich Jahre vergleichen lassen —
+    // ausser dort ist nach dem Filtern nichts mehr zu sehen.
+    changeFilter() {
+        this.filter();
+
+        const view = this.map.getBounds();
+
+        if (!this.visible.some((track) => view.intersects(track.latLngBounds))) {
+            this.fitToTracks();
+        }
+    }
+
+    filter() {
+        const from = this.fromTarget.value;
+        const until = this.untilTarget.value;
+        const key = this.hasCategoryTarget ? this.categoryTarget.name : null;
+        const category = key ? this.categoryTarget.value : '';
+
+        this.visible = this.tracks.filter((track) => (!category || track[key] === category)
+            && (!from || (track.date && track.date >= from))
+            && (!until || (track.date && track.date <= until)));
+
+        this.layer.setLines(this.visible);
+        this.countTarget.textContent = `${this.visible.length.toLocaleString('de-DE')} ${1 === this.visible.length ? this.singularValue : this.pluralValue}`;
+        this.updateAddress({ from, until, ...(key && { [key]: category }) });
+    }
+
+    fitToTracks() {
+        if (!this.visible.length) {
+            return;
+        }
+
+        const bounds = L.latLngBounds([]);
+        coreOf(this.visible).forEach((track) => bounds.extend(track.latLngBounds));
+        this.map.fitBounds(bounds, {
+            paddingTopLeft: freePadding(this.filterTarget, this.element, 20),
+            paddingBottomRight: [50, 30],
+            maxZoom: 15,
+        });
+    }
+
+    syncYear() {
+        const from = this.fromTarget.value;
+        const year = from.slice(0, 4);
+        const whole = from === `${year}-01-01` && this.untilTarget.value === `${year}-12-31`;
+
+        this.yearTarget.value = whole ? year : '';
+
+        // Ein Jahr ohne Tracks steht nicht zur Auswahl; die Liste waere sonst leer.
+        if (-1 === this.yearTarget.selectedIndex) {
+            this.yearTarget.value = '';
+        }
+    }
+
+    // ---------- Adresse ----------
+
+    restoreFilter() {
+        const params = new URLSearchParams(window.location.search);
+
+        this.fromTarget.value = params.get('from') || '';
+        this.untilTarget.value = params.get('until') || '';
+        this.syncYear();
+
+        if (this.hasCategoryTarget) {
+            this.categoryTarget.value = params.get(this.categoryTarget.name) || '';
+
+            if (-1 === this.categoryTarget.selectedIndex) {
+                this.categoryTarget.value = '';
+            }
+        }
+    }
+
+    updateAddress(filter) {
+        const params = new URLSearchParams(Object.entries(filter).filter(([, value]) => value));
+        const query = params.toString();
+
+        window.history.replaceState(window.history.state, '', window.location.pathname + (query ? `?${query}` : ''));
+    }
+
+    // ---------- Vollbild ----------
+
+    // Das iPhone kennt fuer Seiten kein Vollbild; dort entfaellt der Knopf.
+    addFullscreenControl() {
+        if (!document.fullscreenEnabled) {
+            return;
+        }
+
+        iconControl({
+            position: 'bottomright',
+            className: 'user-heatmap__fullscreen',
+            title: 'Vollbild',
+            icon: 'expand',
+            onClick: () => {
+                if (document.fullscreenElement) {
+                    document.exitFullscreen();
+                } else {
+                    this.element.requestFullscreen();
+                }
+            },
+        }).addTo(this.map);
+    }
+}

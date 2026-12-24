@@ -95,6 +95,23 @@ class SensitiveDataExposureTest extends AbstractApiControllerTestCase
         'internalId',
         'internal_id',
 
+        // Interne Dateien (F2, 21.12.2026): Die Sicherung eines Fotos ist das
+        // unbearbeitete, ggf. unzensierte Original; Upload-Objekte verraten Pfade.
+        'backupName',
+        'backup_name',
+        'backupSize',
+        'backup_size',
+        'backupMimeType',
+        'backup_mime_type',
+        'backupFile',
+        'backup_file',
+        'imageFile',
+        'image_file',
+        'trackFile',
+        'track_file',
+        'trackFilename',
+        'track_filename',
+
         // IP & Device Information
         'ipAddress',
         'ip_address',
@@ -302,7 +319,7 @@ class SensitiveDataExposureTest extends AbstractApiControllerTestCase
     {
         $user = (new User())->setUsername('tester')->setEmail('geheim@example.org');
 
-        $json = static::getContainer()->get(CriticalSerializerInterface::class)->serialize($user, 'json');
+        $json = static::getContainer()->get(CriticalSerializerInterface::class)->serialize($user, 'json', [CriticalSerializerInterface::ALLOW_UNGROUPED => true]);
 
         $this->assertStringContainsString('tester', $json);
         $this->assertStringNotContainsString('geheim', $json);
@@ -321,7 +338,7 @@ class SensitiveDataExposureTest extends AbstractApiControllerTestCase
         $user = (new User())->setUsername('tester')->setEmail('geheim@example.org');
         $post = (new Post())->setUser($user)->setText('Hallo');
 
-        $json = static::getContainer()->get(CriticalSerializerInterface::class)->serialize($post, 'json');
+        $json = static::getContainer()->get(CriticalSerializerInterface::class)->serialize($post, 'json', [CriticalSerializerInterface::ALLOW_UNGROUPED => true]);
 
         $this->assertStringContainsString('Hallo', $json);
         $this->assertStringNotContainsString('tester', $json);
@@ -360,6 +377,11 @@ class SensitiveDataExposureTest extends AbstractApiControllerTestCase
             'berlin locations' => ['/api/berlin/location'],
             'hamburg social profiles' => ['/api/hamburg/socialnetwork-profiles'],
             'global social profiles' => ['/api/socialnetwork-profiles'],
+            // F3: diese Wege serialisierten ohne Gruppen, siehe UngroupedSerializationExposureTest
+            'hamburg cycles' => ['/api/hamburg/cycles'],
+            'cycles by city' => ['/api/cycles?citySlug=hamburg'],
+            'city list extended' => ['/api/city?extended=true'],
+            'ride list extended' => ['/api/ride?extended=true'],
         ];
     }
 

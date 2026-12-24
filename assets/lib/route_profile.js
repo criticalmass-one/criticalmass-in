@@ -1,0 +1,170 @@
+import { meters } from './route_model.js';
+
+// Das Hoehenprofil einer Route: Anstieg, die Kurve ueber die Strecke und der Ort
+// zu einer Stelle der Kurve. Kennt weder Karte noch Dokument und laesst sich
+// deshalb ohne Browser pruefen.
+
+/** Hoehenaenderungen darunter sind Rauschen — dieselbe Schwelle wie TrackAnalysis\ElevationGain. */
+export const ASCENT_THRESHOLD_METERS = 3;
+
+/**
+ * Summe der Anstiege in Metern, gerechnet wie auf dem Server; null, wenn keine
+ * Hoehe bekannt ist. Der Server rechnet beim Speichern selbst — das hier ist
+ * nur die Anzeige waehrend des Zeichnens.
+ *
+ * @param {Array<number|null>} heights
+ * @returns {number|null}
+ */
+export function ascent(heights) {
+    let reference = null;
+    let gain = 0;
+
+    for (const height of heights) {
+        if (null === height || !Number.isFinite(height)) {
+            continue;
+        }
+
+        if (null === reference) {
+            reference = height;
+
+            continue;
+        }
+
+        const difference = height - reference;
+
+        if (difference >= ASCENT_THRESHOLD_METERS) {
+            gain += difference;
+            reference = height;
+        } else if (difference <= -ASCENT_THRESHOLD_METERS) {
+            reference = height;
+        }
+    }
+
+    return null === reference ? null : gain;
+}
+
+/**
+ * Anstieg und Kurve fuer den Stand des Editors.
+ *
+ * `series` ist null, solange weniger als zwei Punkte eine Hoehe haben (nur gerade
+ * gezeichnete Abschnitte). Sonst: Kilometer, Hoehe und Ort je Stelle der Kurve,
+ * hoechstens `maxSamples` Stellen. Punkte ohne Hoehe bleiben als Luecke stehen.
+ *
+ * Das ist eine Stichprobe (jeder n-te Punkt, dazu der letzte), kein Mittelwert:
+ * Jede Stelle der Kurve ist ein echter Punkt der Route, und die Karte kann ihn
+ * zeigen. Die Ansicht der gespeicherten Route mittelt dagegen je Stueck der
+ * Strecke (RouteGeometry::profileSeries(), TrackAnalysis\DistanceSeries, bis zu
+ * 400 Stuecke). Dieselbe Route sieht deshalb im Editor etwas kantiger aus als
+ * in der Ansicht; Anstieg und Laenge sind dieselben.
+ *
+ * @param {{segments: Array<{points: Array<number[]>}>}} model
+ * @param {number} [maxSamples]
+ * @returns {{ascent: number|null, series: {distance: number[], elevation: Array<number|null>, places: Array<number[]>}|null}}
+ */
+export function routeProfile(model, maxSamples = 300) {
+    const points = [];
+
+    model.segments.forEach((segment, k) => {
+        if (0 === k) {
+            points.push(segment.points[0]);
+        } else if (null === points[points.length - 1][2] && null !== segment.points[0][2]) {
+            // Kennt nur einer der beiden Abschnitte die Hoehe am gemeinsamen Punkt, gilt die.
+            points[points.length - 1] = segment.points[0];
+        }
+
+        for (let j = 1; j < segment.points.length; j++) {
+            points.push(segment.points[j]);
+        }
+    });
+
+    const heights = points.map((point) => (Number.isFinite(point[2]) ? point[2] : null));
+    const known = heights.reduce((count, height) => count + (null === height ? 0 : 1), 0);
+
+    if (known < 2) {
+        return { ascent: ascent(heights), series: null };
+    }
+
+    const kilometers = cumulativeKilometers(points);
+    const last = points.length - 1;
+    const step = Math.max(1, Math.ceil(points.length / Math.max(2, maxSamples)));
+    const series = { distance: [], elevation: [], places: [] };
+
+    for (let i = 0; i <= last; i += step) {
+        push(series, points[i], kilometers[i], heights[i]);
+    }
+
+    if (last % step) {
+        push(series, points[last], kilometers[last], heights[last]);
+    }
+
+    return { ascent: ascent(heights), series: kilometers[last] > 0 ? series : null };
+}
+
+function push(series, point, kilometers, height) {
+    series.distance.push(Math.round(kilometers * 1000) / 1000);
+    series.elevation.push(null === height ? null : Math.round(height * 10) / 10);
+    series.places.push([point[0], point[1]]);
+}
+
+/**
+ * Die Strecke bis zu jedem Punkt, in Kilometern.
+ *
+ * @param {Array<number[]>} points [Breite, Laenge, …]
+ * @returns {number[]}
+ */
+export function cumulativeKilometers(points) {
+    const kilometers = points.length ? [0] : [];
+
+    for (let i = 1; i < points.length; i++) {
+        kilometers.push(kilometers[i - 1] + meters(points[i - 1], points[i]) / 1000);
+    }
+
+    return kilometers;
+}
+
+/**
+ * Der Ort nach `at` Kilometern auf dem Verlauf, zwischen zwei Punkten gemittelt;
+ * null ohne Verlauf.
+ *
+ * @param {Array<number[]>} points [Breite, Laenge, …]
+ * @param {number[]} kilometers aus cumulativeKilometers()
+ * @param {number} at
+ * @returns {number[]|null} [Breite, Laenge]
+ */
+export function placeAt(points, kilometers, at) {
+    if (!points.length || !Number.isFinite(at)) {
+        return null;
+    }
+
+    const last = points.length - 1;
+
+    if (at <= 0) {
+        return [points[0][0], points[0][1]];
+    }
+
+    if (at >= kilometers[last]) {
+        return [points[last][0], points[last][1]];
+    }
+
+    let low = 0;
+    let high = last;
+
+    // Der letzte Punkt, der nicht hinter der Stelle liegt.
+    while (high - low > 1) {
+        const middle = (low + high) >> 1;
+
+        if (kilometers[middle] <= at) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+
+    const span = kilometers[high] - kilometers[low];
+    const t = span > 0 ? (at - kilometers[low]) / span : 0;
+
+    return [
+        points[low][0] + t * (points[high][0] - points[low][0]),
+        points[low][1] + t * (points[high][1] - points[low][1]),
+    ];
+}

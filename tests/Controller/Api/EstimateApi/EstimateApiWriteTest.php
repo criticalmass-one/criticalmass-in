@@ -120,4 +120,55 @@ class EstimateApiWriteTest extends AbstractApiControllerTestCase
 
         $this->assertEquals(400, $this->client->getResponse()->getStatusCode());
     }
+
+    /**
+     * F12: Die Spalte ist ein smallint, 32768 endete als Datenbankfehler mit 500.
+     */
+    public function testUpdateEstimateRejectsValueAboveLimit(): void
+    {
+        [, , $estimate] = $this->createRideWithEstimate();
+
+        $this->client->request('POST', '/api/estimate/' . $estimate->getId(), [], [], [
+            'CONTENT_TYPE' => 'application/json',
+        ], json_encode(['estimation' => 32768]));
+
+        $this->assertEquals(400, $this->client->getResponse()->getStatusCode());
+    }
+
+    /**
+     * F12: Auch das Anlegen ueber den Dienst prueft die Obergrenze.
+     */
+    public function testCreateEstimateRejectsValueAboveLimit(): void
+    {
+        [, $ride] = $this->createRideWithEstimate();
+
+        $this->client->request('POST', sprintf('/api/estimate?rideId=%d', $ride->getId()), [], [], [
+            'CONTENT_TYPE' => 'application/json',
+        ], json_encode(['estimation' => 999999]));
+
+        $this->assertEquals(400, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testEstimatesRejectCoordinatesOutOfRange(): void
+    {
+        [, , $estimate] = $this->createRideWithEstimate();
+
+        $this->client->request('POST', '/api/estimate/' . $estimate->getId(), [], [], [
+            'CONTENT_TYPE' => 'application/json',
+        ], '{"estimation": 50, "latitude": 1e999, "longitude": 9.99}');
+
+        $this->assertEquals(400, $this->client->getResponse()->getStatusCode());
+        $this->assertArrayHasKey('latitude', $this->getJsonResponse()['errors']);
+    }
+
+    public function testNewEstimatesRejectCoordinatesOutOfRange(): void
+    {
+        [, $ride] = $this->createRideWithEstimate();
+
+        $this->client->request('POST', sprintf('/api/estimate?rideId=%d', $ride->getId()), [], [], [
+            'CONTENT_TYPE' => 'application/json',
+        ], '{"estimation": 50, "latitude": 91, "longitude": 9.99}');
+
+        $this->assertEquals(400, $this->client->getResponse()->getStatusCode());
+    }
 }

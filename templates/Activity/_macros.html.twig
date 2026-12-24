@@ -1,0 +1,32 @@
+{%- macro clock(seconds) -%}
+    {%- if seconds >= 3600 -%}
+        {{- '%d:%02d:%02d'|format(seconds // 3600, seconds % 3600 // 60, seconds % 60) -}}
+    {%- else -%}
+        {{- '%d:%02d'|format(seconds // 60, seconds % 60) -}}
+    {%- endif -%}
+{%- endmacro -%}
+
+{%- macro duration(seconds) -%}
+    {%- if seconds < 60 -%}
+        {{- seconds }}&nbsp;s
+    {%- elseif seconds < 3600 -%}
+        {{- seconds // 60 }}&nbsp;min
+    {%- else -%}
+        {{- seconds // 3600 }}&nbsp;h
+    {%- endif -%}
+{%- endmacro -%}
+
+{%- macro tile(icon, color, label, value, columns = 'col-6 col-md-3 col-lg-2') -%}
+    <div class="{{ columns }}">
+        <div class="d-flex align-items-center">
+            <div class="bg-{{ color }} bg-opacity-10 rounded-circle d-flex align-items-center justify-content-center me-2"
+                 style="width: 36px; height: 36px; min-width: 36px;">
+                <i class="far fa-{{ icon }} text-{{ color }}"></i>
+            </div>
+            <div>
+                <small class="text-muted d-block">{{ label }}</small>
+                <strong>{{ value|raw }}</strong>
+            </div>
+        </div>
+    </div>
+{%- endmacro -%}

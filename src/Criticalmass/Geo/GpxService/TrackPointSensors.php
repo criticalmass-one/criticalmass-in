@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Geo\GpxService;
 
+use phpGPX\Helpers\SerializationHelper;
 use phpGPX\Models\Extensions;
 use phpGPX\Models\Extensions\TrackPointExtension;
 use phpGPX\Models\GpxFile;
@@ -71,6 +72,42 @@ final class TrackPointSensors
                 }
             }
         }
+    }
+
+    /**
+     * Alle Messwerte eines Punktes, wie apply() sie geschrieben hat; Tempo in m/s.
+     *
+     * @return array{heartRate: ?float, cadence: ?float, temperature: ?float, speed: ?float, power: ?float}
+     */
+    public static function values(Point $point): array
+    {
+        // Über die Serialisierung gelesen, wie im TrackAnalyzer: phpGPX dokumentiert die
+        // Erweiterungen als nie leer, bei Punkten ohne Messwerte sind sie es aber.
+        $extensions = SerializationHelper::serialize($point->extensions);
+        $sensors = is_array($extensions) && is_array($extensions['trackpoint'] ?? null) ? $extensions['trackpoint'] : [];
+
+        return [
+            'heartRate' => self::number($sensors['hr'] ?? null),
+            'cadence' => self::number($sensors['cad'] ?? null),
+            'temperature' => self::number($sensors['aTemp'] ?? null),
+            'speed' => self::number($sensors['speed'] ?? null),
+            'power' => self::power($point),
+        ];
+    }
+
+    private static function number(mixed $value): ?float
+    {
+        return is_numeric($value) ? (float) $value : null;
+    }
+
+    /**
+     * Leistung in Watt; gelesen wird die Schreibweise, die apply() und normalize() hinterlassen.
+     */
+    public static function power(Point $point): ?float
+    {
+        $value = $point->extensions?->unsupported[self::POWER] ?? null;
+
+        return is_numeric($value) ? (float) $value : null;
     }
 
     private static function extensions(Point $point): Extensions

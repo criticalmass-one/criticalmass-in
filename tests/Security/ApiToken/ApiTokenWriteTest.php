@@ -2,6 +2,8 @@
 
 namespace Tests\Security\ApiToken;
 
+use App\Criticalmass\TextParser\TextLength;
+use App\Entity\Board;
 use App\Entity\City;
 use App\Entity\CityCycle;
 use App\Entity\Photo;
@@ -9,8 +11,10 @@ use App\Entity\Post;
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
 use App\Entity\SocialNetworkProfile;
+use App\Entity\Thread;
 use App\Entity\Track;
 use App\Security\ApiToken\ApiScope;
+use App\Security\ServiceToken\ServiceToken;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -82,6 +86,51 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         self::assertTrue((bool) $this->column('SELECT deleted FROM photo WHERE id = ?', $photo->getId()));
     }
 
+    /**
+     * F25: Ein Nutzer-Token schreibt als Hochladender. Was die Moderation
+     * ausgeblendet hat, schaltet es nicht wieder ein — weder ueber `enabled`
+     * noch ueber `deleted`.
+     */
+    public function testAUserTokenCannotRevertAModerationDecision(): void
+    {
+        $photo = $this->ownedBy(Photo::class, self::USER);
+        $path = sprintf('/api/photo/%d', $photo->getId());
+        $this->connection()->executeStatement('UPDATE photo SET enabled = false, deleted = true, hiddenbymoderation = true WHERE id = ?', [$photo->getId()]);
+        $this->em()->clear();
+        $token = $this->token(ApiScope::PhotoWrite);
+
+        self::assertSame(403, $this->api('POST', $path, $token, ['enabled' => true]));
+        self::assertSame(403, $this->api('POST', $path, $token, ['deleted' => false]));
+
+        self::assertFalse((bool) $this->column('SELECT enabled FROM photo WHERE id = ?', $photo->getId()));
+        self::assertTrue((bool) $this->column('SELECT deleted FROM photo WHERE id = ?', $photo->getId()));
+        self::assertTrue((bool) $this->column('SELECT hiddenbymoderation FROM photo WHERE id = ?', $photo->getId()));
+    }
+
+    public function testAUserTokenHidingItsOwnPhotoIsNoModerationDecision(): void
+    {
+        $photo = $this->ownedBy(Photo::class, self::USER);
+        $path = sprintf('/api/photo/%d', $photo->getId());
+
+        self::assertSame(200, $this->api('DELETE', $path, $this->token(ApiScope::PhotoWrite)));
+
+        self::assertTrue((bool) $this->column('SELECT deleted FROM photo WHERE id = ?', $photo->getId()));
+        self::assertFalse((bool) $this->column('SELECT hiddenbymoderation FROM photo WHERE id = ?', $photo->getId()));
+    }
+
+    /** Ein Dienst-Token (activity, weather-fetcher, ...) schreibt als Moderation. */
+    public function testAServiceTokenHidingAPhotoIsAModerationDecision(): void
+    {
+        $photo = $this->ownedBy(Photo::class, self::USER);
+        $path = sprintf('/api/photo/%d', $photo->getId());
+
+        $this->client->request('DELETE', $path, [], [], ['HTTP_' . strtoupper(str_replace('-', '_', ServiceToken::HEADER)) => 'test-service-token']);
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+
+        self::assertTrue((bool) $this->column('SELECT deleted FROM photo WHERE id = ?', $photo->getId()));
+        self::assertTrue((bool) $this->column('SELECT hiddenbymoderation FROM photo WHERE id = ?', $photo->getId()));
+    }
+
     /** @return iterable<string, array{class-string, string, ApiScope}> */
     public static function ownedObjects(): iterable
     {
@@ -139,6 +188,58 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         self::assertSame(0, (int) $this->column('SELECT COUNT(*) FROM post WHERE enabled AND id = ?', $id));
         self::assertSame(1, (int) $this->column('SELECT COUNT(*) FROM post WHERE id = ?', $id), 'zurueckgezogen, nicht geloescht');
         self::assertSame(403, $this->api('POST', sprintf('/api/post/%d', $id), $token, ['enabled' => true]), 'nicht wieder einschaltbar');
+    }
+
+    public function testPostsHaveAMaximumLengthAndNeedAnActiveCity(): void
+    {
+        [$ride] = $this->ride();
+        $path = sprintf('/api/%s/post', $ride->getCity()->getMainSlugString());
+        $token = $this->token(ApiScope::PostWrite);
+        $payload = ['message' => 'Hallo', 'rideIdentifier' => $ride->getSlug()];
+
+        self::assertSame(400, $this->api('PUT', $path, $token, ['message' => str_repeat('a', TextLength::POST + 1)] + $payload));
+        self::assertSame(200, $this->api('PUT', $path, $token, $payload));
+
+        $this->connection()->executeStatement('UPDATE ride SET enabled = false WHERE id = ?', [$ride->getId()]);
+        $this->em()->clear();
+
+        self::assertSame(200, $this->api('PUT', $path, $token, $payload), 'abgesagte Touren bleiben kommentierbar');
+
+        $this->connection()->executeStatement('UPDATE city SET enabled = false WHERE id = ?', [$ride->getCity()->getId()]);
+        $this->em()->clear();
+
+        self::assertSame(400, $this->api('PUT', $path, $token, $payload));
+    }
+
+    /** @return iterable<string, array{string, int}> */
+    public static function threadStates(): iterable
+    {
+        yield 'offen' => ['UPDATE thread SET locked = false WHERE id = :thread', 200];
+        yield 'geschlossen' => ['UPDATE thread SET locked = true WHERE id = :thread', 403];
+        yield 'zurueckgezogen' => ['UPDATE thread SET enabled = false WHERE id = :thread', 403];
+        yield 'Beitrag entfernt' => ['UPDATE post SET enabled = false WHERE thread_id = :thread', 403];
+    }
+
+    #[DataProvider('threadStates')]
+    public function testPostsAreEditableOnlyWhileTheirThreadIsOpen(string $sql, int $status): void
+    {
+        $thread = (new Thread())
+            ->setTitle('Thema fuer API-Tokens')
+            ->setSlug('api-token-thema')
+            ->setBoard($this->em()->getRepository(Board::class)->findOneBy(['enabled' => true]));
+        $post = (new Post())->setUser($this->user(self::USER))->setText('Vorher');
+        $post->setThread($thread);
+        $this->em()->persist($thread);
+        $this->em()->persist($post);
+        $this->em()->flush();
+        $id = $post->getId();
+
+        $token = $this->token(ApiScope::PostWrite);
+        $this->connection()->executeStatement($sql, ['thread' => $thread->getId()]);
+        $this->em()->clear();
+
+        self::assertSame($status, $this->api('POST', sprintf('/api/post/%d', $id), $token, ['message' => 'Nachher']));
+        self::assertSame(200 === $status ? 'Nachher' : 'Vorher', $this->column('SELECT message FROM post WHERE id = ?', $id));
     }
 
     public function testOneEstimatePerRide(): void

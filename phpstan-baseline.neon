@@ -397,12 +397,6 @@ parameters:
 			path: src/Controller/CityCycle/CityCycleManagementController.php
 
 		-
-			message: '#^Property App\\Controller\\LoginController\:\:\$userRepository is never read, only written\.$#'
-			identifier: property.onlyWritten
-			count: 1
-			path: src/Controller/LoginController.php
-
-		-
 			message: '#^Parameter \#1 \$user of method App\\Criticalmass\\Image\\PhotoUploader\\PhotoUploaderInterface\:\:setUser\(\) expects App\\Entity\\User, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
 			identifier: argument.type
 			count: 1
@@ -506,12 +500,6 @@ parameters:
 
 		-
 			message: '#^Call to an undefined method Doctrine\\Persistence\\ObjectRepository\<App\\Entity\\Track\>\:\:countByUser\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/Controller/Profile/ProfileManagementController.php
-
-		-
-			message: '#^Call to an undefined method Symfony\\Component\\Security\\Core\\User\\UserInterface\:\:getEmail\(\)\.$#'
 			identifier: method.notFound
 			count: 1
 			path: src/Controller/Profile/ProfileManagementController.php
@@ -2125,6 +2113,12 @@ parameters:
 			path: src/Entity/City.php
 
 		-
+			message: '#^Property App\\Entity\\Activity\:\:\$id \(int\|null\) is never assigned int so it can be removed from the property type\.$#'
+			identifier: property.unusedType
+			count: 1
+			path: src/Entity/Activity.php
+
+		-
 			message: '#^Property App\\Entity\\CityActivity\:\:\$id \(int\|null\) is never assigned int so it can be removed from the property type\.$#'
 			identifier: property.unusedType
 			count: 1
@@ -2261,6 +2255,12 @@ parameters:
 			identifier: missingType.generics
 			count: 1
 			path: src/Entity/Photo.php
+
+		-
+			message: '#^Property App\\Entity\\PlannedRoute\:\:\$id \(int\|null\) is never assigned int so it can be removed from the property type\.$#'
+			identifier: property.unusedType
+			count: 1
+			path: src/Entity/PlannedRoute.php
 
 		-
 			message: '#^Method App\\Entity\\Post\:\:getChildren\(\) return type with generic interface Doctrine\\Common\\Collections\\Collection does not specify its types\: TKey, T$#'
@@ -2495,6 +2495,12 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: src/Entity/RideEstimate.php
+
+		-
+			message: '#^Property App\\Entity\\RideRoute\:\:\$id \(int\|null\) is never assigned int so it can be removed from the property type\.$#'
+			identifier: property.unusedType
+			count: 1
+			path: src/Entity/RideRoute.php
 
 		-
 			message: '#^Method App\\Entity\\SocialNetworkProfile\:\:getAdditionalData\(\) return type has no value type specified in iterable type array\.$#'
@@ -3677,12 +3683,6 @@ parameters:
 			identifier: missingType.iterableValue
 			count: 1
 			path: src/ValueResolver/RideValueResolver.php
-
-		-
-			message: '#^Call to an undefined method Doctrine\\Persistence\\ObjectRepository\<App\\Entity\\Thread\>\:\:findOneBySlug\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/ValueResolver/ThreadValueResolver.php
 
 		-
 			message: '#^Method App\\ValueResolver\\ThreadValueResolver\:\:resolve\(\) return type has no value type specified in iterable type iterable\.$#'

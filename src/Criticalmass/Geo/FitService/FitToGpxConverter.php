@@ -2,8 +2,8 @@
 
 namespace App\Criticalmass\Geo\FitService;
 
-use adriangibbons\phpFITFileAnalysis;
 use App\Criticalmass\Geo\GpxService\TrackPointSensors;
+use App\Criticalmass\Geo\TrackFile\NoGpsPointsException;
 use phpGPX\Models\GpxFile;
 use phpGPX\Models\Metadata;
 use phpGPX\Models\Point;
@@ -21,24 +21,36 @@ use phpGPX\Models\Track as GpxTrack;
  */
 class FitToGpxConverter implements FitToGpxConverterInterface
 {
+    private readonly FitReader $fitReader;
+
+    public function __construct(?FitReader $fitReader = null)
+    {
+        $this->fitReader = $fitReader ?? new FitReader();
+    }
+
     public function convertFileToGpxFile(string $fitFilePath): GpxFile
     {
-        try {
-            // Default options: positions are converted from semicircles to degrees,
-            // and timestamps are converted to Unix time.
-            $fit = new phpFITFileAnalysis($fitFilePath);
-        } catch (\Throwable $e) {
-            throw new \RuntimeException(sprintf('Unable to parse FIT file: %s', $e->getMessage()), 0, $e);
-        }
+        return $this->convert($fitFilePath, true);
+    }
 
-        $records = $fit->data_mesgs['record'] ?? [];
+    public function convertFileToSensorFile(string $fitFilePath): GpxFile
+    {
+        return $this->convert($fitFilePath, false);
+    }
+
+    private function convert(string $fitFilePath, bool $withPosition): GpxFile
+    {
+        // Lage in Grad, Zeitstempel als Unix-Zeit; Grenzen für Größe und Punktzahl prüft der Leser.
+        $fit = $this->fitReader->readFile($fitFilePath);
+
+        $records = $fit->records;
 
         // Each record field is keyed by the record's Unix timestamp. Iterating the
         // latitude array therefore yields the points in chronological (insertion) order.
         $latitudes = $records['position_lat'] ?? [];
         $longitudes = $records['position_long'] ?? [];
         $altitudes = $records['enhanced_altitude'] ?? ($records['altitude'] ?? []);
-        // Messwerte der Sensoren; die Bibliothek rechnet Tempo in km/h um, GPX erwartet m/s.
+        // Messwerte der Sensoren; Tempo in m/s, wie GPX es erwartet.
         $speeds = $records['enhanced_speed'] ?? ($records['speed'] ?? []);
         $heartRates = $records['heart_rate'] ?? [];
         $cadences = $records['cadence'] ?? [];
@@ -47,15 +59,22 @@ class FitToGpxConverter implements FitToGpxConverterInterface
 
         $points = [];
 
-        foreach ($latitudes as $timestamp => $latitude) {
+        if ($withPosition) {
             // Records without a GPS fix (indoor activities, pauses) carry no longitude — skip them.
-            if (!isset($longitudes[$timestamp])) {
-                continue;
+            $timestamps = array_keys(array_intersect_key($latitudes, $longitudes));
+        } else {
+            $timestamps = array_keys($speeds + $heartRates + $cadences + $temperatures + $powers);
+            sort($timestamps);
+        }
+
+        foreach ($timestamps as $timestamp) {
+            $point = new Point(Point::TRACKPOINT);
+
+            if ($withPosition) {
+                $point->latitude = (float) $latitudes[$timestamp];
+                $point->longitude = (float) $longitudes[$timestamp];
             }
 
-            $point = new Point(Point::TRACKPOINT);
-            $point->latitude = (float) $latitude;
-            $point->longitude = (float) $longitudes[$timestamp];
             $point->elevation = isset($altitudes[$timestamp]) ? (float) $altitudes[$timestamp] : null;
             // FIT-Zeitstempel sind Unix/UTC. `@<timestamp>` erzeugt eine DateTime
             // in UTC (unabhängig von der Server-Zeitzone), damit die minutengenaue
@@ -67,7 +86,7 @@ class FitToGpxConverter implements FitToGpxConverterInterface
                 heartRate: self::value($heartRates, $timestamp),
                 cadence: self::value($cadences, $timestamp),
                 temperature: self::value($temperatures, $timestamp),
-                speedMetersPerSecond: null !== ($speed = self::value($speeds, $timestamp)) ? $speed / 3.6 : null,
+                speedMetersPerSecond: self::value($speeds, $timestamp),
                 power: self::value($powers, $timestamp),
             );
 
@@ -75,7 +94,9 @@ class FitToGpxConverter implements FitToGpxConverterInterface
         }
 
         if (count($points) === 0) {
-            throw new \RuntimeException('FIT file contains no GPS track points (position_lat/position_long).');
+            throw $withPosition
+                ? new NoGpsPointsException('FIT file contains no GPS track points (position_lat/position_long).')
+                : new \RuntimeException('Die FIT-Datei enthält keine Messwerte.');
         }
 
         $segment = new Segment();
@@ -85,12 +106,7 @@ class FitToGpxConverter implements FitToGpxConverterInterface
         $gpxTrack->segments[] = $segment;
 
         // Sportart aus der Session, etwa „Cycling“ oder „Running“ — die Zuordnung sortiert Läufe aus.
-        try {
-            $sport = $fit->sport();
-            $gpxTrack->type = is_string($sport) && '' !== $sport ? $sport : null;
-        } catch (\Throwable) {
-            $gpxTrack->type = null;
-        }
+        $gpxTrack->type = $fit->sport;
 
         $gpxFile = new GpxFile();
         $gpxFile->metadata = new Metadata();

@@ -1,0 +1,16 @@
+{% extends 'Template/FullscreenTemplate.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Deine Heatmap{% endblock %}
+
+{% block content %}
+    {{ include('Profile/Heatmap/_map.html.twig', {
+        form: form,
+        urls: [path('criticalmass_user_heatmap_tracks')],
+        title: 'Deine Heatmap',
+        singular: 'Track',
+        plural: 'Tracks',
+        counting: false
+    }, with_context: false) }}
+{% endblock %}

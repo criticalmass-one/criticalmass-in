@@ -1,0 +1,56 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Dein Benutzerprofil{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}
+    {{ breadcrumb.active('E-Mail-Adresse bestätigen') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container">
+        <div class="row">
+            <div class="col-md-6 offset-md-3">
+                <h2>
+                    E-Mail-Adresse bestätigen
+                </h2>
+            </div>
+        </div>
+
+        {{ form_start(confirmEmailForm) }}
+
+        <div class="row">
+            <div class="col-md-6 offset-md-3">
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-header bg-white">
+                        <i class="far fa-envelope text-primary me-2"></i>Deine neue E-Mail-Adresse
+                    </div>
+                    <div class="card-body">
+                        {{ form_errors(confirmEmailForm) }}
+
+                        <strong>{{ newEmail }}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-6 offset-md-3 text-center">
+                <div class="btn-group" role="group">
+                    <a href="{{ path('criticalmass_user_usermanagement') }}" class="btn btn-light">
+                        <i class="far fa-times me-1"></i>Abbrechen
+                    </a>
+
+                    <button type="submit" class="btn btn-primary">
+                        <i class="far fa-check me-1"></i>Bestätigen
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        {{ form_end(confirmEmailForm) }}
+    </div>
+{% endblock %}

@@ -2,6 +2,7 @@
 
 namespace App\Form\Type;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Entity\Region;
 use App\Repository\RegionRepository;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
@@ -31,7 +32,8 @@ class CityType extends AbstractType
             )
             ->add('description',
                 TextareaType::class, [
-                    'required' => false
+                    'required' => false,
+                    'attr' => ['maxlength' => TextLength::DESCRIPTION]
                 ]
             )
             ->add('longitude',
@@ -67,7 +69,8 @@ class CityType extends AbstractType
             )
             ->add('longDescription',
                 TextareaType::class, [
-                    'required' => false
+                    'required' => false,
+                    'attr' => ['maxlength' => TextLength::DESCRIPTION]
                 ]
             )
             ->add('enableBoard',
