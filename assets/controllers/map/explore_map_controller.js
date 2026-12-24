@@ -90,17 +90,16 @@ export default class extends QueryMapController {
     }
 
     async loadAndRender() {
-        const url = this.apiQueryValue || this.element.dataset.apiQuery;
-        if (!url) {
+        if (!this.dataUrlValue) {
             return;
         }
 
         let json;
 
         try {
-            json = await this.loadJson(url);
+            json = await this.loadJson(this.dataUrlValue);
         } catch (e) {
-            console.warn('[explore-map] API-Request fehlgeschlagen', e);
+            console.warn('[explore-map] Kartendaten nicht geladen', e);
             return;
         }
 
@@ -111,7 +110,7 @@ export default class extends QueryMapController {
         }
 
         const group = L.featureGroup();
-        const icon = this.getIconForType(this.apiTypeValue);
+        const icon = this.getIconForType(this.markerTypeValue);
         const popupTemplate = this.getPopupTemplate();
 
         for (const item of this.items) {

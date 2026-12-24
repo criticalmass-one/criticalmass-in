@@ -20,8 +20,8 @@ use Symfony\Component\HttpFoundation\Request;
  * unbemerkt eine viel zu kurze Liste.
  *
  * Die Obergrenzen liegen ueber dem, was die eigenen Dienste brauchen. Wer sie
- * senkt, prueft vorher: `activity` und die Entdecken-Karte holen alle Staedte in
- * einem Aufruf (12/2026: 743), der ride-generator alle Touren einer Stadt
+ * senkt, prueft vorher: `activity` holt alle Staedte in einem Aufruf
+ * (12/2026: 743), der ride-generator alle Touren einer Stadt
  * (hoechstens 331) und mit `extended` alle Touren eines Monats (274).
  */
 final class ListParameterConverter
