@@ -12,7 +12,7 @@ use Doctrine\Migrations\AbstractMigration;
  * beendet hat, analog zu photo.hiddenByModeration. Beide Spalten haben einen
  * Vorgabewert, der bisherige Code laeuft mit ihnen weiter.
  */
-final class Version20261224150000 extends AbstractMigration
+final class Version20261224153000 extends AbstractMigration
 {
     public function getDescription(): string
     {
