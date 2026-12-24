@@ -6,6 +6,8 @@ use App\Criticalmass\Forum\ForumNotifier;
 use App\Criticalmass\Forum\ContentWithdrawal;
 use App\Criticalmass\Forum\ForumStatistics;
 use App\Criticalmass\Router\ObjectRouterInterface;
+use App\Criticalmass\TextParser\TextLength;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\Board;
 use App\Repository\BoardRepository;
 use App\Repository\CityRepository;
@@ -78,7 +80,7 @@ class BoardController extends AbstractController
         if (mb_strlen($term) >= self::MINIMUM_SEARCH_LENGTH) {
             $results = $paginator->paginate(
                 $postRepository->querySearchInForum($term),
-                max(1, $request->query->getInt('page', 1)),
+                PageNumber::fromRequest($request),
                 self::RESULTS_PER_PAGE
             );
         }
@@ -114,7 +116,7 @@ class BoardController extends AbstractController
             $subscribeUrl = $this->generateUrl('caldera_criticalmass_forum_subscribe_city', ['citySlug' => $city->getMainSlugString()]);
         }
 
-        $threads = $paginator->paginate($query, max(1, $request->query->getInt('page', 1)), self::THREADS_PER_PAGE);
+        $threads = $paginator->paginate($query, PageNumber::fromRequest($request), self::THREADS_PER_PAGE);
 
         return $this->render('Board/list_threads.html.twig', [
             'threads' => $threads,
@@ -139,7 +141,7 @@ class BoardController extends AbstractController
 
         $posts = $paginator->paginate(
             $postRepository->queryPostsForThread($thread),
-            max(1, $request->query->getInt('page', 1)),
+            PageNumber::fromRequest($request),
             self::POSTS_PER_PAGE
         );
 
@@ -402,7 +404,11 @@ class BoardController extends AbstractController
                 'attr' => ['maxlength' => self::MAXIMUM_TITLE_LENGTH],
             ])
             ->add('message', TextareaType::class, [
-                'constraints' => [new Assert\NotBlank(message: 'Bitte schreib etwas.')],
+                'constraints' => [
+                    new Assert\NotBlank(message: 'Bitte schreib etwas.'),
+                    new Assert\Length(max: TextLength::POST, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks']),
+                ],
+                'attr' => ['maxlength' => TextLength::POST],
             ])
             ->getForm();
 

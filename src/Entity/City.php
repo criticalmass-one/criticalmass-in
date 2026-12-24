@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Validator\Constraint\SafeImage;
 use App\Criticalmass\Geo\Coord\Coord;
 use App\Criticalmass\Geo\Coord\CoordInterface;
@@ -24,6 +25,7 @@ use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Serializer\Attribute\Ignore;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Vich\UploaderBundle\Mapping\Attribute as Vich;
 
 #[Vich\Uploadable]
@@ -84,16 +86,19 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?string $title = null;
 
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['ride-list', 'api-write'])]
     protected ?string $description = null;
 
+    #[Assert\Range(min: -90, max: 90)]
     #[DataQuery\Queryable]
     #[DataQuery\Sortable]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?float $latitude = 0.0;
 
+    #[Assert\Range(min: -180, max: 180)]
     #[DataQuery\Queryable]
     #[DataQuery\Sortable]
     #[ORM\Column(type: 'float', nullable: true)]
@@ -157,6 +162,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     protected ?string $punchLine = null;
 
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     protected ?string $longDescription = null;
 
@@ -192,6 +198,11 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[Ignore]
     protected bool $enableBoard = false;
 
+    #[Assert\NotBlank]
+    #[Assert\Sequentially([
+        new Assert\Timezone(zone: \DateTimeZone::ALL_WITH_BC),
+        new Assert\Callback([self::class, 'validateTimezoneIsLoadable']),
+    ])]
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     #[Groups(['ride-list', 'api-write'])]
     protected string $timezone = 'Europe/Berlin';
@@ -629,6 +640,19 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     public function getEnableBoard(): bool
     {
         return $this->enableBoard;
+    }
+
+    /**
+     * PHP listet je nach Zeitzonendaten auch Namen, die sich nicht laden lassen
+     * (etwa "leapseconds"). Mit so einem Wert liesse sich die Stadt nicht anzeigen.
+     */
+    public static function validateTimezoneIsLoadable(string $timezone, ExecutionContextInterface $context): void
+    {
+        try {
+            new \DateTimeZone($timezone);
+        } catch (\DateInvalidTimeZoneException) {
+            $context->addViolation('This value is not a valid timezone.');
+        }
     }
 
     public function setTimezone(string $timezone): City

@@ -2,10 +2,10 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiScope;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
-use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
 use App\Entity\Ride;
 use App\Entity\Track;
 use App\Event\Track\TrackDeletedEvent;
@@ -116,11 +116,11 @@ class TrackController extends BaseController
     #[OA\Parameter(name: 'orderBy', in: 'query', description: 'Choose a property to sort the list by.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'orderDirection', in: 'query', description: 'Sort ascending or descending.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'startValue', in: 'query', description: 'Start ordered list with provided value.', schema: new OA\Schema(type: 'string'))]
-    #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10.', schema: new OA\Schema(type: 'integer'))]
+    #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10, at most 500.', schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function listAction(Request $request, DataQueryManagerInterface $dataQueryManager): JsonResponse
     {
-        $queryParameterList = RequestToListConverter::convert($request);
+        $queryParameterList = ListParameterConverter::convert($request, Track::class);
         $trackList = $dataQueryManager->query($queryParameterList, Track::class);
 
         $groups = ['api-public'];

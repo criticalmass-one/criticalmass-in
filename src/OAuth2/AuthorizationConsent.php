@@ -22,7 +22,7 @@ use Symfony\Component\HttpFoundation\Session\SessionInterface;
  * - Die Entscheidung gilt genau einmal und nur für denselben Fingerabdruck.
  *
  * Schreibrechte (Fund F5) gibt es nur, wenn ein Administrator sie auf der
- * Consent-Seite ausdrücklich ankreuzt. Das merkt sich ein Cache-Eintrag je
+ * Consent-Seite einzeln ankreuzt. Die Auswahl merkt sich ein Cache-Eintrag je
  * Client, Nutzer und code_challenge der Anfrage, den der
  * {@see \App\EventListener\OAuth2ScopeResolveListener} beim Tausch des Codes
  * über den code_verifier einlöst; ohne ihn fallen die Schreib-Scopes weg.
@@ -70,8 +70,9 @@ class AuthorizationConsent
      * Merkt sich eine angezeigte Anfrage und gibt ihre Kennung zurück.
      *
      * @param array<string, mixed> $query
+     * @param list<string>         $writeScopes Schreibrechte, die auf der Seite zur Wahl stehen
      */
-    public function storePending(SessionInterface $session, string $fingerprint, array $query, bool $writeRequested): string
+    public function storePending(SessionInterface $session, string $fingerprint, array $query, array $writeScopes): string
     {
         $requestId = bin2hex(random_bytes(16));
 
@@ -79,7 +80,7 @@ class AuthorizationConsent
         $pending[$requestId] = [
             'fingerprint' => $fingerprint,
             'query' => $query,
-            'write' => $writeRequested,
+            'write' => $writeScopes,
             'created' => time(),
         ];
 
@@ -93,7 +94,7 @@ class AuthorizationConsent
     /**
      * Liest eine angezeigte Anfrage und entfernt sie (genau einmal).
      *
-     * @return array{fingerprint: string, query: array<string, mixed>, write: bool, created: int}|null
+     * @return array{fingerprint: string, query: array<string, mixed>, write: list<string>, created: int}|null
      */
     public function takePending(SessionInterface $session, string $requestId): ?array
     {
@@ -141,15 +142,17 @@ class AuthorizationConsent
     }
 
     /**
-     * Merkt sich die ausdrückliche Freigabe der Schreibrechte für genau die
+     * Merkt sich die einzeln angekreuzten Schreibrechte für genau die
      * angezeigte Anfrage: gebunden an Client, Nutzer und die code_challenge
      * (PKCE) dieser Anfrage. Ein Code aus einer anderen Anfrage desselben
      * Clients — etwa ein zweiter Tab ohne Haken — trifft den Eintrag nicht.
+     *
+     * @param list<string> $scopes
      */
-    public function grantWriteScopes(string $clientId, string $userIdentifier, ?string $codeChallenge, ?string $codeChallengeMethod): void
+    public function grantWriteScopes(string $clientId, string $userIdentifier, ?string $codeChallenge, ?string $codeChallengeMethod, array $scopes): void
     {
         $item = $this->cache->getItem($this->writeGrantKey($clientId, $userIdentifier, ...self::challengeOf($codeChallenge, $codeChallengeMethod)));
-        $item->set(true);
+        $item->set($scopes);
         $item->expiresAfter(self::WRITE_GRANT_TTL);
         $this->cache->save($item);
     }
@@ -167,8 +170,10 @@ class AuthorizationConsent
      * Löst beim Tausch des Codes eine Freigabe ein (genau einmal). Der
      * code_verifier aus dem Token-Request führt zur code_challenge der
      * Anfrage zurück, für die der Haken gesetzt wurde.
+     *
+     * @return list<string> die freigegebenen Schreibrechte
      */
-    public function consumeWriteGrant(string $clientId, string $userIdentifier, ?string $codeVerifier): bool
+    public function consumeWriteGrant(string $clientId, string $userIdentifier, ?string $codeVerifier): array
     {
         $candidates = null === $codeVerifier || '' === $codeVerifier
             ? [['none', '']]
@@ -187,10 +192,12 @@ class AuthorizationConsent
 
             $this->cache->deleteItem($key);
 
-            return true === $item->get();
+            $scopes = $item->get();
+
+            return \is_array($scopes) ? array_values($scopes) : [];
         }
 
-        return false;
+        return [];
     }
 
     /**
@@ -212,7 +219,7 @@ class AuthorizationConsent
     }
 
     /**
-     * @return array<string, array{fingerprint: string, query: array<string, mixed>, write: bool, created: int}>
+     * @return array<string, array{fingerprint: string, query: array<string, mixed>, write: list<string>, created: int}>
      */
     private function pendingRequests(SessionInterface $session): array
     {

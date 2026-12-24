@@ -2,11 +2,12 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\DataQuery\ListParameterConverter;
+use App\Criticalmass\Geo\CoordinatePayload;
 use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiScope;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
-use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
 use App\Entity\Photo;
 use App\Entity\Ride;
 use OpenApi\Attributes as OA;
@@ -16,6 +17,7 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class PhotoController extends BaseController
 {
@@ -116,11 +118,11 @@ class PhotoController extends BaseController
     #[OA\Parameter(name: 'orderDirection', in: 'query', description: 'Sort ascending or descending.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'distanceOrderDirection', in: 'query', description: 'Enable distance sorting in combination with radius query.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'startValue', in: 'query', description: 'Start ordered list with provided value.', schema: new OA\Schema(type: 'string'))]
-    #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10.', schema: new OA\Schema(type: 'integer'))]
+    #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10, at most 500.', schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function listAction(Request $request, DataQueryManagerInterface $dataQueryManager): JsonResponse
     {
-        $queryParameterList = RequestToListConverter::convert($request);
+        $queryParameterList = ListParameterConverter::convert($request, Photo::class);
 
         // Fotos aus Touren mit eingeschraenktem Fotozugriff nimmt
         // PublicPhotoQuery schon in der Abfrage heraus (F27), damit `size`
@@ -163,7 +165,7 @@ class PhotoController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the photo does not exist')]
     #[ApiAccess(ApiScope::PhotoWrite)]
-    public function updatePhotoAction(Request $request, int $id, PhotoVisibilityChanger $visibilityChanger): JsonResponse
+    public function updatePhotoAction(Request $request, int $id, PhotoVisibilityChanger $visibilityChanger, ValidatorInterface $validator): JsonResponse
     {
         $photo = $this->managerRegistry->getRepository(Photo::class)->find($id);
 
@@ -181,8 +183,18 @@ class PhotoController extends BaseController
 
         $this->denyServiceFields($payload, 'deleted');
 
+        if ([] !== $errors = CoordinatePayload::errors($payload)) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errors);
+        }
+
         if (array_key_exists('description', $payload)) {
-            $photo->setDescription(null === $payload['description'] ? null : (string) $payload['description']);
+            $description = null === $payload['description'] ? null : (string) $payload['description'];
+
+            if (0 < count($violations = $validator->validatePropertyValue(Photo::class, 'description', $description))) {
+                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['description' => $violations[0]->getMessage()]);
+            }
+
+            $photo->setDescription($description);
         }
 
         if (array_key_exists('enabled', $payload)) {

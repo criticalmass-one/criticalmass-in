@@ -109,4 +109,19 @@ class CityApiWriteTest extends AbstractApiControllerTestCase
 
         $this->assertEquals(400, $this->client->getResponse()->getStatusCode());
     }
+
+    public function testCitiesRejectAnUnknownTimezone(): void
+    {
+        $this->client->disableReboot();
+        $city = $this->createCity();
+
+        foreach ([['POST', '/api/' . $city->getMainSlugString()], ['PUT', '/api/zeitzonenstadt-test']] as [$method, $path]) {
+            $this->client->request($method, $path, [], [], [
+                'CONTENT_TYPE' => 'application/json',
+            ], json_encode(['city' => 'Zeitzonenstadt', 'title' => 'Critical Mass Zeitzonenstadt', 'timezone' => 'Europe/Nirgendwo']));
+
+            $this->assertEquals(400, $this->client->getResponse()->getStatusCode(), $method);
+            $this->assertArrayHasKey('timezone', $this->getJsonResponse()['errors'], $method);
+        }
+    }
 }

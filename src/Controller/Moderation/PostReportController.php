@@ -5,6 +5,7 @@ namespace App\Controller\Moderation;
 use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Controller\AbstractController;
 use App\Criticalmass\Captcha\CaptchaInterface;
+use App\Criticalmass\Image\HiddenPhoto\PhotoViewAccess;
 use App\Criticalmass\Mail\EmailNormalizer;
 use App\Criticalmass\Moderation\ModerationMailer;
 use App\Criticalmass\Router\PostUrlGenerator;
@@ -28,8 +29,8 @@ use Symfony\Component\Routing\Attribute\Route;
  * Adresse und loesen ein Captcha.
  *
  * Die Adresse eines Gastes ist unbestaetigt, jede Meldung schickt ihr aber eine
- * Mail (Sicherheitspruefung F19). Deshalb: je Adresse und Beitrag nur eine
- * offene Meldung, Eingangsbestaetigungen je Adresse gedrosselt (report_receipt)
+ * Mail (Sicherheitspruefung F19). Deshalb: je Adresse, Beitrag und Grund nur
+ * eine offene Meldung, Eingangsbestaetigungen je Adresse gedrosselt (report_receipt)
  * und ohne fremden Text (ModerationMailer). Die Admins hoeren je Beitrag und
  * Grund nur von der ersten offenen Meldung: Kommt zu einer offenen Spam-Meldung
  * eine wegen rechtswidriger Inhalte hinzu, erfahren sie davon.
@@ -42,7 +43,9 @@ class PostReportController extends AbstractController
         private readonly PostUrlGenerator $postUrlGenerator,
         private readonly ModerationMailer $mailer,
         private readonly CaptchaInterface $captcha,
+        private readonly PhotoViewAccess $photoViewAccess,
         #[Target] private readonly RateLimiterFactoryInterface $postReportLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $postReportAttemptLimiter,
         #[Target] private readonly RateLimiterFactoryInterface $reportReceiptLimiter,
     ) {
         parent::__construct($managerRegistry);
@@ -53,7 +56,7 @@ class PostReportController extends AbstractController
         Request $request,
         #[MapEntity(mapping: ['postId' => 'id'])] Post $post
     ): Response {
-        if (!$post->getEnabled()) {
+        if (!$this->isVisibleHere($post)) {
             throw $this->createNotFoundException('Dieser Beitrag ist nicht mehr sichtbar.');
         }
 
@@ -79,6 +82,17 @@ class PostReportController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
+            // Vor dem Captcha: Jede Pruefung fragt den Captcha-Server.
+            if (null === $user && !$this->postReportAttemptLimiter->create(ClientNetwork::of($request))->consume()->isAccepted()) {
+                $this->addFlash('danger', 'Zu viele Versuche. Bitte versuche es später noch einmal.');
+
+                return $this->render('Moderation/report.html.twig', [
+                    'post' => $post,
+                    'postUrl' => $postUrl,
+                    'form' => $form,
+                ], new Response(status: Response::HTTP_TOO_MANY_REQUESTS));
+            }
+
             if (null === $user && !$this->captcha->checkCaptcha($request)) {
                 $this->addFlash('danger', 'Die Prüfung, ob du ein Mensch bist, hat nicht geklappt. Bitte versuche es noch einmal.');
 
@@ -94,15 +108,18 @@ class PostReportController extends AbstractController
             }
 
             $guestEmail = null === $user ? (string) $report->getReporterEmail() : null;
+            $reason = $report->getReason();
 
-            if (null !== $guestEmail && $this->reportRepository->hasOpenGuestReportByEmail($post, $guestEmail)) {
-                $this->addFlash('info', 'Zu diesem Beitrag liegt deine Meldung schon vor. Wir melden uns, sobald wir entschieden haben.');
-
-                return $this->redirect($postUrl);
+            if (null !== $guestEmail && null !== $reason
+                && $this->reportRepository->hasOpenGuestReportByEmail($post, $guestEmail, $reason)) {
+                // Gespeichert wird nichts, die Antwort ist dieselbe wie bei einer
+                // neuen Meldung: Die Adresse ist unbestaetigt, und wer gemeldet
+                // hat, erfaehrt niemand.
+                return $this->reportAccepted($postUrl);
             }
 
-            $adminsKnow = null !== $report->getReason()
-                && $this->reportRepository->hasOpenReportWithReason($post, $report->getReason());
+            $adminsKnow = null !== $reason
+                && $this->reportRepository->hasOpenReportWithReason($post, $reason);
 
             $em = $this->managerRegistry->getManager();
             $em->persist($report);
@@ -119,9 +136,7 @@ class PostReportController extends AbstractController
                 $this->mailer->confirmReceipt($report);
             }
 
-            $this->addFlash('success', 'Danke für deine Meldung. Ein Mensch aus unserem Team schaut sich den Beitrag an.');
-
-            return $this->redirect($postUrl);
+            return $this->reportAccepted($postUrl);
         }
 
         return $this->render('Moderation/report.html.twig', [
@@ -129,5 +144,31 @@ class PostReportController extends AbstractController
             'postUrl' => $postUrl,
             'form' => $form,
         ]);
+    }
+
+    /**
+     * Oeffentlich sichtbar, oder ein Kommentar an einem Foto einer Tour mit
+     * eingeschraenktem Fotozugriff, das angemeldete Personen sehen.
+     */
+    private function isVisibleHere(Post $post): bool
+    {
+        if ($post->isPubliclyVisible()) {
+            return true;
+        }
+
+        $photo = $post->getPhoto();
+
+        return $post->getEnabled()
+            && null !== $photo
+            && $photo->isEnabled()
+            && !$photo->isDeleted()
+            && $this->photoViewAccess->mayView($photo);
+    }
+
+    private function reportAccepted(string $postUrl): Response
+    {
+        $this->addFlash('success', 'Danke für deine Meldung. Ein Mensch aus unserem Team schaut sich den Beitrag an.');
+
+        return $this->redirect($postUrl);
     }
 }

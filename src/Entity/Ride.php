@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Validator\Constraint\SafeImage;
 use App\Criticalmass\Geo\Coord\Coord;
 use App\Criticalmass\Geo\Coord\CoordInterface;
@@ -91,12 +92,14 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?string $description = null;
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Ignore]
     protected ?string $socialDescription = null;
@@ -114,12 +117,14 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?string $location = null;
 
+    #[Assert\Range(min: -90, max: 90)]
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?float $latitude = 0.0;
 
+    #[Assert\Range(min: -180, max: 180)]
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
     #[ORM\Column(type: 'float', nullable: true)]
@@ -248,6 +253,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Ignore]
     private Collection $trackImportCandidates;
 
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['ride-list'])]
     private ?string $disabledReasonMessage = null;
@@ -1009,6 +1015,16 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function isEnabled(): bool
     {
         return $this->enabled;
+    }
+
+    /**
+     * Touren abgeschalteter Staedte nehmen keine Kommentare an. Abgesagte Touren
+     * bleiben kommentierbar, etwa fuer Rueckfragen zur Absage.
+     */
+    #[Ignore]
+    public function isOpenForPosts(): bool
+    {
+        return null === $this->city || $this->city->isEnabled();
     }
 
     public function getDisabledReason(): ?RideDisabledReasonEnum

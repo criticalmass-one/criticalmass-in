@@ -121,7 +121,7 @@
                     <div class="col-md-12">
                         <div class="mb-3">
                             <label class="form-label" for="">Beschreibung:</label>
-                            {{ form_widget(form.description, { 'attr' : { 'class': 'form-control', 'rows': '10' } }) }}
+                            {{ form_widget(form.description, { 'attr': form.description.vars.attr|merge({ 'class': 'form-control', 'rows': '10' }) }) }}
                             <div class="form-text">Eine kurze, aufs Wesentliche reduzierte Beschreibung der Stadt.</div>
                             {% if form_errors(form.description) %}
                                 <div class="invalid-feedback d-block">{{ form_errors(form.description) }}</div>
@@ -148,7 +148,7 @@
                     <div class="col-md-12">
                         <div class="mb-3">
                             <label class="form-label" for="">Lange Beschreibung:</label>
-                            {{ form_widget(form.longDescription, { 'attr' : { 'class': 'form-control', 'rows': '10' } }) }}
+                            {{ form_widget(form.longDescription, { 'attr': form.longDescription.vars.attr|merge({ 'class': 'form-control', 'rows': '10' }) }) }}
                             <div class="form-text">Hier ist Platz für eine längere und ausführlichere Beschreibung.</div>
                             {% if form_errors(form.longDescription) %}
                                 <div class="invalid-feedback d-block">{{ form_errors(form.longDescription) }}</div>

@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\EventListener\PhotoVisibilityListener;
 use App\Repository\PhotoRepository;
 use App\Repository\PostRepository;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Imagine\Gd\Imagine as GdImagine;
 use League\Flysystem\FilesystemOperator;
@@ -375,6 +376,56 @@ class PhotoVisibilitySecurityTest extends AbstractControllerTestCase
 
         $client->request('POST', sprintf('/post/write/photo/%d', $photo->getId()), ['post' => ['message' => 'Hallo']]);
         self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testACommentOnAPhotoIsSaved(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::OWNER);
+        $photo = $this->photo(self::PUBLIC_PHOTO);
+        $text = 'Kommentar ' . uniqid('', true);
+
+        $crawler = $client->request('GET', $this->path($photo, 'caldera_criticalmass_photo_show_ride'));
+        self::assertResponseIsSuccessful();
+        $form = $crawler->filter(sprintf('form[action$="/post/write/photo/%d"]', $photo->getId()))->form();
+        $form['post[text]'] = $text;
+        $client->submit($form);
+
+        self::assertResponseRedirects();
+        $connection = $this->entityManager()->getConnection();
+        self::assertSame($photo->getId(), $connection->fetchOne('SELECT photo_id FROM post WHERE message = :text', ['text' => $text]));
+        $connection->executeStatement('DELETE FROM post WHERE message = :text', ['text' => $text]);
+    }
+
+    public function testPhotosOfADisabledCityTakeNoComments(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::OWNER);
+        $photo = $this->photo(self::PUBLIC_PHOTO);
+        $url = sprintf('/post/write/photo/%d', $photo->getId());
+        $cityId = (int) $photo->getRide()->getCity()->getId();
+
+        $client->request('GET', $url);
+        self::assertResponseIsSuccessful();
+
+        $this->setCityEnabled($cityId, false);
+
+        try {
+            $client->request('GET', $url);
+            self::assertResponseStatusCodeSame(404);
+        } finally {
+            $this->setCityEnabled($cityId, true);
+        }
+    }
+
+    private function setCityEnabled(int $cityId, bool $enabled): void
+    {
+        $this->entityManager()->getConnection()->executeStatement(
+            'UPDATE city SET enabled = :enabled WHERE id = :id',
+            ['enabled' => $enabled, 'id' => $cityId],
+            ['enabled' => ParameterType::BOOLEAN],
+        );
+        $this->entityManager()->clear();
     }
 
     public function testCommentsOnHiddenPhotosStayOffTheTimeline(): void

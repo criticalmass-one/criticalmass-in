@@ -2,20 +2,22 @@
 
 namespace App\Mcp\Tool;
 
-use App\Entity\Post;
+use App\Criticalmass\Forum\ContentWithdrawal;
 use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Bundle\SecurityBundle\Security;
 
 /**
- * Write-Tool: löscht einen Forenbeitrag (per ID). Antworten (child posts)
- * werden vorher vom Elternbeitrag entkoppelt, damit sie erhalten bleiben.
+ * Write-Tool: zieht einen Forenbeitrag zurück (per ID), wie Webseite und API-Tokens.
  */
 final class DeletePostTool implements McpToolInterface
 {
     public function __construct(
         private readonly EntityResolver $resolver,
         private readonly ManagerRegistry $registry,
+        private readonly ContentWithdrawal $contentWithdrawal,
+        private readonly Security $security,
     ) {
     }
 
@@ -26,7 +28,7 @@ final class DeletePostTool implements McpToolInterface
 
     public function description(): string
     {
-        return 'Löscht einen Forenbeitrag (per ID). Antworten bleiben erhalten (werden entkoppelt).';
+        return 'Zieht einen Forenbeitrag zurück (per ID): Er wird ausgeblendet, nicht gelöscht.';
     }
 
     public function inputSchema(): array
@@ -52,20 +54,16 @@ final class DeletePostTool implements McpToolInterface
         }
 
         $post = $this->resolver->post((int) $arguments['postId']);
-        $id = $post->getId();
 
-        $manager = $this->registry->getManager();
-
-        // Antworten entkoppeln (parent = null), damit sie erhalten bleiben.
-        $children = $manager->getRepository(Post::class)->findBy(['parent' => $post]);
-        foreach ($children as $child) {
-            $child->setParent(null);
+        // Wie auf der Webseite: Der erste Beitrag traegt das Thema und laesst
+        // sich nicht einzeln zurueckziehen (PostVoter).
+        if (!$this->security->isGranted('delete', $post)) {
+            throw new McpToolException('Dieser Beitrag lässt sich nicht einzeln zurückziehen.');
         }
-        $manager->flush();
 
-        $manager->remove($post);
-        $manager->flush();
+        $this->contentWithdrawal->withdrawPost($post);
+        $this->registry->getManager()->flush();
 
-        return json_encode(['status' => 'ok', 'deletedPostId' => $id], JSON_THROW_ON_ERROR);
+        return json_encode(['status' => 'ok', 'disabledPostId' => $post->getId()], JSON_THROW_ON_ERROR);
     }
 }

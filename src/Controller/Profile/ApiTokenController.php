@@ -4,6 +4,7 @@ namespace App\Controller\Profile;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\ApiToken\ApiTokenMailer;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\ApiToken;
 use App\Entity\User;
 use App\Form\Type\ApiTokenRevokeType;
@@ -82,7 +83,7 @@ class ApiTokenController extends AbstractController
             return $this->redirectToRoute('criticalmass_user_profile_api_token_list');
         }
 
-        $apiTokens = $paginator->paginate($apiTokenRepository->findForUserQuery($user), max(1, $request->query->getInt('page', 1)), self::TOKENS_PER_PAGE);
+        $apiTokens = $paginator->paginate($apiTokenRepository->findForUserQuery($user), PageNumber::fromRequest($request), self::TOKENS_PER_PAGE);
         $revokeForms = [];
 
         foreach ($apiTokens as $existing) {
@@ -140,7 +141,7 @@ class ApiTokenController extends AbstractController
             'administration' => false,
             'pagination' => $paginator->paginate(
                 $accessLogRepository->findForTokenQuery($apiToken),
-                max(1, $request->query->getInt('page', 1)),
+                PageNumber::fromRequest($request),
                 self::LOG_PER_PAGE,
             ),
         ]);

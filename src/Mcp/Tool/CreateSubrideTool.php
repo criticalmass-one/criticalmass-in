@@ -4,6 +4,7 @@ namespace App\Mcp\Tool;
 
 use App\Entity\Subride;
 use App\Mcp\Support\EntityResolver;
+use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -18,9 +19,10 @@ final class CreateSubrideTool extends AbstractWriteTool
         ManagerRegistry $registry,
         CriticalSerializerInterface $serializer,
         ValidatorInterface $validator,
+        McpActor $actor,
         private readonly EntityResolver $resolver,
     ) {
-        parent::__construct($registry, $serializer, $validator);
+        parent::__construct($registry, $serializer, $validator, $actor);
     }
 
     public function name(): string
@@ -72,6 +74,7 @@ final class CreateSubrideTool extends AbstractWriteTool
         $subride = new Subride();
         $subride
             ->setRide($ride)
+            ->setUser($this->actor->user())
             ->setTitle((string) ($data['title'] ?? ''))
             ->setLocation((string) ($data['location'] ?? ''))
             ->setDateTime($dateTime)

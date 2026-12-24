@@ -21,7 +21,8 @@ use League\Bundle\OAuth2ServerBundle\ValueObject\Scope;
  * Grenze: Ein Refresh-Token hängt nur über sein Access-Token am Nutzer.
  * `league:oauth2-server:clear-expired-tokens` löst diese Verbindung, danach
  * ist so ein Refresh-Token hier weder sichtbar noch widerrufbar — den Befehl
- * deshalb nicht laufen lassen.
+ * deshalb nicht laufen lassen, sondern
+ * `criticalmass:oauth2:purge-expired-tokens` ({@see ExpiredTokenPurger}).
  */
 class ConnectedApps
 {

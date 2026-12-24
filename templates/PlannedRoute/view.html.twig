@@ -2,7 +2,9 @@
 {% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
 {% import 'Activity/_macros.html.twig' as macros %}
 
-{# Fest „Route“: Der Seitentitel landet in der Statistik und im Verlauf des Browsers, der Name der Route nicht. #}
+{% block analytics %}{% endblock %}
+
+{# Fest „Route“: Der Seitentitel landet im Verlauf des Browsers, der Name der Route nicht. #}
 {% block title %}Route{% endblock %}
 
 {% block breadcrumb %}

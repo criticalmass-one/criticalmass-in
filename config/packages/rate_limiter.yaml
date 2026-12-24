@@ -83,12 +83,19 @@ framework:
             limit: 120
             rate: { interval: '1 minute', amount: 60 }
 
-        # Statusbeitraege pro Nutzer. Kommentare sind davon ausgenommen: Wer
-        # mitdiskutiert, schreibt schnell mehrere hintereinander. Forenbeitraege
-        # drosselt forum_post.
+        # Statusbeitraege pro Nutzer. Kommentare drosselt comment_post,
+        # Forenbeitraege forum_post.
         status_post:
             policy: sliding_window
             limit: 5
+            interval: '1 hour'
+
+        # Kommentare zu Touren und Fotos pro Nutzer, auch ueber die API. Grosszuegig:
+        # Wer mitdiskutiert oder eine Galerie durchgeht, schreibt schnell mehrere
+        # hintereinander.
+        comment_post:
+            policy: sliding_window
+            limit: 60
             interval: '1 hour'
 
         # Meldungen pro Nutzer, bei Gaesten pro IP. Wer einen ganzen Thread
@@ -97,6 +104,14 @@ framework:
             policy: sliding_window
             limit: 10
             interval: '1 hour'
+
+        # Abgeschickte Meldungen von Gaesten je Client-Netz, gezaehlt vor dem
+        # Captcha: Jede Pruefung fragt den Captcha-Server. Grosszuegiger als
+        # post_report, das nur angenommene Meldungen zaehlt.
+        post_report_attempt:
+            policy: sliding_window
+            limit: 20
+            interval: '15 minutes'
 
         # Eingangsbestaetigungen an die Adresse, die ein Gast angibt -- je
         # Adresse, egal von wo (Sicherheitspruefung F19). Die Adresse ist nicht
@@ -158,6 +173,16 @@ framework:
             policy: sliding_window
             limit: 120
             interval: '15 minutes'
+
+        # Lesende API-Anfragen, ohne Token je Client-Netz, mit Nutzer-Token je
+        # Token; wer den Dienst-Token schickt, ist ausgenommen. Mit Absicht sehr
+        # weit: Die eigenen Hintergrundlaeufe lesen zum Teil ohne Token. Der
+        # Aktivitaetslauf wartet 100 ms je Anfrage, kommt also auf hoechstens 600
+        # in der Minute.
+        api_read:
+            policy: token_bucket
+            limit: 3000
+            rate: { interval: '1 minute', amount: 1200 }
 
         # Fehlgeschlagene Anmeldungen mit einem Nutzer-Token (falsch oder
         # widerrufen), je Client-Netz. Ist der Eimer leer, wird ein Token gar
@@ -255,6 +280,15 @@ framework:
             policy: token_bucket
             limit: 30
             rate: { interval: '1 minute', amount: 10 }
+
+        # Erstberechnungen von Bildfassungen ueber /media/cache/resolve, je
+        # Client-Netz (VisitorRenditionGuard). Vorhandene Fassungen zaehlen nicht.
+        # Der Eimer fasst eine frisch hochgeladene Galerie, die jemand als Erster
+        # durchblaettert; danach eine Fassung je Sekunde.
+        image_rendition:
+            policy: token_bucket
+            limit: 200
+            rate: { interval: '1 minute', amount: 60 }
 
         # Ausgehende Anfragen an Nominatim -- nicht zum Schutz vor unseren
         # Besuchern, sondern zum Schutz von OpenStreetMap vor uns.

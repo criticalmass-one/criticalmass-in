@@ -3,6 +3,7 @@
 namespace App\Mcp\Tool;
 
 use App\Mcp\Support\EntityResolver;
+use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -17,9 +18,10 @@ final class UpdateCityTool extends AbstractWriteTool
         ManagerRegistry $registry,
         CriticalSerializerInterface $serializer,
         ValidatorInterface $validator,
+        McpActor $actor,
         private readonly EntityResolver $resolver,
     ) {
-        parent::__construct($registry, $serializer, $validator);
+        parent::__construct($registry, $serializer, $validator, $actor);
     }
 
     public function name(): string
@@ -59,6 +61,8 @@ final class UpdateCityTool extends AbstractWriteTool
         $this->deserializeInto(\is_array($arguments['city'] ?? null) ? $arguments['city'] : [], $city);
 
         $this->validateEntity($city);
+        $city->setUpdatedAt(new \DateTime());
+        $city->setUser($this->actor->user());
         $this->flush();
 
         return $this->serializer->serialize($city, 'json', ['groups' => ['ride-list']]);

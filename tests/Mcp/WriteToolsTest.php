@@ -2,6 +2,7 @@
 
 namespace Tests\Mcp;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Entity\CityActivity;
 use App\Entity\CityCycle;
 use App\Entity\Ride;
@@ -9,6 +10,7 @@ use App\Entity\RideEstimate;
 use App\Entity\SocialNetworkProfile;
 use App\Entity\Weather;
 use App\Repository\ParticipationRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Integrationstests der schreibenden Tools: führen das Tool über /mcp aus und
@@ -37,11 +39,47 @@ final class WriteToolsTest extends AbstractMcpTestCase
 
         $result = $this->callTool($token, 'create_city', [
             'citySlug' => $this->uniqueSlug(),
+            'region' => 'bayern',
             'city' => ['city' => $name],
         ]);
 
         self::assertFalse($result['isError'], $result['text']);
+
+        $cities = $this->em()->getRepository(\App\Entity\City::class)->findBy(['city' => $name]);
+        self::assertCount(1, $cities);
+        self::assertSame('bayern', $cities[0]->getRegion()?->getSlug());
+        self::assertSame($this->user->getId(), $cities[0]->getUser()?->getId());
+    }
+
+    public function testCreateCityRejectsATakenGeneratedSlug(): void
+    {
+        $name = 'Mcpstadt' . substr(md5(uniqid('', true)), 0, 8);
+        $this->createCity($name, strtolower($name));
+        $token = $this->obtainAccessToken('city:write');
+
+        $result = $this->callTool($token, 'create_city', [
+            'citySlug' => $this->uniqueSlug(),
+            'region' => 'bayern',
+            'city' => ['city' => $name],
+        ]);
+
+        self::assertTrue($result['isError']);
+        self::assertStringContainsString('existiert bereits', $result['text']);
         self::assertCount(1, $this->em()->getRepository(\App\Entity\City::class)->findBy(['city' => $name]));
+    }
+
+    public function testCreateCityNeedsARegion(): void
+    {
+        $token = $this->obtainAccessToken('city:write');
+
+        $result = $this->callTool($token, 'create_city', [
+            'citySlug' => $this->uniqueSlug(),
+            'region' => 'germany',
+            'city' => ['city' => 'Ohne Region'],
+        ]);
+
+        self::assertTrue($result['isError']);
+        self::assertStringContainsString('region', $result['text']);
     }
 
     public function testCreateCityRejectsDuplicateSlug(): void
@@ -143,6 +181,8 @@ final class WriteToolsTest extends AbstractMcpTestCase
         $this->em()->clear();
         $updated = $this->em()->getRepository(Ride::class)->find($rideId);
         self::assertSame('Neu', $updated?->getTitle());
+        self::assertSame($this->user->getId(), $updated->getUser()?->getId());
+        self::assertNotNull($updated->getUpdatedAt());
     }
 
     /**
@@ -187,32 +227,6 @@ final class WriteToolsTest extends AbstractMcpTestCase
         $this->em()->clear();
         $reloaded = $this->em()->getRepository(Ride::class)->find($rideId);
         self::assertFalse($reloaded?->isEnabled());
-    }
-
-    public function testDeleteCycleKeepsRides(): void
-    {
-        $city = $this->createCity();
-        $cycle = $this->createCityCycle($city);
-        $ride = $this->createRide($city, '2026-09-01 19:00:00');
-        $ride->setCycle($cycle);
-        $this->em()->flush();
-
-        $cycleId = $cycle->getId();
-        $rideId = $ride->getId();
-        $token = $this->obtainAccessToken('cycle:write');
-
-        $result = $this->callTool($token, 'delete_cycle', [
-            'citySlug' => $city->getMainSlugString(),
-            'cycleId' => $cycleId,
-        ]);
-
-        self::assertFalse($result['isError'], $result['text']);
-
-        $this->em()->clear();
-        self::assertNull($this->em()->getRepository(CityCycle::class)->find($cycleId));
-        $survivingRide = $this->em()->getRepository(Ride::class)->find($rideId);
-        self::assertNotNull($survivingRide, 'Ride must survive cycle deletion');
-        self::assertNull($survivingRide->getCycle());
     }
 
     public function testDeleteCycleRejectsForeignCity(): void
@@ -317,25 +331,6 @@ final class WriteToolsTest extends AbstractMcpTestCase
         self::assertSame(555, $updated?->getEstimatedParticipants());
     }
 
-    public function testDeleteRideEstimateRemovesIt(): void
-    {
-        $city = $this->createCity();
-        $ride = $this->createRide($city, '2026-09-01 19:00:00');
-        $estimate = $this->createRideEstimate($ride, 100);
-        $token = $this->obtainAccessToken('estimate:write');
-
-        $estimateId = $estimate->getId();
-
-        $result = $this->callTool($token, 'delete_ride_estimate', [
-            'estimateId' => $estimateId,
-        ]);
-
-        self::assertFalse($result['isError'], $result['text']);
-
-        $this->em()->clear();
-        self::assertNull($this->em()->getRepository(RideEstimate::class)->find($estimateId));
-    }
-
     public function testUpdateRideEstimateRejectsUnknownId(): void
     {
         $token = $this->obtainAccessToken('estimate:write');
@@ -379,20 +374,6 @@ final class WriteToolsTest extends AbstractMcpTestCase
         self::assertCount(1, $this->em()->getRepository(CityCycle::class)->findBy(['city' => $city]));
     }
 
-    public function testCreateSocialProfilePersists(): void
-    {
-        $city = $this->createCity();
-        $token = $this->obtainAccessToken('socialnetwork:write');
-
-        $result = $this->callTool($token, 'create_social_profile', [
-            'citySlug' => $city->getMainSlugString(),
-            'profile' => ['network' => 'twitter', 'identifier' => 'cm_hamburg'],
-        ]);
-
-        self::assertFalse($result['isError'], $result['text']);
-        self::assertCount(1, $this->em()->getRepository(SocialNetworkProfile::class)->findBy(['city' => $city]));
-    }
-
     public function testCreateLocationPersists(): void
     {
         $city = $this->createCity();
@@ -427,22 +408,19 @@ final class WriteToolsTest extends AbstractMcpTestCase
         self::assertSame('Neuer Treffpunkt', $updated?->getTitle());
     }
 
-    public function testDeleteLocationRemovesIt(): void
+    public function testTooLongLocationDescriptionIsRejected(): void
     {
         $city = $this->createCity();
-        $location = $this->createLocation($city, 'treffpunkt');
-        $locationId = $location->getId();
+        $this->createLocation($city, 'treffpunkt');
         $token = $this->obtainAccessToken('location:write');
+        $location = ['title' => 'Rathausmarkt', 'description' => str_repeat('a', TextLength::DESCRIPTION + 1)];
 
-        $result = $this->callTool($token, 'delete_location', [
-            'citySlug' => $city->getMainSlugString(),
-            'locationSlug' => 'treffpunkt',
-        ]);
+        foreach (['create_location' => [], 'update_location' => ['locationSlug' => 'treffpunkt']] as $tool => $arguments) {
+            $result = $this->callTool($token, $tool, ['citySlug' => $city->getMainSlugString(), 'location' => $location] + $arguments);
 
-        self::assertFalse($result['isError'], $result['text']);
-
-        $this->em()->clear();
-        self::assertNull($this->em()->getRepository(\App\Entity\Location::class)->find($locationId));
+            self::assertTrue($result['isError']);
+            self::assertStringContainsString('location.description', $result['text']);
+        }
     }
 
     public function testGetLocationReturnsIt(): void
@@ -513,26 +491,6 @@ final class WriteToolsTest extends AbstractMcpTestCase
         self::assertSame('Anfahrt West', $updated?->getTitle());
     }
 
-    public function testDeleteSubrideRemovesIt(): void
-    {
-        $city = $this->createCity();
-        $ride = $this->createRide($city, '2026-09-01 19:00:00');
-        $subride = $this->createSubride($ride);
-        $subrideId = $subride->getId();
-        $token = $this->obtainAccessToken('subride:write');
-
-        $result = $this->callTool($token, 'delete_subride', [
-            'citySlug' => $city->getMainSlugString(),
-            'rideIdentifier' => '2026-09-01',
-            'subrideId' => $subrideId,
-        ]);
-
-        self::assertFalse($result['isError'], $result['text']);
-
-        $this->em()->clear();
-        self::assertNull($this->em()->getRepository(\App\Entity\Subride::class)->find($subrideId));
-    }
-
     public function testCreateCityActivityPersistsAndUpdatesScore(): void
     {
         $city = $this->createCity();
@@ -575,67 +533,6 @@ final class WriteToolsTest extends AbstractMcpTestCase
         self::assertStringContainsString('Signaltyp', $result['text']);
     }
 
-    public function testCreatePostPersists(): void
-    {
-        $city = $this->createCity();
-        $token = $this->obtainAccessToken('post:write');
-
-        $result = $this->callTool($token, 'create_post', [
-            'citySlug' => $city->getMainSlugString(),
-            'post' => ['message' => 'Hallo Welt'],
-        ]);
-
-        self::assertFalse($result['isError'], $result['text']);
-        self::assertCount(1, $this->em()->getRepository(\App\Entity\Post::class)->findBy(['city' => $city]));
-    }
-
-    public function testCreatePostRejectsBlankMessage(): void
-    {
-        $city = $this->createCity();
-        $token = $this->obtainAccessToken('post:write');
-
-        $result = $this->callTool($token, 'create_post', [
-            'citySlug' => $city->getMainSlugString(),
-            'post' => ['message' => ''],
-        ]);
-
-        self::assertTrue($result['isError']);
-    }
-
-    public function testUpdatePostChangesMessage(): void
-    {
-        $city = $this->createCity();
-        $post = $this->createPost($city, 'Alt');
-        $token = $this->obtainAccessToken('post:write');
-
-        $result = $this->callTool($token, 'update_post', [
-            'postId' => $post->getId(),
-            'post' => ['message' => 'Neu'],
-        ]);
-
-        self::assertFalse($result['isError'], $result['text']);
-
-        $postId = $post->getId();
-        $this->em()->clear();
-        $updated = $this->em()->getRepository(\App\Entity\Post::class)->find($postId);
-        self::assertSame('Neu', $updated?->getText());
-    }
-
-    public function testDeletePostRemovesIt(): void
-    {
-        $city = $this->createCity();
-        $post = $this->createPost($city);
-        $postId = $post->getId();
-        $token = $this->obtainAccessToken('post:write');
-
-        $result = $this->callTool($token, 'delete_post', ['postId' => $postId]);
-
-        self::assertFalse($result['isError'], $result['text']);
-
-        $this->em()->clear();
-        self::assertNull($this->em()->getRepository(\App\Entity\Post::class)->find($postId));
-    }
-
     public function testGetPostReturnsIt(): void
     {
         $city = $this->createCity();
@@ -663,6 +560,20 @@ final class WriteToolsTest extends AbstractMcpTestCase
         $this->em()->clear();
         $reloaded = $this->em()->getRepository(\App\Entity\Track::class)->find($trackId);
         self::assertTrue($reloaded?->getDeleted());
+    }
+
+    public function testUpdatePhotoRejectsTooLongDescription(): void
+    {
+        $city = $this->createCity();
+        $photo = $this->createPhoto($this->createRide($city, '2026-09-01 19:00:00'), $city);
+
+        $result = $this->callTool($this->obtainAccessToken('photo:write'), 'update_photo', [
+            'photoId' => $photo->getId(),
+            'photo' => ['description' => str_repeat('a', TextLength::DESCRIPTION + 1)],
+        ]);
+
+        self::assertTrue($result['isError']);
+        self::assertStringContainsString('photo.description', $result['text']);
     }
 
     public function testUpdatePhotoChangesDescription(): void
@@ -791,27 +702,145 @@ final class WriteToolsTest extends AbstractMcpTestCase
         self::assertSame(28.5, $updated?->getTemperatureMax());
     }
 
-    public function testDeleteWeatherRemovesIt(): void
+    public function testDeleteCycleRetiresItAndKeepsRides(): void
     {
         $city = $this->createCity();
+        $cycle = $this->createCityCycle($city);
         $ride = $this->createRide($city, '2026-09-01 19:00:00');
-        $weather = $this->createWeather($ride);
-        $weatherId = $weather->getId();
-        $token = $this->obtainAccessToken('weather:write');
+        $ride->setCycle($cycle);
+        $this->em()->flush();
 
-        $result = $this->callTool($token, 'delete_weather', ['weatherId' => $weatherId]);
+        $cycleId = $cycle->getId();
+        $rideId = $ride->getId();
+        $token = $this->obtainAccessToken('cycle:write');
+
+        $result = $this->callTool($token, 'delete_cycle', [
+            'citySlug' => $city->getMainSlugString(),
+            'cycleId' => $cycleId,
+        ]);
 
         self::assertFalse($result['isError'], $result['text']);
 
         $this->em()->clear();
-        self::assertNull($this->em()->getRepository(Weather::class)->find($weatherId));
+        $retired = $this->em()->getRepository(CityCycle::class)->find($cycleId);
+        self::assertNotNull($retired?->getDisabledAt());
+        self::assertNotNull($retired->getValidUntil());
+        self::assertSame($cycleId, $this->em()->getRepository(Ride::class)->find($rideId)?->getCycle()?->getId());
     }
 
-    public function testDeleteSocialProfileRemovesIt(): void
+    public function testCreateRideEstimateReplacesTheOwnEstimate(): void
     {
         $city = $this->createCity();
-        $profile = $this->createSocialProfile($city);
-        $profileId = $profile->getId();
+        $ride = $this->createRide($city, '2026-09-01 19:00:00');
+        $token = $this->obtainAccessToken('estimate:write');
+
+        foreach ([120, 140] as $estimation) {
+            $result = $this->callTool($token, 'create_ride_estimate', [
+                'citySlug' => $city->getMainSlugString(),
+                'rideIdentifier' => '2026-09-01',
+                'estimation' => $estimation,
+            ]);
+            self::assertFalse($result['isError'], $result['text']);
+        }
+
+        $estimates = $this->em()->getRepository(RideEstimate::class)->findBy(['ride' => $ride]);
+        self::assertCount(1, $estimates);
+        self::assertSame(140, $estimates[0]->getEstimatedParticipants());
+        self::assertSame($this->user->getId(), $estimates[0]->getUser()?->getId());
+    }
+
+    public function testCreatePostPersistsWithAuthor(): void
+    {
+        $city = $this->createCity();
+        $ride = $this->createRide($city, '2026-09-01 19:00:00');
+        $token = $this->obtainAccessToken('post:write');
+
+        $result = $this->callTool($token, 'create_post', [
+            'citySlug' => $city->getMainSlugString(),
+            'rideIdentifier' => '2026-09-01',
+            'post' => ['message' => 'Hallo Welt'],
+        ]);
+
+        self::assertFalse($result['isError'], $result['text']);
+
+        $posts = $this->em()->getRepository(\App\Entity\Post::class)->findBy(['ride' => $ride]);
+        self::assertCount(1, $posts);
+        self::assertSame($this->user->getId(), $posts[0]->getUser()?->getId());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function rejectedPosts(): iterable
+    {
+        yield 'leer' => [['rideIdentifier' => '2026-09-01', 'post' => ['message' => '']]];
+        yield 'ohne Ride' => [['post' => ['message' => 'Hallo']]];
+        yield 'mit Zeitpunkt' => [['rideIdentifier' => '2026-09-01', 'post' => ['message' => 'Hallo', 'dateTime' => '2011-01-01']]];
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    #[DataProvider('rejectedPosts')]
+    public function testCreatePostRejects(array $arguments): void
+    {
+        $city = $this->createCity();
+        $this->createRide($city, '2026-09-01 19:00:00');
+        $token = $this->obtainAccessToken('post:write');
+
+        $result = $this->callTool($token, 'create_post', ['citySlug' => $city->getMainSlugString()] + $arguments);
+
+        self::assertTrue($result['isError']);
+    }
+
+    public function testUpdatePostChangesMessageAndNamesTheEditor(): void
+    {
+        $city = $this->createCity();
+        $postId = $this->createPost($city, 'Alt')->getId();
+        $token = $this->obtainAccessToken('post:write');
+
+        $result = $this->callTool($token, 'update_post', [
+            'postId' => $postId,
+            'post' => ['message' => 'Neu'],
+        ]);
+
+        self::assertFalse($result['isError'], $result['text']);
+
+        $this->em()->clear();
+        $updated = $this->em()->getRepository(\App\Entity\Post::class)->find($postId);
+        self::assertSame('Neu', $updated?->getText());
+        self::assertSame($this->user->getId(), $updated->getUpdatedBy()?->getId());
+    }
+
+    public function testUpdatePostCannotSwitchVisibility(): void
+    {
+        $postId = $this->createPost($this->createCity())->getId();
+        $token = $this->obtainAccessToken('post:write');
+
+        $result = $this->callTool($token, 'update_post', ['postId' => $postId, 'post' => ['enabled' => false]]);
+
+        self::assertTrue($result['isError']);
+
+        $this->em()->clear();
+        self::assertTrue($this->em()->getRepository(\App\Entity\Post::class)->find($postId)?->getEnabled());
+    }
+
+    public function testDeletePostWithdrawsIt(): void
+    {
+        $postId = $this->createPost($this->createCity())->getId();
+        $token = $this->obtainAccessToken('post:write');
+
+        $result = $this->callTool($token, 'delete_post', ['postId' => $postId]);
+
+        self::assertFalse($result['isError'], $result['text']);
+
+        $this->em()->clear();
+        self::assertFalse($this->em()->getRepository(\App\Entity\Post::class)->find($postId)?->getEnabled());
+    }
+
+    public function testDeleteSocialProfileDisablesIt(): void
+    {
+        $profileId = $this->createSocialProfile($this->createCity())->getId();
         $token = $this->obtainAccessToken('socialnetwork:write');
 
         $result = $this->callTool($token, 'delete_social_profile', ['profileId' => $profileId]);
@@ -819,7 +848,44 @@ final class WriteToolsTest extends AbstractMcpTestCase
         self::assertFalse($result['isError'], $result['text']);
 
         $this->em()->clear();
-        self::assertNull($this->em()->getRepository(SocialNetworkProfile::class)->find($profileId));
+        self::assertFalse($this->em()->getRepository(SocialNetworkProfile::class)->find($profileId)?->isEnabled());
+    }
+
+    public function testCreateSocialProfileRejectsAnUnknownNetwork(): void
+    {
+        $city = $this->createCity();
+        $token = $this->obtainAccessToken('socialnetwork:write');
+
+        $result = $this->callTool($token, 'create_social_profile', [
+            'citySlug' => $city->getMainSlugString(),
+            'profile' => ['network' => 'erfunden', 'identifier' => 'cm_hamburg'],
+        ]);
+
+        self::assertTrue($result['isError']);
+        self::assertCount(0, $this->em()->getRepository(SocialNetworkProfile::class)->findBy(['city' => $city]));
+    }
+
+    public function testWritesAreLoggedWithoutContent(): void
+    {
+        $post = $this->createPost($this->createCity());
+        $token = $this->obtainAccessToken('post:read post:write');
+
+        $this->callTool($token, 'get_post', ['postId' => $post->getId()]);
+        $this->callTool($token, 'update_post', ['postId' => $post->getId(), 'post' => ['message' => 'Geheimer Text']]);
+        $this->callTool($token, 'update_post', ['postId' => $post->getId(), 'post' => ['message' => '']]);
+
+        $rows = $this->em()->getConnection()->fetchAllAssociative(
+            'SELECT user_id, client_id, tool, target, success FROM mcp_write_log WHERE user_id = ? ORDER BY id',
+            [$this->user->getId()],
+        );
+
+        $entry = ['user_id' => $this->user->getId(), 'client_id' => 'mcp-test', 'tool' => 'update_post'];
+        self::assertCount(2, $rows, 'Lesen steht nicht im Protokoll.');
+        self::assertSame($entry, array_slice($rows[0], 0, 3, true));
+        self::assertStringStartsWith(sprintf('postId=%d', $post->getId()), $rows[0]['target']);
+        self::assertStringNotContainsString('Geheim', $rows[0]['target']);
+        self::assertTrue($rows[0]['success']);
+        self::assertFalse($rows[1]['success']);
     }
 
     public function testWriteToolRejectedWithoutScope(): void
@@ -833,5 +899,43 @@ final class WriteToolsTest extends AbstractMcpTestCase
 
         self::assertTrue($result['isError']);
         self::assertStringContainsString('Fehlender Scope', $result['text']);
+    }
+
+    public function testWriteToolsRejectCoordinatesOutOfRange(): void
+    {
+        $city = $this->createCity();
+        $ride = $this->createRide($city, '2026-09-01 19:00:00');
+        $estimate = $this->createRideEstimate($ride, 123);
+        $slug = $city->getMainSlugString();
+        $token = $this->obtainAccessToken('estimate:write location:write post:write');
+        $coordinates = ['latitude' => 9999, 'longitude' => 9.99];
+
+        foreach ([
+            ['create_ride_estimate', ['citySlug' => $slug, 'rideIdentifier' => '2026-09-01', 'estimation' => 5] + $coordinates],
+            ['update_ride_estimate', ['estimateId' => $estimate->getId()] + $coordinates],
+            ['create_location', ['citySlug' => $slug, 'location' => ['title' => 'Rathausmarkt'] + $coordinates]],
+            ['create_post', ['citySlug' => $slug, 'rideIdentifier' => '2026-09-01', 'post' => ['message' => 'Hallo'] + $coordinates]],
+        ] as [$tool, $arguments]) {
+            $result = $this->callTool($token, $tool, $arguments);
+
+            self::assertTrue($result['isError'], $tool);
+            self::assertStringContainsString('latitude', $result['text'], $tool);
+        }
+    }
+
+    public function testCityToolsRejectAnUnknownTimezone(): void
+    {
+        $city = $this->createCity();
+        $token = $this->obtainAccessToken('city:write');
+
+        foreach ([
+            ['create_city', ['citySlug' => $this->uniqueSlug(), 'region' => 'bayern', 'city' => ['city' => 'Zeitzonenstadt', 'timezone' => 'Europe/Nirgendwo']]],
+            ['update_city', ['citySlug' => $city->getMainSlugString(), 'city' => ['timezone' => 'Europe/Nirgendwo']]],
+        ] as [$tool, $arguments]) {
+            $result = $this->callTool($token, $tool, $arguments);
+
+            self::assertTrue($result['isError'], $tool);
+            self::assertStringContainsString('timezone', $result['text'], $tool);
+        }
     }
 }

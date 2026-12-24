@@ -2,9 +2,11 @@
 
 namespace Tests\Controller\Api\LocationApi;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Entity\City;
 use App\Entity\CitySlug;
 use App\Entity\Location;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Controller\Api\AbstractApiControllerTestCase;
 
 /**
@@ -103,6 +105,27 @@ class LocationApiWriteTest extends AbstractApiControllerTestCase
         $this->assertSame('Geänderter Treffpunkt', $updated?->getTitle());
     }
 
+    /** @return iterable<string, array{string, string}> */
+    public static function descriptionRequests(): iterable
+    {
+        yield 'anlegen' => ['PUT', ''];
+        yield 'aendern' => ['POST', '/treffpunkt'];
+    }
+
+    #[DataProvider('descriptionRequests')]
+    public function testTooLongDescriptionIsRejected(string $method, string $suffix): void
+    {
+        $city = $this->createCity();
+        $this->addLocation($city);
+
+        $this->client->request($method, '/api/' . $city->getMainSlugString() . '/location' . $suffix, [], [], [
+            'CONTENT_TYPE' => 'application/json',
+        ], json_encode(['title' => 'Rathausmarkt', 'description' => str_repeat('a', TextLength::DESCRIPTION + 1)]));
+
+        $this->assertResponseStatusCodeSame(400);
+        $this->assertStringContainsString('description', (string) $this->client->getResponse()->getContent());
+    }
+
     public function testDeleteLocation(): void
     {
         $city = $this->createCity();
@@ -124,5 +147,21 @@ class LocationApiWriteTest extends AbstractApiControllerTestCase
         $this->client->request('DELETE', '/api/' . $city->getMainSlugString() . '/location/gibtsnicht');
 
         $this->assertEquals(404, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testLocationsRejectCoordinatesOutOfRange(): void
+    {
+        $this->client->disableReboot();
+        $city = $this->createCity();
+        $this->addLocation($city);
+        $path = '/api/' . $city->getMainSlugString() . '/location';
+
+        foreach ([['PUT', $path], ['POST', $path . '/treffpunkt']] as [$method, $uri]) {
+            $this->client->request($method, $uri, [], [], ['CONTENT_TYPE' => 'application/json'], '{"title": "Rathausmarkt", "latitude": 1e999}');
+
+            $this->assertEquals(400, $this->client->getResponse()->getStatusCode(), $method);
+        }
+
+        $this->assertCount(1, $this->entityManager->getRepository(Location::class)->findBy(['city' => $city]));
     }
 }

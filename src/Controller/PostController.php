@@ -31,6 +31,7 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 
 class PostController extends AbstractController
@@ -42,6 +43,7 @@ class PostController extends AbstractController
         private readonly FeatureManagerInterface $featureManager,
         #[Target] private readonly RateLimiterFactoryInterface $statusPostLimiter,
         #[Target] private readonly RateLimiterFactoryInterface $forumPostLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $commentPostLimiter,
     ) {
         parent::__construct($managerRegistry);
     }
@@ -67,7 +69,7 @@ class PostController extends AbstractController
     #[Route('/post/write/city/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_timeline_post_write_city', priority: 120)]
     public function writeCityAction(Request $request, City $city, ObjectRouterInterface $objectRouter): Response
     {
-        if (!$this->featureManager->isActive('status_posts')) {
+        if (!$this->featureManager->isActive('status_posts') || !$city->isEnabled()) {
             throw $this->createNotFoundException();
         }
 
@@ -78,18 +80,23 @@ class PostController extends AbstractController
     #[Route('/post/write/ride/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_timeline_post_write_ride', priority: 120)]
     public function writeRideAction(Request $request, Ride $ride, ObjectRouterInterface $objectRouter): Response
     {
+        if (!$ride->isOpenForPosts()) {
+            throw $this->createNotFoundException('Diese Tour nimmt keine Kommentare an.');
+        }
+
         return $this->writeAction($request, $ride, $objectRouter);
     }
 
     #[IsGranted('ROLE_USER')]
-    #[Route('/post/write/photo/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_timeline_post_write_photo', priority: 120)]
+    // Vor der Fotoseite (170): deren /{citySlug}/{rideIdentifier}/photo/{id} passt auch auf diese Adresse.
+    #[Route('/post/write/photo/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_timeline_post_write_photo', priority: 175)]
     public function writePhotoAction(Request $request, Photo $photo, ObjectRouterInterface $objectRouter, PhotoViewAccess $photoViewAccess): Response
     {
         // Kommentieren nur, was man sehen darf, und nie Ausgeblendetes: Ein
         // Kommentar holte das Vorschaubild sonst auf Timeline und Startseite
         // zurueck (F13). 404 wie bei der Fotoseite, damit nichts verraet, dass
         // es das Foto gibt.
-        if (!$photo->isEnabled() || $photo->isDeleted() || !$photoViewAccess->mayView($photo)) {
+        if (!$photo->isOpenForPosts() || !$photoViewAccess->mayView($photo)) {
             throw $this->createNotFoundException();
         }
 
@@ -172,6 +179,13 @@ class PostController extends AbstractController
                 return $this->redirect($postableUrl);
             }
 
+            if (($postable instanceof Ride || $postable instanceof Photo)
+                && !$this->commentPostLimiter->create((string) $author->getId())->consume()->isAccepted()) {
+                $this->addFlash('danger', 'Du hast in der letzten Stunde schon viele Kommentare geschrieben. Bitte versuche es später noch einmal.');
+
+                return $this->redirect($postableUrl);
+            }
+
             $post->setUser($author);
             $em->persist($post);
 
@@ -219,12 +233,18 @@ class PostController extends AbstractController
      */
     #[IsGranted('ROLE_USER')]
     #[Route('/post/preview', name: 'caldera_criticalmass_post_preview', methods: ['POST'], priority: 130)]
-    public function previewAction(Request $request, TextParserInterface $textParser): Response
+    public function previewAction(Request $request, TextParserInterface $textParser, ValidatorInterface $validator): Response
     {
         $message = trim((string) $request->request->get('message', ''));
 
         if ('' === $message) {
             return new Response('<p class="text-muted fst-italic mb-0">Noch nichts geschrieben.</p>');
+        }
+
+        $violations = $validator->validatePropertyValue(Post::class, 'text', $message);
+
+        if (0 < count($violations)) {
+            return new Response(sprintf('<p class="text-danger mb-0">%s</p>', htmlspecialchars((string) $violations[0]->getMessage())));
         }
 
         // Ohne Cache: Jede Zwischenfassung eines Entwurfs wuerde sonst eine Datei
