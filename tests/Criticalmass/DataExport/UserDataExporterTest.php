@@ -157,6 +157,21 @@ class UserDataExporterTest extends KernelTestCase
         self::assertStringContainsString(';123;', $entries['schaetzungen.csv']);
     }
 
+    public function testAClearedRideRouteIsListedWithoutAFile(): void
+    {
+        $user = $this->createAccount('geleert');
+        $rideRoute = $this->entityManager->getRepository(RideRoute::class)->findOneBy(['user' => $user]);
+        self::assertInstanceOf(RideRoute::class, $rideRoute);
+        $rideRoute->clearCourse();
+        $this->entityManager->flush();
+
+        $entries = $this->export($user);
+
+        self::assertStringContainsString('deaktiviert', $entries['tourverlaeufe.csv']);
+        self::assertStringNotContainsString('.gpx', $entries['tourverlaeufe.csv']);
+        self::assertSame([], preg_grep('#^tourverlaeufe/#', array_keys($entries)));
+    }
+
     private function createAccount(string $marker): User
     {
         $user = (new User())->setUsername($marker . '-konto')->setEmail($marker . '-export@example.org')->setEnabled(true);
