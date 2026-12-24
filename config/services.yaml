@@ -331,8 +331,9 @@ services:
     # Zaehlerstaende aller Drosseln (rate_limiter.yaml), ersetzt den gleichnamigen
     # Pool von Symfony. Aus demselben Grund wie cache.login_link nicht unter
     # var/cache: Dort fingen Tages- und Stundengrenzen nach jedem Deploy von vorn an.
-    # Abgelaufene Eintraege raeumt `cache:pool:prune` weg, von selbst verschwinden
-    # sie hier nicht mehr. Zuruecksetzen: `cache:pool:clear cache.rate_limiter`.
+    # Abgelaufene Eintraege raeumt nur `cache:pool:prune` weg, von selbst verschwinden
+    # sie hier nicht mehr. Der Befehl muss taeglich laufen, auch wegen des Datenschutzes:
+    # Die Dateien enthalten den Schluessel, oft eine IP-Adresse. Zuruecksetzen: `cache:pool:clear cache.rate_limiter`.
     cache.rate_limiter:
         class: Symfony\Component\Cache\Adapter\FilesystemAdapter
         arguments:

@@ -280,7 +280,8 @@ nicht ausgibt. Öffentliche Seiten erzeugen solche Formulare deshalb nur für An
 
 Der Pool `cache.rate_limiter` (`config/services.yaml`) liegt in `var/rate_limiter/<env>`, nicht unter `var/cache`:
 `cache:clear` und der Verzeichnistausch beim Deploy lassen ihn stehen. Abgelaufene Einträge entfernt nur
-`cache:pool:prune` (gehört täglich in die crontab), zurückgesetzt wird mit `cache:pool:clear cache.rate_limiter`.
+`cache:pool:prune`. Der Befehl **muss** täglich per crontab laufen: Die Dateien enthalten den Schlüssel der Drossel,
+oft eine IP-Adresse, und die Datenschutzerklärung nennt dafür höchstens sieben Tage. Zurückgesetzt wird mit `cache:pool:clear cache.rate_limiter`.
 Im Test liegt er weiter unter `var/cache/test`.
 
 ### Suchmaschinen
