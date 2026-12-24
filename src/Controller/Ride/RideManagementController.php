@@ -139,7 +139,7 @@ class RideManagementController extends AbstractController
                 ->setUser($user);
 
             if ($ride->isEnabled()) {
-                $ride->setDisabledReason(null);
+                $ride->setDisabledReason(null)->setDisabledByModeration(false);
             }
 
             $this->managerRegistry->getManager()->flush();
@@ -225,12 +225,17 @@ class RideManagementController extends AbstractController
     #[Route('/{citySlug}/{rideIdentifier}/disable', name: 'caldera_criticalmass_ride_disable', priority: 70)]
     public function disableAction(Request $request, ManagerRegistry $registry, Ride $ride, ObjectRouterInterface $objectRouter, ?UserInterface $user = null): RedirectResponse
     {
-        if (Request::METHOD_POST === $request->getMethod()) {
+        // Was die Administration abgesagt hat, behaelt auch ihren Grund.
+        if (Request::METHOD_POST === $request->getMethod() && $this->isGranted('enable', $ride)) {
             $disableForm = $this->createForm(RideDisableType::class, $ride);
             $disableForm->handleRequest($request);
 
             if ($disableForm->isSubmitted() && $disableForm->isValid()) {
                 $ride->setEnabled(false);
+
+                if ($this->isGranted('ROLE_ADMIN')) {
+                    $ride->setDisabledByModeration(true);
+                }
 
                 $registry->getManager()->flush();
             }
@@ -240,6 +245,7 @@ class RideManagementController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
+    #[IsGranted('enable', 'ride')]
     #[Route('/{citySlug}/{rideIdentifier}/enable', name: 'caldera_criticalmass_ride_enable', methods: ['POST'], priority: 70)]
     public function enableAction(Request $request, ManagerRegistry $registry, Ride $ride, ObjectRouterInterface $objectRouter, ?UserInterface $user = null): RedirectResponse
     {
@@ -248,6 +254,7 @@ class RideManagementController extends AbstractController
         }
 
         $ride->setEnabled(true)
+            ->setDisabledByModeration(false)
             ->setDisabledReason(null)
             ->setDisabledReasonMessage(null);
 

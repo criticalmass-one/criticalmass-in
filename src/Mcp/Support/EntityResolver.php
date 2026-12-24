@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Support;
 
+use App\Criticalmass\City\CityVisibility;
 use App\Entity\City;
 use App\Entity\CitySlug;
 use App\Entity\Location;
@@ -26,6 +27,7 @@ final class EntityResolver
     public function __construct(
         private readonly ManagerRegistry $registry,
         private readonly RideRepository $rideRepository,
+        private readonly CityVisibility $cityVisibility,
     ) {
     }
 
@@ -40,7 +42,7 @@ final class EntityResolver
         $slug = $this->registry->getRepository(CitySlug::class)->findOneBy(['slug' => $citySlug]);
         $city = $slug?->getCity();
 
-        if (null === $city) {
+        if (null === $city || !$this->cityVisibility->isVisible($city)) {
             throw new McpToolException(sprintf('Unbekannte Stadt: "%s".', $citySlug));
         }
 

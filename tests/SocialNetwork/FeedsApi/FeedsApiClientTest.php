@@ -107,6 +107,23 @@ class FeedsApiClientTest extends TestCase
         $this->client->deleteProfile(42);
     }
 
+    #[TestDox('deleteProfile accepts a profile that is already gone')]
+    public function testDeleteProfileAlreadyGone(): void
+    {
+        $this->httpClient->expects($this->once())->method('request')->willReturn($this->createMockResponse(404, []));
+
+        $this->client->deleteProfile(42);
+    }
+
+    #[TestDox('deleteProfile reports other errors')]
+    public function testDeleteProfileFailure(): void
+    {
+        $this->httpClient->method('request')->willReturn($this->createMockResponse(500, []));
+
+        $this->expectException(\RuntimeException::class);
+        $this->client->deleteProfile(42);
+    }
+
     #[TestDox('getProfile returns Profile DTO')]
     public function testGetProfile(): void
     {

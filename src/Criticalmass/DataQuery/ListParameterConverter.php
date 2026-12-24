@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\DataQuery;
 
+use App\Criticalmass\DataQuery\Query\VisibleCityRideQuery;
 use App\Entity\City;
 use App\Entity\Ride;
 use MalteHuebner\DataQueryBundle\Exception\InvalidParameterValueException;
@@ -51,6 +52,11 @@ final class ListParameterConverter
     public static function convert(Request $request, string $entityFqcn): RequestParameterList
     {
         $parameterList = RequestToListConverter::convert($request);
+
+        // Den Schalter setzt nur die Anwendung selbst, nach der Umwandlung.
+        if ($parameterList->has(VisibleCityRideQuery::PARAMETER)) {
+            $parameterList->add(VisibleCityRideQuery::PARAMETER, 'false');
+        }
 
         foreach (self::RANGES as $name => [$min, $max]) {
             if ($parameterList->has($name)) {

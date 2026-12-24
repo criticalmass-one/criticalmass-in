@@ -3,6 +3,7 @@
 namespace App\Controller\Api;
 
 use App\Criticalmass\DataQuery\ListParameterConverter;
+use App\Criticalmass\DataQuery\Query\VisibleCityRideQuery;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
@@ -12,6 +13,7 @@ use App\Repository\RideRepository;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -157,8 +159,15 @@ class RideController extends BaseController
         Request $request,
         DataQueryManagerInterface $dataQueryManager,
         RideRepository $rideRepository,
+        ?City $city = null,
     ): JsonResponse {
         $queryParameterList = ListParameterConverter::convert($request, Ride::class);
+
+        // Eine genannte Stadt hat der CityValueResolver schon geprueft.
+        if (null !== $city) {
+            $queryParameterList->add(VisibleCityRideQuery::PARAMETER, 'true');
+        }
+
         $rideList = $dataQueryManager->query($queryParameterList, Ride::class);
 
         $groups = ['ride-list'];
@@ -297,6 +306,14 @@ class RideController extends BaseController
 
         if (!is_array($payload) || !array_key_exists('enabled', $payload) || !is_bool($payload['enabled'])) {
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['enabled' => 'A boolean "enabled" flag is required.']);
+        }
+
+        // Wie auf der Webseite: Was die Administration oder ein eigener Dienst
+        // abgesagt hat, schaltet ein API-Token nicht wieder ein.
+        if (null === $this->apiTokenUser()) {
+            $ride->setDisabledByModeration(!$payload['enabled']);
+        } elseif ($payload['enabled'] && $ride->isDisabledByModeration()) {
+            throw new AccessDeniedHttpException('This ride was disabled by an administrator.');
         }
 
         $ride->setEnabled($payload['enabled']);

@@ -100,6 +100,11 @@ class SocialNetworkProfileRepository extends ServiceEntityRepository
             $builder
                 ->andWhere($builder->expr()->eq('snp.city', ':city'))
                 ->setParameter('city', $city);
+        } else {
+            // Ohne genannte Stadt keine Profile abgeschalteter Staedte.
+            $builder
+                ->leftJoin('snp.city', 'c')
+                ->andWhere('c.enabled IS NULL OR c.enabled = true');
         }
 
         $allowedEntityFields = ['city', 'ride', 'subride', 'user'];
@@ -201,6 +206,9 @@ class SocialNetworkProfileRepository extends ServiceEntityRepository
      * under, so feed items coming back from the Feeds API (which only carries
      * the profile id) can be attributed to a network again.
      *
+     * Only enabled profiles count, and none of a disabled city: what is missing
+     * here must not show up in the timeline.
+     *
      * @param list<int> $feedsProfileIds
      * @return array<int, string>
      */
@@ -214,7 +222,10 @@ class SocialNetworkProfileRepository extends ServiceEntityRepository
 
         $rows = $builder
             ->select('snp.feedsProfileId', 'snp.network')
+            ->leftJoin('snp.city', 'c')
             ->where($builder->expr()->in('snp.feedsProfileId', ':feedsProfileIds'))
+            ->andWhere('snp.enabled = true')
+            ->andWhere('c.enabled IS NULL OR c.enabled = true')
             ->setParameter('feedsProfileIds', $feedsProfileIds)
             ->getQuery()
             ->getArrayResult();
@@ -226,6 +237,21 @@ class SocialNetworkProfileRepository extends ServiceEntityRepository
         }
 
         return $networkIdentifiers;
+    }
+
+    /**
+     * Abgeschaltete Profile, deren Loesen bei feeds noch aussteht.
+     *
+     * @return list<SocialNetworkProfile>
+     */
+    public function findDisabledWithFeedsProfileId(): array
+    {
+        return $this->createQueryBuilder('snp')
+            ->where('snp.enabled = false')
+            ->andWhere('snp.feedsProfileId IS NOT NULL')
+            ->orderBy('snp.id', 'ASC')
+            ->getQuery()
+            ->getResult();
     }
 
     /**

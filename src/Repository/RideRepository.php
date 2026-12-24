@@ -207,8 +207,11 @@ class RideRepository extends ServiceEntityRepository
 
         $builder
             ->select('r')
+            ->join('r.city', 'c')
             ->where($builder->expr()->lte('r.dateTime', ':startDateTime'))
             ->andWhere($builder->expr()->gte('r.dateTime', ':endDateTime'))
+            // Abgeschaltete Staedte sind verborgen.
+            ->andWhere('c.enabled IS NULL OR c.enabled = true')
             ->orderBy('r.dateTime', $order)
             ->setParameter('startDateTime', $startDateTime)
             ->setParameter('endDateTime', $endDateTime);
@@ -883,7 +886,9 @@ class RideRepository extends ServiceEntityRepository
             ->addSelect('c')
             ->leftJoin('r.user', 'u')
             ->addSelect('u')
-            ->where($builder->expr()->isNotNull('r.updatedAt'));
+            ->where($builder->expr()->isNotNull('r.updatedAt'))
+            // Abgeschaltete Staedte sind verborgen.
+            ->andWhere('c.enabled IS NULL OR c.enabled = true');
 
         if ($startDateTime) {
             $builder

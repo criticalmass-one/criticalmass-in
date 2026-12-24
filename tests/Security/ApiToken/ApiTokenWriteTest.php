@@ -131,6 +131,40 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         self::assertTrue((bool) $this->column('SELECT hiddenbymoderation FROM photo WHERE id = ?', $photo->getId()));
     }
 
+    public function testAUserTokenCannotEnableARideCancelledByAService(): void
+    {
+        [$ride, $path] = $this->ride();
+        $service = ['HTTP_' . strtoupper(str_replace('-', '_', ServiceToken::HEADER)) => 'test-service-token'];
+        $token = $this->token(ApiScope::RideWrite);
+
+        $this->client->request('POST', $path . '/enabled', [], [], $service, '{"enabled":false}');
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertTrue((bool) $this->column('SELECT disabledbymoderation FROM ride WHERE id = ?', $ride->getId()));
+
+        self::assertSame(403, $this->api('POST', $path . '/enabled', $token, ['enabled' => true]));
+        self::assertFalse((bool) $this->column('SELECT enabled FROM ride WHERE id = ?', $ride->getId()));
+
+        $this->client->request('POST', $path . '/enabled', [], [], $service, '{"enabled":true}');
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertFalse((bool) $this->column('SELECT disabledbymoderation FROM ride WHERE id = ?', $ride->getId()));
+
+        // Was ein Konto absagt, nimmt ein Konto auch zurueck.
+        self::assertSame(200, $this->api('POST', $path . '/enabled', $token, ['enabled' => false]));
+        self::assertFalse((bool) $this->column('SELECT disabledbymoderation FROM ride WHERE id = ?', $ride->getId()));
+        self::assertSame(200, $this->api('POST', $path . '/enabled', $token, ['enabled' => true]));
+    }
+
+    public function testAUserTokenCannotChangeACycleEndedByAnAdministrator(): void
+    {
+        $cycle = $this->em()->getRepository(CityCycle::class)->findOneBy([], ['id' => 'ASC']);
+        self::assertInstanceOf(CityCycle::class, $cycle);
+        $path = sprintf('/api/%s/cycles/%d', $cycle->getCity()->getMainSlugString(), $cycle->getId());
+        $this->connection()->executeStatement('UPDATE city_cycle SET disabledbymoderation = true, validuntil = ? WHERE id = ?', ['2026-01-31', $cycle->getId()]);
+        $this->em()->clear();
+
+        self::assertSame(403, $this->api('POST', $path, $this->token(ApiScope::CycleWrite), ['validUntil' => null]));
+    }
+
     /** @return iterable<string, array{class-string, string, ApiScope}> */
     public static function ownedObjects(): iterable
     {
@@ -208,7 +242,7 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         $this->connection()->executeStatement('UPDATE city SET enabled = false WHERE id = ?', [$ride->getCity()->getId()]);
         $this->em()->clear();
 
-        self::assertSame(400, $this->api('PUT', $path, $token, $payload));
+        self::assertSame(404, $this->api('PUT', $path, $token, $payload), 'abgeschaltete Staedte gibt es fuer Tokens nicht');
     }
 
     /** @return iterable<string, array{string, int}> */
@@ -265,6 +299,22 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         self::assertSame(200, $this->api('POST', $path, $this->token(ApiScope::RideWrite, self::OTHER_USER), ['title' => 'Neuer Titel']));
         self::assertSame('Neuer Titel', $this->column('SELECT title FROM ride WHERE id = ?', $ride->getId()));
         self::assertSame($this->user(self::OTHER_USER)->getId(), (int) $this->column('SELECT user_id FROM ride WHERE id = ?', $ride->getId()));
+    }
+
+    public function testAUserTokenCannotChangeAFutureEndDateSetByAnAdministrator(): void
+    {
+        $cycle = $this->em()->getRepository(CityCycle::class)->findOneBy([], ['id' => 'ASC']);
+        self::assertInstanceOf(CityCycle::class, $cycle);
+        $path = sprintf('/api/%s/cycles/%d', $cycle->getCity()->getMainSlugString(), $cycle->getId());
+        $end = (new \DateTime('+30 days'))->format('Y-m-d');
+        $this->connection()->executeStatement('UPDATE city_cycle SET disabledbymoderation = true, validuntil = ? WHERE id = ?', [$end, $cycle->getId()]);
+        $this->em()->clear();
+
+        self::assertSame(403, $this->api('POST', $path, $this->token(ApiScope::CycleWrite), ['validUntil' => null]));
+        self::assertSame($end, substr((string) $this->column('SELECT validuntil FROM city_cycle WHERE id = ?', $cycle->getId()), 0, 10));
+
+        $this->em()->clear();
+        self::assertSame(200, $this->api('POST', $path, $this->token(ApiScope::CycleWrite), ['location' => 'Neuer Treffpunkt']));
     }
 
     public function testCycleIsRetiredInsteadOfDeleted(): void
