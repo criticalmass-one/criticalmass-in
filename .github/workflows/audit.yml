@@ -53,11 +53,29 @@ jobs:
         with:
           persist-credentials: false
 
-      # Was im Browser landet, muss ohne Meldung sein.
+      # Alles unter "dependencies" muss ohne Meldung sein. Was im Browser landet,
+      # gehoert deshalb dorthin und nicht unter "devDependencies".
       - run: npm audit --package-lock-only --omit=dev
 
-      # Die Build-Werkzeuge haben bekannte Meldungen (domutils, css-what, uuid),
-      # die an festen Unterabhaengigkeiten von Encore und webpack-notifier haengen.
-      # Die Liste steht hier vollstaendig im Log, rot wird es erst ab "critical".
-      - if: ${{ !cancelled() }}
-        run: npm audit --package-lock-only --audit-level=critical
+      # Die Build-Werkzeuge haben bekannte Meldungen, die an festen
+      # Unterabhaengigkeiten von Encore und webpack-notifier haengen. Die Liste
+      # steht vollstaendig im Log. Rot wird es bei jeder Meldung ab "high", die
+      # nicht unter KNOWN_ADVISORIES steht.
+      - name: npm audit (build tools)
+        if: ${{ !cancelled() }}
+        env:
+          # beide domutils, ueber @symfony/webpack-encore
+          KNOWN_ADVISORIES: GHSA-42h4-gpjh-8xhf GHSA-67qx-9g9r-35qr
+        run: |
+          npm audit --package-lock-only || true
+          npm audit --package-lock-only --json > "$RUNNER_TEMP/audit.json" || true
+          test -s "$RUNNER_TEMP/audit.json"
+          new=$(jq -r --arg known "$KNOWN_ADVISORIES" '
+            [.vulnerabilities[].via[] | objects
+              | select(.severity == "high" or .severity == "critical")
+              | select((.url | split("/") | last) as $id | $known | split(" ") | index($id) | not)
+              | "\(.severity) \(.name) \(.url)"] | unique | .[]' "$RUNNER_TEMP/audit.json")
+          if [ -n "$new" ]; then
+            echo "$new"
+            exit 1
+          fi
