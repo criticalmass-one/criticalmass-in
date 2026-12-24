@@ -296,6 +296,58 @@ final class SessionRevocationTest extends AbstractControllerTestCase
         self::assertTrue($this->signedInWith($otherCookie));
     }
 
+    /**
+     * Wer sich im selben Browser neu anmeldet, ersetzt die vorige Anmeldung. Deren
+     * Cookies enden mit, auch wenn die neue nicht „Angemeldet bleiben“ verlangt.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('rememberChoices')]
+    public function testANewLoginInTheSameBrowserEndsThePreviousCookies(bool $remember): void
+    {
+        $otherCookie = $this->rememberMeCookie();
+        // Das Cookie haengt an der Sekunde der Ausstellung.
+        sleep(1);
+        $firstCookie = $this->rememberMeCookie();
+        sleep(1);
+
+        $this->useOnly($firstCookie);
+        $this->client->request('GET', '/profile/');
+        $renewedCookie = $this->client->getCookieJar()->get('REMEMBERME');
+        self::assertNotSame($firstCookie->getValue(), $renewedCookie->getValue());
+        self::assertTrue($this->signedInWith($renewedCookie), 'Die Erneuerung selbst beendet nichts.');
+        sleep(1);
+
+        $this->client->request('GET', '/profile/reauthenticate/profile');
+        $this->consumeLoginLink($this->client, $this->link($remember));
+
+        $newCookie = $this->client->getCookieJar()->get('REMEMBERME');
+        self::assertSame($remember, null !== $newCookie);
+        self::assertFalse($this->signedInWith($firstCookie));
+        self::assertFalse($this->signedInWith($renewedCookie));
+        self::assertTrue($this->signedInWith($otherCookie));
+
+        if (null !== $newCookie) {
+            self::assertTrue($this->signedInWith($newCookie));
+        }
+
+        $crawler = $this->client->request('GET', '/profile/');
+        $this->client->submit($crawler->selectButton('Abmelden')->form(), [], ['HTTP_SEC_FETCH_SITE' => 'same-origin']);
+
+        self::assertFalse($this->signedInWith($firstCookie));
+
+        if (null !== $newCookie) {
+            self::assertFalse($this->signedInWith($newCookie));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function rememberChoices(): iterable
+    {
+        yield 'mit Angemeldet bleiben' => [true];
+        yield 'ohne Angemeldet bleiben' => [false];
+    }
+
     private function link(bool $remember = false): string
     {
         $user = self::getContainer()->get('doctrine')->getRepository(User::class)->findOneBy(['email' => self::EMAIL]);

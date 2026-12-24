@@ -7,11 +7,12 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Welche Remember-me-Cookies zur selben Anmeldung gehoeren und welche
- * Anmeldungen durch Abmelden beendet sind.
+ * Anmeldungen durch Abmelden oder eine neue Anmeldung im selben Browser beendet
+ * sind.
  *
  * Bei jeder Benutzung stellt Symfony ein neues Cookie aus. Alle, die so
  * auseinander hervorgehen, bilden eine Familie, benannt nach dem ersten.
- * Abmelden beendet die Familie; andere Geraete haben ihre eigene. Gespeichert
+ * Beendet wird immer die ganze Familie; andere Geraete haben ihre eigene. Gespeichert
  * werden nur Hashes.
  */
 final readonly class RememberMeFamilies
