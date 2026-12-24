@@ -184,7 +184,7 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
 
         $em = static::getContainer()->get('doctrine')->getManager();
         $user = $em->getRepository(User::class)->findOneBy(['email' => 'testuser@criticalmass.in']);
-        $existing = (new Track())->setUser($user)->setUsername('testuser')->setRide($ride)->setSource(Track::TRACK_SOURCE_GPX);
+        $existing = (new Track())->setUser($user)->setRide($ride)->setSource(Track::TRACK_SOURCE_GPX);
         $em->persist($existing);
         $em->flush();
 

@@ -137,7 +137,7 @@ class UnifiedReviewControllerTest extends AbstractControllerTestCase
         $ride = $this->anyRide();
         $em = $this->em();
 
-        $stravaTrack = (new Track())->setUser($user)->setUsername('testuser')->setRide($ride)
+        $stravaTrack = (new Track())->setUser($user)->setRide($ride)
             ->setSource(Track::TRACK_SOURCE_STRAVA)->setStravaActivityId(98765432101);
         $em->persist($stravaTrack);
 

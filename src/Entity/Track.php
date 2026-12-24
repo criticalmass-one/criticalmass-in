@@ -51,8 +51,14 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
     #[Groups(['timelapse', 'api-public'])]
     protected ?int $id = null;
 
+    /**
+     * Frueher eine Kopie des Benutzernamens beim Hochladen. Wird nicht mehr
+     * geschrieben und nicht mehr gelesen, der Name kommt vom Konto. Den Bestand
+     * leert `criticalmass:track:clear-usernames`; danach kann die Spalte fallen.
+     *
+     * @deprecated
+     */
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
-    #[Groups(['timelapse', 'api-private'])]
     protected ?string $username = null;
 
     #[OE\Identical]
@@ -200,16 +206,10 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
         return $this->id;
     }
 
-    public function setUsername(string $username): Track
+    #[Groups(['timelapse', 'api-private'])]
+    public function getUsername(): ?string
     {
-        $this->username = $username;
-
-        return $this;
-    }
-
-    public function getUsername(): string
-    {
-        return $this->username;
+        return $this->user?->getUsername();
     }
 
     public function setRide(?Ride $ride = null): Track

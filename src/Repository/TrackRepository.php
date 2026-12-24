@@ -265,6 +265,23 @@ class TrackRepository extends ServiceEntityRepository
         return (int)$builder->getQuery()->getSingleScalarResult();
     }
 
+    /**
+     * Tracks, in denen noch die fruehere Kopie des Benutzernamens steht.
+     */
+    public function countStoredUsernames(): int
+    {
+        return (int) $this->getEntityManager()
+            ->createQuery('SELECT COUNT(t.id) FROM App\Entity\Track t WHERE t.username IS NOT NULL')
+            ->getSingleScalarResult();
+    }
+
+    public function clearStoredUsernames(): int
+    {
+        return (int) $this->getEntityManager()
+            ->createQuery('UPDATE App\Entity\Track t SET t.username = NULL WHERE t.username IS NOT NULL')
+            ->execute();
+    }
+
     public function findByCity(City $city, string $order = 'ASC'): array
     {
         $query = $this->findByCityQuery($city, $order);

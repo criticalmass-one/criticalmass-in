@@ -120,8 +120,7 @@ class TrackImporter implements TrackImporterInterface
             ->setSource(Track::TRACK_SOURCE_STRAVA)
             ->setApp($this->getActivity()->device_name ?? null)
             ->setUser($this->user)
-            ->setRide($this->ride)
-            ->setUsername($this->user->getUsername());
+            ->setRide($this->ride);
 
         return $track;
     }
