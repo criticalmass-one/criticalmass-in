@@ -52,7 +52,7 @@ class GuardedFilterService extends FilterService
 
         $this->visitorGuard->assertMayRender((string) $filter, (string) $path, $resolver);
 
-        return $this->gate->render((string) $filter, (string) $path, $render, isStored: $isStored);
+        return $this->gate->render((string) $filter, (string) $path, $render, isStored: $isStored, client: $this->visitorGuard->clientNetwork());
     }
 
     /**
@@ -71,6 +71,6 @@ class GuardedFilterService extends FilterService
 
         $key = (string) $path . '?' . md5(serialize($runtimeFilters));
 
-        return $this->gate->render((string) $filter, $key, $render, isStored: $isStored);
+        return $this->gate->render((string) $filter, $key, $render, isStored: $isStored, client: $this->visitorGuard->clientNetwork());
     }
 }

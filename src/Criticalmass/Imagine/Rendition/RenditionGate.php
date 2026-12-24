@@ -33,7 +33,12 @@ use Symfony\Component\Lock\SharedLockInterface;
  *   gleichzeitig (benannte Sperren als Plaetze); wer binnen WAIT_SECONDS
  *   keinen Platz bekommt, erhaelt 503 mit Retry-After, statt einen
  *   FPM-Prozess unbegrenzt zu blockieren. Warten schon MAX_WAITING
- *   Anfragen, kommt die 503 sofort.
+ *   Anfragen, kommt die 503 sofort. Rechnende und wartende Anfragen zusammen
+ *   bleiben damit bei hoechstens der Haelfte des FPM-Pools, und
+ *   ein einzelnes Client-Netz belegt davon hoechstens MAX_PER_CLIENT.
+ *
+ * Damit eine frisch hochgeladene Galerie trotzdem vollstaendig erscheint,
+ * berechnet der UploadedPhotoThumbnailListener ihre Vorschaubilder vorab.
  *
  * Gemerkt werden nur Fehler, die am Bild liegen (ImageRejectedException,
  * Imagine/ImageMagick). Eine Ablehnung durch die Zugriffsregel, ein
@@ -52,7 +57,10 @@ class RenditionGate
     public const float WAIT_SECONDS = 5.0;
 
     /** So viele Anfragen warten gleichzeitig, ueber alle FPM-Prozesse hinweg. */
-    public const int MAX_WAITING = 16;
+    public const int MAX_WAITING = 6;
+
+    /** So viele Anfragen eines Client-Netzes rechnen oder warten gleichzeitig. */
+    public const int MAX_PER_CLIENT = 6;
 
     private const int POLL_MICROSECONDS = 100_000;
 
@@ -64,6 +72,7 @@ class RenditionGate
         private readonly int $slots = self::MAX_PARALLEL_RENDERS,
         private readonly float $waitSeconds = self::WAIT_SECONDS,
         private readonly int $maxWaiting = self::MAX_WAITING,
+        private readonly int $maxPerClient = self::MAX_PER_CLIENT,
     ) {
     }
 
@@ -82,18 +91,46 @@ class RenditionGate
      *
      * @param callable(): T           $render
      * @param (callable(): bool)|null $isStored liegt die Fassung inzwischen vor? Dann braucht $render keinen Rechenplatz.
+     * @param string|null             $client   Client-Netz des Besuchers; null fuer Konsole und Hintergrundarbeit
      *
      * @return T
      *
      * @throws NotLoadableException   wenn die Fassung schon einmal gescheitert ist
      * @throws RenditionBusyException wenn binnen WAIT_SECONDS kein Platz frei wird oder schon zu viele warten
      */
-    public function render(string $filter, string $path, callable $render, bool $retryFailed = false, ?callable $isStored = null): mixed
+    public function render(string $filter, string $path, callable $render, bool $retryFailed = false, ?callable $isStored = null, ?string $client = null): mixed
     {
         if (!$retryFailed && $this->hasFailed($filter, $path)) {
             throw new NotLoadableException(sprintf('Rendering "%s" with filter "%s" failed before.', $path, $filter));
         }
 
+        if (null === $client) {
+            return $this->renderInTurn($filter, $path, $render, $retryFailed, $isStored);
+        }
+
+        $clientPlace = $this->takePlace('rendition-client-' . hash('xxh128', $client) . '-', $this->maxPerClient);
+
+        if (null === $clientPlace) {
+            throw new RenditionBusyException('Zu viele gleichzeitige Anfragen nach neuen Bildfassungen.');
+        }
+
+        try {
+            return $this->renderInTurn($filter, $path, $render, $retryFailed, $isStored);
+        } finally {
+            $clientPlace->release();
+        }
+    }
+
+    /**
+     * @template T
+     *
+     * @param callable(): T           $render
+     * @param (callable(): bool)|null $isStored
+     *
+     * @return T
+     */
+    private function renderInTurn(string $filter, string $path, callable $render, bool $retryFailed, ?callable $isStored): mixed
+    {
         $deadline = microtime(true) + $this->waitSeconds;
 
         $lock = $this->lockFactory->createLock('rendition-' . self::key($filter, $path), self::LOCK_TTL);

@@ -69,6 +69,16 @@ class VisitorRenditionGuard
         }
     }
 
+    /**
+     * @return string|null null auf der Konsole
+     */
+    public function clientNetwork(): ?string
+    {
+        $request = $this->requestStack->getMainRequest();
+
+        return null === $request ? null : ClientNetwork::of($request);
+    }
+
     private function isLinked(string $filter, string $name): bool
     {
         if (in_array($filter, self::UNLINKED_FILTERS, true)) {

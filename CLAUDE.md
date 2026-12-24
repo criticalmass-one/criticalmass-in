@@ -278,6 +278,9 @@ nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu f
   (`hiddenByModeration`), hebt nur die Moderation wieder auf.
 - Rendert Liip eine Fassung, während das Foto gerade ausgeblendet wird, prüft
   `PhotoVisibilityCacheResolver` nach dem Ablegen per DBAL nach und verschiebt sie sofort.
+- Fehlende Fassungen berechnet die Resolve-Route nur in engen Grenzen (`RenditionGate`: 4 rechnen, 6 warten,
+  6 je Client-Netz — zusammen höchstens die Hälfte des FPM-Pools), sonst 503. Die Vorschaubilder eines Uploads
+  berechnet deshalb der `UploadedPhotoThumbnailListener` nach der Antwort.
 - **Wege ohne Doctrine sieht der Listener nicht.** `ride.restrictedphotoaccess` lässt sich nur per SQL setzen
   (kein Formular, keine API) — danach, wie nach jedem rohen SQL an `photo.enabled`/`deleted`, immer
   `criticalmass:photos:conceal-renditions` laufen lassen.

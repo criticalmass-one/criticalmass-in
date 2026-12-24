@@ -313,4 +313,30 @@ final class RenditionGateTest extends TestCase
 
         self::assertSame('ok', $this->gate(locks: $locks, wait: 0.1)->render('thumb', 'photo.jpg', static fn (): string => 'ok', isStored: static fn (): bool => true));
     }
+
+    public function testOneClientNetworkCannotTakeAllPlaces(): void
+    {
+        self::assertLessThan(RenditionGate::MAX_PARALLEL_RENDERS + RenditionGate::MAX_WAITING, RenditionGate::MAX_PER_CLIENT);
+
+        $locks = new LockFactory(new InMemoryStore());
+        $gate = $this->gate(locks: $locks);
+        $held = [];
+
+        for ($place = 0; $place < RenditionGate::MAX_PER_CLIENT; ++$place) {
+            $held[] = $lock = $locks->createLock('rendition-client-' . hash('xxh128', '192.0.2.1') . '-' . $place);
+            $lock->acquire(false);
+        }
+
+        $render = static fn (): string => 'ok';
+
+        self::assertInstanceOf(RenditionBusyException::class, self::thrownBy(static fn () => $gate->render('thumb', 'photo.jpg', $render, client: '192.0.2.1')));
+        self::assertSame('ok', $gate->render('thumb', 'photo.jpg', $render, client: '192.0.2.2'));
+        self::assertSame('ok', $gate->render('thumb', 'photo.jpg', $render), 'Hintergrundarbeit zaehlt fuer kein Client-Netz.');
+
+        $held[0]->release();
+
+        for ($i = 0; $i < 3; ++$i) {
+            self::assertSame('ok', $gate->render('thumb', 'photo.jpg', $render, client: '192.0.2.1'), 'Der Platz wird nach dem Rechnen frei.');
+        }
+    }
 }

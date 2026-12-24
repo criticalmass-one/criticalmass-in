@@ -83,6 +83,14 @@ final class VisitorRenditionGuardTest extends TestCase
         self::assertNull(self::thrownBy(static fn () => $guard->assertMayRender('gallery_photo_thumb', 'c.jpg')));
     }
 
+    public function testTheClientNetworkIsKnownOnlyForVisitors(): void
+    {
+        self::assertNull($this->guard()->clientNetwork());
+
+        $this->visitFrom('192.0.2.1');
+        self::assertSame('192.0.2.1', $this->guard()->clientNetwork());
+    }
+
     /** @return iterable<string, array{string}> */
     public static function unlinkedFilters(): iterable
     {
