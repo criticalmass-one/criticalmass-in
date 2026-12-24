@@ -76,6 +76,7 @@ class UserDataExporter
             'api_tokens' => array_map(static fn (ApiToken $apiToken): array => [
                 'name' => $apiToken->getName(),
                 'zweck' => $apiToken->getPurpose(),
+                'zugang' => $apiToken->getVariant()->label(),
                 'angelegt' => $apiToken->getCreatedAt()->format(\DATE_ATOM),
                 'zuletzt_benutzt' => $apiToken->getLastUsedAt()?->format(\DATE_ATOM),
                 'widerrufen' => $apiToken->getRevokedAt()?->format(\DATE_ATOM),

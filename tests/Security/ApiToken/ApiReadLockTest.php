@@ -477,7 +477,7 @@ final class ApiReadLockTest extends AbstractApiTokenTestCase
         self::assertSame(200, $this->read('/api/doc.json'));
         $documentation = json_decode((string) $this->client->getResponse()->getContent(), true);
 
-        self::assertSame(['ApiToken', 'ServiceToken'], array_keys($documentation['components']['securitySchemes']));
+        self::assertSame(['ApiToken', 'ApiTokenQuery', 'ServiceToken'], array_keys($documentation['components']['securitySchemes']));
 
         foreach ($documentation['paths'] as $path => $operations) {
             foreach (array_intersect_key($operations, array_flip(['get', 'put', 'post', 'patch', 'delete'])) as $method => $operation) {
@@ -486,15 +486,21 @@ final class ApiReadLockTest extends AbstractApiTokenTestCase
                 self::assertArrayHasKey('403', $operation['responses'], $name);
                 self::assertMatchesRegularExpression('/Required scope: <code>[a-z]+:(read|write)<\/code>|Internal services only/', $operation['description'] ?? '', $name);
                 self::assertSame(
-                    str_contains($operation['description'], 'Internal services only') ? [['ServiceToken' => []]] : null,
-                    'get /api/ride' === $name ? null : $operation['security'] ?? null,
+                    match (true) {
+                        str_contains($operation['description'], 'Internal services only') => [['ServiceToken' => []]],
+                        'get /api/ride' === $name => [[], ['ApiToken' => []], ['ApiTokenQuery' => []], ['ServiceToken' => []]],
+                        'get' === $method => [['ApiToken' => []], ['ApiTokenQuery' => []], ['ServiceToken' => []]],
+                        default => null,
+                    },
+                    $operation['security'] ?? null,
                     $name,
                 );
             }
         }
 
         self::assertStringContainsString('ride:read', $documentation['paths']['/api/ride']['get']['description']);
-        self::assertSame([[], ['ApiToken' => []], ['ServiceToken' => []]], $documentation['paths']['/api/ride']['get']['security']);
+        self::assertSame(['type' => 'apiKey', 'name' => 'token', 'in' => 'query'], array_intersect_key($documentation['components']['securitySchemes']['ApiTokenQuery'], ['type' => 1, 'name' => 1, 'in' => 1]));
+        self::assertSame([['ApiToken' => []], ['ServiceToken' => []]], $documentation['security']);
         self::assertStringContainsString('"security":[{},', (string) preg_replace('/\s+/', '', (string) $this->client->getResponse()->getContent()));
     }
 

@@ -8,25 +8,30 @@ use Doctrine\ORM\Tools\SchemaTool;
 use Psr\Log\NullLogger;
 
 /**
- * Die CI legt das Schema aus den Entities an, die Produktion aus der Migration.
+ * Die CI legt das Schema aus den Entities an, die Produktion aus den Migrationen.
  * Beide muessen dasselbe ergeben.
  */
 final class ApiTokenMigrationTest extends AbstractApiTokenTestCase
 {
     public function testMigrationMatchesTheMapping(): void
     {
-        require_once \dirname(__DIR__, 3) . '/migrations/Version20261219180000.php';
+        foreach (['Version20261219180000' => true, 'Version20261224190000' => false] as $version => $recreate) {
+            require_once \dirname(__DIR__, 3) . '/migrations/' . $version . '.php';
 
-        // Ueber den Namen, weil migrations/ nicht im Autoloader steht.
-        $class = 'DoctrineMigrations\\Version20261219180000';
-        $migration = new $class($this->connection(), new NullLogger());
-        self::assertInstanceOf(AbstractMigration::class, $migration);
+            // Ueber den Namen, weil migrations/ nicht im Autoloader steht.
+            $class = 'DoctrineMigrations\\' . $version;
+            $migration = new $class($this->connection(), new NullLogger());
+            self::assertInstanceOf(AbstractMigration::class, $migration);
 
-        $migration->down(new Schema());
-        $migration->up(new Schema());
+            if ($recreate) {
+                $migration->down(new Schema());
+            }
 
-        foreach ($migration->getSql() as $query) {
-            $this->connection()->executeStatement($query->getStatement());
+            $migration->up(new Schema());
+
+            foreach ($migration->getSql() as $query) {
+                $this->connection()->executeStatement($query->getStatement());
+            }
         }
 
         $differences = array_filter(

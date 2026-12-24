@@ -44,11 +44,15 @@ final class ApiTokenAuthenticator extends AbstractAuthenticator
         }
 
         // Schon vor der Pruefung merken, damit auch Versuche mit einem
-        // widerrufenen Token im Protokoll stehen.
+        // widerrufenen oder als Parameter nicht zugelassenen Token im Protokoll stehen.
         $request->attributes->set(self::REQUEST_ATTRIBUTE, $apiToken);
 
         if ($apiToken->isRevoked()) {
             throw new BadCredentialsException('Revoked API token.');
+        }
+
+        if (ApiTokenRequestMatcher::usesParameter($request) && !$apiToken->getVariant()->allowsQueryParameter()) {
+            throw new BadCredentialsException('API token not allowed as query parameter.');
         }
 
         $user = $apiToken->getUser();

@@ -166,6 +166,13 @@ genau diese, deshalb dort weder Parameter noch Antwortformat ändern. Alles ande
 Anmeldung im Browser ersetzt kein Token, eigenes JavaScript darf also nicht aus `/api` lesen. Das Dienst-Token
 (`X-Criticalmass-Token`) liest alles.
 
+Nutzer-Tokens gibt es in zwei Varianten (`ApiTokenVariant`, beim Beantragen gewählt, danach fest): `ReadWrite` mit einzeln
+freigegebenen Rechten, nur in der Kopfzeile, 25.000 Aufrufe am Tag; `ReadOnly` ohne jedes Schreibrecht, beim Lesen (GET,
+HEAD) auch als `?token=cm_…`, 1.000 Aufrufe am Tag. Ein Tag ist der Kalendertag in Berliner Zeit (`ApiTokenDailyLimit`,
+Drosseln `api_token_daily_…`), das Dienst-Token ist ausgenommen und gilt nie als Parameter. `ApiTokenParameterSubscriber`
+nimmt den Parameter vor allen anderen Listenern aus der Anfrage; im übrigen Code taucht er nirgends auf, gelesen wird das
+Token nur über `ApiTokenRequestMatcher::extract()`. Zugriffslogs des Webservers sehen die Adresse trotzdem.
+
 Die Kartendaten der Seiten (`/map/…`, `/{stadt}/{tour}/mapdata`) liegen außerhalb von `/api` und bleiben ohne Token
 lesbar; `MapDataRateLimitSubscriber` drosselt sie je Client-Netz. Eine neue solche Route dort eintragen.
 
