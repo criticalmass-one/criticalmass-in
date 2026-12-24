@@ -116,6 +116,8 @@ class TrackUploadController extends AbstractController
             throw $exception;
         }
 
+        $this->addTrackPrivacyFlash($track);
+
         return $this->redirect($objectRouter->generate($track));
     }
 

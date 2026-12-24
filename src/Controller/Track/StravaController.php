@@ -123,6 +123,8 @@ class StravaController extends AbstractController
 
         $eventDispatcher->dispatch(new TrackUploadedEvent($track), TrackUploadedEvent::NAME);
 
+        $this->addTrackPrivacyFlash($track);
+
         return $this->redirect($objectRouter->generate($track));
     }
 
