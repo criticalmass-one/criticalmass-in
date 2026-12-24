@@ -295,6 +295,28 @@ final class OAuth2AuthorizationCodeFlowTest extends AbstractOAuth2FlowTestCase
         self::assertStringNotContainsString('code=', $location);
     }
 
+    public function testSigningInMayLeadStraightBackToTheApp(): void
+    {
+        $user = $this->createUser();
+        $clientId = $this->registerClient([OAuthScope::RideWrite->value]);
+
+        // Nicht angemeldet: erst zum Login, das Ziel merkt sich die Sitzung.
+        $this->client->request('GET', $this->authorizeUrl($clientId, OAuthScope::RideWrite->value));
+        self::assertResponseRedirects();
+
+        $link = self::getContainer()->get('security.authenticator.login_link_handler.main')->createLoginLink($user)->getUrl();
+        $crawler = $this->client->request('GET', $link);
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString("form-action 'self' https: http:;", (string) $this->client->getResponse()->headers->get('Content-Security-Policy-Report-Only'));
+
+        // Vom Formular fuehren nur Weiterleitungen zur App.
+        $this->client->submit($crawler->selectButton('Anmelden')->form());
+        self::assertResponseRedirects();
+        $this->client->followRedirect();
+        self::assertResponseRedirects();
+        self::assertStringStartsWith(self::REDIRECT_URI, (string) $this->client->getResponse()->headers->get('Location'));
+    }
+
     public function testRefreshWithoutScopeParameterKeepsTheGrantedScopes(): void
     {
         $this->client->loginUser($this->createUser(['ROLE_ADMIN']), 'user');

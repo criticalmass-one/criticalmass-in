@@ -26,7 +26,7 @@ liest den Wert zur Laufzeit.
 | Eigene Bilder in Beiträgen | `img-src` | `criticalmass.in`, `criticalmass.one` samt Subdomains |
 | Font Awesome | `font-src` | `'self'` |
 | `style`-Attribute in Vorlagen, Leaflet, MapLibre | `style-src` | `'unsafe-inline'` |
-| Formulare | `form-action` | `'self'`; auf der Zustimmungsseite für verbundene Apps auch andere Seiten, weil es von dort zur App weitergeht |
+| Formulare | `form-action` | `'self'`; beim Verbinden einer App (Zustimmungsseite und die Bestätigung des Anmeldelinks davor) auch andere Seiten, weil es von dort zur App weitergeht |
 
 `'unsafe-eval'` und `'wasm-unsafe-eval'` braucht keine Seite, Nonces auch nicht: Es
 gibt keine Inline-Skripte. `ContentSecurityPolicyTest` prüft das für alle Vorlagen.

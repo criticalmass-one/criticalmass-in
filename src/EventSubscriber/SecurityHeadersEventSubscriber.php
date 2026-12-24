@@ -11,7 +11,7 @@ class SecurityHeadersEventSubscriber implements EventSubscriberInterface
 {
     /**
      * Request-Attribut fuer Seiten, deren Formular per Weiterleitung auf einer
-     * anderen Seite endet (Zustimmung fuer verbundene Apps).
+     * anderen Seite enden kann (Zustimmung fuer verbundene Apps, Anmeldung davor).
      */
     public const string FORM_LEADS_TO_OTHER_SITE = '_form_leads_to_other_site';
 
