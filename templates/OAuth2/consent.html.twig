@@ -37,18 +37,14 @@
 
                             {% if write_scopes|length > 0 %}
                                 <div class="alert alert-warning" id="oauth2-write-scopes">
-                                    <p class="mb-2">Außerdem werden Schreibrechte angefragt:</p>
-                                    <ul class="mb-2">
-                                        {% for label in write_scopes %}
-                                            <li>{{ label }}</li>
-                                        {% endfor %}
-                                    </ul>
-                                    <div class="form-check">
-                                        <input class="form-check-input" type="checkbox" name="grant_write" value="1" id="oauth2-grant-write">
-                                        <label class="form-check-label" for="oauth2-grant-write">
-                                            Schreibrechte für {{ redirect_host }} erteilen
-                                        </label>
-                                    </div>
+                                    <p class="mb-2">Schreibrechte für {{ redirect_host }}:</p>
+                                    {% for scope, label in write_scopes %}
+                                        {% set field_id = 'oauth2-write-' ~ scope|replace({':': '-'}) %}
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="write_scopes[]" value="{{ scope }}" id="{{ field_id }}">
+                                            <label class="form-check-label" for="{{ field_id }}">{{ label }}</label>
+                                        </div>
+                                    {% endfor %}
                                 </div>
                             {% endif %}
 

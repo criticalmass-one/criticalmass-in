@@ -4,6 +4,7 @@ namespace App\Controller\Api;
 
 use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Repository\RegionRepository;
+use App\Criticalmass\City\NewCityCheck;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
 use App\Criticalmass\CitySlug\Handler\CitySlugHandler;
@@ -131,13 +132,9 @@ class CityController extends BaseController
     #[OA\Response(response: 400, description: 'Returned when the submitted city is invalid')]
     #[OA\Response(response: 409, description: 'Returned when a city with this slug already exists')]
     #[ApiAccess(ApiScope::CityWrite)]
-    public function createCityAction(Request $request, string $citySlug, ValidatorInterface $validator, RegionRepository $regionRepository): JsonResponse
+    public function createCityAction(Request $request, string $citySlug, ValidatorInterface $validator, NewCityCheck $newCityCheck): JsonResponse
     {
-        $manager = $this->managerRegistry->getManager();
-
-        $existingSlug = $manager->getRepository(CitySlug::class)->findOneBy(['slug' => $citySlug]);
-
-        if ($existingSlug) {
+        if (null !== $newCityCheck->findTakenSlug($citySlug)) {
             return $this->createErrors(JsonResponse::HTTP_CONFLICT, ['slug' => sprintf('A city with slug "%s" already exists.', $citySlug)]);
         }
 
@@ -153,10 +150,9 @@ class CityController extends BaseController
         if (null !== $user = $this->apiTokenUser()) {
             $payload = json_decode($request->getContent(), true);
             $regionSlug = \is_array($payload) && \is_string($payload['region'] ?? null) ? $payload['region'] : '';
-            $region = $regionRepository->findOneBySlugWithParents($regionSlug);
+            $region = $newCityCheck->findRegion($regionSlug);
 
-            // Ohne Region samt Land und Kontinent laesst sich eine Stadt auf der Webseite nicht bearbeiten.
-            if (null === $region?->getParent()?->getParent()?->getParent()) {
+            if (null === $region) {
                 return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['region' => 'The slug of an existing region is required.']);
             }
 
@@ -169,11 +165,13 @@ class CityController extends BaseController
 
         $citySlugs = CitySlugHandler::createSlugsForCity($city);
 
-        foreach ($citySlugs as $slug) {
-            if (null !== $manager->getRepository(CitySlug::class)->findOneBy(['slug' => $slug->getSlug()])) {
-                return $this->createErrors(JsonResponse::HTTP_CONFLICT, ['slug' => sprintf('A city with slug "%s" already exists.', $slug->getSlug())]);
-            }
+        $takenSlug = $newCityCheck->findTakenSlug(...array_map(static fn (CitySlug $slug): string => $slug->getSlug(), array_values($citySlugs)));
+
+        if (null !== $takenSlug) {
+            return $this->createErrors(JsonResponse::HTTP_CONFLICT, ['slug' => sprintf('A city with slug "%s" already exists.', $takenSlug)]);
         }
+
+        $manager = $this->managerRegistry->getManager();
 
         foreach ($citySlugs as $slug) {
             $slug->setCity($city);

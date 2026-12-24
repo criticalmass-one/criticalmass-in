@@ -2,16 +2,31 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\City\NewCityCheck;
 use App\Criticalmass\CitySlug\Handler\CitySlugHandler;
 use App\Entity\City;
 use App\Entity\CitySlug;
+use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
+use App\Serializer\CriticalSerializerInterface;
+use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * Write-Tool: spiegelt PUT /api/{citySlug} (Stadt anlegen).
  */
 final class CreateCityTool extends AbstractWriteTool
 {
+    public function __construct(
+        ManagerRegistry $registry,
+        CriticalSerializerInterface $serializer,
+        ValidatorInterface $validator,
+        McpActor $actor,
+        private readonly NewCityCheck $newCityCheck,
+    ) {
+        parent::__construct($registry, $serializer, $validator, $actor);
+    }
+
     public function name(): string
     {
         return 'create_city';
@@ -28,12 +43,13 @@ final class CreateCityTool extends AbstractWriteTool
             'type' => 'object',
             'properties' => [
                 'citySlug' => ['type' => 'string', 'description' => 'Slug der neuen Stadt (muss frei sein).'],
+                'region' => ['type' => 'string', 'description' => 'Slug der Region, in der die Stadt liegt, z. B. bayern.'],
                 'city' => [
                     'type' => 'object',
                     'description' => 'Stadt-Felder (api-write), z. B. city, title, description, latitude, longitude.',
                 ],
             ],
-            'required' => ['citySlug', 'city'],
+            'required' => ['citySlug', 'region', 'city'],
         ];
     }
 
@@ -50,10 +66,12 @@ final class CreateCityTool extends AbstractWriteTool
             throw new McpToolException('citySlug ist erforderlich.');
         }
 
-        $manager = $this->registry->getManager();
+        $this->denyTakenSlug($citySlug);
 
-        if (null !== $manager->getRepository(CitySlug::class)->findOneBy(['slug' => $citySlug])) {
-            throw new McpToolException(sprintf('Eine Stadt mit dem Slug "%s" existiert bereits.', $citySlug));
+        $region = $this->newCityCheck->findRegion(trim((string) ($arguments['region'] ?? '')));
+
+        if (null === $region) {
+            throw new McpToolException('region muss der Slug einer vorhandenen Region sein.');
         }
 
         /** @var City $city */
@@ -63,11 +81,19 @@ final class CreateCityTool extends AbstractWriteTool
             $city->setTitle(sprintf('Critical Mass %s', $city->getCity()));
         }
 
-        $city->setCreatedAt(new \DateTime());
+        $city
+            ->setRegion($region)
+            ->setUser($this->actor->user())
+            ->setCreatedAt(new \DateTime());
 
         $this->validateEntity($city);
 
-        foreach (CitySlugHandler::createSlugsForCity($city) as $slug) {
+        $citySlugs = CitySlugHandler::createSlugsForCity($city);
+        $this->denyTakenSlug(...array_map(static fn (CitySlug $slug): string => $slug->getSlug(), array_values($citySlugs)));
+
+        $manager = $this->registry->getManager();
+
+        foreach ($citySlugs as $slug) {
             $slug->setCity($city);
             $manager->persist($slug);
         }
@@ -76,5 +102,12 @@ final class CreateCityTool extends AbstractWriteTool
         $manager->flush();
 
         return $this->serializer->serialize($city, 'json', ['groups' => ['ride-list']]);
+    }
+
+    private function denyTakenSlug(string ...$slugs): void
+    {
+        if (null !== $taken = $this->newCityCheck->findTakenSlug(...$slugs)) {
+            throw new McpToolException(sprintf('Eine Stadt mit dem Slug "%s" existiert bereits.', $taken));
+        }
     }
 }

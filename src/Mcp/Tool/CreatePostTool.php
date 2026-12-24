@@ -4,14 +4,15 @@ namespace App\Mcp\Tool;
 
 use App\Entity\Post;
 use App\Mcp\Support\EntityResolver;
+use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
- * Write-Tool: legt einen Forenbeitrag (Post) für eine Stadt (optional zu einem
- * Ride) an.
+ * Write-Tool: legt einen Beitrag (Post) zu einem Ride an. Beiträge ohne Ride sind
+ * Statusbeiträge, die nur die Webseite annimmt.
  */
 final class CreatePostTool extends AbstractWriteTool
 {
@@ -19,9 +20,10 @@ final class CreatePostTool extends AbstractWriteTool
         ManagerRegistry $registry,
         CriticalSerializerInterface $serializer,
         ValidatorInterface $validator,
+        McpActor $actor,
         private readonly EntityResolver $resolver,
     ) {
-        parent::__construct($registry, $serializer, $validator);
+        parent::__construct($registry, $serializer, $validator, $actor);
     }
 
     public function name(): string
@@ -31,7 +33,7 @@ final class CreatePostTool extends AbstractWriteTool
 
     public function description(): string
     {
-        return 'Legt einen Forenbeitrag (Post) für eine Stadt an, optional einem Ride zugeordnet.';
+        return 'Legt einen Beitrag (Post) zu einem Ride an, im Namen des angemeldeten Kontos.';
     }
 
     public function inputSchema(): array
@@ -40,13 +42,13 @@ final class CreatePostTool extends AbstractWriteTool
             'type' => 'object',
             'properties' => [
                 'citySlug' => ['type' => 'string', 'description' => 'Slug der Stadt.'],
-                'rideIdentifier' => ['type' => 'string', 'description' => 'Optional: Ride-Datum (YYYY-MM-DD) oder -Slug.'],
+                'rideIdentifier' => ['type' => 'string', 'description' => 'Ride-Datum (YYYY-MM-DD) oder -Slug.'],
                 'post' => [
                     'type' => 'object',
-                    'description' => 'Post-Felder: message (Pflicht), latitude, longitude, dateTime (ISO 8601, Standard jetzt).',
+                    'description' => 'Post-Felder: message (Pflicht), latitude, longitude.',
                 ],
             ],
-            'required' => ['citySlug', 'post'],
+            'required' => ['citySlug', 'rideIdentifier', 'post'],
         ];
     }
 
@@ -60,22 +62,20 @@ final class CreatePostTool extends AbstractWriteTool
         $city = $this->resolver->city((string) ($arguments['citySlug'] ?? ''));
         $data = \is_array($arguments['post'] ?? null) ? $arguments['post'] : [];
 
-        try {
-            $dateTime = isset($data['dateTime']) ? new \DateTime((string) $data['dateTime']) : new \DateTime();
-        } catch (\Exception) {
-            throw new McpToolException('post.dateTime ist kein gültiger Zeitpunkt.');
+        if (array_key_exists('dateTime', $data)) {
+            throw new McpToolException('post.dateTime lässt sich nicht setzen.');
         }
+
+        $ride = $this->resolver->ride((string) $arguments['citySlug'], (string) ($arguments['rideIdentifier'] ?? ''));
 
         $post = new Post();
         $post
             ->setCity($city)
+            ->setRide($ride)
+            ->setUser($this->actor->user())
             ->setText((string) ($data['message'] ?? ''))
-            ->setDateTime($dateTime)
+            ->setDateTime(new \DateTime())
             ->setEnabled(true);
-
-        if (isset($arguments['rideIdentifier']) && '' !== trim((string) $arguments['rideIdentifier'])) {
-            $post->setRide($this->resolver->ride((string) $arguments['citySlug'], (string) $arguments['rideIdentifier']));
-        }
 
         if (isset($data['latitude'])) {
             $post->setLatitude((float) $data['latitude']);

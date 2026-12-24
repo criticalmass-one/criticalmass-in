@@ -8,7 +8,7 @@ use App\Repository\RideEstimateRepository;
 
 /**
  * Read-Tool: listet die Teilnehmerzahl-Schätzungen eines Rides inkl. ihrer IDs.
- * Die IDs werden von update_ride_estimate / delete_ride_estimate benötigt.
+ * Die IDs werden von update_ride_estimate benötigt.
  */
 final class ListRideEstimatesTool implements McpToolInterface
 {

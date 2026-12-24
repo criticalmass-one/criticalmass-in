@@ -7,7 +7,6 @@ use App\Criticalmass\Router\Attribute\RouteParameter;
 use App\Criticalmass\TextParser\TextLength;
 use App\EntityInterface\AuditableInterface;
 use App\EntityInterface\RouteableInterface;
-use Symfony\Component\Validator\Constraints as Assert;
 use Doctrine\ORM\Mapping as ORM;
 use Jsor\Doctrine\PostGIS\Types\PostGISType;
 use Symfony\Component\Serializer\Attribute\Groups;

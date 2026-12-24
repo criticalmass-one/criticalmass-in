@@ -68,7 +68,7 @@ final class UpdateRideEstimateTool implements McpToolInterface
         }
 
         if (array_key_exists('estimation', $arguments)) {
-            if ((int) $arguments['estimation'] < 0 || (int) $arguments['estimation'] > RideEstimate::MAX_ESTIMATED_PARTICIPANTS) {
+            if (!is_numeric($arguments['estimation']) || (int) $arguments['estimation'] < 0 || (int) $arguments['estimation'] > RideEstimate::MAX_ESTIMATED_PARTICIPANTS) {
                 throw new McpToolException(sprintf('estimation muss eine Zahl zwischen 0 und %d sein.', RideEstimate::MAX_ESTIMATED_PARTICIPANTS));
             }
             $estimate->setEstimatedParticipants((int) $arguments['estimation']);

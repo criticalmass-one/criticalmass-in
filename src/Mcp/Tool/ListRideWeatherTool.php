@@ -10,7 +10,7 @@ use Doctrine\Persistence\ManagerRegistry;
 
 /**
  * Read-Tool: listet die Wetter-Einträge eines Rides inkl. ihrer IDs.
- * Die IDs werden von update_weather / delete_weather benötigt.
+ * Die IDs werden von update_weather benötigt.
  */
 final class ListRideWeatherTool implements McpToolInterface
 {

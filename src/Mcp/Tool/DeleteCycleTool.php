@@ -2,7 +2,6 @@
 
 namespace App\Mcp\Tool;
 
-use App\Entity\Ride;
 use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
 use App\Repository\CityCycleRepository;
@@ -29,7 +28,7 @@ final class DeleteCycleTool implements McpToolInterface
 
     public function description(): string
     {
-        return 'Löscht einen Termin-Zyklus einer Stadt. Zugehörige Rides bleiben erhalten (werden entkoppelt).';
+        return 'Beendet einen Termin-Zyklus einer Stadt. Zyklus und zugehörige Rides bleiben erhalten.';
     }
 
     public function inputSchema(): array
@@ -58,20 +57,9 @@ final class DeleteCycleTool implements McpToolInterface
             throw new McpToolException('Cycle nicht gefunden oder gehört nicht zu dieser Stadt.');
         }
 
-        $cycleId = $cycle->getId();
-        $manager = $this->registry->getManager();
+        $cycle->retire();
+        $this->registry->getManager()->flush();
 
-        // Rides explizit entkoppeln (FK cycle_id nullen), damit das
-        // cascade-remove der Zuordnung sie nicht mitnimmt.
-        $rides = $manager->getRepository(Ride::class)->findBy(['cycle' => $cycle]);
-        foreach ($rides as $ride) {
-            $ride->setCycle(null);
-        }
-        $manager->flush();
-
-        $manager->remove($cycle);
-        $manager->flush();
-
-        return json_encode(['status' => 'ok', 'deletedCycleId' => $cycleId], JSON_THROW_ON_ERROR);
+        return json_encode(['status' => 'ok', 'disabledCycleId' => $cycle->getId()], JSON_THROW_ON_ERROR);
     }
 }

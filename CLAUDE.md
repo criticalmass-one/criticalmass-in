@@ -358,7 +358,7 @@ noch; sie zu entfernen ist ein eigener Schritt (#1390).
 
 **OAuth2-Server für MCP** (`league/oauth2-server-bundle`, Doku `docs/mcp-server.md`): Die Consent-Zustimmung ist an die
 angezeigte Anfrage gebunden (`App\OAuth2\AuthorizationConsent`, CSRF `oauth2_consent_<request_id>`), Rücksprung nie an eine
-Adresse aus dem Request. Schreib-Scopes kommen nur ins Token, wenn ein Admin sie ausdrücklich ankreuzt
+Adresse aus dem Request. Schreib-Scopes kommen nur ins Token, wenn ein Admin sie einzeln ankreuzt
 (`OAuth2ScopeResolveListener`, gebunden an die `code_challenge` der Anfrage); ein Token ohne Scopes entsteht nie, weil
 league beim Refresh sonst auf alle Client-Scopes zurückfiele (`RefreshScopeGuard`). `redirect_uris` prüft
 `RedirectUriPolicy` bei Registrierung **und** `/authorize` (auch Altclients). Widerruf unter `/profile/connected-apps`. Tokens tragen die Mailadresse als Kennung, Konten

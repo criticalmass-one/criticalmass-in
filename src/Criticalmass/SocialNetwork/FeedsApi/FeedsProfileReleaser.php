@@ -27,6 +27,20 @@ class FeedsProfileReleaser
     }
 
     /**
+     * Schaltet ein Profil ab und loest es bei feeds. Gespeichert wird beim Aufrufer.
+     */
+    public function disable(SocialNetworkProfile $socialNetworkProfile): void
+    {
+        $feedsProfileId = $socialNetworkProfile->getFeedsProfileId();
+
+        $socialNetworkProfile->setEnabled(false)->setFeedsProfileId(null);
+
+        if (null !== $feedsProfileId) {
+            $this->release($feedsProfileId, $socialNetworkProfile);
+        }
+    }
+
+    /**
      * Loest die Feeds-ID $feedsProfileId, die bisher $socialNetworkProfile gehoerte.
      * Die Feeds-ID am Profil selbst setzt der Aufrufer.
      */

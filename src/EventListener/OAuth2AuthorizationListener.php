@@ -114,7 +114,7 @@ final class OAuth2AuthorizationListener
             return;
         }
 
-        $requestId = $this->consent->storePending($session, $fingerprint, $request->query->all(), $offerWrite);
+        $requestId = $this->consent->storePending($session, $fingerprint, $request->query->all(), $offerWrite ? array_keys($writeScopes) : []);
 
         $html = $this->twig->render('OAuth2/consent.html.twig', [
             'client' => $client,

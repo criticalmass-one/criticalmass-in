@@ -110,8 +110,10 @@ abstract class AbstractOAuth2FlowTestCase extends WebTestCase
 
     /**
      * Ruft /authorize auf, stimmt zu und liefert den Code aus dem Rücksprung.
+     *
+     * @param bool|list<string> $grantWrite
      */
-    protected function obtainCode(string $clientId, string $scope = 'ride:read', bool $grantWrite = false): string
+    protected function obtainCode(string $clientId, string $scope = 'ride:read', bool|array $grantWrite = false): string
     {
         $crawler = $this->client->request('GET', $this->authorizeUrl($clientId, $scope));
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
@@ -124,14 +126,21 @@ abstract class AbstractOAuth2FlowTestCase extends WebTestCase
         return $this->codeFromCallback();
     }
 
-    protected function submitConsent(Crawler $crawler, string $button, bool $grantWrite = false): void
+    /**
+     * @param bool|list<string> $grantWrite alle Schreibrechte ankreuzen, keins oder nur die genannten
+     */
+    protected function submitConsent(Crawler $crawler, string $button, bool|array $grantWrite = false): void
     {
         $form = $crawler->selectButton($button)->form();
 
-        if ($grantWrite) {
-            $field = $form['grant_write'];
-            self::assertInstanceOf(ChoiceFormField::class, $field);
-            $field->tick();
+        foreach ($form->all() as $field) {
+            if (!$field instanceof ChoiceFormField || !str_starts_with($field->getName(), 'write_scopes[')) {
+                continue;
+            }
+
+            if (true === $grantWrite || (\is_array($grantWrite) && [] !== array_intersect($field->availableOptionValues(), $grantWrite))) {
+                $field->tick();
+            }
         }
 
         $this->client->submit($form);
