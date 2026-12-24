@@ -3,6 +3,7 @@
 namespace Tests\Command\Photo;
 
 use App\Command\Photo\PhotoTimeshiftCommand;
+use App\Criticalmass\Profile\AccountFinder;
 use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Entity\User;
@@ -47,9 +48,11 @@ final class PhotoTimeshiftCommandTest extends TestCase
         $this->rideRepository = $this->createMock(RideRepository::class);
 
         $userRepository = $this->createMock(UserRepository::class);
-        $userRepository->method('__call')->willReturnCallback(
-            fn (string $method, array $arguments): ?User => 'findOneByUsername' === $method && 'malte' === $arguments[0] ? $this->user : null
-        );
+        $userRepository->method('findBy')->willReturnCallback(fn (array $criteria): array => match ($criteria) {
+            ['username' => 'malte'] => [$this->user],
+            ['username' => 'doppelt'] => [(new User())->setId(7), (new User())->setId(9)],
+            default => [],
+        });
 
         $photoRepository = $this->createMock(PhotoRepository::class);
         $photoRepository->method('findPhotosByUserAndRide')->with($this->user, $this->ride)->willReturn($this->photos);
@@ -59,7 +62,6 @@ final class PhotoTimeshiftCommandTest extends TestCase
         $registry = $this->createMock(ManagerRegistry::class);
         $registry->method('getRepository')->willReturnMap([
             [Ride::class, null, $this->rideRepository],
-            [User::class, null, $userRepository],
             [Photo::class, null, $photoRepository],
         ]);
         $registry->method('getManager')->willReturn($this->manager);
@@ -67,7 +69,7 @@ final class PhotoTimeshiftCommandTest extends TestCase
         $this->dispatcher = $this->createMock(EventDispatcherInterface::class);
 
         $application = new Application();
-        $application->addCommand(new PhotoTimeshiftCommand($registry, $this->dispatcher));
+        $application->addCommand(new PhotoTimeshiftCommand($registry, $this->dispatcher, new AccountFinder($userRepository)));
 
         $this->tester = new CommandTester($application->find('criticalmass:photos:timeshift'));
     }
@@ -93,6 +95,24 @@ final class PhotoTimeshiftCommandTest extends TestCase
         self::assertSame('2024-05-31 21:00:00', $this->photos[0]->getExifCreationDate()->format('Y-m-d H:i:s'));
         self::assertSame('2024-05-31 22:30:00', $this->photos[1]->getExifCreationDate()->format('Y-m-d H:i:s'));
         self::assertStringContainsString('2024-05-31 21:00:00', $this->tester->getDisplay());
+    }
+
+    #[Test]
+    public function changesNothingWhenTheUsernameFitsSeveralAccounts(): void
+    {
+        $this->rideRepository->method('findByCitySlugAndRideDate')->willReturn($this->ride);
+        $this->manager->expects(self::never())->method('flush');
+
+        $this->tester->execute([
+            'citySlug' => 'hamburg',
+            'rideIdentifier' => '2024-05-31',
+            'username' => 'doppelt',
+            'dateInterval' => 'PT2H',
+        ]);
+
+        self::assertSame(1, $this->tester->getStatusCode());
+        self::assertStringContainsString('#7, #9', $this->tester->getDisplay());
+        self::assertSame('2024-05-31 19:00:00', $this->photos[0]->getExifCreationDate()->format('Y-m-d H:i:s'));
     }
 
     #[Test]
