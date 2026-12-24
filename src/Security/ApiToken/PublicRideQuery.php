@@ -16,6 +16,8 @@ use Symfony\Component\HttpFoundation\Request;
 final class PublicRideQuery
 {
     public const int MAX_RADIUS = 20;
+    public const int MIN_YEAR = 1990;
+    public const string PATH = '/api/ride';
 
     private const string ROUTE = 'caldera_criticalmass_rest_ride_list';
     private const array REQUIRED = ['centerLatitude', 'centerLongitude', 'radius', 'year', 'month'];
@@ -40,8 +42,8 @@ final class PublicRideQuery
             && self::isBetween($parameters['centerLatitude'], -90, 90)
             && self::isBetween($parameters['centerLongitude'], -180, 180)
             && self::isBetween($parameters['radius'], 0, self::MAX_RADIUS) && (float) $parameters['radius'] > 0
-            // Weniger als vier Stellen: Geraete mit anderem Kalender schicken dessen Jahr.
-            && 1 === preg_match('/^[1-9]\d{0,3}$/D', $parameters['year'])
+            // Bei frueheren Jahren laesst DataQuery den Zeitfilter weg (YearQuery).
+            && 1 === preg_match('/^[1-9]\d{3}$/D', $parameters['year']) && (int) $parameters['year'] >= self::MIN_YEAR
             && 1 === preg_match('/^(0?[1-9]|1[0-2])$/D', $parameters['month'])
             && \in_array($parameters['extended'] ?? 'true', ['true', 'false', '1', '0'], true);
     }

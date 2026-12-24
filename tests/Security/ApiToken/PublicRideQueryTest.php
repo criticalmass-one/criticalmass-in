@@ -32,7 +32,7 @@ final class PublicRideQueryTest extends TestCase
         yield 'negativ und auf der Grenze' => ['centerLongitude=-180&centerLatitude=-90.0&radius=5&year=2026&month=1'];
         yield 'viele Nachkommastellen' => [str_replace('53.551', '53.551234567890123', self::BASE)];
         yield 'nahe am Nullmeridian' => [str_replace('9.993', '-5.1234e-05', self::BASE)];
-        yield 'anderer Kalender des Geraets' => [str_replace('year=2026', 'year=8', self::BASE)];
+        yield 'fruehestes Jahr' => [str_replace('year=2026', 'year=1990', self::BASE)];
         yield 'extended aus' => [self::BASE . '&extended=false'];
         yield 'kodierter Name' => [str_replace('year', '%79ear', self::BASE)];
     }
@@ -85,6 +85,12 @@ final class PublicRideQueryTest extends TestCase
         yield 'Monat 0' => [str_replace('month=12', 'month=0', self::BASE)];
         yield 'Monat 13' => [str_replace('month=12', 'month=13', self::BASE)];
         yield 'Jahr 0' => [str_replace('year=2026', 'year=0', self::BASE)];
+
+        // Fuer diese Jahre wendet DataQuery keinen Zeitfilter an.
+        foreach (['1', '8', '999', '1989', '02026'] as $year) {
+            yield 'Jahr ' . $year => [str_replace('year=2026', 'year=' . $year, self::BASE)];
+        }
+
         yield 'Jahr fuenfstellig' => [str_replace('year=2026', 'year=20260', self::BASE)];
     }
 
