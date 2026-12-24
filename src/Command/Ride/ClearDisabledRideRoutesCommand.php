@@ -13,7 +13,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Leert Verlauf und Höhen abgelöster Routenverläufe 30 Tage nach dem Deaktivieren. Die
  * Zeilen selbst bleiben stehen und halten fest, wer wann etwas geändert hat. Entfernte
- * Verläufe sind schon beim Entfernen geleert.
+ * Verläufe sind schon beim Entfernen geleert; Zeilen aus der Zeit davor holt der Befehl nach.
  */
 #[AsCommand(
     name: 'criticalmass:ride-routes:clear-disabled',

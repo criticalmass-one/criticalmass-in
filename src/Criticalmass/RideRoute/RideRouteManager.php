@@ -23,8 +23,9 @@ use Doctrine\ORM\EntityManagerInterface;
  * öffentlich, Anfang und Ende eingeschlossen.
  *
  * Ersetzen und Entfernen löschen keine Zeile. Die bisherige wird deaktiviert und hält
- * fest, wer das wann getan hat. Entfernen leert zugleich Verlauf und Höhen; beim Ersetzen
- * bleiben sie noch 30 Tage stehen (ClearDisabledRideRoutesCommand).
+ * fest, wer das wann getan hat. Entfernen leert zugleich Verlauf und Höhen, auch die der
+ * früher ersetzten Verläufe, die dasselbe Konto gesetzt hatte. Alle übrigen ersetzten
+ * bleiben noch 30 Tage stehen (ClearDisabledRideRoutesCommand).
  */
 class RideRouteManager
 {
@@ -74,7 +75,8 @@ class RideRouteManager
     }
 
     /**
-     * Nimmt der Tour ihren Routenverlauf und leert ihn. Die Zeile bleibt als Nachweis stehen.
+     * Nimmt der Tour ihren Routenverlauf und leert ihn, dazu die schon ersetzten Verläufe
+     * dieses Kontos an der Tour. Die Zeilen bleiben als Nachweis stehen.
      *
      * @return bool ob es einen Verlauf gab
      */
@@ -83,11 +85,15 @@ class RideRouteManager
         return (bool) $this->entityManager->wrapInTransaction(function () use ($ride, $user): bool {
             $removed = $this->disableActive($ride, $user);
 
-            foreach ($removed as $rideRoute) {
+            if ([] === $removed) {
+                return false;
+            }
+
+            foreach ([...$removed, ...$this->rideRouteRepository->findDisabledCoursesOfUser($ride, $user)] as $rideRoute) {
                 $rideRoute->clearCourse();
             }
 
-            return [] !== $removed;
+            return true;
         });
     }
 

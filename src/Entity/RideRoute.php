@@ -14,7 +14,7 @@ use Doctrine\ORM\Mapping as ORM;
  * Je Tour gilt die jüngste aktive Zeile. Ersetzen legt eine neue an und deaktiviert die
  * alte; Entfernen deaktiviert nur. Gelöscht wird eine Zeile nie, sie hält fest, wer den
  * Verlauf wann gesetzt und wer ihn wann abgelöst hat. Verlauf und Höhen selbst werden
- * geleert: beim Entfernen sofort, beim Ersetzen nach einer Frist.
+ * geleert: beim Entfernen sofort, beim Ersetzen nach einer Frist (RideRouteManager).
  *
  * Bewusst ohne Serialisierungsgruppen: Nichts davon steht in der API oder im MCP.
  */

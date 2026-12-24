@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\Ride;
 use App\Entity\RideRoute;
+use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -42,6 +43,25 @@ class RideRouteRepository extends ServiceEntityRepository
     public function findAllActiveForRide(Ride $ride): array
     {
         return $this->findBy(['ride' => $ride, 'enabled' => true]);
+    }
+
+    /**
+     * Deaktivierte, noch nicht geleerte Verläufe der Tour, die dieses Konto gesetzt hat.
+     *
+     * @return list<RideRoute>
+     */
+    public function findDisabledCoursesOfUser(Ride $ride, User $user): array
+    {
+        return $this->createQueryBuilder('rr')
+            ->where('rr.ride = :ride')
+            ->andWhere('rr.user = :user')
+            ->andWhere('rr.enabled = :enabled')
+            ->andWhere("rr.polyline <> ''")
+            ->setParameter('ride', $ride)
+            ->setParameter('user', $user)
+            ->setParameter('enabled', false)
+            ->getQuery()
+            ->getResult();
     }
 
     public function countCoursesDisabledBefore(\DateTime $disabledBefore): int

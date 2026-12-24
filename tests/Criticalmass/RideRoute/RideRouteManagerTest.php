@@ -179,6 +179,7 @@ class RideRouteManagerTest extends TestCase
 
         $repository = $this->createStub(RideRouteRepository::class);
         $repository->method('findAllActiveForRide')->willReturnOnConsecutiveCalls([$current], []);
+        $repository->method('findDisabledCoursesOfUser')->willReturn([]);
 
         $persisted = [];
         $entityManager = $this->transactionalEntityManager($ride, $persisted, calls: 2);

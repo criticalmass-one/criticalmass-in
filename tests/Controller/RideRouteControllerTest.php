@@ -231,6 +231,41 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $this->assertCount(0, $crawler->filter('#ride-route-remove'));
     }
 
+    public function testRemovingAlsoClearsEarlierCoursesOfTheSameAccountOnThisRide(): void
+    {
+        $ride = $this->ride();
+        $otherRide = $this->ride('Berlin');
+
+        $this->login(self::OTHER_EMAIL);
+        $this->submitFile($ride, RouteTestFiles::track(21), 'fremd.gpx');
+
+        $this->login(self::USER_EMAIL);
+        $this->submitFile($otherRide, RouteTestFiles::track(21), 'andere.gpx');
+        $this->submitFile($otherRide, RouteTestFiles::track(31), 'andere-neu.gpx');
+        $this->submitFile($ride, RouteTestFiles::track(61), 'erste.gpx');
+        $this->submitFile($ride, RouteTestFiles::track(31), 'zweite.gpx');
+
+        $before = $this->routes($ride);
+        $this->assertCount(3, $before);
+        $this->assertNotSame('', $before[1]->getPolyline());
+
+        $form = $this->client->request('GET', $this->path($ride, 'caldera_criticalmass_ride_route'))->filter('#ride-route-remove')->form();
+        $this->client->submit($form);
+        $this->assertResponseRedirects($this->path($ride));
+
+        $routes = $this->routes($ride);
+        $this->assertCount(3, $routes);
+        $this->assertSame($before[0]->getPolyline(), $routes[0]->getPolyline(), 'Der ersetzte Verlauf eines anderen Kontos bleibt vorerst stehen.');
+        $this->assertSame('', $routes[1]->getPolyline());
+        $this->assertNull($routes[1]->getElevations());
+        $this->assertEquals($before[1]->getDisabledAt(), $routes[1]->getDisabledAt());
+        $this->assertSame('', $routes[2]->getPolyline());
+
+        foreach ($this->routes($otherRide) as $rideRoute) {
+            $this->assertNotSame('', $rideRoute->getPolyline());
+        }
+    }
+
     public function testRemovingNeedsPostAndTheTokenOfThisRide(): void
     {
         $ride = $this->ride();
