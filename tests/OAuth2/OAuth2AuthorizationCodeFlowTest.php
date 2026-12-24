@@ -59,6 +59,8 @@ final class OAuth2AuthorizationCodeFlowTest extends AbstractOAuth2FlowTestCase
         self::assertStringContainsString('connector.example.org', $crawler->filter('#oauth2-redirect-host')->text());
         self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
         self::assertSame(0, $crawler->filter('input[name="authorize_url"]')->count());
+        // Das Formular endet auf der Seite der App.
+        self::assertStringContainsString("form-action 'self' https: http:;", (string) $this->client->getResponse()->headers->get('Content-Security-Policy-Report-Only'));
     }
 
     public function testConsentWithoutCsrfTokenIsRejected(): void

@@ -318,3 +318,12 @@ framework:
             policy: sliding_window
             limit: 10
             interval: '1 hour'
+
+        # Meldungen der Browser ueber Verstoesse gegen die Content-Security-Policy,
+        # alle zusammen: Jede schreibt eine Zeile ins Log, und fuer die Auswertung
+        # genuegt eine Stichprobe. Bewusst nicht je Absender, damit keine
+        # IP-Adresse in die Zaehlung eingeht.
+        csp_report:
+            policy: token_bucket
+            limit: 100
+            rate: { interval: '1 minute', amount: 5 }
