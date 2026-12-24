@@ -1,0 +1,63 @@
+name: Paketprüfung
+
+# Eigener Workflow neben ci.yml: Eine neue Meldung zu einem Paket soll auffallen,
+# aber nicht die Tests jedes offenen Pull Requests rot faerben. Deshalb laeuft er
+# taeglich gegen main und sonst nur, wenn sich die Paketlisten aendern.
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - composer.json
+      - composer.lock
+      - package.json
+      - package-lock.json
+      - .github/workflows/audit.yml
+  push:
+    branches: [ main ]
+    paths:
+      - composer.json
+      - composer.lock
+      - package.json
+      - package-lock.json
+      - .github/workflows/audit.yml
+
+permissions:
+  contents: read
+
+jobs:
+  composer:
+    name: Composer Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.5'
+
+      # Laesst sich eine Meldung nicht durch ein Update beheben, gehoert sie mit
+      # Begruendung unter "config.audit.ignore" in die composer.json.
+      - run: composer audit --locked --no-interaction
+
+  npm:
+    name: npm Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Was im Browser landet, muss ohne Meldung sein.
+      - run: npm audit --package-lock-only --omit=dev
+
+      # Die Build-Werkzeuge haben bekannte Meldungen (domutils, css-what, uuid),
+      # die an festen Unterabhaengigkeiten von Encore und webpack-notifier haengen.
+      # Die Liste steht hier vollstaendig im Log, rot wird es erst ab "critical".
+      - if: ${{ !cancelled() }}
+        run: npm audit --package-lock-only --audit-level=critical
