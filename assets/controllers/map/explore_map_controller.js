@@ -1,8 +1,8 @@
 import QueryMapController from './query_map_controller';
 import L from 'leaflet';
-import Handlebars from 'handlebars';
 import '@maplibre/maplibre-gl-leaflet';
 import { MAP_STYLE_URL, RASTER_TILE_URL } from '../../lib/map_sources';
+import { compileTemplate } from '../../lib/mini_template';
 
 // Erst holen, wenn wirklich eine Karte im Dokument steht. Ohne diese Zeile
 // landet die gesamte Kartenmaschine im Startbuendel und wird auf JEDER Seite
@@ -180,7 +180,7 @@ export default class extends QueryMapController {
         }
 
         const tpl = el.innerHTML.trim();
-        return tpl ? Handlebars.compile(tpl) : null;
+        return tpl ? compileTemplate(tpl) : null;
     }
 
     updateCounter(count) {
