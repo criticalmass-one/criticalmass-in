@@ -43,6 +43,7 @@ class CityCycleExecuteController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
+    #[IsGranted('edit', 'cityCycle')]
     #[Route('/{citySlug}/cycles/{id}/execute', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_citycycle_execute', priority: 80)]
     public function executeAction(
         Request $request,
@@ -87,6 +88,7 @@ class CityCycleExecuteController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
+    #[IsGranted('edit', 'cityCycle')]
     #[Route('/{citySlug}/cycles/{id}/execute-persist', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_citycycle_execute_persist', priority: 80)]
     public function executePersistAction(
         Request $request,

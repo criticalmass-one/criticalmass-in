@@ -13,6 +13,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use OpenApi\Attributes as OA;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
@@ -127,6 +128,12 @@ class CycleController extends BaseController
             return new JsonResponse(['error' => 'Cycle not found'], Response::HTTP_NOT_FOUND);
         }
 
+        if (null !== $this->apiTokenUser() && $cycle->isDisabledByModeration()) {
+            throw new AccessDeniedHttpException('This cycle was ended by an administrator.');
+        }
+
+        $previousValidUntil = null === $cycle->getValidUntil() ? null : clone $cycle->getValidUntil();
+
         $this->deserializeRequestInto($request, $cycle);
         $cycle->setUpdatedAt(new \DateTime());
 
@@ -143,6 +150,8 @@ class CycleController extends BaseController
 
         if (null !== $user = $this->apiTokenUser()) {
             $cycle->setUser($user);
+        } else {
+            $cycle->recordModeration($previousValidUntil);
         }
 
         $manager = $this->managerRegistry->getManager();

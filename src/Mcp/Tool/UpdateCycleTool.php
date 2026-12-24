@@ -67,11 +67,13 @@ final class UpdateCycleTool extends AbstractWriteTool
             throw new McpToolException('Cycle nicht gefunden oder gehört nicht zu dieser Stadt.');
         }
 
+        $previousValidUntil = null === $cycle->getValidUntil() ? null : clone $cycle->getValidUntil();
         $this->deserializeInto(\is_array($arguments['cycle'] ?? null) ? $arguments['cycle'] : [], $cycle);
         $cycle->setUpdatedAt(new \DateTime());
         $cycle->setUser($this->actor->user());
 
         $this->validateEntity($cycle);
+        $cycle->recordModeration($previousValidUntil);
         $this->flush();
 
         return $this->serializer->serialize($cycle, 'json', ['groups' => CityCycle::API_GROUPS]);

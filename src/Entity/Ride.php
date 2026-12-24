@@ -241,6 +241,13 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Groups(['ride-list', 'ride-details'])]
     protected bool $enabled = true;
 
+    /**
+     * Von der Administration abgesagt. Das nimmt nur die Administration zurueck.
+     */
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    #[Ignore]
+    protected bool $disabledByModeration = false;
+
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     #[Groups(['ride-list'])]
     protected ?string $disabledReason = null;
@@ -1016,6 +1023,19 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function isEnabled(): bool
     {
         return $this->enabled;
+    }
+
+    #[Ignore]
+    public function isDisabledByModeration(): bool
+    {
+        return $this->disabledByModeration;
+    }
+
+    public function setDisabledByModeration(bool $disabledByModeration): Ride
+    {
+        $this->disabledByModeration = $disabledByModeration;
+
+        return $this;
     }
 
     /**

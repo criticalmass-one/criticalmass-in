@@ -53,7 +53,8 @@ final class SetRideEnabledTool implements McpToolInterface
         }
 
         $ride = $this->resolver->ride((string) ($arguments['citySlug'] ?? ''), (string) ($arguments['rideIdentifier'] ?? ''));
-        $ride->setEnabled($arguments['enabled']);
+        // Schreib-Werkzeuge stehen nur Administratoren offen.
+        $ride->setEnabled($arguments['enabled'])->setDisabledByModeration(!$arguments['enabled']);
 
         $this->registry->getManager()->flush();
 

@@ -70,6 +70,7 @@ class CityCycleManagementController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
+    #[IsGranted('edit', 'cityCycle')]
     #[Route('/{citySlug}/cycles/{id}/edit', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_citycycle_edit', priority: 80)]
     public function editAction(
         Request $request,
@@ -103,9 +104,15 @@ class CityCycleManagementController extends AbstractController
     {
         $city = $cityCycle->getCity();
 
+        $previousValidUntil = $cityCycle->getValidUntil();
+
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
+            if ($this->isGranted('ROLE_ADMIN')) {
+                $cityCycle->recordModeration($previousValidUntil);
+            }
+
             $em = $this->managerRegistry->getManager();
             $em->persist($cityCycle);
             $em->flush();
@@ -125,6 +132,7 @@ class CityCycleManagementController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
+    #[IsGranted('edit', 'cityCycle')]
     #[Route('/{citySlug}/cycles/{id}/disable', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_citycycle_disable', methods: ['POST'], priority: 80)]
     public function disableAction(
         Request $request,
@@ -136,15 +144,13 @@ class CityCycleManagementController extends AbstractController
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
 
-        $manager = $managerRegistry->getManager();
+        $cityCycle->retire();
 
-        if ($cityCycle->getRides()->count() > 0) {
-            $cityCycle->retire();
-        } elseif (0 === $cityCycle->getRides()->count()) {
-            $manager->remove($cityCycle);
+        if ($this->isGranted('ROLE_ADMIN')) {
+            $cityCycle->setDisabledByModeration(true);
         }
 
-        $manager->flush();
+        $managerRegistry->getManager()->flush();
 
         return $this->redirect($objectRouter->generate($cityCycle->getCity(), 'caldera_criticalmass_citycycle_list'));
     }

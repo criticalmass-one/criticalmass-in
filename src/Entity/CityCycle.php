@@ -118,6 +118,13 @@ class CityCycle implements RouteableInterface
     #[Groups(['cycle'])]
     protected ?\DateTime $disabledAt = null;
 
+    /**
+     * Von der Administration beendet. Das nimmt nur die Administration zurueck.
+     */
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    #[Ignore]
+    protected bool $disabledByModeration = false;
+
     #[ORM\Column(type: 'date', nullable: true)]
     #[Groups(['ride-list', 'api-write'])]
     protected ?\DateTime $validFrom = null;
@@ -316,6 +323,38 @@ class CityCycle implements RouteableInterface
         $this->validFrom ??= $this->createdAt;
         $this->validUntil ??= new \DateTime();
         $this->disabledAt = new \DateTime();
+
+        return $this;
+    }
+
+    #[Ignore]
+    public function isDisabledByModeration(): bool
+    {
+        return $this->disabledByModeration;
+    }
+
+    public function setDisabledByModeration(bool $disabledByModeration): CityCycle
+    {
+        $this->disabledByModeration = $disabledByModeration;
+
+        return $this;
+    }
+
+    /**
+     * Nach einer Aenderung durch die Administration: Hat sie den Zyklus ueber
+     * sein Enddatum beendet, haelt das Kennzeichen das fest. Verlaengert sie
+     * ihn wieder, faellt es weg.
+     */
+    public function recordModeration(?\DateTime $previousValidUntil): CityCycle
+    {
+        $validUntil = $this->validUntil?->format('Y-m-d');
+        $ended = null !== $validUntil && $validUntil <= date('Y-m-d', time());
+
+        if ($ended && $validUntil !== $previousValidUntil?->format('Y-m-d')) {
+            $this->disabledByModeration = true;
+        } elseif (!$ended && null === $this->disabledAt) {
+            $this->disabledByModeration = false;
+        }
 
         return $this;
     }
