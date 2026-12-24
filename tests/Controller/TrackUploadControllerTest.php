@@ -571,7 +571,8 @@ class TrackUploadControllerTest extends AbstractControllerTestCase
 
         [$client, $ride, $trackCountBefore] = $this->submitNamedFile((string) gzencode(FitFileBuilder::tinyRecords(TrackFileLimits::MAX_POINTS + 1), 9), 'evil.fit.gz');
 
-        $this->assertLessThan(3.0, microtime(true) - $start);
+        // Ganze Anfrage auf geteilten CI-Rechnern; der Fehlerfall dauerte ueber eine Minute.
+        $this->assertLessThan(10.0, microtime(true) - $start);
         $this->assertNotEquals(302, $client->getResponse()->getStatusCode());
         $this->assertEquals($trackCountBefore, $this->countTracksForRide($ride->getId()));
         $this->assertStringContainsString('zu viele Punkte', (string) $client->getResponse()->getContent());

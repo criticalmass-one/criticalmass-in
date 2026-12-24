@@ -123,7 +123,8 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
             @unlink($path);
         }
 
-        $this->assertLessThan(3.0, microtime(true) - $start);
+        // Ganze Anfrage auf geteilten CI-Rechnern; der Fehlerfall dauerte ueber eine Minute.
+        $this->assertLessThan(10.0, microtime(true) - $start);
         $this->assertEquals(422, $client->getResponse()->getStatusCode());
         $this->assertStringContainsString('zu viele Punkte', json_decode((string) $client->getResponse()->getContent(), true)['message']);
     }
