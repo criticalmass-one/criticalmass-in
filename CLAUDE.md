@@ -108,6 +108,20 @@ vendor/bin/phpstan analyse                  # PHPStan level 6
 # paths single-process: vendor/bin/phpstan analyse <paths> --debug
 ```
 
+### Package Audits
+```bash
+composer audit --locked                      # must be clean
+npm audit --package-lock-only --omit=dev     # must be clean
+npm audit --package-lock-only                # build tools: CI fails on unknown "high" ones
+```
+Runs daily and on lock file changes (`.github/workflows/audit.yml`). A Composer advisory without a
+fixed version goes into `config.audit.ignore` in `composer.json`, with a reason; one for npm build
+tools goes into `KNOWN_ADVISORIES` in the workflow. Packages shipped to the browser belong into
+`dependencies`, not `devDependencies`, so the strict check covers them. Actions are pinned
+to commit SHAs (version as comment); Dependabot (`.github/dependabot.yml`) opens one grouped PR per
+ecosystem and week. CI does not build the frontend, so run `npm ci && npm run build` before merging
+an npm update.
+
 ### Frontend Assets
 ```bash
 # Braucht Node 20+. Liegt eine ältere Version im PATH, bricht encore mit
