@@ -87,7 +87,15 @@ class TrackUploadController extends AbstractController
         /** @var Track $track */
         $track = $form->getData();
 
+        $user = $this->getUser();
         $uploadedFile = $track->getTrackFile();
+
+        if ($user instanceof User && $uploadQuota->isExhausted($user, (int) $uploadedFile?->getSize())) {
+            $response = $this->renderUploadForm($ride, $form, UploadQuota::MESSAGE_EXHAUSTED);
+            $response->setStatusCode(Response::HTTP_TOO_MANY_REQUESTS);
+
+            return $response;
+        }
 
         try {
             $source = $this->normaliseToGpx($track, $trackFileNormalizer);
@@ -96,54 +104,43 @@ class TrackUploadController extends AbstractController
         }
 
         $gpxFile = $track->getTrackFile();
+        $bytes = (int) $gpxFile?->getSize();
 
+        $track
+            ->setRide($ride)
+            ->setUser($this->getUser())
+            ->setUsername($this->getUser()->getUsername())
+            ->setSource($source);
+
+        // Alles oder nichts: Der Track wird gespeichert, bevor TrackUploadedEvent die Datei
+        // auswertet. Scheiterte die Auswertung, blieb vorher ein halber Track ohne Strecke,
+        // Polylinien und Punktliste stehen, dessen Seite die Datei bei jedem Aufruf neu las.
+        // Bricht PHP ganz ab (memory_limit), schließt die Verbindung ohne COMMIT und
+        // PostgreSQL verwirft die Transaktion ebenso.
         try {
-            $user = $this->getUser();
-            $bytes = (int) $gpxFile?->getSize();
+            $entityManager->wrapInTransaction(static function (EntityManagerInterface $entityManager) use ($track, $eventDispatcher): void {
+                $entityManager->persist($track);
+                $entityManager->flush();
 
-            if ($user instanceof User && $uploadQuota->isExhausted($user, $bytes)) {
-                $response = $this->renderUploadForm($ride, $form, UploadQuota::MESSAGE_EXHAUSTED);
-                $response->setStatusCode(Response::HTTP_TOO_MANY_REQUESTS);
+                $eventDispatcher->dispatch(new TrackUploadedEvent($track), TrackUploadedEvent::NAME);
+            });
+        } catch (\Throwable $exception) {
+            // Die Datei hat Vich beim persist() schon abgelegt; ohne Zeile gehört sie zu nichts.
+            $uploadHandler->remove($track, 'trackFile');
 
-                return $response;
-            }
-
-            $track
-                ->setRide($ride)
-                ->setUser($this->getUser())
-                ->setUsername($this->getUser()->getUsername())
-                ->setSource($source);
-
-            // Alles oder nichts: Der Track wird gespeichert, bevor TrackUploadedEvent die Datei
-            // auswertet. Scheiterte die Auswertung, blieb vorher ein halber Track ohne Strecke,
-            // Polylinien und Punktliste stehen, dessen Seite die Datei bei jedem Aufruf neu las.
-            // Bricht PHP ganz ab (memory_limit), schließt die Verbindung ohne COMMIT und
-            // PostgreSQL verwirft die Transaktion ebenso.
-            try {
-                $entityManager->wrapInTransaction(static function (EntityManagerInterface $entityManager) use ($track, $eventDispatcher): void {
-                    $entityManager->persist($track);
-                    $entityManager->flush();
-
-                    $eventDispatcher->dispatch(new TrackUploadedEvent($track), TrackUploadedEvent::NAME);
-                });
-            } catch (\Throwable $exception) {
-                // Die Datei hat Vich beim persist() schon abgelegt; ohne Zeile gehört sie zu nichts.
-                $uploadHandler->remove($track, 'trackFile');
-
-                throw $exception;
-            }
-
-            if ($user instanceof User) {
-                $uploadQuota->record($user, $bytes);
-            }
-
-            return $this->redirect($objectRouter->generate($track));
+            throw $exception;
         } finally {
             // Vich hat die umgewandelte Datei kopiert; die temporäre bliebe sonst liegen.
             if (null !== $gpxFile && $gpxFile !== $uploadedFile) {
                 @unlink($gpxFile->getPathname());
             }
         }
+
+        if ($user instanceof User) {
+            $uploadQuota->record($user, $bytes);
+        }
+
+        return $this->redirect($objectRouter->generate($track));
     }
 
     private function renderUploadForm(Ride $ride, FormInterface $form, ?string $errorMessage = null): Response

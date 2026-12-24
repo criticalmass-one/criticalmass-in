@@ -134,4 +134,24 @@ class TrackImportCandidateRepository extends ServiceEntityRepository
             ->getQuery()
             ->execute();
     }
+
+    /**
+     * Zeigt noch eine andere Zeile auf dieselbe Datei? Ältere Dateien liegen nicht je Konto,
+     * dort teilen sich zwei Konten mit demselben Upload eine Datei.
+     */
+    public function isTrackFileShared(TrackImportCandidate $candidate): bool
+    {
+        if (null === $candidate->getTrackFilename()) {
+            return false;
+        }
+
+        return 0 < (int) $this->createQueryBuilder('tic')
+            ->select('COUNT(tic.id)')
+            ->where('tic.trackFilename = :path')
+            ->andWhere('tic.id != :id')
+            ->setParameter('path', $candidate->getTrackFilename())
+            ->setParameter('id', $candidate->getId())
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
 }

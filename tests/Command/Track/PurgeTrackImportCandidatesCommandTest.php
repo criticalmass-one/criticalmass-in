@@ -137,6 +137,25 @@ class PurgeTrackImportCandidatesCommandTest extends TestCase
         $this->assertStringContainsString('Removed 0 candidate(s) and 1 orphaned file(s)', $this->commandTester->getDisplay());
     }
 
+    public function testAFileAnotherCandidateNeedsStays(): void
+    {
+        $this->repository->method('findPurgeableUploadCandidates')->willReturn([$this->makeCandidate(1, false, 'candidates/a.gpx')]);
+        $this->repository->method('isTrackFileShared')->willReturn(true);
+        $this->repository->method('findReferencedUploadFilenames')->willReturn(['candidates/a.gpx']);
+        $this->filesystem->method('directoryExists')->willReturn(true);
+        $this->filesystem->method('fileExists')->willReturn(true);
+        $this->filesystem->method('listContents')->willReturn(new DirectoryListing(new \ArrayIterator([
+            $this->storedFile('candidates/a.gpx'),
+        ])));
+
+        $this->filesystem->expects($this->never())->method('delete');
+        $this->manager->expects($this->once())->method('remove');
+
+        $this->commandTester->execute([]);
+
+        $this->assertStringContainsString('file kept for another candidate', $this->commandTester->getDisplay());
+    }
+
     private function storedFile(string $path, int $ageInSeconds = 2 * 86400): FileAttributes
     {
         return new FileAttributes($path, lastModified: time() - $ageInSeconds);

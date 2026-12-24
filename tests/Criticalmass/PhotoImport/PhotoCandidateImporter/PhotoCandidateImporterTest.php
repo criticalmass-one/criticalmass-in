@@ -10,6 +10,7 @@ use App\Entity\PhotoImportCandidate;
 use App\Entity\Ride;
 use App\Entity\User;
 use App\Event\Photo\PhotoUploadedEvent;
+use App\Repository\PhotoImportCandidateRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use League\Flysystem\FilesystemOperator;
@@ -118,6 +119,7 @@ class PhotoCandidateImporterTest extends TestCase
     ): PhotoCandidateImporter {
         $registry = $this->createMock(ManagerRegistry::class);
         $registry->method('getManager')->willReturn($manager);
+        $registry->method('getRepository')->willReturn($this->createMock(PhotoImportCandidateRepository::class));
 
         return new PhotoCandidateImporter($registry, $uploadFaker, $dispatcher, $filesystem);
     }

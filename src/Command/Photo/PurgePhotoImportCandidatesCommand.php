@@ -93,16 +93,21 @@ class PurgePhotoImportCandidatesCommand extends Command
             $reason = $candidate->isRejected() ? 'rejected' : 'expired';
             $storagePath = $candidate->getStagedFilename();
 
+            // Die Datei bleibt, solange eine andere Zeile sie braucht; danach räumt sie
+            // der Lauf über die verwaisten Dateien weg.
+            $fileShared = $repository->isStagedFileShared($candidate);
+
             $io->writeln(sprintf(
-                ' - #%d "%s" (%s, created %s)',
+                ' - #%d "%s" (%s, created %s)%s',
                 (int) $candidate->getId(),
                 (string) $candidate->getOriginalName(),
                 $reason,
                 $candidate->getCreatedAt()?->format('Y-m-d') ?? '?',
+                $fileShared ? ', file kept for another candidate' : '',
             ));
 
             if (!$dryRun) {
-                if ($storagePath !== null && $this->photoCandidateFilesystem->fileExists($storagePath)) {
+                if ($storagePath !== null && !$fileShared && $this->photoCandidateFilesystem->fileExists($storagePath)) {
                     $this->photoCandidateFilesystem->delete($storagePath);
                 }
 

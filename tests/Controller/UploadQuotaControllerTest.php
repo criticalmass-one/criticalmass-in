@@ -3,6 +3,7 @@
 namespace Tests\Controller;
 
 use App\Criticalmass\Geo\Coord\Coord;
+use App\Criticalmass\MassTrackImport\Review\TrackCandidateRemover;
 use App\Criticalmass\Upload\Quota\UploadQuota;
 use App\Entity\City;
 use App\Entity\PhotoImportCandidate;
@@ -86,14 +87,60 @@ class UploadQuotaControllerTest extends AbstractControllerTestCase
         self::assertSame($first->getFileHash(), $second->getFileHash());
         self::assertNotSame($first->getStagedFilename(), $second->getStagedFilename());
 
-        $this->client->request('GET', '/upload/review');
-        $token = $this->client->getCrawler()->filter('form[action$="/upload/review/photos/undated/reject"] input[name="_token"]')->attr('value');
-        $this->client->request('POST', '/upload/review/photos/undated/reject', ['_token' => $token]);
-        self::assertResponseRedirects();
+        $this->rejectUndatedPhotos();
 
         $filesystem = $this->filesystem();
         self::assertFalse($filesystem->fileExists((string) $second->getStagedFilename()));
         self::assertTrue($filesystem->fileExists((string) $first->getStagedFilename()));
+    }
+
+    public function testAnOlderSharedFileStaysUntilItsLastCandidateIsGone(): void
+    {
+        $manager = $this->manager();
+        $path = 'shared-' . uniqid() . '.jpg';
+        $trackPath = 'candidates/shared-' . uniqid() . '.gpx';
+        $tracks = [];
+
+        foreach ([self::USER, self::OTHER_USER] as $email) {
+            $photo = (new PhotoImportCandidate())
+                ->setUser($this->getUser($email))
+                ->setFileHash(sha1($path))
+                ->setOriginalName('bild.jpg')
+                ->setStagedFilename($path);
+            $tracks[] = $track = (new TrackImportCandidate())
+                ->setUser($this->getUser($email))
+                ->setSource(TrackImportCandidate::CANDIDATE_SOURCE_UPLOAD)
+                ->setType('Ride')
+                ->setName('shared-test')
+                ->setTrackFilename($trackPath)
+                ->setStartDateTime(new \DateTime('2020-01-01'))
+                ->setStartCoord(new Coord(53.55, 9.99))
+                ->setEndCoord(new Coord(53.56, 9.98))
+                ->setDistance(1000.0)
+                ->setElapsedTime(600)
+                ->setPolyline('}_~iHnkxh@');
+            $manager->persist($photo);
+            $manager->persist($track);
+        }
+
+        $manager->flush();
+
+        $trackFilesystem = static::getContainer()->get('oneup_flysystem.flysystem_track_track_filesystem');
+        $trackFilesystem->write($trackPath, '<gpx/>');
+        $remover = new TrackCandidateRemover($trackFilesystem, static::getContainer()->get('doctrine'));
+
+        $remover->remove($tracks[0]);
+        self::assertTrue($trackFilesystem->fileExists($trackPath));
+        $remover->remove($tracks[1]);
+        self::assertFalse($trackFilesystem->fileExists($trackPath));
+
+        $this->filesystem()->write($path, 'bild');
+        $this->rejectUndatedPhotos();
+        self::assertTrue($this->filesystem()->fileExists($path));
+
+        $this->loginAs($this->client, self::OTHER_USER);
+        $this->rejectUndatedPhotos();
+        self::assertFalse($this->filesystem()->fileExists($path));
     }
 
     /** @return iterable<string, array{string}> */
@@ -215,6 +262,14 @@ class UploadQuotaControllerTest extends AbstractControllerTestCase
         self::assertSame($before + 1, $repository->removeStravaCandidates());
         self::assertSame(0, $repository->countStravaCandidates());
         self::assertSame($uploads, $repository->count(['source' => TrackImportCandidate::CANDIDATE_SOURCE_UPLOAD]));
+    }
+
+    private function rejectUndatedPhotos(): void
+    {
+        $this->client->request('GET', '/upload/review');
+        $token = $this->client->getCrawler()->filter('form[action$="/upload/review/photos/undated/reject"] input[name="_token"]')->attr('value');
+        $this->client->request('POST', '/upload/review/photos/undated/reject', ['_token' => $token]);
+        self::assertResponseRedirects();
     }
 
     private function uploadTrack(string $path): void

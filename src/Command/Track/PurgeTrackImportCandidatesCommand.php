@@ -109,16 +109,21 @@ class PurgeTrackImportCandidatesCommand extends Command
             $reason = $candidate->isRejected() ? 'rejected' : 'expired';
             $storagePath = $candidate->getTrackFilename();
 
+            // Die Datei bleibt, solange eine andere Zeile sie braucht; danach räumt sie
+            // der Lauf über die verwaisten Dateien weg.
+            $fileShared = $repository->isTrackFileShared($candidate);
+
             $io->writeln(sprintf(
-                ' - #%d "%s" (%s, created %s)',
+                ' - #%d "%s" (%s, created %s)%s',
                 $candidate->getId(),
                 (string) $candidate->getOriginalName(),
                 $reason,
                 $candidate->getCreatedAt()->format('Y-m-d'),
+                $fileShared ? ', file kept for another candidate' : '',
             ));
 
             if (!$dryRun) {
-                if ($storagePath !== null && $this->trackFilesystem->fileExists($storagePath)) {
+                if ($storagePath !== null && !$fileShared && $this->trackFilesystem->fileExists($storagePath)) {
                     $this->trackFilesystem->delete($storagePath);
                 }
 

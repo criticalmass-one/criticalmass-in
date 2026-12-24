@@ -3,6 +3,7 @@
 namespace App\Criticalmass\MassTrackImport\Review;
 
 use App\Entity\TrackImportCandidate;
+use App\Repository\TrackImportCandidateRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemOperator;
 
@@ -22,7 +23,10 @@ class TrackCandidateRemover
     {
         $storagePath = $candidate->getTrackFilename();
 
-        if (null !== $storagePath && $this->trackFilesystem->fileExists($storagePath)) {
+        /** @var TrackImportCandidateRepository $repository */
+        $repository = $this->registry->getRepository(TrackImportCandidate::class);
+
+        if (null !== $storagePath && !$repository->isTrackFileShared($candidate) && $this->trackFilesystem->fileExists($storagePath)) {
             $this->trackFilesystem->delete($storagePath);
         }
 
