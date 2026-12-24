@@ -184,6 +184,29 @@ final class ApiTokenQueryTest extends AbstractApiTokenTestCase
         self::assertSame(200, $this->send('/api/city', ['HTTP_X_CRITICALMASS_TOKEN' => self::SERVICE_TOKEN]));
     }
 
+    public function testTheServiceTokenWinsOverTheParameter(): void
+    {
+        $service = ['HTTP_X_CRITICALMASS_TOKEN' => self::SERVICE_TOKEN];
+
+        foreach ([false, true] as $enforced) {
+            $this->boot($enforced);
+            [$apiToken, $token] = $this->queryToken([ApiScope::RideRead], [ApiScope::RideRead]);
+            $this->dailyLimiter($apiToken)->consume(1000);
+
+            foreach (['/api/ride', '/api/city'] as $path) {
+                foreach ([$token, 'cm_falsch', ''] as $value) {
+                    self::assertSame(200, $this->send($this->with($path, $value), $service), $path);
+                    $this->assertNotCached();
+                }
+            }
+
+            self::assertSame(429, $this->send($this->with('/api/ride', $token)));
+
+            $this->send($this->with('/api/ride', 'cm_falsch'), ['HTTP_X_CRITICALMASS_TOKEN' => 'falsch']);
+            $this->assertRejected('ein falsches Dienst-Token zaehlt nicht');
+        }
+    }
+
     public function testWritingNeedsTheHeader(): void
     {
         foreach ([false, true] as $enforced) {
@@ -275,6 +298,8 @@ final class ApiTokenQueryTest extends AbstractApiTokenTestCase
             $offset = is_file($log) ? (int) filesize($log) : 0;
 
             $paths = ['/api/ride', '/api/city', '/api/city/', '/api', '/api/', '/api/gibt-es-nicht', '/api/gibt/es/wirklich/nicht/hier', '/api/ride?size=abc', '/api/doc.json', '/%61pi/ride'];
+            // Mit Host, sonst liest der Testclient //api als Hostnamen.
+            array_push($paths, 'http://localhost//api', 'http://localhost//api/city', 'http://localhost//api/ride', 'http://localhost///api/city/', 'http://localhost/%2Fapi/city');
 
             foreach ($paths as $path) {
                 foreach (['GET', 'HEAD', 'POST', 'DELETE'] as $method) {

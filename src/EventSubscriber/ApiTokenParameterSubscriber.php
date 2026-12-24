@@ -3,7 +3,7 @@
 namespace App\EventSubscriber;
 
 use App\Security\ApiToken\ApiTokenParameter;
-use App\Security\RequestPath;
+use App\Security\ServiceToken\ServiceToken;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
@@ -15,6 +15,11 @@ use Symfony\Component\HttpKernel\KernelEvents;
  */
 final class ApiTokenParameterSubscriber implements EventSubscriberInterface
 {
+    public function __construct(
+        private readonly ServiceToken $serviceToken,
+    ) {
+    }
+
     public static function getSubscribedEvents(): array
     {
         return [
@@ -34,9 +39,17 @@ final class ApiTokenParameterSubscriber implements EventSubscriberInterface
         $request = $event->getRequest();
         ApiTokenParameter::cleanReferer($request);
 
-        // /api selbst ist kein Endpunkt, koennte aber umleiten.
-        if (RequestPath::isApi($request) || '/api' === rawurldecode($request->getPathInfo())) {
-            ApiTokenParameter::extractFrom($request);
+        // Weiter gefasst als RequestPath::isApi(): /api und //api/… sind keine
+        // Endpunkte, der Router leitet sie aber samt Abfrage um.
+        if (1 !== preg_match('#^/+api(/|$)#D', rawurldecode($request->getPathInfo()))) {
+            return;
+        }
+
+        ApiTokenParameter::extractFrom($request);
+
+        // Die Kopfzeile geht vor, auch die der eigenen Dienste.
+        if ($this->serviceToken->istGueltig($request)) {
+            ApiTokenParameter::ignore($request);
         }
     }
 

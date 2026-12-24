@@ -87,6 +87,12 @@ final class ApiTokenParameter
         $request->server->set('HTTP_REFERER', $referer);
     }
 
+    /** Der Parameter bleibt entfernt, meldet aber niemanden an. */
+    public static function ignore(Request $request): void
+    {
+        $request->attributes->remove(self::VALUE);
+    }
+
     public static function wasSent(Request $request): bool
     {
         return true === $request->attributes->get(self::SENT);

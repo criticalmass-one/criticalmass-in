@@ -4,10 +4,17 @@ namespace Tests\Security\ApiToken;
 
 use App\Criticalmass\ApiToken\ApiTokenDailyLimit;
 use App\Entity\ApiToken;
+use App\EventSubscriber\ApiAccessSubscriber;
+use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiScope;
+use App\Security\ApiToken\ApiTokenAuthenticator;
 use App\Security\ApiToken\ApiTokenVariant;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bridge\PhpUnit\ClockMock;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\ControllerEvent;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Process\Process;
 
 /**
@@ -122,14 +129,15 @@ final class ApiTokenDailyLimitTest extends AbstractApiTokenTestCase
     }
 
     /** Der Zaehler darf nicht im Cache liegen, den ein Deploy leert. */
-    public function testTheCounterIsStoredWithTheOtherThrottles(): void
+    #[DataProvider('variants')]
+    public function testTheCounterIsStoredWithTheOtherThrottles(ApiTokenVariant $variant, int $limit): void
     {
-        [$apiToken] = $this->createApiToken([ApiScope::RideRead], [ApiScope::RideRead]);
+        [$apiToken] = $this->createApiToken([ApiScope::RideRead], [ApiScope::RideRead], variant: $variant);
         static::getContainer()->get(ApiTokenDailyLimit::class)->consume($apiToken);
-        self::assertSame(24999, $this->remainingCalls($apiToken));
+        self::assertSame($limit - 1, $this->remainingCalls($apiToken));
 
         static::getContainer()->get('cache.rate_limiter')->clear();
-        self::assertSame(25000, $this->remainingCalls($apiToken));
+        self::assertSame($limit, $this->remainingCalls($apiToken));
     }
 
     public function testParallelRequestsStayWithinTheLimit(): void
@@ -204,15 +212,20 @@ final class ApiTokenDailyLimitTest extends AbstractApiTokenTestCase
         self::assertSame(999, $limiters['tomorrow']->consume(0)->getRemainingTokens());
     }
 
+    /** An der Entity vorbei, die Schreibrechte schon beim Freigeben verwirft. */
+    private function grantAllInDatabase(ApiToken $apiToken): void
+    {
+        $this->connection()->update('api_token', ['granted_scopes' => json_encode(array_column(ApiScope::cases(), 'value'))], ['id' => $apiToken->getId()]);
+        $this->em()->refresh($apiToken);
+    }
+
     public function testWritingIsNeverPossible(): void
     {
         foreach ([false, true] as $enforced) {
             $this->boot($enforced);
             [$apiToken, $token] = $this->createApiToken(ApiScope::cases(), ApiScope::cases(), variant: ApiTokenVariant::ReadOnly);
 
-            // Selbst wenn ein Schreibrecht in der Datenbank steht.
-            $this->connection()->update('api_token', ['granted_scopes' => json_encode(array_column(ApiScope::cases(), 'value'))], ['id' => $apiToken->getId()]);
-            $this->em()->refresh($apiToken);
+            $this->grantAllInDatabase($apiToken);
 
             foreach ([['PUT', '/api/hamburg/2031-01-01'], ['POST', '/api/estimate'], ['DELETE', '/api/photo/1']] as [$method, $path]) {
                 self::assertSame(403, $this->api($method, $path, $token, []), $path);
@@ -221,13 +234,41 @@ final class ApiTokenDailyLimitTest extends AbstractApiTokenTestCase
         }
     }
 
+    /** Auch wenn ein schreibender Endpunkt versehentlich nur ein Leserecht nennt. */
+    public function testAWritingActionWithAReadScopeStaysClosed(): void
+    {
+        $controller = new class {
+            #[ApiAccess(ApiScope::RideRead)]
+            public function __invoke(): Response
+            {
+                return new Response('ausgefuehrt');
+            }
+        };
+
+        foreach ([[ApiTokenVariant::ReadWrite, 'PUT', 200], [ApiTokenVariant::ReadOnly, 'PUT', 403], [ApiTokenVariant::ReadOnly, 'GET', 200]] as [$variant, $method, $status]) {
+            [$apiToken] = $this->createApiToken([ApiScope::RideRead], [ApiScope::RideRead], variant: $variant);
+            $request = Request::create('/api/ride', $method);
+            $request->attributes->set(ApiTokenAuthenticator::REQUEST_ATTRIBUTE, $apiToken);
+            $event = new ControllerEvent(static::$kernel, $controller, $request, HttpKernelInterface::MAIN_REQUEST);
+
+            static::getContainer()->get(ApiAccessSubscriber::class)->onKernelController($event);
+
+            self::assertSame($status, ($event->getController())()->getStatusCode(), $variant->value . ' ' . $method);
+        }
+    }
+
     public function testTheEntityOnlyReads(): void
     {
         [$apiToken] = $this->createApiToken(ApiScope::cases(), ApiScope::cases(), variant: ApiTokenVariant::ReadOnly);
 
         foreach (ApiScope::cases() as $scope) {
-            self::assertSame(!$scope->isWrite(), $apiToken->allows($scope), $scope->value);
             self::assertSame(!$scope->isWrite(), \in_array($scope, $apiToken->getGrantedScopes(), true), $scope->value);
+        }
+
+        $this->grantAllInDatabase($apiToken);
+
+        foreach (ApiScope::cases() as $scope) {
+            self::assertSame(!$scope->isWrite(), $apiToken->allows($scope), $scope->value);
         }
 
         $this->expectException(\LogicException::class);
