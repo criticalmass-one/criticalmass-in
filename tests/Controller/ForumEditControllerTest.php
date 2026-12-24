@@ -66,6 +66,23 @@ class ForumEditControllerTest extends AbstractControllerTestCase
         self::assertNotNull($updated->getUpdatedAt(), 'Eine Bearbeitung muss einen Zeitstempel hinterlassen.');
     }
 
+    public function testAuthorCannotEditOnceTheThreadIsLocked(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::AUTHOR);
+        $slug = $this->openThread($client, 'Geschlossenes Thema bearbeiten Test');
+        $post = $this->firstPostOf($slug);
+
+        $post->getThread()?->setLocked(true);
+        static::getContainer()->get('doctrine')->getManager()->flush();
+
+        $client->request('GET', '/post/edit/' . $post->getId());
+        self::assertEquals(403, $client->getResponse()->getStatusCode());
+
+        $client->request('POST', '/post/edit/' . $post->getId(), ['post' => ['text' => 'Nachträglich geändert.']]);
+        self::assertEquals(403, $client->getResponse()->getStatusCode());
+    }
+
     public function testStrangerCannotEditSomeoneElsesPost(): void
     {
         $client = static::createClient();

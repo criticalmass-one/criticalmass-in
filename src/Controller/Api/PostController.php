@@ -217,6 +217,11 @@ class PostController extends BaseController
     {
         $this->denyForeignObject($post->getUser());
 
+        // Wie auf der Webseite: Was geschlossen oder zurueckgezogen ist, aendern nur noch Admins.
+        if (null !== $this->apiTokenUser()) {
+            $this->denyAccessUnlessGranted('edit', $post);
+        }
+
         $payload = json_decode($request->getContent(), true);
 
         if (!is_array($payload)) {

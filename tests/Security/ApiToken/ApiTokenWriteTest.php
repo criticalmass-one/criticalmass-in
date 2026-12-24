@@ -3,6 +3,7 @@
 namespace Tests\Security\ApiToken;
 
 use App\Criticalmass\TextParser\TextLength;
+use App\Entity\Board;
 use App\Entity\City;
 use App\Entity\CityCycle;
 use App\Entity\Photo;
@@ -10,6 +11,7 @@ use App\Entity\Post;
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
 use App\Entity\SocialNetworkProfile;
+use App\Entity\Thread;
 use App\Entity\Track;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ServiceToken\ServiceToken;
@@ -202,6 +204,37 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         $this->em()->clear();
 
         self::assertSame(400, $this->api('PUT', $path, $token, $payload));
+    }
+
+    /** @return iterable<string, array{string, int}> */
+    public static function threadStates(): iterable
+    {
+        yield 'offen' => ['UPDATE thread SET locked = false WHERE id = :thread', 200];
+        yield 'geschlossen' => ['UPDATE thread SET locked = true WHERE id = :thread', 403];
+        yield 'zurueckgezogen' => ['UPDATE thread SET enabled = false WHERE id = :thread', 403];
+        yield 'Beitrag entfernt' => ['UPDATE post SET enabled = false WHERE thread_id = :thread', 403];
+    }
+
+    #[DataProvider('threadStates')]
+    public function testPostsAreEditableOnlyWhileTheirThreadIsOpen(string $sql, int $status): void
+    {
+        $thread = (new Thread())
+            ->setTitle('Thema fuer API-Tokens')
+            ->setSlug('api-token-thema')
+            ->setBoard($this->em()->getRepository(Board::class)->findOneBy(['enabled' => true]));
+        $post = (new Post())->setUser($this->user(self::USER))->setText('Vorher');
+        $post->setThread($thread);
+        $this->em()->persist($thread);
+        $this->em()->persist($post);
+        $this->em()->flush();
+        $id = $post->getId();
+
+        $token = $this->token(ApiScope::PostWrite);
+        $this->connection()->executeStatement($sql, ['thread' => $thread->getId()]);
+        $this->em()->clear();
+
+        self::assertSame($status, $this->api('POST', sprintf('/api/post/%d', $id), $token, ['message' => 'Nachher']));
+        self::assertSame(200 === $status ? 'Nachher' : 'Vorher', $this->column('SELECT message FROM post WHERE id = ?', $id));
     }
 
     public function testOneEstimatePerRide(): void

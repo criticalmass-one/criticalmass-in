@@ -105,6 +105,14 @@ framework:
             limit: 10
             interval: '1 hour'
 
+        # Abgeschickte Meldungen von Gaesten je Client-Netz, gezaehlt vor dem
+        # Captcha: Jede Pruefung fragt den Captcha-Server. Grosszuegiger als
+        # post_report, das nur angenommene Meldungen zaehlt.
+        post_report_attempt:
+            policy: sliding_window
+            limit: 20
+            interval: '15 minutes'
+
         # Eingangsbestaetigungen an die Adresse, die ein Gast angibt -- je
         # Adresse, egal von wo (Sicherheitspruefung F19). Die Adresse ist nicht
         # bestaetigt; ohne diese Grenze liesse sich ein fremdes Postfach mit

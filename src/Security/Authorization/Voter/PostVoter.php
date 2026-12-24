@@ -7,13 +7,23 @@ use App\Entity\User;
 
 class PostVoter extends AbstractVoter
 {
+    /**
+     * Wie bei neuen Antworten (Thread::isOpenForPosts(), isLocked()): Was
+     * zurueckgezogen, entfernt oder geschlossen ist, aendern nur noch Admins.
+     */
     protected function canEdit(Post $post, User $user): bool
     {
         if ($user->hasRole('ROLE_ADMIN')) {
             return true;
         }
 
-        return $user === $post->getUser();
+        if ($user !== $post->getUser() || !$post->getEnabled()) {
+            return false;
+        }
+
+        $thread = $post->getThread();
+
+        return null === $thread || ($thread->isOpenForPosts() && !$thread->isLocked());
     }
 
     /**
@@ -28,6 +38,6 @@ class PostVoter extends AbstractVoter
             return false;
         }
 
-        return $this->canEdit($post, $user);
+        return $user === $post->getUser() || $user->hasRole('ROLE_ADMIN');
     }
 }
