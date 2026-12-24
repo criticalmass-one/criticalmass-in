@@ -42,7 +42,7 @@ final class CorsEventSubscriberTest extends TestCase
 
         self::assertSame('*', $response->headers->get('Access-Control-Allow-Origin'));
         self::assertSame('GET, OPTIONS', $response->headers->get('Access-Control-Allow-Methods'));
-        self::assertSame('Content-Type', $response->headers->get('Access-Control-Allow-Headers'));
+        self::assertSame('Content-Type, Authorization', $response->headers->get('Access-Control-Allow-Headers'));
         self::assertSame('3600', $response->headers->get('Access-Control-Max-Age'));
         self::assertSame('payload', $response->getContent());
         self::assertSame(200, $response->getStatusCode());
