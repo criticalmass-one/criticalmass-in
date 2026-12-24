@@ -4,12 +4,14 @@ namespace App\Entity;
 
 use App\Criticalmass\Router\Attribute as Routing;
 use App\Criticalmass\Router\Attribute\RouteParameter;
+use App\Criticalmass\TextParser\TextLength;
 use App\EntityInterface\AuditableInterface;
 use App\EntityInterface\RouteableInterface;
 use Doctrine\ORM\Mapping as ORM;
 use Jsor\Doctrine\PostGIS\Types\PostGISType;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Serializer\Attribute\Ignore;
+use Symfony\Component\Validator\Constraints as Assert;
 
 #[Routing\DefaultRoute(name: 'caldera_criticalmass_location_show')]
 #[ORM\Table(name: 'location')]
@@ -58,6 +60,7 @@ class Location implements RouteableInterface, AuditableInterface
     #[Groups(['location'])]
     protected ?string $title = null;
 
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['location'])]
     protected ?string $description = null;

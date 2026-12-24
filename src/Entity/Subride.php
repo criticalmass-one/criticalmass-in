@@ -42,7 +42,7 @@ class Subride implements AuditableInterface, SocialNetworkProfileAble, Routeable
     #[Groups(['subride-list', 'extended-subride-list'])]
     protected ?string $title = null;
 
-    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG)]
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['subride-list', 'extended-subride-list'])]
     protected ?string $description = null;

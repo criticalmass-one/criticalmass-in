@@ -15,4 +15,13 @@ final class TextLength
     public const int DESCRIPTION = 50_000;
 
     public const string MESSAGE_TOO_LONG = 'Der Text ist zu lang, höchstens {{ limit }} Zeichen sind möglich.';
+
+    /**
+     * Formulare schicken Zeilenumbrueche als CRLF, maxlength und die Vorschau
+     * zaehlen sie als ein Zeichen. Nur zum Zaehlen, der Text bleibt, wie er ist.
+     */
+    public static function normalizeLineBreaks(string $text): string
+    {
+        return str_replace("\r\n", "\n", $text);
+    }
 }

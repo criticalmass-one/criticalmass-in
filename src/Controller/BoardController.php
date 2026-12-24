@@ -405,7 +405,7 @@ class BoardController extends AbstractController
             ->add('message', TextareaType::class, [
                 'constraints' => [
                     new Assert\NotBlank(message: 'Bitte schreib etwas.'),
-                    new Assert\Length(max: TextLength::POST, maxMessage: TextLength::MESSAGE_TOO_LONG),
+                    new Assert\Length(max: TextLength::POST, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks']),
                 ],
                 'attr' => ['maxlength' => TextLength::POST],
             ])

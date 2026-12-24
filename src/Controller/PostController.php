@@ -95,7 +95,7 @@ class PostController extends AbstractController
         // Kommentar holte das Vorschaubild sonst auf Timeline und Startseite
         // zurueck (F13). 404 wie bei der Fotoseite, damit nichts verraet, dass
         // es das Foto gibt.
-        if (!$photo->isEnabled() || $photo->isDeleted() || !$photoViewAccess->mayView($photo)) {
+        if (!$photo->isOpenForPosts() || !$photoViewAccess->mayView($photo)) {
             throw $this->createNotFoundException();
         }
 

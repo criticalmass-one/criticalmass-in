@@ -85,7 +85,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?string $title = null;
 
-    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG)]
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['ride-list', 'api-write'])]
     protected ?string $description = null;
@@ -159,7 +159,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     protected ?string $punchLine = null;
 
-    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG)]
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     protected ?string $longDescription = null;
 

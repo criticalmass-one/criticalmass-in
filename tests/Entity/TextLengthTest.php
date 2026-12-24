@@ -4,6 +4,7 @@ namespace Tests\Entity;
 
 use App\Criticalmass\TextParser\TextLength;
 use App\Entity\City;
+use App\Entity\Location;
 use App\Entity\Photo;
 use App\Entity\Post;
 use App\Entity\Ride;
@@ -24,6 +25,7 @@ class TextLengthTest extends TestCase
         yield 'ride social description' => [Ride::class, 'socialDescription', TextLength::DESCRIPTION];
         yield 'ride disabled message' => [Ride::class, 'disabledReasonMessage', TextLength::DESCRIPTION];
         yield 'subride description' => [Subride::class, 'description', TextLength::DESCRIPTION];
+        yield 'location description' => [Location::class, 'description', TextLength::DESCRIPTION];
         yield 'photo description' => [Photo::class, 'description', TextLength::DESCRIPTION];
     }
 
@@ -36,6 +38,29 @@ class TextLengthTest extends TestCase
         // Umlaute zaehlen als ein Zeichen.
         self::assertCount(0, $validator->validatePropertyValue($class, $property, str_repeat('ü', $limit)));
         self::assertCount(1, $validator->validatePropertyValue($class, $property, str_repeat('ü', $limit + 1)));
+
+        // Ein Zeilenumbruch zaehlt ebenfalls als ein Zeichen, auch als CRLF.
+        self::assertCount(0, $validator->validatePropertyValue($class, $property, str_repeat("a\r\n", intdiv($limit, 2))));
+        self::assertCount(1, $validator->validatePropertyValue($class, $property, str_repeat("a\r\n", intdiv($limit, 2)) . 'a'));
+    }
+
+    public function testPhotosOfDisabledCitiesAreClosedForPosts(): void
+    {
+        $city = (new City())->setEnabled(true);
+        $ride = (new Ride())->setCity($city)->setEnabled(false);
+        $photo = (new Photo())->setRide($ride)->setEnabled(true);
+        $photoWithoutRide = (new Photo())->setCity($city)->setEnabled(true);
+
+        self::assertTrue($photo->isOpenForPosts(), 'Fotos abgesagter Touren bleiben kommentierbar');
+        self::assertTrue($photoWithoutRide->isOpenForPosts());
+
+        $city->setEnabled(false);
+        self::assertFalse($photo->isOpenForPosts());
+        self::assertFalse($photoWithoutRide->isOpenForPosts());
+
+        $city->setEnabled(true);
+        $photo->setEnabled(false);
+        self::assertFalse($photo->isOpenForPosts());
     }
 
     public function testCancelledRidesAndRidesOfDisabledCitiesAreClosedForPosts(): void
