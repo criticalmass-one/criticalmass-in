@@ -76,6 +76,9 @@ npm-debug.log
 yarn-error.log
 ###< symfony/webpack-encore-bundle ###
 
+# Zugangstoken der npm-Registry
+/.npmrc
+
 criticalmass.iml
 .idea
 docker
