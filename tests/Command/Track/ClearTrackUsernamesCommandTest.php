@@ -45,6 +45,18 @@ class ClearTrackUsernamesCommandTest extends KernelTestCase
         self::assertStringContainsString('Cleared the username of 0 track(s)', $this->clearUsernames([]));
     }
 
+    public function testTracksWithoutAnAccountAreKeptAndCounted(): void
+    {
+        $this->connection->executeStatement('UPDATE track SET user_id = NULL WHERE id = (SELECT MIN(id) FROM track WHERE username IS NOT NULL)');
+
+        $dryRun = $this->clearUsernames(['--dry-run' => true]);
+        self::assertStringContainsString('Skipping 1 track(s) without an account', $dryRun);
+        self::assertStringContainsString('Would clear the username of 1 track(s)', $dryRun);
+
+        self::assertStringContainsString('Cleared the username of 1 track(s)', $this->clearUsernames([]));
+        self::assertSame(1, $this->stored());
+    }
+
     private function stored(): int
     {
         return (int) $this->connection->fetchOne('SELECT COUNT(*) FROM track WHERE username IS NOT NULL');

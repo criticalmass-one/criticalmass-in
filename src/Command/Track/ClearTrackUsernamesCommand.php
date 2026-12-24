@@ -13,7 +13,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Leert die Kopie des Benutzernamens in `track.username`. Der Name steht am Konto;
  * die Kopie blieb nach einer Umbenennung auf dem alten Stand. Die Tracks selbst
- * aendern sich nicht.
+ * aendern sich nicht. Tracks ohne Konto bleiben unveraendert und werden nur gezaehlt.
  */
 #[AsCommand(
     name: 'criticalmass:track:clear-usernames',
@@ -35,6 +35,12 @@ class ClearTrackUsernamesCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
+
+        $withoutAccount = $this->trackRepository->countStoredUsernamesWithoutAccount();
+
+        if ($withoutAccount > 0) {
+            $io->note(sprintf('Skipping %d track(s) without an account.', $withoutAccount));
+        }
 
         if ($input->getOption('dry-run')) {
             $io->success(sprintf('Would clear the username of %d track(s).', $this->trackRepository->countStoredUsernames()));
