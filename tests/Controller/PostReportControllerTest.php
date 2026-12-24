@@ -297,6 +297,56 @@ class PostReportControllerTest extends AbstractControllerTestCase
         $em->flush();
     }
 
+    public function testCommentsOnAPhotoForMembersCanBeReportedByMembersOnly(): void
+    {
+        $client = static::createClient();
+        $em = static::getContainer()->get('doctrine')->getManager();
+
+        $city = $this->createPost()->getRide()?->getCity();
+        self::assertInstanceOf(City::class, $city);
+        $slug = 'tour-mit-fotos-fuer-angemeldete-' . uniqid();
+        $ride = (new Ride())
+            ->setCity($city)
+            ->setTitle('Tour mit Fotos fuer Angemeldete')
+            ->setSlug($slug)
+            ->setDateTime(new \DateTime('2012-03-30 18:00:00'))
+            ->setRestrictedPhotoAccess(true);
+        $photo = (new Photo())
+            ->setUser($this->getUser(self::AUTHOR))
+            ->setCity($city)
+            ->setRide($ride)
+            ->setCreationDateTime(new \DateTime('2012-03-30 19:00:00'));
+        $photo->setImageName('fuer-angemeldete.jpg');
+        $post = (new Post())
+            ->setPhoto($photo)
+            ->setUser($this->getUser(self::AUTHOR))
+            ->setText('Kommentar zum Foto ' . uniqid());
+
+        $em->persist($ride);
+        $em->persist($photo);
+        $em->persist($post);
+        $em->flush();
+
+        $reportUrl = sprintf('/post/%d/report', $post->getId());
+
+        $client->request('GET', $reportUrl);
+        $guestStatus = $client->getResponse()->getStatusCode();
+
+        $this->loginAs($client, self::REPORTER);
+        $client->request('GET', $reportUrl);
+        $memberStatus = $client->getResponse()->getStatusCode();
+
+        // Aufraeumen vor den Pruefungen: Andere Tests zaehlen Touren und Fotos.
+        $em = static::getContainer()->get('doctrine')->getManager();
+        foreach ([[Post::class, $post->getId()], [Photo::class, $photo->getId()], [Ride::class, $ride->getId()]] as [$class, $id]) {
+            $em->remove($em->find($class, $id));
+            $em->flush();
+        }
+
+        self::assertSame(404, $guestStatus);
+        self::assertSame(200, $memberStatus);
+    }
+
     public function testGuestsReportWithAnAddressAndACaptcha(): void
     {
         $client = static::createClient();
@@ -491,6 +541,24 @@ class PostReportControllerTest extends AbstractControllerTestCase
 
         self::assertCount(1, $this->reportsFor($post));
         self::assertSame([], $this->mailsTo(strtoupper($guest)));
+    }
+
+    public function testAGuestAddressCanReportTheSamePostForAnotherReason(): void
+    {
+        $client = static::createClient();
+        $this->stubCaptcha($client, true);
+        $this->resetLimiter('ip-127.0.0.1');
+        $guest = 'grund.' . uniqid() . '@example.org';
+        $this->resetReceiptLimiter($guest);
+        $post = $this->createPost();
+
+        $this->submitReport($client, $post, 'SPAM', '', $guest);
+        $this->markMails();
+        $this->submitReport($client, $post, 'ILLEGAL', 'Neue Erklärung', $guest);
+
+        self::assertResponseRedirects();
+        self::assertCount(2, $this->reportsFor($post));
+        self::assertCount(1, $this->mailsTo('admin@criticalmass.in'));
     }
 
     public function testAdminsHearOnlyOfTheFirstOpenReportOfAPostPerReason(): void

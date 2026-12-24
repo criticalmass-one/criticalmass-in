@@ -73,19 +73,21 @@ class PostReportRepository extends ServiceEntityRepository
     }
 
     /**
-     * Offene Meldung eines Gastes zu diesem Beitrag, die Adresse ohne Ruecksicht
+     * Offene Meldung eines Gastes zu diesem Beitrag aus diesem Grund, die Adresse ohne Ruecksicht
      * auf Gross- und Kleinschreibung verglichen.
      */
-    public function hasOpenGuestReportByEmail(Post $post, string $email): bool
+    public function hasOpenGuestReportByEmail(Post $post, string $email, PostReportReasonEnum $reason): bool
     {
         return 0 < (int) $this->createQueryBuilder('r')
             ->select('COUNT(r.id)')
             ->where('r.post = :post')
             ->andWhere('r.reporter IS NULL')
             ->andWhere('LOWER(r.reporterEmail) = :email')
+            ->andWhere('r.reason = :reason')
             ->andWhere('r.status = :status')
             ->setParameter('post', $post)
             ->setParameter('email', mb_strtolower(trim($email)))
+            ->setParameter('reason', $reason)
             ->setParameter('status', PostReportStatusEnum::OPEN)
             ->getQuery()
             ->getSingleScalarResult();
