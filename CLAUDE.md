@@ -216,7 +216,7 @@ Der öffentliche Verlauf einer Tour: `RideRoute` (Tabelle `ride_route`), `RideRo
 - **Drosseln:** `track_edit` bei jedem Speichern und Entfernen, zusätzlich `upload` beim Hochladen einer Datei (nicht beim Übernehmen einer privaten Route). Beide Eimer teilt sich das Konto mit Track-Bearbeitung und den übrigen Uploads; die Kommentare in `rate_limiter.yaml` nennen die Verbraucher.
 - **Priorität 70** wie `/edit` und `/profil`; kein anderes Muster trifft die drei Pfade (per `router:match` und über alle kompilierten Routen geprüft).
 - **`RideMerger` hängt die Verläufe mit um** (`Ride::$rideRoutes`), sonst bricht `criticalmass:ride-duplicates:merge` am Fremdschlüssel. Hat die Zieltour schon einen aktiven Verlauf, bleibt der; mitgebrachte werden deaktiviert.
-- **Noch offen:** v2-Fassung der Tourseite und des Formulars, Datenexport, Datenschutztext.
+- **Noch offen:** v2-Fassung der Tourseite und des Formulars.
 
 ### Geplante Routen (privat, unter `/aktivitaeten/routen`)
 
@@ -233,7 +233,7 @@ Routen zum Nachfahren, getrennt von den Aufzeichnungen: `PlannedRoute` (Tabelle 
 - **Listen sortieren und filtern nicht über die Adresse:** `PaginatorRequestParameterPass` entfernt den Sortier- und den Filter-Subscriber von KnpPaginator für die ganze Anwendung; `?sort=` und `?filterField=` bleiben wirkungslos.
 - **`{id}` mit `\d{1,9}`:** Der `IdOutOfRangeSubscriber` fängt überlange Nummern nur bei GET ab, beim Löschen wäre es ein 500er.
 - **Tests räumen selbst auf:** Routen aus dem Importer bekommen `source = 'test'`, über das Formular angelegte merkt sich der Test an der Nummer aus der Weiterleitung.
-- **Noch nicht gebaut:** Datenexport, v2-Fassungen.
+- **Noch nicht gebaut:** v2-Fassungen.
 
 #### Routeneditor (`/aktivitaeten/routen/neu`, `/aktivitaeten/routen/{id}/bearbeiten`)
 
@@ -261,6 +261,33 @@ Routen zum Nachfahren, getrennt von den Aufzeichnungen: `PlannedRoute` (Tabelle 
 - **Betrieb** (eingerichtet auf server2, nicht Teil des Repos): BRouter läuft als Container nur auf `127.0.0.1:17777`, **ohne Anfrage-Log** (`--log-driver none` — in den Anfragen stehen die Koordinaten), mit mindestens vier Threads (je gleichzeitig rechnendem Konto, siehe oben) und `maxRunningTime=10`. In die `.env.local` gehört `ROUTING_URL=http://127.0.0.1:17777` (Adresse ohne Pfad), danach `cache:clear`. Der Port braucht einen Eintrag im nftables-Schutz der lokalen Dienste (`/etc/nftables-lokale-dienste.nft`, nur der Nutzer der App und root) — sonst erreicht ihn jede Website des Servers. Die Kartendaten (`segments4/*.rd5`) veralten: `/opt/brouter/aktualisieren.sh` holt sie wöchentlich und tauscht nur nach bestandener Proberoute; `/opt/brouter/probe.sh [profil]` rechnet eine Proberoute und gehört nach jedem Neustart des Servers und nach jeder Änderung an Profilen ausgeführt. Eigene Profile sind nicht nötig.
 - **Im Log:** `Routing-Dienst antwortet nicht.` (`error`) mit `errors` als Liste aus Fehlerklassen und Kennwörtern. `service-data` heißt: Karten prüfen (`/opt/brouter/probe.sh`), `service-killed`: mehr Verbindungen als Threads, `service-memory`: Speicher des Containers.
 - **Tests:** `BRouterClientTest` stellt den Dienst mit `MockHttpClient` nach (auch: keine Koordinate in Meldung und Log). `MockHttpClient` packt nicht und liest jede Antwort ganz — dass nur der Anfang einer Absage geholt wird und die Größengrenze bei ungepackten Antworten greift, zeigt nur ein echter HTTP-Lauf. Funktionstests setzen einen eigenen Router per `static::getContainer()->set(SegmentRouterInterface::class, …)`. Gegen einen echten BRouter läuft kein Test.
+
+### Datenexport (`/profile/export`)
+
+`UserDataExporter` packt alles zu einem Konto in ein ZIP; der Kommentar der Klasse nennt, was enthalten ist und was
+bewusst fehlt (private Aktivitäten, Bearbeiter von Städten und Touren, Zugangsgeheimnisse). Kommt eine Entity mit
+Nutzerbezug dazu, gehört sie auch dort hinein, in die Dateiliste von `Profile/export.html.twig` und in
+`UserDataExporterTest`.
+
+### Sitzungscookie nur bei Bedarf
+
+Ein `createView()` auf ein Formular mit CSRF-Schutz startet eine Sitzung, auch wenn das Template das Formular gar
+nicht ausgibt. Öffentliche Seiten erzeugen solche Formulare deshalb nur für Angemeldete (`RideController`,
+`RideTabsController`), sonst bekommt jeder Gast und jeder Bot ein Cookie samt Sitzungsdatei.
+`RideControllerTest::testGuestsGetNoSessionCookieOnTheRidePage()` prüft das für die Tourseite.
+
+### Zählerstände der Drosseln
+
+Der Pool `cache.rate_limiter` (`config/services.yaml`) liegt in `var/rate_limiter/<env>`, nicht unter `var/cache`:
+`cache:clear` und der Verzeichnistausch beim Deploy lassen ihn stehen. Abgelaufene Einträge entfernt nur
+`cache:pool:prune` (gehört täglich in die crontab), zurückgesetzt wird mit `cache:pool:clear cache.rate_limiter`.
+Im Test liegt er weiter unter `var/cache/test`.
+
+### Suchmaschinen
+
+`public/robots.txt` sperrt `/api/`, `/profile/` und `/login_check`. Seiten zu einzelnen Nutzern (`/forum/user/…`,
+`/beitraege/…`) tragen `X-Robots-Tag: noindex` und stehen deshalb **nicht** in der `robots.txt` — gesperrte Seiten
+liest kein Crawler, also auch nicht das `noindex`.
 
 ### Sichtbarkeit von Fotos und der Liip-Cache
 
