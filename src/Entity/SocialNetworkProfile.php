@@ -87,9 +87,9 @@ class SocialNetworkProfile
     #[Groups(['ride-list', 'api-write', 'socialnetwork-profile'])]
     protected $autoFetch = true;
 
-    // feeds liest additional_data beim Profil-Import ohne Token und setzt das
-    // Feld auf null, wenn es fehlt. Deshalb bleibt es in den (aktiven) Profilen
-    // der socialnetwork-profiles-Endpunkte oeffentlich, aber nicht in Listen.
+    // feeds liest additional_data beim Profil-Import und setzt das Feld auf
+    // null, wenn es fehlt. Deshalb steht es in den (aktiven) Profilen der
+    // socialnetwork-profiles-Endpunkte, aber nicht in Tour- und Stadtlisten.
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['socialnetwork-profile'])]
     protected $additionalData;

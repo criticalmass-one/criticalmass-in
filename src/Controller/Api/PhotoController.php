@@ -32,8 +32,8 @@ class PhotoController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function listRidePhotosAction(Ride $ride): JsonResponse
     {
-        // Die API ist oeffentlich lesbar: Fotos einer Tour mit eingeschraenktem
-        // Fotozugriff gibt sie nicht heraus (F27).
+        // Fotos einer Tour mit eingeschraenktem Fotozugriff gibt die API nicht
+        // heraus, auch nicht mit Token (F27).
         $photoList = $ride->getRestrictedPhotoAccess() ? [] : $this->managerRegistry->getRepository(Photo::class)->findPhotosByRide($ride);
 
         return $this->createStandardResponse($photoList, ['groups' => ['photo-details']]);

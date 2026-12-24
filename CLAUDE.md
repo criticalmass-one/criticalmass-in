@@ -151,8 +151,8 @@ Relationen gehen nur gefiltert hinaus: `Ride::getVisibleTracks()`/`getVisiblePos
 `getVisibleSocialNetworkProfiles()`, `City::getVisibleSocialNetworkProfiles()`; `City::getCurrentRide()` ist
 `#[Ignore]`. Feste Gruppensätze: `City::DETAIL_GROUPS` (`/api/{citySlug}`), `CityCycle::API_GROUPS` (`/api/cycles`,
 liefert dem ride-generator Rechenregel und Sondertage), `socialnetwork-profile` (nur die beiden
-socialnetwork-profiles-Endpunkte, aktive Profile, mit `additional_data` — feeds importiert ohne Token und setzt das
-Feld sonst auf null), `estimate`, `city-activity`, `location`, `subride-list`. Abrufstatus, Abruffehler und
+socialnetwork-profiles-Endpunkte, aktive Profile, mit `additional_data` — feeds setzt das Feld beim Import
+sonst auf null), `estimate`, `city-activity`, `location`, `subride-list`. Abrufstatus, Abruffehler und
 `feeds_profile_id` stehen in `SocialNetworkProfile::INTERNAL_GROUP`; die GET-Endpunkte geben sie nur bei gültigem
 `X-Criticalmass-Token` oder einem API-Token mit `socialnetwork:read` aus, unabhängig von `API_SCOPES_ENFORCED`.
 
@@ -161,10 +161,13 @@ Feld sonst auf null), `estimate`, `city-activity`, `location`, `subride-list`. A
 Jeder Endpunkt unter `/api` nennt mit `#[ApiAccess]` sein Recht (`ApiScope`) oder `serviceOnly`; ohne Angabe gilt er als
 gesperrt. `API_SCOPES_ENFORCED=1` schaltet die Lesesperre ein (Standard 0, dann wird nur protokolliert, was sie träfe).
 Eingeschaltet bleibt ohne Token genau eine Abfrage frei: `GET /api/ride` mit `centerLatitude`, `centerLongitude`,
-`radius` (höchstens 20), `year`, `month` und wahlweise `extended` (`PublicRideQuery`) — Karten-Apps im Umlauf stellen
+`radius` (höchstens 20), `year` (ab 1990), `month` und wahlweise `extended` (`PublicRideQuery`) — Karten-Apps im Umlauf stellen
 genau diese, deshalb dort weder Parameter noch Antwortformat ändern. Alles andere: 401 ohne Token, 403 ohne Recht; eine
 Anmeldung im Browser ersetzt kein Token, eigenes JavaScript darf also nicht aus `/api` lesen. Das Dienst-Token
 (`X-Criticalmass-Token`) liest alles.
+
+Die Kartendaten der Seiten (`/map/…`, `/{stadt}/{tour}/mapdata`) liegen außerhalb von `/api` und bleiben ohne Token
+lesbar; `MapDataRateLimitSubscriber` drosselt sie je Client-Netz. Eine neue solche Route dort eintragen.
 
 Die Obergrenzen für `size` (`ListParameterConverter`) liegen mit geprüftem Token (`ApiGrant`) bei 10.000, für Touren mit
 `extended` bei 5.000; solche Listen gibt der `RideController` in Portionen aus, damit der Speicher reicht.
