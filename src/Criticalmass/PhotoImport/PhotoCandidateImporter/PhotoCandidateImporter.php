@@ -68,11 +68,15 @@ class PhotoCandidateImporter implements PhotoCandidateImporterInterface
             $this->uploadName($candidate),
         );
 
-        $manager->persist($photo);
+        try {
+            $manager->persist($photo);
 
-        // flush=true plus the temp filename lets the subscriber read EXIF from the
-        // freshly injected file and geolocate against the ride's track.
-        $this->eventDispatcher->dispatch(new PhotoUploadedEvent($photo, true, $tmpFilename), PhotoUploadedEvent::NAME);
+            // flush=true plus the temp filename lets the subscriber read EXIF from the
+            // freshly injected file and geolocate against the ride's track.
+            $this->eventDispatcher->dispatch(new PhotoUploadedEvent($photo, true, $tmpFilename), PhotoUploadedEvent::NAME);
+        } finally {
+            $this->uploadFaker->discard($tmpFilename);
+        }
 
         // The candidate has been consumed — drop it and its staged file.
         $this->photoCandidateFilesystem->delete($storagePath);

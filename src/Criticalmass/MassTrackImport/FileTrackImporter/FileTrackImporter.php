@@ -53,11 +53,16 @@ class FileTrackImporter implements FileTrackImporterInterface
             ->setRide($ride)
             ->setSource($this->resolveSource($candidate));
 
-        $this->uploadFaker->fakeUpload($track, 'trackFile', $this->trackFilesystem->read($storagePath), 'upload.gpx');
+        $tmpFilename = $this->uploadFaker->fakeUpload($track, 'trackFile', $this->trackFilesystem->read($storagePath), 'upload.gpx');
 
         $manager = $this->registry->getManager();
-        $manager->persist($track);
-        $manager->flush();
+
+        try {
+            $manager->persist($track);
+            $manager->flush();
+        } finally {
+            $this->uploadFaker->discard($tmpFilename);
+        }
 
         $this->eventDispatcher->dispatch(new TrackUploadedEvent($track), TrackUploadedEvent::NAME);
 

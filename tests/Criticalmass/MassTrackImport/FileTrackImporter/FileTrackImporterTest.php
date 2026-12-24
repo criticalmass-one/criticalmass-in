@@ -31,7 +31,9 @@ class FileTrackImporterTest extends TestCase
 
         $uploadFaker = $this->createMock(UploadFakerInterface::class);
         $uploadFaker->expects(self::once())->method('fakeUpload')
-            ->with(self::isInstanceOf(Track::class), 'trackFile', '<gpx/>', 'upload.gpx');
+            ->with(self::isInstanceOf(Track::class), 'trackFile', '<gpx/>', 'upload.gpx')
+            ->willReturn('/tmp/whatever');
+        $uploadFaker->expects(self::once())->method('discard')->with('/tmp/whatever');
 
         $manager = $this->createMock(ObjectManager::class);
         $manager->expects(self::once())->method('persist')->with(self::isInstanceOf(Track::class));
