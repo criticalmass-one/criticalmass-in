@@ -169,7 +169,7 @@ class PostControllerTest extends AbstractControllerTestCase
         }
     }
 
-    public function testCancelledRideTakesNoPosts(): void
+    public function testCancelledRideStillTakesPosts(): void
     {
         $client = static::createClient();
         $this->loginAs($client, 'testuser@criticalmass.in');
@@ -187,11 +187,16 @@ class PostControllerTest extends AbstractControllerTestCase
         $em->flush();
 
         $client->request('GET', sprintf('/post/write/ride/%d', $ride->getId()));
-        $this->assertResponseStatusCodeSame(404);
+        $this->assertResponseIsSuccessful();
 
         $client->request('GET', '/hamburg/' . $ride->getSlug());
         $this->assertResponseIsSuccessful();
         $this->assertSelectorExists('#comments');
-        $this->assertSelectorNotExists('#form-post');
+        $this->assertSelectorExists('#form-post');
+
+        $text = 'Rueckfrage zur Absage ' . uniqid('', true);
+        $client->submit($client->getCrawler()->filter('#form-post')->form(['post[text]' => $text]));
+        $this->assertResponseRedirects();
+        $this->assertSame(1, $this->countPosts($text));
     }
 }
