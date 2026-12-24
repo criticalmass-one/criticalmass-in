@@ -267,6 +267,20 @@ framework:
             limit: 3
             interval: '1 day'
 
+        # Dieselbe Tour von allen Gaesten zusammen. Ist der Eimer leer, koennen
+        # angemeldete Konten weiter schaetzen.
+        ride_estimate_guest_ride_total:
+            policy: fixed_window
+            limit: 20
+            interval: '1 day'
+
+        # Abgeschickte Gast-Schaetzungen je Client-Netz, gezaehlt vor dem Captcha:
+        # Jede Pruefung fragt den Captcha-Server (wie post_report_attempt).
+        ride_estimate_guest_attempt:
+            policy: sliding_window
+            limit: 20
+            interval: '15 minutes'
+
         # Foto zensieren, pro Konto (F31). Jeder Bereich kopiert das ganze Bild.
         photo_censor:
             policy: token_bucket

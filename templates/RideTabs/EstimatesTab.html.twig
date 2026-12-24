@@ -54,14 +54,16 @@
 
         {% if estimates|length > 1 %}
             {% set total = 0 %}
+            {% set weights = 0 %}
             {% for estimate in estimates %}
-                {% set total = total + estimate.estimatedParticipants %}
+                {% set total = total + estimate.estimatedParticipants * estimate.weight %}
+                {% set weights = weights + estimate.weight %}
             {% endfor %}
             <div class="card bg-light border-0 mt-3">
                 <div class="card-body py-2">
                     <div class="d-flex justify-content-between align-items-center">
                         <span class="text-muted">Durchschnitt aus {{ estimates|length }} Schätzungen</span>
-                        <strong>{{ (total / estimates|length)|round(0)|number_format(0) }}</strong>
+                        <strong>{{ (total / weights)|round(0)|number_format(0) }}</strong>
                     </div>
                 </div>
             </div>

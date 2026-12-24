@@ -5,6 +5,7 @@ namespace Tests\Statistic;
 use App\Criticalmass\Statistic\RideEstimateCalculator\RideEstimateCalculator;
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
+use App\Entity\User;
 use PHPUnit\Framework\TestCase;
 
 class RideEstimateCalculatorTest extends TestCase
@@ -172,5 +173,40 @@ class RideEstimateCalculatorTest extends TestCase
         $this->assertEquals(15.5, $ride->getEstimatedDistance());
         $this->assertEquals(4.1, $ride->getEstimatedDuration());
         $this->assertEquals(534, $ride->getEstimatedParticipants());
+    }
+
+    private function calculateParticipants(RideEstimate ...$estimates): ?int
+    {
+        return (new RideEstimateCalculator())
+            ->setRide(new Ride())
+            ->setEstimates($estimates)
+            ->calculate()
+            ->getRide()
+            ->getEstimatedParticipants();
+    }
+
+    public function testGuestEstimatesCountHalf(): void
+    {
+        $guest = (new RideEstimate())->setSource(RideEstimate::SOURCE_GUEST)->setEstimatedParticipants(400);
+        $user = (new RideEstimate())->setUser(new User())->setEstimatedParticipants(100);
+
+        // (400 * 0,5 + 100) / 1,5
+        $this->assertSame(200, $this->calculateParticipants($guest, $user));
+    }
+
+    public function testGuestEstimatesAloneKeepTheirAverage(): void
+    {
+        $this->assertSame(300, $this->calculateParticipants(
+            (new RideEstimate())->setSource(RideEstimate::SOURCE_GUEST)->setEstimatedParticipants(400),
+            (new RideEstimate())->setSource(RideEstimate::SOURCE_GUEST)->setEstimatedParticipants(200),
+        ));
+    }
+
+    public function testEstimatesOfServicesWithoutUserCountFully(): void
+    {
+        $this->assertSame(250, $this->calculateParticipants(
+            (new RideEstimate())->setSource('app')->setEstimatedParticipants(400),
+            (new RideEstimate())->setUser(new User())->setEstimatedParticipants(100),
+        ));
     }
 }
