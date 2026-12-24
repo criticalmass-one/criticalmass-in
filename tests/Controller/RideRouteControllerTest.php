@@ -17,6 +17,8 @@ use App\Entity\Ride;
 use App\Entity\RideRoute;
 use App\Entity\User;
 use App\Form\Type\RideRouteType;
+use App\Repository\RideRouteRepository;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Crawler;
@@ -26,7 +28,7 @@ use Tests\Criticalmass\PlannedRoute\RouteTestFiles;
 
 /**
  * Der Routenverlauf einer Tour: Jedes angemeldete Konto darf ihn setzen, ersetzen und
- * entfernen; gelöscht wird dabei nie etwas. Öffentlich ist er, solange die Tour es ist.
+ * entfernen; die Zeilen bleiben dabei stehen. Öffentlich ist er, solange die Tour es ist.
  */
 class RideRouteControllerTest extends AbstractControllerTestCase
 {
@@ -151,7 +153,7 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $this->assertStringNotContainsString('testuser', $tile->text());
     }
 
-    public function testReplacingKeepsTheOldRowUntouchedButDisabled(): void
+    public function testReplacingDisablesTheOldRowAndRecordsTheAccount(): void
     {
         $ride = $this->ride();
         $this->login(self::USER_EMAIL);
@@ -178,7 +180,10 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $this->assertEquals($first->getElevations(), $routes[0]->getElevations());
         $this->assertSame($first->getDistance(), $routes[0]->getDistance());
         $this->assertSame($first->getUser()?->getId(), $routes[0]->getUser()?->getId());
+        $this->assertSame($other->getId(), $routes[0]->getDisabledBy()?->getId());
+        $this->assertEqualsWithDelta(time(), $routes[0]->getDisabledAt()?->getTimestamp(), 120);
         $this->assertTrue($routes[1]->isEnabled());
+        $this->assertNull($routes[1]->getDisabledAt());
         $this->assertSame($other->getId(), $routes[1]->getUser()?->getId());
         $this->assertEqualsWithDelta(2.5, $routes[1]->getDistance(), 0.01);
 
@@ -187,14 +192,14 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $this->assertStringContainsString('2,5 km', str_replace("\u{a0}", ' ', $crawler->filter('#ride-route')->text()));
     }
 
-    public function testRemovingDisablesTheRowAndTakesTheRouteOffThePage(): void
+    public function testRemovingClearsTheRowAndTakesTheRouteOffThePage(): void
     {
         $ride = $this->ride();
-        $this->login(self::USER_EMAIL);
+        $author = $this->login(self::USER_EMAIL);
         $this->submitFile($ride, RouteTestFiles::track(61), 'runde.gpx');
-        $polyline = $this->routes($ride)[0]->getPolyline();
+        $this->assertNotSame('', $this->routes($ride)[0]->getPolyline());
 
-        $this->login(self::OTHER_EMAIL);
+        $remover = $this->login(self::OTHER_EMAIL);
         $crawler = $this->client->request('GET', $this->path($ride, 'caldera_criticalmass_ride_route'));
         $form = $crawler->filter('#ride-route-remove');
         $this->assertSame($this->path($ride, 'caldera_criticalmass_ride_route_remove'), $form->attr('action'));
@@ -207,7 +212,11 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $routes = $this->routes($ride);
         $this->assertCount(1, $routes, 'Die Zeile bleibt stehen.');
         $this->assertFalse($routes[0]->isEnabled());
-        $this->assertSame($polyline, $routes[0]->getPolyline());
+        $this->assertSame('', $routes[0]->getPolyline());
+        $this->assertNull($routes[0]->getElevations());
+        $this->assertSame($author->getId(), $routes[0]->getUser()?->getId());
+        $this->assertSame($remover->getId(), $routes[0]->getDisabledBy()?->getId());
+        $this->assertEqualsWithDelta(time(), $routes[0]->getDisabledAt()?->getTimestamp(), 120);
 
         $crawler = $this->client->request('GET', $this->path($ride));
         $this->assertResponseIsSuccessful();
@@ -220,6 +229,41 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $crawler = $this->client->request('GET', $this->path($ride, 'caldera_criticalmass_ride_route'));
         $this->assertCount(0, $crawler->filter('#ride-route-current'));
         $this->assertCount(0, $crawler->filter('#ride-route-remove'));
+    }
+
+    public function testRemovingAlsoClearsEarlierCoursesOfTheSameAccountOnThisRide(): void
+    {
+        $ride = $this->ride();
+        $otherRide = $this->ride('Berlin');
+
+        $this->login(self::OTHER_EMAIL);
+        $this->submitFile($ride, RouteTestFiles::track(21), 'fremd.gpx');
+
+        $this->login(self::USER_EMAIL);
+        $this->submitFile($otherRide, RouteTestFiles::track(21), 'andere.gpx');
+        $this->submitFile($otherRide, RouteTestFiles::track(31), 'andere-neu.gpx');
+        $this->submitFile($ride, RouteTestFiles::track(61), 'erste.gpx');
+        $this->submitFile($ride, RouteTestFiles::track(31), 'zweite.gpx');
+
+        $before = $this->routes($ride);
+        $this->assertCount(3, $before);
+        $this->assertNotSame('', $before[1]->getPolyline());
+
+        $form = $this->client->request('GET', $this->path($ride, 'caldera_criticalmass_ride_route'))->filter('#ride-route-remove')->form();
+        $this->client->submit($form);
+        $this->assertResponseRedirects($this->path($ride));
+
+        $routes = $this->routes($ride);
+        $this->assertCount(3, $routes);
+        $this->assertSame($before[0]->getPolyline(), $routes[0]->getPolyline(), 'Der ersetzte Verlauf eines anderen Kontos bleibt vorerst stehen.');
+        $this->assertSame('', $routes[1]->getPolyline());
+        $this->assertNull($routes[1]->getElevations());
+        $this->assertEquals($before[1]->getDisabledAt(), $routes[1]->getDisabledAt());
+        $this->assertSame('', $routes[2]->getPolyline());
+
+        foreach ($this->routes($otherRide) as $rideRoute) {
+            $this->assertNotSame('', $rideRoute->getPolyline());
+        }
     }
 
     public function testRemovingNeedsPostAndTheTokenOfThisRide(): void
@@ -535,6 +579,70 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $this->assertResponseIsSuccessful();
     }
 
+    public function testTheDailyLimitHoldsForAccountsButNotForAdmins(): void
+    {
+        $ride = $this->ride();
+        $user = $this->login(self::USER_EMAIL);
+        $this->submitFile($ride, RouteTestFiles::track(61), 'runde.gpx');
+
+        $removeForm = $this->client->request('GET', $this->path($ride, 'caldera_criticalmass_ride_route'))->filter('#ride-route-remove')->form();
+        $limiter = static::getContainer()->get('limiter.ride_route_change')->create('user-' . $user->getId());
+
+        while ($limiter->consume()->isAccepted()) {
+        }
+
+        $this->submitFile($ride, RouteTestFiles::track(31), 'zweite.gpx');
+        $this->assertResponseStatusCodeSame(429);
+        $this->client->submit($removeForm);
+        $this->assertResponseStatusCodeSame(429);
+        $this->assertCount(1, $this->routes($ride));
+        $this->assertTrue($this->routes($ride)[0]->isEnabled());
+
+        $this->grant(self::USER_EMAIL, 'ROLE_ADMIN');
+        $this->submitFile($ride, RouteTestFiles::track(31), 'zweite.gpx');
+        $this->assertResponseRedirects($this->path($ride));
+        $this->assertCount(2, $this->routes($ride));
+    }
+
+    public function testCoursesDisabledLongAgoAreClearedButTheRowsStay(): void
+    {
+        $ride = $this->ride();
+        $this->login(self::USER_EMAIL);
+
+        foreach (['alt.gpx', 'frueher.gpx', 'neulich.gpx', 'aktiv.gpx'] as $name) {
+            $this->submitFile($ride, RouteTestFiles::track(31), $name);
+            $this->assertResponseRedirects($this->path($ride));
+        }
+
+        [$old, $legacy, $recent, $active] = $this->routes($ride);
+        $update = fn (string $field, RideRoute $rideRoute, ?\DateTime $value): mixed => $this->manager()
+            ->createQuery('UPDATE ' . RideRoute::class . " rr SET rr.$field = :value WHERE rr.id = :id")
+            ->setParameter('value', $value, Types::DATETIME_MUTABLE)
+            ->setParameter('id', $rideRoute->getId())
+            ->execute();
+
+        $update('disabledAt', $old, new \DateTime('-31 days'));
+        // Wie eine Zeile von vor der Spalte: Dann zählt, wann sie angelegt wurde.
+        $update('disabledAt', $legacy, null);
+        $update('createdAt', $legacy, new \DateTime('-31 days'));
+        $update('disabledAt', $recent, new \DateTime('-29 days'));
+        $update('createdAt', $recent, new \DateTime('-90 days'));
+        $update('createdAt', $active, new \DateTime('-90 days'));
+
+        $repository = $this->manager()->getRepository(RideRoute::class);
+        $this->assertInstanceOf(RideRouteRepository::class, $repository);
+        $before = new \DateTime('-30 days');
+
+        $this->assertSame(2, $repository->countCoursesDisabledBefore($before));
+        $this->assertSame(2, $repository->clearCoursesDisabledBefore($before));
+        $this->assertSame(0, $repository->countCoursesDisabledBefore($before));
+
+        $routes = $this->routes($ride);
+        $this->assertSame([true, true, false, false], array_map(static fn (RideRoute $rideRoute): bool => '' === $rideRoute->getPolyline(), $routes));
+        $this->assertSame([true, true, false, false], array_map(static fn (RideRoute $rideRoute): bool => null === $rideRoute->getElevations(), $routes));
+        $this->assertNotNull($routes[0]->getUser());
+    }
+
     public function testOnlyAFileUploadCountsAgainstTheUploadLimit(): void
     {
         $ride = $this->ride();
@@ -745,11 +853,11 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $this->client->getCookieJar()->clear();
     }
 
-    private function grant(string $email): User
+    private function grant(string $email, string $role = 'ROLE_ACTIVITIES'): User
     {
         $user = $this->getUser($email);
-        $this->originalRoles[(int) $user->getId()] ??= array_values(array_diff($user->getRoles(), ['ROLE_ACTIVITIES']));
-        $user->setRoles(array_values(array_unique([...$user->getRoles(), 'ROLE_ACTIVITIES'])));
+        $this->originalRoles[(int) $user->getId()] ??= array_values(array_diff($user->getRoles(), [$role]));
+        $user->setRoles(array_values(array_unique([...$user->getRoles(), $role])));
         $this->manager()->flush();
 
         $this->client->loginUser($user, 'user');
@@ -762,7 +870,7 @@ class RideRouteControllerTest extends AbstractControllerTestCase
      */
     private function resetLimiters(User $user): void
     {
-        foreach (['upload', 'track_edit'] as $limiter) {
+        foreach (['upload', 'track_edit', 'ride_route_change'] as $limiter) {
             static::getContainer()->get('limiter.' . $limiter)->create('user-' . $user->getId())->reset();
         }
     }

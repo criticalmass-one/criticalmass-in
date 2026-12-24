@@ -7,6 +7,7 @@ use App\Entity\Track;
 use App\Entity\User;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController as AbstractFrameworkController;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -82,5 +83,17 @@ abstract class AbstractController extends AbstractFrameworkController
         }
 
         $this->addLinkFlash('info', 'track_privacy.flash', $this->generateUrl('caldera_criticalmass_track_range', ['id' => $track->getId()]), 'track_privacy.flash_link');
+    }
+
+    /**
+     * Für Seiten mit privaten Daten: Weder ein Zwischenspeicher noch der Browser hebt die
+     * Antwort auf.
+     */
+    protected function keepPrivate(Response $response): Response
+    {
+        $response->setPrivate();
+        $response->headers->addCacheControlDirective('no-store');
+
+        return $response;
     }
 }

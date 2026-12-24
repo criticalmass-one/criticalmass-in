@@ -8,6 +8,7 @@ use App\Criticalmass\TrackAnalysis\TrackAnalysis;
 use App\Criticalmass\TrackAnalysis\TrackAnalyzer;
 use App\Entity\Activity;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 
@@ -25,6 +26,7 @@ class ActivityAnalysisProvider
         private readonly TrackAnalyzer $analyzer,
         private readonly SensorRecordingCodec $sensorCodec,
         private readonly SensorAnalyzer $sensorAnalyzer,
+        #[Autowire(service: 'cache.activity_analysis')]
         private readonly CacheInterface $cache,
         private readonly LoggerInterface $logger,
     ) {

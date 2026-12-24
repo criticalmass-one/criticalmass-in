@@ -151,6 +151,10 @@ security:
         # ein angehängter Passkey wäre ein dauerhafter Zugang.
         - { path: ^/passkey/register, role: IS_AUTHENTICATED_FULLY }
 
+        # Private Aufzeichnungen und Routen: Wer die Rolle nicht hat, bekommt fuer jede
+        # Adresse dieselbe Antwort, bevor ein Controller etwas laedt.
+        - { path: '^/aktivitaeten(/|$)', role: ROLE_ACTIVITIES }
+
         # OAuth2 / MCP
         - { path: '^/\.well-known/oauth', role: PUBLIC_ACCESS }
         - { path: ^/token, role: PUBLIC_ACCESS }

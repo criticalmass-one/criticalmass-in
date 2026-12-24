@@ -95,6 +95,8 @@ services:
             - '../src/{DQL,Entity,Manager,Menu,Migrations,Model,Tests,UserProvider}'
             # Je Speicher eine eigene Instanz, definiert weiter unten.
             - '../src/Criticalmass/Imagine/DataLoader/GuardedImageLoader.php'
+            # Adapter eines Cache-Pools, definiert weiter unten.
+            - '../src/Criticalmass/Activity/PrivateFilesystemAdapter.php'
             # Legt HWIOAuthBundle selbst an, siehe config/packages/hwi_oauth.yaml.
             - '../src/Security/OAuth/StravaResourceOwner.php'
             - '../src/Criticalmass/Imagine/DataLoader/AccessPolicy/RegisteredImageAccessPolicy.php'
@@ -337,6 +339,19 @@ services:
             $namespace: ''
             $defaultLifetime: 31536000
             $directory: '%kernel.project_dir%/var/remember_me/%kernel.environment%'
+
+    # Speicher fuer Auswertungen privater Aktivitaeten (Pool cache.activity_analysis).
+    # Nicht unter var/cache: Kopien dieses Verzeichnisses ueberdauern Deploys, die
+    # Eintraege darin verfielen dann nie. Nur fuer den Besitzer des Prozesses lesbar.
+    # Verfallene Eintraege raeumt `cache:pool:prune` weg.
+    cache.adapter.activity:
+        parent: cache.adapter.filesystem
+        abstract: true
+        autowire: false
+        autoconfigure: false
+        class: App\Criticalmass\Activity\PrivateFilesystemAdapter
+        arguments:
+            index_2: '%kernel.project_dir%/var/activities-cache'
 
     # Gescheiterte Bildfassungen merken, parallele Erstaufrufe sperren (Fund G2).
     App\Criticalmass\Imagine\Rendition\GuardedFilterService:
