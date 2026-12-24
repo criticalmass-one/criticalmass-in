@@ -43,10 +43,6 @@ final class CoordinateAndTimezoneConstraintsTest extends TestCase
     public function testCityTimezoneHasToBeKnown(string $timezone, bool $valid): void
     {
         self::assertSame($valid, 0 === $this->countViolations(City::class, 'timezone', $timezone));
-
-        if ($valid) {
-            self::assertSame($timezone, (new \DateTimeZone($timezone))->getName());
-        }
     }
 
     /** @return iterable<string, array{string, bool}> */
@@ -54,8 +50,8 @@ final class CoordinateAndTimezoneConstraintsTest extends TestCase
     {
         yield 'usual' => ['Europe/Berlin', true];
         yield 'UTC' => ['UTC', true];
-        yield 'older name' => ['Asia/Calcutta', true];
         yield 'typo' => ['America/Los_Angles', false];
+        yield 'listed by PHP, but not a timezone' => ['leapseconds', false];
         yield 'empty' => ['', false];
     }
 

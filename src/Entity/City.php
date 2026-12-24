@@ -25,6 +25,7 @@ use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Serializer\Attribute\Ignore;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Vich\UploaderBundle\Mapping\Attribute as Vich;
 
 #[Vich\Uploadable]
@@ -198,7 +199,10 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     protected bool $enableBoard = false;
 
     #[Assert\NotBlank]
-    #[Assert\Timezone(zone: \DateTimeZone::ALL_WITH_BC)]
+    #[Assert\Sequentially([
+        new Assert\Timezone(zone: \DateTimeZone::ALL_WITH_BC),
+        new Assert\Callback([self::class, 'validateTimezoneIsLoadable']),
+    ])]
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     #[Groups(['ride-list', 'api-write'])]
     protected string $timezone = 'Europe/Berlin';
@@ -636,6 +640,19 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     public function getEnableBoard(): bool
     {
         return $this->enableBoard;
+    }
+
+    /**
+     * PHP listet je nach Zeitzonendaten auch Namen, die sich nicht laden lassen
+     * (etwa "leapseconds"). Mit so einem Wert liesse sich die Stadt nicht anzeigen.
+     */
+    public static function validateTimezoneIsLoadable(string $timezone, ExecutionContextInterface $context): void
+    {
+        try {
+            new \DateTimeZone($timezone);
+        } catch (\DateInvalidTimeZoneException) {
+            $context->addViolation('This value is not a valid timezone.');
+        }
     }
 
     public function setTimezone(string $timezone): City
