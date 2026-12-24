@@ -43,7 +43,7 @@ class RideMerger extends AbstractRideMerger
     {
         foreach ($this->targetRide->getRideRoutes() as $rideRoute) {
             if ($rideRoute !== $keep && $rideRoute->isEnabled()) {
-                $rideRoute->setEnabled(false);
+                $rideRoute->disable(null);
             }
         }
     }

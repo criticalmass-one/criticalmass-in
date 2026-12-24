@@ -5,6 +5,7 @@ namespace App\Repository;
 use App\Entity\Ride;
 use App\Entity\RideRoute;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -41,5 +42,40 @@ class RideRouteRepository extends ServiceEntityRepository
     public function findAllActiveForRide(Ride $ride): array
     {
         return $this->findBy(['ride' => $ride, 'enabled' => true]);
+    }
+
+    public function countCoursesDisabledBefore(\DateTime $disabledBefore): int
+    {
+        return (int) $this->coursesDisabledBefore($disabledBefore)
+            ->select('COUNT(rr.id)')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Leert Verlauf und Höhen; die Zeilen bleiben stehen.
+     */
+    public function clearCoursesDisabledBefore(\DateTime $disabledBefore): int
+    {
+        return (int) $this->coursesDisabledBefore($disabledBefore)
+            ->update()
+            ->set('rr.polyline', "''")
+            ->set('rr.elevations', 'NULL')
+            ->getQuery()
+            ->execute();
+    }
+
+    /**
+     * Zeilen aus der Zeit vor `disabledAt` kennen ihren Zeitpunkt nicht; für sie zählt,
+     * wann sie angelegt wurden.
+     */
+    private function coursesDisabledBefore(\DateTime $disabledBefore): QueryBuilder
+    {
+        return $this->createQueryBuilder('rr')
+            ->where('rr.enabled = :enabled')
+            ->andWhere('COALESCE(rr.disabledAt, rr.createdAt) < :disabledBefore')
+            ->andWhere("rr.polyline <> ''")
+            ->setParameter('enabled', false)
+            ->setParameter('disabledBefore', $disabledBefore);
     }
 }

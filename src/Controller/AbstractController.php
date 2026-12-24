@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Entity\User;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController as AbstractFrameworkController;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
@@ -45,5 +46,17 @@ abstract class AbstractController extends AbstractFrameworkController
         $limit = $limiter->create($key)->consume();
 
         return $limit->isAccepted() ? null : max(1, $limit->getRetryAfter()->getTimestamp() - time());
+    }
+
+    /**
+     * Für Seiten mit privaten Daten: Weder ein Zwischenspeicher noch der Browser hebt die
+     * Antwort auf.
+     */
+    protected function keepPrivate(Response $response): Response
+    {
+        $response->setPrivate();
+        $response->headers->addCacheControlDirective('no-store');
+
+        return $response;
     }
 }

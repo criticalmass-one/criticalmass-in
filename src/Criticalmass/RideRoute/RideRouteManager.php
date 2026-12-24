@@ -22,8 +22,9 @@ use Doctrine\ORM\EntityManagerInterface;
  * Gekürzt wird nichts: Was in der Datei oder der Route steht, wird mit der Tour
  * öffentlich, Anfang und Ende eingeschlossen.
  *
- * Ersetzen und Entfernen löschen nichts. Die bisherige Zeile wird auf
- * `enabled = false` gesetzt und bleibt sonst, wie sie ist.
+ * Ersetzen und Entfernen löschen keine Zeile. Die bisherige wird deaktiviert und hält
+ * fest, wer das wann getan hat. Entfernen leert zugleich Verlauf und Höhen; beim Ersetzen
+ * bleiben sie noch 30 Tage stehen (ClearDisabledRideRoutesCommand).
  */
 class RideRouteManager
 {
@@ -73,14 +74,20 @@ class RideRouteManager
     }
 
     /**
-     * Nimmt der Tour ihren Routenverlauf. Die Zeile bleibt stehen.
+     * Nimmt der Tour ihren Routenverlauf und leert ihn. Die Zeile bleibt als Nachweis stehen.
      *
      * @return bool ob es einen Verlauf gab
      */
-    public function remove(Ride $ride): bool
+    public function remove(Ride $ride, User $user): bool
     {
-        return (bool) $this->entityManager->wrapInTransaction(function () use ($ride): bool {
-            return $this->disableActive($ride) > 0;
+        return (bool) $this->entityManager->wrapInTransaction(function () use ($ride, $user): bool {
+            $removed = $this->disableActive($ride, $user);
+
+            foreach ($removed as $rideRoute) {
+                $rideRoute->clearCourse();
+            }
+
+            return [] !== $removed;
         });
     }
 
@@ -121,8 +128,8 @@ class RideRouteManager
             ->setDistance(round($distance, 3))
             ->setElevationGain(null !== $elevationGain ? round($elevationGain, 1) : null);
 
-        $this->entityManager->wrapInTransaction(function () use ($ride, $rideRoute): void {
-            $this->disableActive($ride);
+        $this->entityManager->wrapInTransaction(function () use ($ride, $user, $rideRoute): void {
+            $this->disableActive($ride, $user);
             $this->entityManager->persist($rideRoute);
         });
 
@@ -133,17 +140,19 @@ class RideRouteManager
      * Sperrt die Tour, damit zwei gleichzeitige Änderungen nicht beide eine aktive Zeile
      * hinterlassen, und setzt alle aktiven Verläufe der Tour auf inaktiv. Nur innerhalb
      * einer Transaktion aufrufen.
+     *
+     * @return list<RideRoute> die deaktivierten Verläufe
      */
-    private function disableActive(Ride $ride): int
+    private function disableActive(Ride $ride, User $user): array
     {
         $this->entityManager->lock($ride, LockMode::PESSIMISTIC_WRITE);
 
         $active = $this->rideRouteRepository->findAllActiveForRide($ride);
 
         foreach ($active as $rideRoute) {
-            $rideRoute->setEnabled(false);
+            $rideRoute->disable($user);
         }
 
-        return count($active);
+        return $active;
     }
 }

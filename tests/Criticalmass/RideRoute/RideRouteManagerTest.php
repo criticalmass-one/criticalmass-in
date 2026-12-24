@@ -51,7 +51,7 @@ class RideRouteManagerTest extends TestCase
         $manager->setFromPlannedRoute(new Ride(), new User(), $this->plannedRoute(new User(), $this->line(10)));
     }
 
-    public function testAnOwnPlannedRouteIsCopiedAndTheOldRouteOnlyDisabled(): void
+    public function testAnOwnPlannedRouteIsCopiedAndTheOldRouteIsDisabledWithAccountAndTime(): void
     {
         $ride = new Ride();
         $user = $this->user(1);
@@ -78,7 +78,11 @@ class RideRouteManagerTest extends TestCase
         $this->assertSame(60.0, $rideRoute->getElevationGain());
 
         $this->assertFalse($old->isEnabled());
-        $this->assertSame('alt', $old->getPolyline(), 'Die ersetzte Zeile bleibt, wie sie war.');
+        $this->assertSame($user, $old->getDisabledBy());
+        $this->assertEqualsWithDelta(time(), $old->getDisabledAt()?->getTimestamp(), 5);
+        $this->assertNull($rideRoute->getDisabledAt());
+        $this->assertNull($rideRoute->getDisabledBy());
+        $this->assertSame('alt', $old->getPolyline(), 'Der ersetzte Verlauf bleibt vorerst stehen.');
         $this->assertSame([1.0, 2.0], $old->getElevations());
         $this->assertSame(3.0, $old->getDistance());
     }
@@ -166,10 +170,12 @@ class RideRouteManagerTest extends TestCase
         $this->assertSame($points, RideRouteManager::fit($points));
     }
 
-    public function testRemovingDisablesWithoutDeleting(): void
+    public function testRemovingClearsTheCourseAndKeepsTheRow(): void
     {
         $ride = new Ride();
-        $current = (new RideRoute())->setRide($ride)->setPolyline('verlauf')->setDistance(7.5);
+        $author = $this->user(1);
+        $remover = $this->user(2);
+        $current = (new RideRoute())->setRide($ride)->setUser($author)->setPolyline('verlauf')->setElevations([1.0, 2.0])->setDistance(7.5);
 
         $repository = $this->createStub(RideRouteRepository::class);
         $repository->method('findAllActiveForRide')->willReturnOnConsecutiveCalls([$current], []);
@@ -179,13 +185,17 @@ class RideRouteManagerTest extends TestCase
         $entityManager->expects($this->never())->method('remove');
         $manager = new RideRouteManager($entityManager, $repository, $this->createStub(PlannedRouteImporter::class));
 
-        $this->assertTrue($manager->remove($ride));
+        $this->assertTrue($manager->remove($ride, $remover));
         $this->assertFalse($current->isEnabled());
-        $this->assertSame('verlauf', $current->getPolyline());
+        $this->assertSame('', $current->getPolyline());
+        $this->assertNull($current->getElevations());
+        $this->assertSame($author, $current->getUser());
+        $this->assertSame($remover, $current->getDisabledBy());
+        $this->assertEqualsWithDelta(time(), $current->getDisabledAt()?->getTimestamp(), 5);
         $this->assertSame(7.5, $current->getDistance());
         $this->assertSame([], $persisted);
 
-        $this->assertFalse($manager->remove($ride), 'Ohne Verlauf gibt es nichts zu entfernen.');
+        $this->assertFalse($manager->remove($ride, $remover), 'Ohne Verlauf gibt es nichts zu entfernen.');
     }
 
     /**

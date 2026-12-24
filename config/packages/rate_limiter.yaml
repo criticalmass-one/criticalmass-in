@@ -73,6 +73,13 @@ framework:
             limit: 20
             rate: { interval: '1 minute', amount: 5 }
 
+        # Dasselbe Setzen, Ersetzen und Entfernen ueber den ganzen Tag, je Konto,
+        # zusaetzlich zu track_edit. Admins sind ausgenommen.
+        ride_route_change:
+            policy: sliding_window
+            limit: 30
+            interval: '1 day'
+
         # Abschnitte, die der Routeneditor entlang von Wegen rechnen laesst, pro
         # Nutzer und je Abschnitt gezaehlt (ein Aufruf bringt bis zu acht). Jeder
         # bindet den Routing-Dienst fuer Sekunden. Wer zeichnet, kommt mit einem

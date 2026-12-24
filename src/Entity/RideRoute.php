@@ -11,9 +11,10 @@ use Doctrine\ORM\Mapping as ORM;
  * Eine eigene Kopie des Verlaufs und kein Verweis auf eine private Route — die darf
  * ihr Besitzer jederzeit löschen oder ändern, ohne dass sich die Tour ändert.
  *
- * Je Tour gilt die jüngste aktive Zeile. Ersetzen legt eine neue an und setzt die alte
- * auf `enabled = false`; Entfernen setzt nur das. Gelöscht oder nachträglich verändert
- * wird eine Zeile nie.
+ * Je Tour gilt die jüngste aktive Zeile. Ersetzen legt eine neue an und deaktiviert die
+ * alte; Entfernen deaktiviert nur. Gelöscht wird eine Zeile nie, sie hält fest, wer den
+ * Verlauf wann gesetzt und wer ihn wann abgelöst hat. Verlauf und Höhen selbst werden
+ * geleert: beim Entfernen sofort, beim Ersetzen nach einer Frist.
  *
  * Bewusst ohne Serialisierungsgruppen: Nichts davon steht in der API oder im MCP.
  */
@@ -66,6 +67,14 @@ class RideRoute
 
     #[ORM\Column(type: 'datetime')]
     private \DateTime $createdAt;
+
+    #[ORM\Column(type: 'datetime', nullable: true)]
+    private ?\DateTime $disabledAt = null;
+
+    /** Wer den Verlauf ersetzt oder entfernt hat. Wird gespeichert, aber nirgends angezeigt. */
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'disabled_by_id', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    private ?User $disabledBy = null;
 
     public function __construct()
     {
@@ -170,5 +179,38 @@ class RideRoute
     public function getCreatedAt(): \DateTime
     {
         return $this->createdAt;
+    }
+
+    /**
+     * @param User|null $user null, wenn kein Konto handelt (Zusammenführen doppelter Touren)
+     */
+    public function disable(?User $user): self
+    {
+        $this->enabled = false;
+        $this->disabledAt = new \DateTime('@' . time());
+        $this->disabledBy = $user;
+
+        return $this;
+    }
+
+    /**
+     * Leert den Verlauf; Tour, Konten, Zeitpunkte und Länge bleiben.
+     */
+    public function clearCourse(): self
+    {
+        $this->polyline = '';
+        $this->elevations = null;
+
+        return $this;
+    }
+
+    public function getDisabledAt(): ?\DateTime
+    {
+        return $this->disabledAt;
+    }
+
+    public function getDisabledBy(): ?User
+    {
+        return $this->disabledBy;
     }
 }
