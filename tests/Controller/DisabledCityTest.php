@@ -3,6 +3,8 @@
 namespace Tests\Controller;
 
 use App\Entity\City;
+use App\Entity\CityCycle;
+use App\Entity\Location;
 use App\Entity\Photo;
 use App\Entity\Post;
 use App\Entity\Ride;
@@ -10,6 +12,7 @@ use App\Entity\RideEstimate;
 use App\Entity\SocialNetworkProfile;
 use App\Entity\Thread;
 use App\Entity\Track;
+use App\Mcp\Tool\RideListTool;
 use App\Repository\SocialNetworkProfileRepository;
 use App\Security\ServiceToken\ServiceToken;
 use Doctrine\ORM\EntityManagerInterface;
@@ -69,7 +72,7 @@ class DisabledCityTest extends AbstractControllerTestCase
             yield '/hamburg' . $path => ['/hamburg' . $path];
         }
 
-        foreach (['/api/hamburg', '/api/hamburg/current', '/api/hamburg/cycles', '/api/hamburg/location', '/api/hamburg/socialnetwork-profiles', '/api/cycles?citySlug=hamburg'] as $path) {
+        foreach (['/api/hamburg', '/api/hamburg/current', '/api/hamburg/cycles', '/api/hamburg/location', '/api/hamburg/socialnetwork-profiles', '/api/cycles?citySlug=hamburg', '/api/ride?citySlug=hamburg&extended=true'] as $path) {
             yield $path => [$path];
         }
     }
@@ -134,6 +137,113 @@ class DisabledCityTest extends AbstractControllerTestCase
         self::assertContains('Hamburg', $names());
         $this->disableHamburg();
         self::assertNotContains('Hamburg', $names());
+    }
+
+    public function testCyclePagesOfADisabledCityAreNotFound(): void
+    {
+        $cycle = $this->em()->getRepository(CityCycle::class)->findOneBy(['city' => $this->hamburg()]);
+        self::assertInstanceOf(CityCycle::class, $cycle);
+        $path = sprintf('/hamburg/cycles/%d/', $cycle->getId());
+
+        $this->loginAs($this->client, 'testuser@criticalmass.in');
+
+        foreach (['list', 'edit', 'execute'] as $action) {
+            $this->client->request('GET', $path . $action);
+            self::assertResponseIsSuccessful($action);
+        }
+
+        $this->disableHamburg();
+
+        // Es zaehlt die Stadt des Zyklus, nicht die in der Adresse.
+        foreach ([$path, str_replace('hamburg', 'berlin', $path)] as $base) {
+            foreach (['GET' => ['list', 'edit', 'execute'], 'POST' => ['edit', 'execute', 'execute-persist', 'disable']] as $method => $actions) {
+                foreach ($actions as $action) {
+                    $this->client->request($method, $base . $action);
+                    self::assertResponseStatusCodeSame(404, $method . ' ' . $base . $action);
+                }
+            }
+        }
+
+        $this->loginAs($this->client, 'admin@criticalmass.in');
+        $this->client->request('GET', $path . 'edit');
+        self::assertResponseIsSuccessful();
+    }
+
+    public function testLocationPagesOfADisabledCityAreNotFound(): void
+    {
+        $location = (new Location())->setCity($this->hamburg())->setTitle('Treffpunkt')->setSlug('treffpunkt-test')->setLatitude(53.5)->setLongitude(10.0);
+        $this->em()->persist($location);
+        $this->em()->flush();
+
+        // Nur die API vorab: Die Ortsseite braucht PostGIS, die Absage nicht.
+        $this->client->request('GET', '/api/hamburg/location/treffpunkt-test');
+        self::assertResponseIsSuccessful();
+
+        $this->disableHamburg();
+
+        foreach (['/hamburg/location/treffpunkt-test', '/api/hamburg/location/treffpunkt-test'] as $path) {
+            $this->client->request('GET', $path);
+            self::assertResponseStatusCodeSame(404, $path);
+        }
+    }
+
+    public function testRidesOfADisabledCityAreNotListed(): void
+    {
+        $ride = $this->em()->getRepository(Ride::class)->findOneBy(['city' => $this->hamburg()]);
+        self::assertInstanceOf(Ride::class, $ride);
+        $ride->setDescription('Hinweistext');
+        $this->hamburg()->setDescription('Stadttext');
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $content = function (string $query, array $server = []): string {
+            $this->client->request('GET', '/api/ride?extended=true&size=500' . $query, [], [], $server);
+            self::assertResponseIsSuccessful();
+
+            return (string) $this->client->getResponse()->getContent();
+        };
+
+        self::assertStringContainsString('Hinweistext', $content(''));
+        $this->disableHamburg();
+
+        foreach (['', '&includeDisabledCities=true'] as $query) {
+            self::assertStringNotContainsString('Hinweistext', $content($query));
+            self::assertStringNotContainsString('Stadttext', $content($query));
+            self::assertNotSame('[]', $content($query), 'Andere Staedte bleiben.');
+        }
+
+        $service = ['HTTP_' . strtoupper(str_replace('-', '_', ServiceToken::HEADER)) => 'test-service-token'];
+        self::assertStringContainsString('Hinweistext', $content('&citySlug=hamburg', $service));
+    }
+
+    public function testMcpRideListLeavesOutDisabledCities(): void
+    {
+        $tool = static::getContainer()->get(RideListTool::class);
+        $rides = static fn (array $arguments): array => json_decode($tool->call($arguments), true);
+
+        self::assertNotSame([], $rides(['citySlug' => 'hamburg']));
+        $this->disableHamburg();
+        self::assertSame([], $rides(['citySlug' => 'hamburg']));
+        self::assertSame([], $rides(['citySlug' => 'hamburg', 'includeDisabledCities' => true]));
+        self::assertNotSame([], $rides(['size' => 500]));
+    }
+
+    public function testProfilesOfADisabledCityAreNotListed(): void
+    {
+        $ids = function (): array {
+            $this->client->request('GET', '/api/socialnetwork-profiles?size=1000');
+            self::assertResponseIsSuccessful();
+
+            return array_column(json_decode((string) $this->client->getResponse()->getContent(), true)['data'], 'id');
+        };
+
+        $profile = $this->em()->getRepository(SocialNetworkProfile::class)->findOneBy(['city' => $this->hamburg(), 'enabled' => true]);
+        self::assertInstanceOf(SocialNetworkProfile::class, $profile);
+        $id = $profile->getId();
+
+        self::assertContains($id, $ids());
+        $this->disableHamburg();
+        self::assertNotContains($id, $ids());
     }
 
     public function testSearchPrefetchLeavesOutRidesOfADisabledCity(): void

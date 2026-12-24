@@ -5,6 +5,7 @@ namespace App\Criticalmass\City;
 use App\Entity\City;
 use App\Security\ServiceToken\ServiceToken;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
@@ -34,5 +35,18 @@ class CityVisibility
         }
 
         return $this->authorizationChecker->isGranted('ROLE_ADMIN');
+    }
+
+    /**
+     * Fuer Seiten, die statt der Stadt nur etwas aus ihr als Argument nehmen und
+     * deshalb nicht durch den CityValueResolver laufen.
+     *
+     * @throws NotFoundHttpException
+     */
+    public function denyUnlessVisible(?City $city): void
+    {
+        if (null !== $city && !$this->isVisible($city)) {
+            throw new NotFoundHttpException('City not found');
+        }
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Controller\Api;
 
 use App\Criticalmass\DataQuery\ListParameterConverter;
+use App\Criticalmass\DataQuery\Query\VisibleCityRideQuery;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
@@ -158,8 +159,15 @@ class RideController extends BaseController
         Request $request,
         DataQueryManagerInterface $dataQueryManager,
         RideRepository $rideRepository,
+        ?City $city = null,
     ): JsonResponse {
         $queryParameterList = ListParameterConverter::convert($request, Ride::class);
+
+        // Eine genannte Stadt hat der CityValueResolver schon geprueft.
+        if (null !== $city) {
+            $queryParameterList->add(VisibleCityRideQuery::PARAMETER, 'true');
+        }
+
         $rideList = $dataQueryManager->query($queryParameterList, Ride::class);
 
         $groups = ['ride-list'];

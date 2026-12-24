@@ -100,6 +100,11 @@ class SocialNetworkProfileRepository extends ServiceEntityRepository
             $builder
                 ->andWhere($builder->expr()->eq('snp.city', ':city'))
                 ->setParameter('city', $city);
+        } else {
+            // Ohne genannte Stadt keine Profile abgeschalteter Staedte.
+            $builder
+                ->leftJoin('snp.city', 'c')
+                ->andWhere('c.enabled IS NULL OR c.enabled = true');
         }
 
         $allowedEntityFields = ['city', 'ride', 'subride', 'user'];
