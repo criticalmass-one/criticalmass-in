@@ -22,7 +22,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 class ReplacedImageRenditions
 {
     /** Loader (liip_imagine.yaml) je Entitaet. */
-    private const array LOADERS = [
+    public const array LOADERS = [
         User::class => 'user_photo_guarded_loader',
         City::class => 'city_image_guarded_loader',
         Ride::class => 'ride_image_guarded_loader',
