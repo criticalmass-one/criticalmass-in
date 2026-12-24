@@ -30,6 +30,17 @@ class TrackUploadPrivacyHintTest extends AbstractControllerTestCase
     private const USER_EMAIL = 'testuser@criticalmass.in';
     private const HINT = '[data-track-privacy-hint]';
 
+    /** Abgeschaltet werden am Ende nur Tracks aus dem Test selbst, nicht die der Fixtures. */
+    private int $lastTrackIdBeforeTest = 0;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->lastTrackIdBeforeTest = (int) $this->em()->createQuery('SELECT MAX(t.id) FROM ' . Track::class . ' t')->getSingleScalarResult();
+        static::ensureKernelShutdown();
+    }
+
     public function testRideTrackUploadPageShowsThePrivacyHint(): void
     {
         $client = static::createClient();
@@ -398,9 +409,9 @@ class TrackUploadPrivacyHintTest extends AbstractControllerTestCase
         $em = $this->em();
         $em->clear();
 
-        $em->createQuery('UPDATE ' . Track::class . ' t SET t.enabled = false WHERE t.user = :user AND t.creationDateTime > :since')
+        $em->createQuery('UPDATE ' . Track::class . ' t SET t.enabled = false WHERE t.user = :user AND t.id > :lastFixtureTrackId')
             ->setParameter('user', $this->user())
-            ->setParameter('since', new \DateTime('-10 minutes'))
+            ->setParameter('lastFixtureTrackId', $this->lastTrackIdBeforeTest)
             ->execute();
     }
 

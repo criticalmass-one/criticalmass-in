@@ -70,7 +70,8 @@ abstract class AbstractController extends AbstractFrameworkController
     }
 
     /**
-     * Weist nach dem Hochladen darauf hin, dass der Track sofort öffentlich ist. Ohne Track (mehrere übernommen) führt der Link zur eigenen Trackliste.
+     * Weist nach dem Hochladen darauf hin, dass der Track sofort öffentlich ist.
+     * Ohne Track (mehrere übernommen) führt der Link zur eigenen Trackliste.
      */
     protected function addTrackPrivacyFlash(?Track $track = null): void
     {
