@@ -2,9 +2,11 @@
 
 namespace Tests\Controller\Ride;
 
+use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Entity\Track;
 use App\Entity\TrackPolyline;
+use App\Entity\User;
 use App\Enum\PolylineResolution;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -86,6 +88,29 @@ final class RideMapDataControllerTest extends WebTestCase
         $this->em->flush();
 
         self::assertNotContains('mittel', array_column($this->load($track)['tracks'], 'polyline'));
+    }
+
+    public function testRestrictedRidesKeepTheirPhotoPositions(): void
+    {
+        $track = $this->track();
+        $ride = $track->getRide();
+        self::assertInstanceOf(Ride::class, $ride);
+        $photo = new Photo();
+        $photo->setRide($ride)->setImageName('karte.jpg');
+        $photo->setLatitude(53.5)->setLongitude(9.9);
+        $this->em->persist($photo);
+        $this->em->flush();
+        self::assertContains(['latitude' => 53.5, 'longitude' => 9.9], $this->load($track)['photos']);
+
+        $ride->setRestrictedPhotoAccess(true);
+        $this->em->flush();
+        self::assertSame([], $this->load($track)['photos']);
+        self::assertNotSame([], $this->load($track)['tracks']);
+
+        $user = $this->em->getRepository(User::class)->findOneBy(['email' => 'testuser@criticalmass.in']);
+        self::assertInstanceOf(User::class, $user);
+        $this->client->loginUser($user, 'user');
+        self::assertSame([], $this->load($track)['photos']);
     }
 
     public function testRidePageUsesTheOwnAddress(): void

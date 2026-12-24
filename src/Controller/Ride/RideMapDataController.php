@@ -21,7 +21,8 @@ class RideMapDataController extends AbstractController
     {
         $response = new JsonResponse([
             'tracks' => $trackRepository->findMapLinesByRide($ride),
-            'photos' => $photoRepository->findMapPositionsByRide($ride),
+            // Wie /api/…/listPhotos: Touren mit eingeschraenktem Fotozugriff geben keine Positionen heraus.
+            'photos' => $ride->getRestrictedPhotoAccess() ? [] : $photoRepository->findMapPositionsByRide($ride),
         ]);
         $response->headers->set('X-Robots-Tag', 'noindex');
 

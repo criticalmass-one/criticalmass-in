@@ -668,7 +668,8 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     /**
      * Was die API unter `photos` ausgibt: nur aktive, nicht geloeschte Fotos.
-     * Die Collection selbst traegt keine Gruppe mehr (#1585).
+     * Die Collection selbst traegt keine Gruppe mehr (#1585). Touren mit
+     * eingeschraenktem Fotozugriff geben keine heraus, wie listPhotos.
      *
      * @return list<Photo>
      */
@@ -676,6 +677,10 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Groups(['extended-ride-list', 'ride-details'])]
     public function getVisiblePhotos(): array
     {
+        if ($this->getRestrictedPhotoAccess()) {
+            return [];
+        }
+
         return $this->photos
             ->filter(fn (Photo $photo): bool => $photo->isEnabled() && !$photo->isDeleted())
             ->getValues();
