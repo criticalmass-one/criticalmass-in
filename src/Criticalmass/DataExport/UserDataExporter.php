@@ -34,9 +34,10 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * Packt in ein ZIP, was criticalmass.in zu einem Nutzer speichert: Profil samt
  * Passkeys, API-Tokens und verbundenen Apps, Teilnahmen, Tracks, Routen und
  * Routenverläufe samt GPX-Dateien, Beiträge, Schätzungen, Abos, Meldungen,
- * Social-Media-Profile, offene Uploads, Zugriffsprotokolle und eine Liste der Fotos.
+ * Social-Media-Profile, offene Uploads samt GPX-Dateien der Tracks, Zugriffsprotokolle
+ * und eine Liste der Fotos mit Aufnahmedaten.
  *
- * Die Originalfotos selbst liegen nicht bei — bei manchen Konten wären das
+ * Die Originalfotos selbst (auch die offener Uploads) liegen nicht bei — bei manchen Konten wären das
  * Gigabytes —, die Liste verlinkt sie. Zugangsgeheimnisse (Token-Hashes,
  * Schlüssel, Zugriffstokens der Anbieter) stehen nie im Export. Es fehlen die
  * privaten Aktivitäten ({@see \App\Entity\Activity}) und die Angabe, welche
@@ -62,12 +63,23 @@ class UserDataExporter
      */
     public function export(User $user): string
     {
-        $path = tempnam(sys_get_temp_dir(), 'cm-export-');
+        $path = $this->temporaryFile();
+        $apiAccesses = $this->temporaryFile();
 
-        if (false === $path) {
-            throw new \RuntimeException('Could not create a temporary file for the export.');
+        try {
+            $this->writeArchive($user, $path, $apiAccesses);
+        } finally {
+            unlink($apiAccesses);
         }
 
+        return $path;
+    }
+
+    /**
+     * @param string $apiAccesses Hilfsdatei für das Zugriffsprotokoll; ZipArchive liest sie erst beim Schließen
+     */
+    private function writeArchive(User $user, string $path, string $apiAccesses): void
+    {
         $zip = new \ZipArchive();
 
         if (true !== $zip->open($path, \ZipArchive::OVERWRITE)) {
@@ -81,8 +93,10 @@ class UserDataExporter
         [$tracksCsv, $gpxFiles] = $this->tracks($user);
         $zip->addFromString('tracks.csv', $tracksCsv);
 
-        foreach ($gpxFiles as $name => $file) {
-            $zip->addFile($file, 'tracks/' . $name);
+        [$uploadsCsv, $uploadFiles] = $this->uploadCandidates($user);
+
+        foreach ($gpxFiles + $uploadFiles as $name => $file) {
+            $zip->addFile($file, $name);
         }
 
         $zip->addFromString('beitraege.csv', $this->posts($user));
@@ -90,17 +104,20 @@ class UserDataExporter
         $zip->addFromString('forum-abos.csv', $this->subscriptions($user));
         $zip->addFromString('meldungen.csv', $this->reports($user));
         $zip->addFromString('social-media-profile.csv', $this->socialNetworkProfiles($user));
-        $zip->addFromString('offene-uploads.csv', $this->uploadCandidates($user));
-        $zip->addFromString('api-zugriffe.csv', $this->apiAccesses($user));
+        $zip->addFromString('offene-uploads.csv', $uploadsCsv);
+
+        $this->writeApiAccesses($user, $apiAccesses);
+        $zip->addFile($apiAccesses, 'api-zugriffe.csv');
+
         $zip->addFromString('app-schreibzugriffe.csv', $this->appWrites($user));
 
         foreach ([...$this->plannedRoutes($user), ...$this->rideRoutes($user)] as $name => $content) {
             $zip->addFromString($name, $content);
         }
 
-        $zip->close();
-
-        return $path;
+        if (!$zip->close()) {
+            throw new \RuntimeException('Could not write the export archive.');
+        }
     }
 
     /**
@@ -182,11 +199,11 @@ class UserDataExporter
         $files = [];
 
         foreach ($tracks as $track) {
-            $file = $track->getTrackFilename() ? sprintf('%s/%s', $this->uploadDestinationTrack, $track->getTrackFilename()) : null;
+            $file = $this->trackFile($track->getTrackFilename());
             $name = '';
 
-            if ($file && is_file($file) && is_readable($file)) {
-                $name = sprintf('%d.gpx', $track->getId());
+            if (null !== $file) {
+                $name = sprintf('tracks/%d.gpx', $track->getId());
                 $files[$name] = $file;
             }
 
@@ -196,7 +213,7 @@ class UserDataExporter
                 $track->getStartDateTime()?->format(\DATE_ATOM) ?? '',
                 $track->getEndDateTime()?->format(\DATE_ATOM) ?? '',
                 $this->status($track->getEnabled(), $track->getDeleted()),
-                $name ? 'tracks/' . $name : '',
+                $name,
             ];
         }
 
@@ -208,7 +225,7 @@ class UserDataExporter
         /** @var list<Photo> $photos */
         $photos = $this->entityManager->getRepository(Photo::class)->findBy(['user' => $user], ['id' => 'ASC']);
 
-        $rows = [['datum', 'uhrzeit', 'stadt', 'tour', 'beschreibung', 'status', 'seite', 'original']];
+        $rows = [['datum', 'uhrzeit', 'stadt', 'tour', 'beschreibung', 'status', 'seite', 'original', 'aufgenommen', 'hochgeladen', 'breitengrad', 'laengengrad', 'ort', 'kamera', 'belichtung', 'blende', 'iso', 'brennweite']];
 
         foreach ($photos as $photo) {
             $visible = $photo->isEnabled() && !$photo->isDeleted();
@@ -219,6 +236,16 @@ class UserDataExporter
                 $this->status($photo->isEnabled(), $photo->isDeleted()),
                 $visible ? $this->objectRouter->generate($photo, null, [], UrlGeneratorInterface::ABSOLUTE_URL) : '',
                 $visible && $photo->getImageName() ? $this->objectRouter->generate($photo, 'caldera_criticalmass_photo_download', [], UrlGeneratorInterface::ABSOLUTE_URL) : '',
+                $this->time($photo->getExifCreationDate()),
+                $this->time($photo->getCreationDateTime()),
+                (string) $photo->getLatitude(),
+                (string) $photo->getLongitude(),
+                (string) $photo->getLocation(),
+                (string) $photo->getExifCamera(),
+                (string) $photo->getExifExposure(),
+                (string) $photo->getExifAperture(),
+                (string) $photo->getExifIso(),
+                (string) $photo->getExifFocalLength(),
             ];
         }
 
@@ -359,12 +386,24 @@ class UserDataExporter
 
     /**
      * Hochgeladene Tracks und Fotos, die noch keiner Tour bestätigt zugeordnet sind.
+     * Der Verlauf steht als Polyline dabei, weil nicht jeder Track eine Datei hat.
+     *
+     * @return array{string, array<string, string>} CSV und GPX-Dateien (Name im ZIP → Pfad)
      */
-    private function uploadCandidates(User $user): string
+    private function uploadCandidates(User $user): array
     {
-        $rows = [['hochgeladen', 'art', 'name', 'aufgenommen', 'breitengrad', 'laengengrad', 'verworfen']];
+        $rows = [['hochgeladen', 'art', 'name', 'aufgenommen', 'breitengrad', 'laengengrad', 'verworfen', 'ende_breitengrad', 'ende_laengengrad', 'verlauf', 'datei']];
+        $files = [];
 
         foreach ($this->entityManager->getRepository(TrackImportCandidate::class)->findBy(['user' => $user], ['id' => 'ASC']) as $track) {
+            $file = $this->trackFile($track->getTrackFilename());
+            $name = '';
+
+            if (null !== $file) {
+                $name = sprintf('offene-uploads/%d.gpx', $track->getId());
+                $files[$name] = $file;
+            }
+
             $rows[] = [
                 $this->time($track->getCreatedAt()),
                 'Track',
@@ -373,6 +412,10 @@ class UserDataExporter
                 (string) $track->getStartLatitude(),
                 (string) $track->getStartLongitude(),
                 $track->isRejected() ? 'ja' : 'nein',
+                (string) $track->getEndLatitude(),
+                (string) $track->getEndLongitude(),
+                $track->getPolyline(),
+                $name,
             ];
         }
 
@@ -385,17 +428,21 @@ class UserDataExporter
                 (string) $photo->getLatitude(),
                 (string) $photo->getLongitude(),
                 $photo->isRejected() ? 'ja' : 'nein',
+                '',
+                '',
+                '',
+                '',
             ];
         }
 
-        return $this->csv($rows);
+        return [$this->csv($rows), $files];
     }
 
     /**
      * Zugriffe mit den API-Tokens des Kontos. Das Protokoll hat keine Frist, deshalb
-     * Zeile für Zeile und ohne Entities.
+     * Zeile für Zeile in eine Datei und ohne Entities.
      */
-    private function apiAccesses(User $user): string
+    private function writeApiAccesses(User $user, string $path): void
     {
         /** @var iterable<array{createdAt: \DateTimeImmutable, name: string, method: string, path: string, status: int, ip: string}> $accesses */
         $accesses = $this->entityManager->createQueryBuilder()
@@ -408,13 +455,20 @@ class UserDataExporter
             ->getQuery()
             ->toIterable([], AbstractQuery::HYDRATE_ARRAY);
 
-        return $this->csv((function () use ($accesses): \Generator {
-            yield ['zeit', 'token', 'methode', 'pfad', 'status', 'ip'];
+        $handle = fopen($path, 'w');
 
-            foreach ($accesses as $access) {
-                yield [$this->time($access['createdAt']), $access['name'], $access['method'], $access['path'], (string) $access['status'], $access['ip']];
-            }
-        })());
+        if (false === $handle) {
+            throw new \RuntimeException('Could not open a temporary file for the access log.');
+        }
+
+        fwrite($handle, self::UTF8_BOM);
+        $this->writeRow($handle, ['zeit', 'token', 'methode', 'pfad', 'status', 'ip']);
+
+        foreach ($accesses as $access) {
+            $this->writeRow($handle, [$this->time($access['createdAt']), $access['name'], $access['method'], $access['path'], (string) $access['status'], $access['ip']]);
+        }
+
+        fclose($handle);
     }
 
     /**
@@ -489,6 +543,31 @@ class UserDataExporter
         return ['tourverlaeufe.csv' => $this->csv($rows), ...$files];
     }
 
+    private function temporaryFile(): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'cm-export-');
+
+        if (false === $path) {
+            throw new \RuntimeException('Could not create a temporary file for the export.');
+        }
+
+        return $path;
+    }
+
+    /**
+     * Pfad einer gespeicherten Track-Datei, null, wenn es keine lesbare gibt.
+     */
+    private function trackFile(?string $filename): ?string
+    {
+        if (null === $filename || '' === $filename) {
+            return null;
+        }
+
+        $file = sprintf('%s/%s', $this->uploadDestinationTrack, $filename);
+
+        return is_file($file) && is_readable($file) ? $file : null;
+    }
+
     private function time(?\DateTimeInterface $dateTime): string
     {
         return $dateTime?->format(\DATE_ATOM) ?? '';
@@ -529,9 +608,9 @@ class UserDataExporter
     }
 
     /**
-     * @param iterable<list<string>> $rows
+     * @param list<list<string>> $rows
      */
-    private function csv(iterable $rows): string
+    private function csv(array $rows): string
     {
         $handle = fopen('php://temp', 'r+');
 
@@ -540,7 +619,7 @@ class UserDataExporter
         }
 
         foreach ($rows as $row) {
-            fputcsv($handle, $row, ';', '"', '');
+            $this->writeRow($handle, $row);
         }
 
         rewind($handle);
@@ -548,5 +627,14 @@ class UserDataExporter
         fclose($handle);
 
         return self::UTF8_BOM . $content;
+    }
+
+    /**
+     * @param resource     $handle
+     * @param list<string> $row
+     */
+    private function writeRow($handle, array $row): void
+    {
+        fputcsv($handle, $row, ';', '"', '');
     }
 }

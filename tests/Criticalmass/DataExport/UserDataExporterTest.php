@@ -3,9 +3,11 @@
 namespace Tests\Criticalmass\DataExport;
 
 use App\Criticalmass\DataExport\UserDataExporter;
+use App\Criticalmass\Geo\Coord\Coord;
 use App\Criticalmass\PlannedRoute\PlannedRouteImporter;
 use App\Entity\ApiToken;
 use App\Entity\ForumSubscription;
+use App\Entity\Photo;
 use App\Entity\PhotoImportCandidate;
 use App\Entity\PlannedRoute;
 use App\Entity\Post;
@@ -14,6 +16,7 @@ use App\Entity\Ride;
 use App\Entity\RideEstimate;
 use App\Entity\RideRoute;
 use App\Entity\SocialNetworkProfile;
+use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 use App\Enum\PostReportReasonEnum;
 use Doctrine\ORM\EntityManagerInterface;
@@ -31,6 +34,9 @@ class UserDataExporterTest extends KernelTestCase
     private EntityManagerInterface $entityManager;
     private Ride $ride;
 
+    /** @var list<string> */
+    private array $trackFiles = [];
+
     protected function setUp(): void
     {
         self::bootKernel();
@@ -45,6 +51,7 @@ class UserDataExporterTest extends KernelTestCase
     protected function tearDown(): void
     {
         $this->entityManager->getConnection()->rollBack();
+        array_map(unlink(...), $this->trackFiles);
 
         parent::tearDown();
     }
@@ -72,12 +79,46 @@ class UserDataExporterTest extends KernelTestCase
 
         self::assertStringContainsString('deaktiviert', $entries['tourverlaeufe.csv'], 'Entfernte Verläufe gehören dazu.');
         $gpxFiles = array_filter(array_keys($entries), static fn (string $name): bool => str_ends_with($name, '.gpx'));
-        self::assertCount(2, $gpxFiles);
+        self::assertCount(3, $gpxFiles);
 
         foreach ($gpxFiles as $name) {
             self::assertStringContainsString('<trkpt', $entries[$name]);
             self::assertStringContainsString($name, $entries[dirname($name) . '.csv']);
         }
+    }
+
+    public function testPhotosAreListedWithTheirRecordingData(): void
+    {
+        $csv = $this->export($this->createAccount('eigen'))['fotos.csv'];
+
+        foreach (['eigen-kamera', 'eigen-ort', '53.56;9.98', '2026-11-27T19:30:00', '2026-11-28T08:00:00'] as $value) {
+            self::assertStringContainsString($value, $csv);
+        }
+    }
+
+    public function testATrackCandidateWithoutAFileKeepsItsCourse(): void
+    {
+        $user = $this->createAccount('eigen');
+        array_map(unlink(...), $this->trackFiles);
+        $this->trackFiles = [];
+
+        $entries = $this->export($user);
+
+        self::assertStringContainsString('eigen-verlauf;' . "\n", $entries['offene-uploads.csv']);
+        self::assertSame([], array_filter(array_keys($entries), static fn (string $name): bool => str_starts_with($name, 'offene-uploads/')));
+    }
+
+    public function testTheExportLeavesOnlyTheArchiveInTheTemporaryDirectory(): void
+    {
+        $user = $this->createAccount('eigen');
+        $pattern = sys_get_temp_dir() . '/cm-export-*';
+        $before = glob($pattern) ?: [];
+
+        $path = static::getContainer()->get(UserDataExporter::class)->export($user);
+        $created = array_values(array_diff(glob($pattern) ?: [], $before));
+        unlink($path);
+
+        self::assertSame([basename($path)], array_map(basename(...), $created));
     }
 
     public function testTheProfileNamesLoginDataButNoSecrets(): void
@@ -131,6 +172,20 @@ class UserDataExporterTest extends KernelTestCase
         $this->entityManager->persist((new SocialNetworkProfile())->setCreatedBy($user)->setCity($this->ride->getCity())->setNetwork('homepage')->setIdentifier('https://example.org/' . $marker));
         $this->entityManager->persist((new PhotoImportCandidate())->setUser($user)->setFileHash(sha1($marker))->setStagedFilename($marker)->setOriginalName($marker . '.jpg'));
 
+        $photo = (new Photo())
+            ->setLocation($marker . '-ort')
+            ->setExifCamera($marker . '-kamera')
+            ->setExifCreationDate(new \DateTime('2026-11-27 19:30:00'))
+            ->setCreationDateTime(new \DateTime('2026-11-28 08:00:00'));
+        $photo->setLatitude(53.56);
+        $photo->setLongitude(9.98);
+        $photo->setUser($user);
+        $photo->setRide($this->ride);
+        $photo->setCity($this->ride->getCity());
+        $photo->setImageName($marker . '-export.jpg');
+        $this->entityManager->persist($photo);
+        $this->entityManager->persist($this->trackCandidate($user, $marker));
+
         $plannedRoute = $this->plannedRoute($user, $marker . '-route');
         $this->entityManager->persist($plannedRoute);
         $this->entityManager->persist((new RideRoute())->setUser($user)->setRide($this->ride)->setPolyline($plannedRoute->getPolyline())->setDistance(1.0)->setEnabled(false));
@@ -160,6 +215,32 @@ class UserDataExporterTest extends KernelTestCase
         ]);
 
         return $user;
+    }
+
+    private function trackCandidate(User $user, string $marker): TrackImportCandidate
+    {
+        $filename = $marker . '-export-test.gpx';
+        $directory = (string) static::getContainer()->getParameter('upload_destination.track');
+
+        if (!is_dir($directory)) {
+            mkdir($directory, 0o777, true);
+        }
+
+        file_put_contents($directory . '/' . $filename, RouteTestFiles::track(61));
+        $this->trackFiles[] = $directory . '/' . $filename;
+
+        return (new TrackImportCandidate())
+            ->setUser($user)
+            ->setSource(TrackImportCandidate::CANDIDATE_SOURCE_UPLOAD)
+            ->setType('Ride')
+            ->setName($marker . '-track')
+            ->setTrackFilename($filename)
+            ->setStartDateTime(new \DateTime('2026-11-27 19:00:00'))
+            ->setStartCoord(new Coord(53.55, 9.99))
+            ->setEndCoord(new Coord(53.56, 9.99))
+            ->setElapsedTime(3600)
+            ->setDistance(5000.0)
+            ->setPolyline($marker . '-verlauf');
     }
 
     private function plannedRoute(User $user, string $title): PlannedRoute

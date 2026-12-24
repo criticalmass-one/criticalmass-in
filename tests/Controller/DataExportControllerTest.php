@@ -105,7 +105,7 @@ class DataExportControllerTest extends AbstractControllerTestCase
         $files = array_values(array_filter($names, static fn (string $name): bool => str_contains($name, '/')));
 
         foreach ($files as $name) {
-            self::assertMatchesRegularExpression('#^(tracks|routen|tourverlaeufe)/\d+\.gpx$#', $name);
+            self::assertMatchesRegularExpression('#^(tracks|offene-uploads|routen|tourverlaeufe)/\d+\.gpx$#', $name);
             self::assertStringContainsString($name, $entries[dirname($name) . '.csv']);
         }
 
