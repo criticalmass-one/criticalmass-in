@@ -42,9 +42,7 @@ final class OAuth2AuthorizationListener
             return;
         }
 
-        // Tokens tragen die Mailadresse als Kennung. Ein Konto ohne Adresse
-        // (alte Facebook-/Strava-Konten) teilte sie mit allen anderen solchen
-        // Konten; der Mcp-Zugang liefe ohnehin ins Leere.
+        // Konten ohne Adresse (alte Facebook-/Strava-Konten) bekommen keine Tokens.
         $user = $event->getUser();
 
         if ($user instanceof User && !$user->hasMailLogin()) {

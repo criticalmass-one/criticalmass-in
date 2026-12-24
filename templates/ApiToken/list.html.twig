@@ -16,7 +16,7 @@
 
         {% if plainToken %}
             <div class="alert alert-success">
-                <label for="api-token-plain" class="form-label">Dein neues API-Token wird nur jetzt angezeigt:</label>
+                <label for="api-token-plain" class="form-label">Hier ist dein Token. Kopier es dir gleich, du siehst es nur dieses eine Mal:</label>
                 <input type="text" class="form-control font-monospace" id="api-token-plain" value="{{ plainToken }}" readonly>
             </div>
         {% endif %}
@@ -54,7 +54,7 @@
                         </div>
                     </li>
                 {% else %}
-                    <li class="list-group-item text-muted">Keine API-Tokens</li>
+                    <li class="list-group-item text-muted">Du hast noch keine API-Tokens.</li>
                 {% endfor %}
             </ul>
         </div>
@@ -74,7 +74,7 @@
                             {{ form_row(form.purpose) }}
                             {{ form_row(form.variant) }}
                             {{ form_row(form.requestedScopes) }}
-                            <button type="submit" class="btn btn-primary">Token erzeugen</button>
+                            <button type="submit" class="btn btn-primary">Token beantragen</button>
                         {{ form_end(form) }}
                     {% else %}
                         {# Nur mit frischer Anmeldung; der Weg fuehrt ueber /login und zurueck. #}

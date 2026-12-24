@@ -264,6 +264,21 @@ framework:
             limit: 3000
             rate: { interval: '1 minute', amount: 1200 }
 
+        # Aufrufe von /mcp je Access-Token (McpRateLimitSubscriber). Ein Assistent
+        # ruft zu einer Frage oft mehrere Werkzeuge nacheinander auf; der Eimer
+        # fasst das, bremst aber den Abruf ganzer Bestaende.
+        mcp_token:
+            policy: token_bucket
+            limit: 120
+            rate: { interval: '1 minute', amount: 30 }
+
+        # Dasselbe je Konto, ueber alle Tokens und verbundenen Apps zusammen: Ein
+        # Access-Token lebt nur eine Stunde und laesst sich jederzeit erneuern.
+        mcp_account:
+            policy: token_bucket
+            limit: 240
+            rate: { interval: '1 minute', amount: 60 }
+
         # Kartendaten der Seiten ausserhalb von /api, je Client-Netz und ueber alle
         # Karten zusammen (MapDataRateLimitSubscriber). Eine Seite laedt sie einmal,
         # die Uebersichtskarte einmal je Zeitraum; der Eimer fasst auch viele

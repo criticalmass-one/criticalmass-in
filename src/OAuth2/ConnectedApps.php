@@ -15,8 +15,8 @@ use League\Bundle\OAuth2ServerBundle\ValueObject\Scope;
  * erteilt hat, und ihr Widerruf (Fund F5).
  *
  * Als verbunden gilt ein Client, solange er für den Nutzer ein gültiges
- * Access- oder Refresh-Token hat. Die Tokens tragen die Mailadresse als
- * Kennung (User::getUserIdentifier()).
+ * Access- oder Refresh-Token hat. Die Tokens tragen die Kennung aus
+ * {@see TokenSubject}, aeltere noch die Mailadresse.
  *
  * Grenze: Ein Refresh-Token hängt nur über sein Access-Token am Nutzer.
  * `league:oauth2-server:clear-expired-tokens` löst diese Verbindung, danach
@@ -36,23 +36,22 @@ class ConnectedApps
      */
     public function findForUser(User $user): array
     {
-        // Konten ohne Adresse (alte Facebook-/Strava-Konten) haben keine
-        // eindeutige Kennung und koennen keine Tokens besitzen.
+        // Konten ohne Adresse (alte Facebook-/Strava-Konten) bekommen keine Tokens.
         if (!$user->hasMailLogin()) {
             return [];
         }
 
         $now = new \DateTimeImmutable();
-        $userIdentifier = $user->getUserIdentifier();
+        $userIdentifiers = TokenSubject::allOf($user);
 
         /** @var list<AccessToken> $accessTokens */
         $accessTokens = $this->entityManager->createQueryBuilder()
             ->select('at')
             ->from(AccessToken::class, 'at')
-            ->where('at.userIdentifier = :user')
+            ->where('at.userIdentifier IN (:users)')
             ->andWhere('at.revoked = false')
             ->andWhere('at.expiry > :now')
-            ->setParameter('user', $userIdentifier)
+            ->setParameter('users', $userIdentifiers)
             ->setParameter('now', $now, 'datetime_immutable')
             ->getQuery()
             ->getResult();
@@ -62,10 +61,10 @@ class ConnectedApps
             ->select('rt', 'at')
             ->from(RefreshToken::class, 'rt')
             ->join('rt.accessToken', 'at')
-            ->where('at.userIdentifier = :user')
+            ->where('at.userIdentifier IN (:users)')
             ->andWhere('rt.revoked = false')
             ->andWhere('rt.expiry > :now')
-            ->setParameter('user', $userIdentifier)
+            ->setParameter('users', $userIdentifiers)
             ->setParameter('now', $now, 'datetime_immutable')
             ->getQuery()
             ->getResult();
@@ -137,15 +136,15 @@ class ConnectedApps
             return 0;
         }
 
-        $userIdentifier = $user->getUserIdentifier();
+        $userIdentifiers = TokenSubject::allOf($user);
 
-        return $this->entityManager->wrapInTransaction(function () use ($userIdentifier, $clientIdentifier): int {
+        return $this->entityManager->wrapInTransaction(function () use ($userIdentifiers, $clientIdentifier): int {
             $accessTokenIds = $this->entityManager->createQueryBuilder()
                 ->select('at.identifier')
                 ->from(AccessToken::class, 'at')
-                ->where('at.userIdentifier = :user')
+                ->where('at.userIdentifier IN (:users)')
                 ->andWhere('IDENTITY(at.client) = :client')
-                ->setParameter('user', $userIdentifier)
+                ->setParameter('users', $userIdentifiers)
                 ->setParameter('client', $clientIdentifier)
                 ->getQuery()
                 ->getSingleColumnResult();
@@ -176,11 +175,11 @@ class ConnectedApps
             $count += (int) $this->entityManager->createQueryBuilder()
                 ->update(AuthorizationCode::class, 'ac')
                 ->set('ac.revoked', ':revoked')
-                ->where('ac.userIdentifier = :user')
+                ->where('ac.userIdentifier IN (:users)')
                 ->andWhere('IDENTITY(ac.client) = :client')
                 ->andWhere('ac.revoked = false')
                 ->setParameter('revoked', true)
-                ->setParameter('user', $userIdentifier)
+                ->setParameter('users', $userIdentifiers)
                 ->setParameter('client', $clientIdentifier)
                 ->getQuery()
                 ->execute();

@@ -4,6 +4,9 @@ security:
         # Adresse (Facebook/Strava), `account:<WebAuthn-User-Handle>`.
         users:
             id: App\Security\UserProvider\AccountUserProvider
+        # Laedt nach der Kennung in den OAuth2-Tokens (App\OAuth2\TokenSubject).
+        token_subjects:
+            id: App\Security\UserProvider\TokenSubjectUserProvider
 
     firewalls:
         dev:
@@ -15,7 +18,7 @@ security:
         mcp:
             pattern:    ^/mcp
             stateless:  true
-            provider:   users
+            provider:   token_subjects
             user_checker: App\Security\BlockedAccountChecker
             oauth2:     true
 

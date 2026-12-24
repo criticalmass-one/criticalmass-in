@@ -52,7 +52,7 @@ final class ListRideEstimatesTool implements McpToolInterface
 
     public function requiredScope(): OAuthScope
     {
-        return OAuthScope::RideRead;
+        return OAuthScope::EstimateRead;
     }
 
     public function call(array $arguments): string

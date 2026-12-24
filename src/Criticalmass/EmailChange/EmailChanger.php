@@ -84,10 +84,9 @@ class EmailChanger
             return false;
         }
 
-        // OAuth-Zugaenge haengen an der Kennung (Adresse oder, bei Konten ohne
-        // Adresse, `account:<Handle>`) und gingen sonst an das Konto ueber, das
-        // sie als naechstes benutzt. Die Kennung ist nie leer, das Widerrufen
-        // trifft also nur Tokens dieses Kontos.
+        // Aeltere OAuth-Tokens haengen noch an der Adresse und gingen sonst an das
+        // Konto ueber, das sie als naechstes benutzt. Die Kennung ist nie leer, das
+        // Widerrufen trifft also nur Tokens dieses Kontos.
         $this->credentialsRevoker?->revokeCredentialsForUser($user);
 
         $user->setEmail($pending->newEmail);

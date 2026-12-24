@@ -34,6 +34,7 @@ Client Registration → Login + Consent → Token → MCP.
 | `track:read` | Tracks lesen |
 | `photo:read` | Fotos lesen |
 | `post:read` | Forenbeiträge lesen |
+| `estimate:read` | Teilnehmerschätzungen lesen |
 | `track:write` | Tracks löschen, auch fremde |
 | `participation:write` | Eigene Teilnahme an Rides melden und ändern |
 | `estimate:write` | Teilnehmerzahlen schätzen und Schätzungen ändern, auch fremde |
@@ -72,6 +73,7 @@ Die Tools spiegeln die REST-API (`/api/*`).
 | `get_photo` | `photo:read` | `GET /api/photo/{id}` |
 | `list_ride_photos` | `photo:read` | `GET /api/{citySlug}/{rideIdentifier}/listPhotos` |
 | `list_posts` | `post:read` | `GET /api/post` |
+| `list_ride_estimates` | `estimate:read` | `GET /api/{citySlug}/{rideIdentifier}/estimates` |
 | `set_participation` | `participation:write` | Teilnahme melden (`yes`/`maybe`/`no`) |
 | `create_ride_estimate` | `estimate:write` | `POST /api/estimate` (je Konto und Ride eine Schätzung) |
 | `set_weather` | `weather:write` | `PUT /api/{citySlug}/{rideIdentifier}/weather` |
@@ -138,6 +140,14 @@ und damit nur mit ausdrücklicher Nutzer-Zustimmung im OAuth-Consent nutzbar.
   (`oauth_app_revoke_<client_id>`). `league:oauth2-server:clear-expired-tokens`
   nicht laufen lassen: Es trennt Refresh-Tokens von ihrem Access-Token, danach
   sind sie keinem Nutzer mehr zuzuordnen und nicht mehr widerrufbar.
+- **Drossel:** `/mcp` je Access-Token (`mcp_token`: 120 Aufrufe am Stück, dann 30
+  je Minute) und je Konto über alle Apps (`mcp_account`: 240, dann 60 je Minute).
+  Darüber antwortet der Server mit 429, `Retry-After` und einem JSON-RPC-Fehler
+  (`McpRateLimitSubscriber`).
+- **Kennung im Token:** `sub` ist `user:<UUID>` (`App\OAuth2\TokenSubject`), nie
+  die Mailadresse. Ältere Tokens mit der Adresse gelten bis zu ihrem Ablauf und
+  bekommen beim Erneuern die neue Kennung. Gibt es das Konto nicht mehr, endet
+  ein Aufruf mit 401 und das Erneuern mit `invalid_grant`.
 - **Aufräumen:** Stattdessen täglich per Cron
   `criticalmass:oauth2:purge-expired-tokens` (`--dry-run` zählt nur). Der Befehl
   löscht abgelaufene und widerrufene Tokens und Codes samt der darin

@@ -12,8 +12,7 @@ use Symfony\Component\Security\Core\User\UserProviderInterface;
 
 /**
  * Laedt Konten zu der Kennung aus User::getUserIdentifier() — fuer Sitzung,
- * Remember-me, Anmeldelink, Passkey und OAuth2-Tokens (Provider `users` in
- * security.yaml).
+ * Remember-me, Anmeldelink und Passkey (Provider `users` in security.yaml).
  *
  * Bis 12/2026 stand dort der Doctrine-Entity-Provider mit `property: email`.
  * Der fand Konten ohne Adresse nie wieder, und Symfony liess sie wegen der

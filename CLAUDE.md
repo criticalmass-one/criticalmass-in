@@ -467,8 +467,11 @@ angezeigte Anfrage gebunden (`App\OAuth2\AuthorizationConsent`, CSRF `oauth2_con
 Adresse aus dem Request. Schreib-Scopes kommen nur ins Token, wenn ein Admin sie einzeln ankreuzt
 (`OAuth2ScopeResolveListener`, gebunden an die `code_challenge` der Anfrage); ein Token ohne Scopes entsteht nie, weil
 league beim Refresh sonst auf alle Client-Scopes zurückfiele (`RefreshScopeGuard`). `redirect_uris` prüft
-`RedirectUriPolicy` bei Registrierung **und** `/authorize` (auch Altclients). Widerruf unter `/profile/connected-apps`. Tokens tragen die Mailadresse als Kennung, Konten
-ohne Adresse bekommen keine. **Über Facebook/Strava entstehen weiter neue Konten** (F37; #1673 hatte das kurz
+`RedirectUriPolicy` bei Registrierung **und** `/authorize` (auch Altclients). Widerruf unter `/profile/connected-apps`. Als Kennung
+tragen die Tokens `user:<webauthnUserHandle>`, nie die Mailadresse (`App\OAuth2\TokenSubject`, eigener Provider
+`token_subjects` nur für die Firewall `mcp`). Tokens von vor 12/2026 nennen noch die Adresse: Sie gelten weiter und
+bekommen beim Erneuern die neue Kennung; wer Tokens eines Kontos sucht, nimmt `TokenSubject::allOf()`. Konten ohne
+Adresse bekommen keine Tokens. **Über Facebook/Strava entstehen weiter neue Konten** (F37; #1673 hatte das kurz
 abgeschaltet, auf Entscheidung des Nutzers vom 21.12.2026 zurückgenommen). `UserProvider::createUser()` übernimmt die
 Adresse **nur von Facebook**, normalisiert wie `EmailNormalizer`,
 nur wenn sie gültig ist (`Mime\Address`) und kein anderes Konto sie in irgendeiner Schreibweise trägt

@@ -81,7 +81,7 @@ class ListRideEstimatesPrivacyTest extends AbstractMcpTestCase
     /**
      * @return array<int, array<string, mixed>>
      */
-    protected function listEstimates(string $scope = 'ride:read'): array
+    protected function listEstimates(string $scope = 'estimate:read'): array
     {
         $token = $this->obtainAccessToken($scope);
         $result = $this->callTool($token, 'list_ride_estimates', [
