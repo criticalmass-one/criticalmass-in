@@ -3565,16 +3565,16 @@
         },
         {
             "name": "maltehuebner/dataquery-bundle",
-            "version": "0.11.3",
+            "version": "0.11.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/maltehuebner/dataquery-bundle.git",
-                "reference": "8be671ae80983063d08dec120bc7192a77c5e469"
+                "reference": "de2dd5f3866efae93cd6492956f188df07db777e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/maltehuebner/dataquery-bundle/zipball/8be671ae80983063d08dec120bc7192a77c5e469",
-                "reference": "8be671ae80983063d08dec120bc7192a77c5e469",
+                "url": "https://api.github.com/repos/maltehuebner/dataquery-bundle/zipball/de2dd5f3866efae93cd6492956f188df07db777e",
+                "reference": "de2dd5f3866efae93cd6492956f188df07db777e",
                 "shasum": ""
             },
             "require": {
@@ -3588,7 +3588,8 @@
                 "doctrine/persistence": "^4.2",
                 "phpstan/phpstan": "^2.1",
                 "phpunit/phpunit": "^12.5",
-                "rector/rector": "^2.0"
+                "rector/rector": "^2.0",
+                "symfony/yaml": "^6.0|^7.0|^8.0"
             },
             "suggest": {
                 "beberlei/doctrineextensions": "To use the Doctrine Extensions integration",
@@ -3610,9 +3611,9 @@
             ],
             "support": {
                 "issues": "https://github.com/maltehuebner/dataquery-bundle/issues",
-                "source": "https://github.com/maltehuebner/dataquery-bundle/tree/0.11.3"
+                "source": "https://github.com/maltehuebner/dataquery-bundle/tree/0.11.4"
             },
-            "time": "2026-12-10T00:53:50+00:00"
+            "time": "2026-12-24T13:15:56+00:00"
         },
         {
             "name": "maltehuebner/ordered-entities-bundle",
