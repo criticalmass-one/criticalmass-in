@@ -55,8 +55,8 @@ class PurgePhotoImportCandidatesCommandTest extends TestCase
         $this->repository->method('findPurgeable')->willReturn([$this->makeCandidate(true, 'a.jpg')]);
         $this->repository->method('findReferencedStagedFilenames')->willReturn(['keep.jpg']);
         $this->filesystem->method('listContents')->willReturn(new DirectoryListing(new \ArrayIterator([
-            new FileAttributes('keep.jpg'),
-            new FileAttributes('orphan.jpg'),
+            $this->storedFile('keep.jpg'),
+            $this->storedFile('orphan.jpg'),
         ])));
 
         $this->manager->expects($this->never())->method('remove');
@@ -81,9 +81,9 @@ class PurgePhotoImportCandidatesCommandTest extends TestCase
 
         $this->filesystem->method('fileExists')->willReturn(true);
         $this->filesystem->method('listContents')->willReturn(new DirectoryListing(new \ArrayIterator([
-            new FileAttributes('a.jpg'),
-            new FileAttributes('b.jpg'),
-            new FileAttributes('orphan.jpg'),
+            $this->storedFile('a.jpg'),
+            $this->storedFile('b.jpg'),
+            $this->storedFile('orphan.jpg'),
         ])));
 
         // Two candidate files + one orphan should be deleted.
@@ -127,5 +127,27 @@ class PurgePhotoImportCandidatesCommandTest extends TestCase
         $this->assertStringContainsString('Candidate storage is not accessible yet', $display);
         $this->assertStringContainsString('Removed 0 candidate(s) and 0 orphaned file(s)', $display);
         $this->assertSame(0, $this->commandTester->getStatusCode());
+    }
+
+    public function testOrphansAreFoundInAccountDirectoriesButFreshFilesStay(): void
+    {
+        $this->repository->method('findPurgeable')->willReturn([]);
+        $this->repository->method('findReferencedStagedFilenames')->willReturn(['7/keep.jpg']);
+        $this->filesystem->method('listContents')->with('', true)->willReturn(new DirectoryListing(new \ArrayIterator([
+            $this->storedFile('7/keep.jpg'),
+            $this->storedFile('7/orphan.jpg'),
+            $this->storedFile('8/uploading.jpg', 60),
+        ])));
+
+        $this->filesystem->expects($this->once())->method('delete')->with('7/orphan.jpg');
+
+        $this->commandTester->execute([]);
+
+        $this->assertStringContainsString('Removed 0 candidate(s) and 1 orphaned file(s)', $this->commandTester->getDisplay());
+    }
+
+    private function storedFile(string $path, int $ageInSeconds = 2 * 86400): FileAttributes
+    {
+        return new FileAttributes($path, lastModified: time() - $ageInSeconds);
     }
 }

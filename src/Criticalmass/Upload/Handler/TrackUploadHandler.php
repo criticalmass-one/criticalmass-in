@@ -17,6 +17,9 @@ use League\Flysystem\FilesystemOperator;
  * Stages a single uploaded GPX/FIT file: parse it, ask TrackRideMatcher which ride it
  * belongs to, then store it as a matched candidate, park it for review, or drop it.
  *
+ * The stored file carries the account in its path (candidates/<user>/<hash>.gpx): two
+ * accounts may upload the same file, and either may discard its own copy.
+ *
  * Files without any ride nearby (or of another sport) are not stored at all: a full
  * export of someone's activities would otherwise bury the review page in commutes.
  */
@@ -69,8 +72,9 @@ class TrackUploadHandler
             $replacesStrava = $existing->hasStravaTrack();
         }
 
-        $storagePath = sprintf('%s/%s.gpx', self::CANDIDATE_DIRECTORY, $fileHash);
-        $this->trackFilesystem->write($storagePath, $parsed->getGpxXml());
+        $storagePath = sprintf('%s/%d/%s.gpx', self::CANDIDATE_DIRECTORY, $user->getId(), $fileHash);
+        $gpxXml = $parsed->getGpxXml();
+        $this->trackFilesystem->write($storagePath, $gpxXml);
         $candidate->setTrackFilename($storagePath);
 
         $candidate->setRide($result->isMatched() ? $best?->ride : null);
@@ -93,12 +97,12 @@ class TrackUploadHandler
             return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_MATCHED, sprintf(
                 $replacesStrava ? 'Der Tour „%s“ zugeordnet, ersetzt deinen Strava-Track.' : 'Der Tour „%s“ zugeordnet.',
                 $best->ride->getTitle(),
-            ));
+            ), strlen($gpxXml));
         }
 
         return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_PARKED, null !== $best
             ? sprintf('Zur Prüfung, vermutlich „%s“.', $best->ride->getTitle())
-            : 'Zur Prüfung, keine Tour eindeutig.');
+            : 'Zur Prüfung, keine Tour eindeutig.', strlen($gpxXml));
     }
 
     private function candidateAlreadyExists(User $user, string $fileHash): bool

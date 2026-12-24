@@ -116,4 +116,22 @@ class TrackImportCandidateRepository extends ServiceEntityRepository
 
         return array_column($builder->getQuery()->getScalarResult(), 'trackFilename');
     }
+
+    public function countStravaCandidates(): int
+    {
+        return $this->count(['source' => TrackImportCandidate::CANDIDATE_SOURCE_STRAVA]);
+    }
+
+    /**
+     * @return int number of removed candidates
+     */
+    public function removeStravaCandidates(): int
+    {
+        return (int) $this->createQueryBuilder('tic')
+            ->delete()
+            ->where('tic.source = :source')
+            ->setParameter('source', TrackImportCandidate::CANDIDATE_SOURCE_STRAVA)
+            ->getQuery()
+            ->execute();
+    }
 }

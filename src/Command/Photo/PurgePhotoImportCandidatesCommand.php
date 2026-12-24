@@ -7,6 +7,7 @@ use App\Repository\PhotoImportCandidateRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\FilesystemOperator;
+use League\Flysystem\StorageAttributes;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -27,6 +28,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 class PurgePhotoImportCandidatesCommand extends Command
 {
     private const DEFAULT_MAX_AGE_DAYS = 30;
+
+    /** Jüngere Dateien bleiben: Ein laufender Upload schreibt erst die Datei, dann die Zeile. */
+    private const int ORPHAN_MIN_AGE_SECONDS = 86400;
 
     public function __construct(
         private readonly ManagerRegistry $registry,
@@ -124,8 +128,9 @@ class PurgePhotoImportCandidatesCommand extends Command
         $count = 0;
 
         try {
-            // Staged photos live at the storage root (filename = "<hash>.<ext>").
-            foreach ($this->photoCandidateFilesystem->listContents('', false) as $item) {
+            // Staged photos live in one directory per account ("<user>/<hash>.<ext>"),
+            // older ones at the storage root.
+            foreach ($this->photoCandidateFilesystem->listContents('', true) as $item) {
                 if (!$item->isFile()) {
                     continue;
                 }
@@ -133,6 +138,10 @@ class PurgePhotoImportCandidatesCommand extends Command
                 $path = $item->path();
 
                 if (isset($referenced[$path])) {
+                    continue;
+                }
+
+                if (!$this->isOldEnough($item)) {
                     continue;
                 }
 
@@ -155,5 +164,12 @@ class PurgePhotoImportCandidatesCommand extends Command
         }
 
         return $count;
+    }
+
+    private function isOldEnough(StorageAttributes $file): bool
+    {
+        $lastModified = $file->lastModified();
+
+        return null !== $lastModified && $lastModified <= time() - self::ORPHAN_MIN_AGE_SECONDS;
     }
 }

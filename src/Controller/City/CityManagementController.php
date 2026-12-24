@@ -6,6 +6,7 @@ use App\Controller\AbstractController;
 use App\Criticalmass\CitySlug\Handler\CitySlugHandler;
 use App\Criticalmass\OpenStreetMap\NominatimCityBridge\NominatimCityBridge;
 use App\Criticalmass\Router\ObjectRouterInterface;
+use App\Criticalmass\Upload\Quota\ImageFormThrottle;
 use App\Entity\City;
 use App\Entity\Region;
 use App\Event\City\CityCreatedEvent;
@@ -34,6 +35,7 @@ class CityManagementController extends AbstractController
         EventDispatcherInterface $eventDispatcher,
         ObjectRouterInterface $objectRouter,
         CityFactoryInterface $cityFactory,
+        ImageFormThrottle $imageFormThrottle,
         ?UserInterface $user = null,
         ?string $slug1 = null,
         ?string $slug2 = null,
@@ -58,7 +60,7 @@ class CityManagementController extends AbstractController
         ]);
 
         if (Request::METHOD_POST == $request->getMethod()) {
-            return $this->addPostAction($request, $eventDispatcher, $objectRouter, $city, $region, $form, $user);
+            return $this->addPostAction($request, $eventDispatcher, $objectRouter, $city, $region, $form, $imageFormThrottle, $user);
         }
 
         return $this->addGetAction($request, $eventDispatcher, $objectRouter, $city, $region, $form, $user);
@@ -89,9 +91,11 @@ class CityManagementController extends AbstractController
         City $city,
         Region $region,
         FormInterface $form,
+        ImageFormThrottle $imageFormThrottle,
         ?UserInterface $user = null
     ): Response {
         $form->handleRequest($request);
+        $accepted = $imageFormThrottle->accept($form, $user);
 
         if ($form->isSubmitted() && $form->isValid()) {
             $eventDispatcher->dispatch(new CityCreatedEvent($city), CityCreatedEvent::NAME);
@@ -116,13 +120,19 @@ class CityManagementController extends AbstractController
             return $this->redirect($objectRouter->generate($city));
         }
 
-        return $this->render('CityManagement/edit.html.twig', [
+        $response = $this->render('CityManagement/edit.html.twig', [
             'city' => null,
             'form' => $form->createView(),
             'country' => $region->getParent()->getName(),
             'state' => $region->getName(),
             'region' => $region,
         ]);
+
+        if (!$accepted) {
+            $response->setStatusCode(Response::HTTP_TOO_MANY_REQUESTS);
+        }
+
+        return $response;
     }
 
     #[IsGranted('ROLE_USER')]
@@ -132,6 +142,7 @@ class CityManagementController extends AbstractController
         EventDispatcherInterface $eventDispatcher,
         City $city,
         ObjectRouterInterface $objectRouter,
+        ImageFormThrottle $imageFormThrottle,
         ?UserInterface $user = null
     ): Response {
         $form = $this->createForm(CityType::class, $city, [
@@ -139,7 +150,7 @@ class CityManagementController extends AbstractController
         ]);
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->editPostAction($request, $eventDispatcher, $city, $form, $objectRouter, $user);
+            return $this->editPostAction($request, $eventDispatcher, $city, $form, $objectRouter, $imageFormThrottle, $user);
         }
 
         return $this->editGetAction($request, $eventDispatcher, $city, $form, $objectRouter, $user);
@@ -168,9 +179,11 @@ class CityManagementController extends AbstractController
         City $city,
         FormInterface $form,
         ObjectRouterInterface $objectRouter,
+        ImageFormThrottle $imageFormThrottle,
         ?UserInterface $user = null
     ): Response {
         $form->handleRequest($request);
+        $accepted = $imageFormThrottle->accept($form, $user);
 
         if ($form->isSubmitted() && $form->isValid()) {
             $city
@@ -186,13 +199,19 @@ class CityManagementController extends AbstractController
             return $this->redirect($objectRouter->generate($city));
         }
 
-        return $this->render('CityManagement/edit.html.twig', [
+        $response = $this->render('CityManagement/edit.html.twig', [
             'city' => $city,
             'form' => $form->createView(),
             'country' => $city->getRegion()->getParent()->getName(),
             'state' => $city->getRegion()->getName(),
             'region' => $city->getRegion(),
         ]);
+
+        if (!$accepted) {
+            $response->setStatusCode(Response::HTTP_TOO_MANY_REQUESTS);
+        }
+
+        return $response;
     }
 
     protected function getRegion(
