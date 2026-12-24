@@ -19,6 +19,8 @@ class ProfilePhotoGenerator implements ProfilePhotoGeneratorInterface
 {
     const FONT_FILE = '/assets/fonts/Verdana/Bold.ttf';
 
+    private const string GENERATED_NAME = '/\A(?:[0-9a-f]{32}|[0-9a-f]{14}\.[0-9]{8})\.jpg\z/';
+
     protected User $user;
     protected PaletteInterface $palette;
 
@@ -52,9 +54,17 @@ class ProfilePhotoGenerator implements ProfilePhotoGeneratorInterface
     /**
      * Entfernt ein abgeloestes Bild. Den Namen setzt der Generator ohne Vich, deshalb
      * loescht es sonst niemand.
+     *
+     * Geloescht wird nur, was am Namen als erzeugtes Bild zu erkennen ist: Aeltere
+     * hochgeladene Profilfotos tragen kein ownProfilePhoto. Vich vergibt 22 Zeichen
+     * ohne Punkt, der Generator 32 Hex-Zeichen (bis 02/2026 uniqid() mit Punkt).
      */
     public function discard(string $filename): void
     {
+        if (1 !== preg_match(self::GENERATED_NAME, $filename)) {
+            return;
+        }
+
         if ($this->filesystem->fileExists($filename)) {
             $this->filesystem->delete($filename);
         }
