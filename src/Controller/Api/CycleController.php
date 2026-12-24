@@ -128,7 +128,7 @@ class CycleController extends BaseController
             return new JsonResponse(['error' => 'Cycle not found'], Response::HTTP_NOT_FOUND);
         }
 
-        if (null !== $this->apiTokenUser() && $cycle->isDisabledByModeration()) {
+        if (null !== $this->apiTokenUser() && $cycle->isEndedByModeration()) {
             throw new AccessDeniedHttpException('This cycle was ended by an administrator.');
         }
 
@@ -149,6 +149,10 @@ class CycleController extends BaseController
         }
 
         if (null !== $user = $this->apiTokenUser()) {
+            if ($cycle->isDisabledByModeration() && !$cycle->hasSameEndAs($previousValidUntil)) {
+                throw new AccessDeniedHttpException('The end date of this cycle was set by an administrator.');
+            }
+
             $cycle->setUser($user);
         } else {
             $cycle->recordModeration($previousValidUntil);

@@ -204,6 +204,48 @@ class ModeratedCancellationTest extends AbstractControllerTestCase
         self::assertFalse($this->cycle()->isDisabledByModeration());
     }
 
+    public function testFutureEndDateSetByAnAdministratorStaysWhileTheCycleIsEditable(): void
+    {
+        $end = (new \DateTime('+30 days'))->format('Y-m-d');
+        $this->loginAs($this->client, self::ADMIN);
+        $this->saveValidUntil($end);
+        self::assertTrue($this->cycle()->isDisabledByModeration());
+
+        // Auch ein untergeschobener Wert aendert das Enddatum nicht.
+        $this->loginAs($this->client, self::USER);
+        $crawler = $this->client->request('GET', sprintf('/hamburg/cycles/%d/edit', $this->cycleId));
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawler->filter('[name="city_cycle[validUntil]"][disabled]'));
+        $form = $crawler->filter('form[name="city_cycle"]')->form();
+        $values = $form->getPhpValues();
+        $values['city_cycle']['validUntil'] = '';
+        $values['city_cycle']['location'] = 'Neuer Treffpunkt';
+        $this->client->request('POST', $form->getUri(), $values);
+        self::assertResponseIsSuccessful();
+
+        $cycle = $this->cycle();
+        self::assertSame('Neuer Treffpunkt', $cycle->getLocation());
+        self::assertSame($end, $cycle->getValidUntil()?->format('Y-m-d'));
+
+        // Speichern ohne neues Enddatum laesst das Kennzeichen stehen.
+        $this->loginAs($this->client, self::ADMIN);
+        $this->saveValidUntil($end);
+        self::assertTrue($this->cycle()->isDisabledByModeration());
+        $this->saveValidUntil('');
+        self::assertFalse($this->cycle()->isDisabledByModeration());
+    }
+
+    public function testEndDateSetByAnAccountStaysOpenForOthers(): void
+    {
+        $this->loginAs($this->client, self::USER);
+        $this->saveValidUntil((new \DateTime('+30 days'))->format('Y-m-d'));
+        self::assertFalse($this->cycle()->isDisabledByModeration());
+
+        $this->loginAs($this->client, 'cyclist@criticalmass.in');
+        $this->saveValidUntil('');
+        self::assertNull($this->cycle()->getValidUntil());
+    }
+
     private function saveValidUntil(string $date): void
     {
         $crawler = $this->client->request('GET', sprintf('/hamburg/cycles/%d/edit', $this->cycleId));

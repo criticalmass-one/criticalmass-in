@@ -13,6 +13,6 @@ class CityCycleVoter extends AbstractVoter
      */
     protected function canEdit(CityCycle $cityCycle, User $user): bool
     {
-        return !$cityCycle->isDisabledByModeration() || $user->hasRole('ROLE_ADMIN');
+        return !$cityCycle->isEndedByModeration() || $user->hasRole('ROLE_ADMIN');
     }
 }

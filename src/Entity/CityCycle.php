@@ -341,18 +341,38 @@ class CityCycle implements RouteableInterface
     }
 
     /**
-     * Nach einer Aenderung durch die Administration: Hat sie den Zyklus ueber
-     * sein Enddatum beendet, haelt das Kennzeichen das fest. Verlaengert sie
-     * ihn wieder, faellt es weg.
+     * Beendet und nur noch von der Administration zu aendern. Liegt ein von ihr
+     * gesetztes Enddatum noch vor uns, ist bis dahin nur das Datum selbst fest.
+     */
+    #[Ignore]
+    public function isEndedByModeration(): bool
+    {
+        $ended = null !== $this->disabledAt
+            || (null !== $this->validUntil && $this->validUntil->format('Y-m-d') <= date('Y-m-d', time()));
+
+        return $this->disabledByModeration && $ended;
+    }
+
+    #[Ignore]
+    public function hasSameEndAs(?\DateTime $validUntil): bool
+    {
+        return $this->validUntil?->format('Y-m-d') === $validUntil?->format('Y-m-d');
+    }
+
+    /**
+     * Nach einer Aenderung durch die Administration: Setzt sie ein Enddatum, auch
+     * ein kuenftiges, haelt das Kennzeichen das fest. Nimmt sie es heraus, faellt
+     * es weg. Ohne Aenderung am Enddatum bleibt es, wie es ist.
      */
     public function recordModeration(?\DateTime $previousValidUntil): CityCycle
     {
-        $validUntil = $this->validUntil?->format('Y-m-d');
-        $ended = null !== $validUntil && $validUntil <= date('Y-m-d', time());
+        if ($this->hasSameEndAs($previousValidUntil)) {
+            return $this;
+        }
 
-        if ($ended && $validUntil !== $previousValidUntil?->format('Y-m-d')) {
+        if (null !== $this->validUntil) {
             $this->disabledByModeration = true;
-        } elseif (!$ended && null === $this->disabledAt) {
+        } elseif (null === $this->disabledAt) {
             $this->disabledByModeration = false;
         }
 
