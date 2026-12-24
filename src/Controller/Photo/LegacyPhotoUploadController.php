@@ -4,6 +4,7 @@ namespace App\Controller\Photo;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\Image\PhotoUploader\PhotoUploaderInterface;
+use App\Criticalmass\Upload\Quota\UploadQuota;
 use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Entity\User;
@@ -28,7 +29,7 @@ class LegacyPhotoUploadController extends AbstractController
         name: 'caldera_criticalmass_gallery_legacy_photos_upload_ride',
         priority: 170
     )]
-    public function uploadAction(Request $request, Ride $ride, PhotoUploaderInterface $photoUploader, #[Target] RateLimiterFactoryInterface $uploadLimiter, ?UserInterface $user = null): Response
+    public function uploadAction(Request $request, Ride $ride, PhotoUploaderInterface $photoUploader, #[Target] RateLimiterFactoryInterface $uploadLimiter, UploadQuota $uploadQuota, ?UserInterface $user = null): Response
     {
         if (Request::METHOD_POST === $request->getMethod()) {
             // Derselbe Begrenzer wie /addphoto, /addtrack und /upload/file (Fund F35).
@@ -38,7 +39,7 @@ class LegacyPhotoUploadController extends AbstractController
                 return new Response('Zu viele Uploads in kurzer Zeit. Bitte warte einen Moment.', Response::HTTP_TOO_MANY_REQUESTS);
             }
 
-            return $this->uploadPostAction($request, $ride, $photoUploader, $user);
+            return $this->uploadPostAction($request, $ride, $photoUploader, $uploadQuota, $user);
         } else {
             return $this->uploadGetAction($request, $ride, $photoUploader, $user);
         }
@@ -54,7 +55,7 @@ class LegacyPhotoUploadController extends AbstractController
         ]);
     }
 
-    protected function uploadPostAction(Request $request, Ride $ride, PhotoUploaderInterface $photoUploader, ?UserInterface $user = null): Response
+    protected function uploadPostAction(Request $request, Ride $ride, PhotoUploaderInterface $photoUploader, UploadQuota $uploadQuota, ?UserInterface $user = null): Response
     {
         $form = $this->createForm(LegacyPhotoUploadType::class, new Photo());
         $form->handleRequest($request);
@@ -65,10 +66,20 @@ class LegacyPhotoUploadController extends AbstractController
             $uploadedFile = $photo->getImageFile();
 
             if ($uploadedFile instanceof UploadedFile) {
+                $bytes = (int) $uploadedFile->getSize();
+
+                if ($user instanceof User && $uploadQuota->isExhausted($user, $bytes)) {
+                    return new Response(UploadQuota::MESSAGE_EXHAUSTED, Response::HTTP_TOO_MANY_REQUESTS);
+                }
+
                 $photoUploader
                     ->setRide($ride)
                     ->setUser($user)
                     ->addUploadedFile($uploadedFile);
+
+                if ($user instanceof User) {
+                    $uploadQuota->record($user, $bytes);
+                }
             }
         }
 

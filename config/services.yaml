@@ -2,6 +2,9 @@ parameters:
     # 1 = geschuetzte API-Endpunkte verlangen ein freigegebenes Token.
     # 0 = nur protokollieren, was die Sperre treffen wuerde.
     env(API_SCOPES_ENFORCED): '0'
+    # 1 = die Content-Security-Policy gilt, 0 = Browser melden Verstoesse nur
+    # (docs/content-security-policy.md).
+    env(CSP_ENFORCE): '0'
     env(CRITICALMAPS_URL): 'https://criticalmaps.criticalmass.one'
     # Kartenbilder fuer Vorschauen (Timeline). Ohne Token zeigt die Timeline
     # keine Karten; maps.jetzt wird dann gar nicht gefragt.
@@ -49,6 +52,8 @@ parameters:
     upload_destination.activity: '%kernel.project_dir%/var/activities'
     # Gelöschte Fotos, nur für Administratoren sichtbar; Aufbau wie public/ (photos/, media/cache/<filter>/).
     photo.hidden_directory: '%kernel.project_dir%/var/photos-hidden'
+    # Zaehlerstaende der Drosseln, ausserhalb von var/cache (siehe cache.rate_limiter).
+    rate_limiter.directory: '%kernel.project_dir%/var/rate_limiter/%kernel.environment%'
     assets_version: '%env(ASSETS_VERSION)%'
     # Eigenes Captcha (captcha.maltehuebner.dev); Sitekey und Secret nur in .env.local
     captcha_server_url: '%env(CAPTCHA_SERVER_URL)%'
@@ -92,6 +97,8 @@ services:
             - '../src/{DQL,Entity,Manager,Menu,Migrations,Model,Tests,UserProvider}'
             # Je Speicher eine eigene Instanz, definiert weiter unten.
             - '../src/Criticalmass/Imagine/DataLoader/GuardedImageLoader.php'
+            # Adapter eines Cache-Pools, definiert weiter unten.
+            - '../src/Criticalmass/Activity/PrivateFilesystemAdapter.php'
             # Legt HWIOAuthBundle selbst an, siehe config/packages/hwi_oauth.yaml.
             - '../src/Security/OAuth/StravaResourceOwner.php'
             - '../src/Criticalmass/Imagine/DataLoader/AccessPolicy/RegisteredImageAccessPolicy.php'
@@ -325,6 +332,42 @@ services:
             $namespace: ''
             $defaultLifetime: 600
             $directory: '%kernel.project_dir%/var/login_link/%kernel.environment%'
+
+    # Durch Abmelden beendete Remember-me-Cookies (RememberMeFamilies). Aus demselben
+    # Grund nicht unter var/cache; die Eintraege leben so lange wie die Cookies.
+    cache.remember_me:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments:
+            $namespace: ''
+            $defaultLifetime: 31536000
+            $directory: '%kernel.project_dir%/var/remember_me/%kernel.environment%'
+
+    # Speicher fuer Auswertungen privater Aktivitaeten (Pool cache.activity_analysis).
+    # Nicht unter var/cache: Kopien dieses Verzeichnisses ueberdauern Deploys, die
+    # Eintraege darin verfielen dann nie. Nur fuer den Besitzer des Prozesses lesbar.
+    # Verfallene Eintraege raeumt `cache:pool:prune` weg.
+    cache.adapter.activity:
+        parent: cache.adapter.filesystem
+        abstract: true
+        autowire: false
+        autoconfigure: false
+        class: App\Criticalmass\Activity\PrivateFilesystemAdapter
+        arguments:
+            index_2: '%kernel.project_dir%/var/activities-cache'
+
+    # Zaehlerstaende aller Drosseln (rate_limiter.yaml), ersetzt den gleichnamigen
+    # Pool von Symfony. Aus demselben Grund wie cache.login_link nicht unter
+    # var/cache: Dort fingen Tages- und Stundengrenzen nach jedem Deploy von vorn an.
+    # Abgelaufene Eintraege raeumt nur `cache:pool:prune` weg, von selbst verschwinden
+    # sie hier nicht mehr. Der Befehl muss taeglich laufen, auch wegen des Datenschutzes:
+    # Die Dateien enthalten den Schluessel, oft eine IP-Adresse. Zuruecksetzen: `cache:pool:clear cache.rate_limiter`.
+    cache.rate_limiter:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments:
+            - ''
+            - 0
+            - '%rate_limiter.directory%'
+        tags: ['cache.pool']
 
     # Gescheiterte Bildfassungen merken, parallele Erstaufrufe sperren (Fund G2).
     App\Criticalmass\Imagine\Rendition\GuardedFilterService:

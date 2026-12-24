@@ -3,6 +3,7 @@
 namespace App\Controller\CityCycle;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\City\CityVisibility;
 use App\Entity\CityCycle;
 use App\Entity\Ride;
 use App\Entity\User;
@@ -37,18 +38,22 @@ class CityCycleExecuteController extends AbstractController
         HttpClientInterface $httpClient,
         string $criticalmassRideGeneratorUrl,
         #[Target] private readonly RateLimiterFactoryInterface $cycleExecuteLimiter,
+        private readonly CityVisibility $cityVisibility,
     ) {
         $this->httpClient = $httpClient;
         $this->rideGeneratorBaseUrl = rtrim($criticalmassRideGeneratorUrl, '/');
     }
 
     #[IsGranted('ROLE_USER')]
+    #[IsGranted('edit', 'cityCycle')]
     #[Route('/{citySlug}/cycles/{id}/execute', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_citycycle_execute', priority: 80)]
     public function executeAction(
         Request $request,
         CityCycle $cityCycle,
         SerializerInterface $serializer
     ): Response {
+        $this->cityVisibility->denyUnlessVisible($cityCycle->getCity());
+
         $now = new \DateTime();
 
         $executeable = new CycleExecutable();
@@ -87,6 +92,7 @@ class CityCycleExecuteController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
+    #[IsGranted('edit', 'cityCycle')]
     #[Route('/{citySlug}/cycles/{id}/execute-persist', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_citycycle_execute_persist', priority: 80)]
     public function executePersistAction(
         Request $request,
@@ -96,6 +102,8 @@ class CityCycleExecuteController extends AbstractController
         SerializerInterface $serializer,
         ValidatorInterface $validator
     ): Response {
+        $this->cityVisibility->denyUnlessVisible($cityCycle->getCity());
+
         if (
             !$request->isMethod('POST') ||
             !$this->isCsrfTokenValid(self::CSRF_TOKEN_PREFIX . $cityCycle->getId(), (string) $request->request->get('_token'))

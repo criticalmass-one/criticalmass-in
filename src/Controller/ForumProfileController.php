@@ -30,9 +30,12 @@ class ForumProfileController extends AbstractController
             BoardController::POSTS_PER_PAGE
         );
 
-        return $this->render('Forum/profile.html.twig', [
+        $response = $this->render('Forum/profile.html.twig', [
             'forumUser' => $user,
             'posts' => $posts,
         ]);
+        $response->headers->set('X-Robots-Tag', 'noindex');
+
+        return $response;
     }
 }

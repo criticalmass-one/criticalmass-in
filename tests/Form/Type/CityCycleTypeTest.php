@@ -8,10 +8,22 @@ use App\Form\Type\CityCycleType;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
+use Symfony\Component\Form\PreloadedExtension;
 use Symfony\Component\Form\Test\TypeTestCase;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 final class CityCycleTypeTest extends TypeTestCase
 {
+    private bool $admin = false;
+
+    protected function getExtensions(): array
+    {
+        $authorizationChecker = $this->createStub(AuthorizationCheckerInterface::class);
+        $authorizationChecker->method('isGranted')->willReturnCallback(fn (): bool => $this->admin);
+
+        return [new PreloadedExtension([new CityCycleType($authorizationChecker)], [])];
+    }
+
     private function cycle(?string $calculatorFqcn = null): CityCycle
     {
         $city = (new City())->setCity('Hamburg')->setTimezone('Europe/Berlin');
@@ -59,5 +71,19 @@ final class CityCycleTypeTest extends TypeTestCase
         self::assertTrue($form->get('weekOfMonth')->isDisabled());
         self::assertSame('third thursday', $form->get('dayOfWeek')->getData());
         self::assertSame('n/a', $form->get('weekOfMonth')->getData());
+    }
+
+    #[Test]
+    public function endDateSetByAnAdministratorIsReadOnlyForOthers(): void
+    {
+        $validUntil = fn (CityCycle $cycle): bool => $this->factory->create(CityCycleType::class, $cycle)->get('validUntil')->isDisabled();
+
+        self::assertFalse($validUntil($this->cycle()));
+
+        $cycle = $this->cycle()->setValidUntil(new \DateTime('+30 days'))->setDisabledByModeration(true);
+        self::assertTrue($validUntil($cycle));
+
+        $this->admin = true;
+        self::assertFalse($validUntil($cycle));
     }
 }

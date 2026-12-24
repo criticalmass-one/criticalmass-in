@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\City\CityVisibility;
 use App\Criticalmass\Geo\CoordinatePayload;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiScope;
@@ -43,8 +44,10 @@ class LocationController extends BaseController
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'locationSlug', in: 'path', description: 'Slug of the location', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function showLocationAction(#[MapEntity(mapping: ['slug' => 'slug'])] Location $location): JsonResponse
+    public function showLocationAction(#[MapEntity(mapping: ['slug' => 'slug'])] Location $location, CityVisibility $cityVisibility): JsonResponse
     {
+        $cityVisibility->denyUnlessVisible($location->getCity());
+
         return $this->createStandardResponse($location, ['groups' => ['location']]);
     }
 

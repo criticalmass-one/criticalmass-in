@@ -8,11 +8,12 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Weg zur frischen Anmeldung fuer Formulare, die sie verlangen (Passkey anlegen,
- * API-Token beantragen, Facebook/Strava trennen). Wer nur ueber ein Remember-me-
- * Cookie angemeldet ist, landet per GET auf /login; die Firewall merkt sich diese
- * Adresse und schickt ihn nach der Anmeldung hierher und weiter zum Formular.
- * Ein POST-Formular selbst wuerde kein Sprungziel hinterlassen.
+ * Weg zur frischen Anmeldung fuer Formulare, die sie verlangen (Passkey anlegen
+ * oder loeschen, API-Token beantragen, Facebook/Strava trennen, andere Geraete
+ * abmelden). Wer nur ueber ein Remember-me-Cookie angemeldet ist, landet per GET
+ * auf /login; die Firewall merkt sich diese Adresse und schickt ihn nach der
+ * Anmeldung hierher und weiter zum Formular. Ein POST-Formular selbst wuerde kein
+ * Sprungziel hinterlassen.
  *
  * Ziele sind feste Routen, keine freien Adressen (kein offener Redirect).
  */

@@ -66,7 +66,14 @@ class FeedsApiClient implements FeedsApiClientInterface
 
     public function deleteProfile(int $feedsProfileId): void
     {
-        $this->request('DELETE', sprintf('/api/profiles/%d', $feedsProfileId));
+        try {
+            $this->request('DELETE', sprintf('/api/profiles/%d', $feedsProfileId));
+        } catch (\RuntimeException $exception) {
+            // Schon geloest, etwa von einem frueheren Versuch.
+            if (404 !== $exception->getCode()) {
+                throw $exception;
+            }
+        }
     }
 
     public function getProfile(int $feedsProfileId): ?Profile
@@ -198,7 +205,7 @@ class FeedsApiClient implements FeedsApiClientInterface
         }
 
         if ($statusCode >= 400) {
-            throw new \RuntimeException(sprintf('Feeds API returned status %d for %s %s', $statusCode, $method, $path));
+            throw new \RuntimeException(sprintf('Feeds API returned status %d for %s %s', $statusCode, $method, $path), $statusCode);
         }
 
         return $response->toArray();

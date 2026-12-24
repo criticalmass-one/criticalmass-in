@@ -22,8 +22,12 @@ use Doctrine\ORM\EntityManagerInterface;
  * Gekürzt wird nichts: Was in der Datei oder der Route steht, wird mit der Tour
  * öffentlich, Anfang und Ende eingeschlossen.
  *
- * Ersetzen und Entfernen löschen nichts. Die bisherige Zeile wird auf
- * `enabled = false` gesetzt und bleibt sonst, wie sie ist.
+ * Ersetzen und Entfernen löschen keine Zeile. Die bisherige wird deaktiviert und hält
+ * fest, wer das wann getan hat. Verlauf und Höhen werden sofort geleert, wenn das Konto
+ * sie selbst gesetzt hatte. War es ein anderes Konto, bleiben sie noch 30 Tage in der
+ * Datenbank, damit sich Vandalismus rückgängig machen lässt (ClearDisabledRideRoutesCommand);
+ * angezeigt werden sie nirgends mehr. Für die Administration gilt dasselbe: Auch ein
+ * Eingriff der Moderation soll sich zurücknehmen lassen.
  */
 class RideRouteManager
 {
@@ -73,14 +77,29 @@ class RideRouteManager
     }
 
     /**
-     * Nimmt der Tour ihren Routenverlauf. Die Zeile bleibt stehen.
+     * Nimmt der Tour ihren Routenverlauf. War es der eigene, werden er und die früheren
+     * Verläufe dieses Kontos an der Tour sofort geleert. Wer einen fremden entfernt, leert
+     * nichts, auch keinen eigenen früheren: Den hat vielleicht gerade der fremde verdrängt.
+     * Die Zeilen bleiben als Nachweis stehen.
      *
      * @return bool ob es einen Verlauf gab
      */
-    public function remove(Ride $ride): bool
+    public function remove(Ride $ride, User $user): bool
     {
-        return (bool) $this->entityManager->wrapInTransaction(function () use ($ride): bool {
-            return $this->disableActive($ride) > 0;
+        return (bool) $this->entityManager->wrapInTransaction(function () use ($ride, $user): bool {
+            $removed = $this->disableActive($ride, $user);
+
+            if ([] === $removed) {
+                return false;
+            }
+
+            if (array_any($removed, static fn (RideRoute $rideRoute): bool => self::isOwn($rideRoute, $user))) {
+                foreach ($this->rideRouteRepository->findDisabledCoursesOfUser($ride, $user) as $rideRoute) {
+                    $rideRoute->clearCourse();
+                }
+            }
+
+            return true;
         });
     }
 
@@ -121,8 +140,8 @@ class RideRouteManager
             ->setDistance(round($distance, 3))
             ->setElevationGain(null !== $elevationGain ? round($elevationGain, 1) : null);
 
-        $this->entityManager->wrapInTransaction(function () use ($ride, $rideRoute): void {
-            $this->disableActive($ride);
+        $this->entityManager->wrapInTransaction(function () use ($ride, $user, $rideRoute): void {
+            $this->disableActive($ride, $user);
             $this->entityManager->persist($rideRoute);
         });
 
@@ -131,19 +150,32 @@ class RideRouteManager
 
     /**
      * Sperrt die Tour, damit zwei gleichzeitige Änderungen nicht beide eine aktive Zeile
-     * hinterlassen, und setzt alle aktiven Verläufe der Tour auf inaktiv. Nur innerhalb
-     * einer Transaktion aufrufen.
+     * hinterlassen, setzt alle aktiven Verläufe der Tour auf inaktiv und leert die eigenen.
+     * Nur innerhalb einer Transaktion aufrufen.
+     *
+     * @return list<RideRoute> die deaktivierten Verläufe
      */
-    private function disableActive(Ride $ride): int
+    private function disableActive(Ride $ride, User $user): array
     {
         $this->entityManager->lock($ride, LockMode::PESSIMISTIC_WRITE);
 
         $active = $this->rideRouteRepository->findAllActiveForRide($ride);
 
         foreach ($active as $rideRoute) {
-            $rideRoute->setEnabled(false);
+            $rideRoute->disable($user);
+
+            if (self::isOwn($rideRoute, $user)) {
+                $rideRoute->clearCourse();
+            }
         }
 
-        return count($active);
+        return $active;
+    }
+
+    private static function isOwn(RideRoute $rideRoute, User $user): bool
+    {
+        $authorId = $rideRoute->getUser()?->getId();
+
+        return null !== $authorId && $authorId === $user->getId();
     }
 }

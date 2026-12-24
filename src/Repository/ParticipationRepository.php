@@ -25,6 +25,8 @@ class ParticipationRepository extends ServiceEntityRepository
             ->setParameter('user', $user)
             ->andWhere($builder->expr()->eq('p.ride', ':ride'))
             ->setParameter('ride', $ride)
+            ->andWhere($builder->expr()->eq('p.duplicate', ':duplicate'))
+            ->setParameter('duplicate', false)
             ->setMaxResults(1);
 
         $query = $builder->getQuery();
@@ -64,6 +66,8 @@ class ParticipationRepository extends ServiceEntityRepository
             ->setParameter('goingMaybe', $goingMaybe)
             ->andWhere($builder->expr()->eq('p.goingNo', ':goingNo'))
             ->setParameter('goingNo', $goingNo)
+            ->andWhere($builder->expr()->eq('p.duplicate', ':duplicate'))
+            ->setParameter('duplicate', false)
             ->setMaxResults(1);
 
         $query = $builder->getQuery();
@@ -83,7 +87,9 @@ class ParticipationRepository extends ServiceEntityRepository
             // literales true in DQL als 1, und PostgreSQL kennt keinen
             // Vergleich zwischen boolean und integer.
             ->andWhere($builder->expr()->eq('p.goingYes', ':goingYes'))
-            ->setParameter('goingYes', true);
+            ->setParameter('goingYes', true)
+            ->andWhere($builder->expr()->eq('p.duplicate', ':duplicate'))
+            ->setParameter('duplicate', false);
 
         $query = $builder->getQuery();
 
@@ -103,6 +109,8 @@ class ParticipationRepository extends ServiceEntityRepository
             ->leftJoin('c.mainSlug', 'mainSlug')
             ->where($builder->expr()->eq('p.user', ':user'))
             ->setParameter('user', $user)
+            ->andWhere($builder->expr()->eq('p.duplicate', ':duplicate'))
+            ->setParameter('duplicate', false)
             ->orderBy('r.dateTime', 'DESC');
 
         // Der zweite Wert von expr()->eq() ist ein DQL-Bruchstueck, kein Wert:

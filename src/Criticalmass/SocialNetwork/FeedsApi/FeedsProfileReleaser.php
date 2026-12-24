@@ -28,23 +28,28 @@ class FeedsProfileReleaser
 
     /**
      * Schaltet ein Profil ab und loest es bei feeds. Gespeichert wird beim Aufrufer.
+     *
+     * Scheitert das Loesen, bleibt die Feeds-ID stehen, damit
+     * criticalmass:social-network:release-from-feeds es nachholen kann.
      */
     public function disable(SocialNetworkProfile $socialNetworkProfile): void
     {
         $feedsProfileId = $socialNetworkProfile->getFeedsProfileId();
 
-        $socialNetworkProfile->setEnabled(false)->setFeedsProfileId(null);
+        $socialNetworkProfile->setEnabled(false);
 
-        if (null !== $feedsProfileId) {
-            $this->release($feedsProfileId, $socialNetworkProfile);
+        if (null !== $feedsProfileId && $this->release($feedsProfileId, $socialNetworkProfile)) {
+            $socialNetworkProfile->setFeedsProfileId(null);
         }
     }
 
     /**
      * Loest die Feeds-ID $feedsProfileId, die bisher $socialNetworkProfile gehoerte.
      * Die Feeds-ID am Profil selbst setzt der Aufrufer.
+     *
+     * @return bool false, wenn feeds das Profil noch fuehrt
      */
-    public function release(int $feedsProfileId, SocialNetworkProfile $socialNetworkProfile): void
+    public function release(int $feedsProfileId, SocialNetworkProfile $socialNetworkProfile): bool
     {
         $sharedBy = $this->socialNetworkProfileRepository->countOtherEnabledWithFeedsProfileId($feedsProfileId, $socialNetworkProfile);
 
@@ -54,13 +59,17 @@ class FeedsProfileReleaser
                 'count' => $sharedBy,
             ]);
 
-            return;
+            return true;
         }
 
         try {
             $this->feedsApiClient->deleteProfile($feedsProfileId);
         } catch (\Throwable $exception) {
             $this->logger->error('Failed to delete profile from Feeds API: ' . $exception->getMessage(), ['exception' => $exception]);
+
+            return false;
         }
+
+        return true;
     }
 }

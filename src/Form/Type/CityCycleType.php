@@ -10,9 +10,15 @@ use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\Extension\Core\Type\TimeType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 class CityCycleType extends AbstractType
 {
+    public function __construct(
+        private readonly AuthorizationCheckerInterface $authorizationChecker,
+    ) {
+    }
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         /** @var CityCycle $cycle */
@@ -40,6 +46,8 @@ class CityCycleType extends AbstractType
                 'html5' => false, // @todo remvoe this later
             ])
             ->add('validUntil', DateType::class, [
+                // Ein von der Administration gesetztes Enddatum aendert nur sie.
+                'disabled' => $cycle->isDisabledByModeration() && !$this->authorizationChecker->isGranted('ROLE_ADMIN'),
                 'model_timezone' => 'UTC',
                 'view_timezone' => 'UTC',
                 'widget' => 'single_text',

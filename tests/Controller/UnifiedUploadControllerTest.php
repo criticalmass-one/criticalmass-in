@@ -123,7 +123,8 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
             @unlink($path);
         }
 
-        $this->assertLessThan(3.0, microtime(true) - $start);
+        // Ganze Anfrage auf geteilten CI-Rechnern; der Fehlerfall dauerte ueber eine Minute.
+        $this->assertLessThan(10.0, microtime(true) - $start);
         $this->assertEquals(422, $client->getResponse()->getStatusCode());
         $this->assertStringContainsString('zu viele Punkte', json_decode((string) $client->getResponse()->getContent(), true)['message']);
     }
@@ -184,7 +185,7 @@ class UnifiedUploadControllerTest extends AbstractControllerTestCase
 
         $em = static::getContainer()->get('doctrine')->getManager();
         $user = $em->getRepository(User::class)->findOneBy(['email' => 'testuser@criticalmass.in']);
-        $existing = (new Track())->setUser($user)->setUsername('testuser')->setRide($ride)->setSource(Track::TRACK_SOURCE_GPX);
+        $existing = (new Track())->setUser($user)->setRide($ride)->setSource(Track::TRACK_SOURCE_GPX);
         $em->persist($existing);
         $em->flush();
 

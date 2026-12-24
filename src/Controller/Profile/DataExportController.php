@@ -16,7 +16,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
-#[IsGranted('ROLE_USER')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
 class DataExportController extends AbstractController
 {
     #[Route('/profile/export', name: 'criticalmass_user_data_export', methods: ['GET', 'POST'], priority: 180)]

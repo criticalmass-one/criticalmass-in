@@ -10,6 +10,7 @@ use App\Entity\PhotoImportCandidate;
 use App\Entity\Ride;
 use App\Entity\User;
 use App\Event\Photo\PhotoUploadedEvent;
+use App\Repository\PhotoImportCandidateRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use League\Flysystem\FilesystemOperator;
@@ -33,6 +34,7 @@ class PhotoCandidateImporterTest extends TestCase
         $uploadFaker->expects(self::once())->method('fakeUpload')
             ->with(self::isInstanceOf(Photo::class), 'imageFile', 'JPEGBYTES', 'IMG_4711.jpg')
             ->willReturn('/tmp/whatever');
+        $uploadFaker->expects(self::once())->method('discard')->with('/tmp/whatever');
 
         $manager = $this->createMock(ObjectManager::class);
         $manager->expects(self::once())->method('persist')->with(self::isInstanceOf(Photo::class));
@@ -48,6 +50,26 @@ class PhotoCandidateImporterTest extends TestCase
         self::assertCount(1, $photos);
         self::assertSame($ride, $photos[0]->getRide());
         self::assertSame($ride->getCity(), $photos[0]->getCity());
+    }
+
+    public function testTheTemporaryCopyIsDiscardedWhenTheImportFails(): void
+    {
+        $filesystem = $this->createMock(FilesystemOperator::class);
+        $filesystem->method('fileExists')->willReturn(true);
+        $filesystem->method('read')->willReturn('JPEGBYTES');
+        $filesystem->expects(self::never())->method('delete');
+
+        $uploadFaker = $this->createMock(UploadFakerInterface::class);
+        $uploadFaker->method('fakeUpload')->willReturn('/tmp/whatever');
+        $uploadFaker->expects(self::once())->method('discard')->with('/tmp/whatever');
+
+        $dispatcher = $this->createMock(EventDispatcherInterface::class);
+        $dispatcher->method('dispatch')->willThrowException(new \LogicException('failed'));
+
+        $this->expectException(\LogicException::class);
+
+        $this->importer($this->createMock(ObjectManager::class), $uploadFaker, $dispatcher, $filesystem)
+            ->importGallery([$this->candidate('photo.jpg', 'a1b2.jpg')], $this->ride());
     }
 
     public function testCandidateWithMissingStagedFileIsSkipped(): void
@@ -97,6 +119,7 @@ class PhotoCandidateImporterTest extends TestCase
     ): PhotoCandidateImporter {
         $registry = $this->createMock(ManagerRegistry::class);
         $registry->method('getManager')->willReturn($manager);
+        $registry->method('getRepository')->willReturn($this->createMock(PhotoImportCandidateRepository::class));
 
         return new PhotoCandidateImporter($registry, $uploadFaker, $dispatcher, $filesystem);
     }

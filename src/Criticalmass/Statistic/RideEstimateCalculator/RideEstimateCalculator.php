@@ -63,18 +63,17 @@ class RideEstimateCalculator extends AbstractRideEstimateCalculator
     protected function calculateParticipants(): RideEstimateCalculator
     {
         $participants = 0;
-        $participantsCounter = 0;
+        $weightSum = 0.0;
 
         foreach ($this->estimates as $estimate) {
             if ($estimate->getEstimatedParticipants()) {
-                $participants += $estimate->getEstimatedParticipants();
-
-                ++$participantsCounter;
+                $participants += $estimate->getEstimatedParticipants() * $estimate->getWeight();
+                $weightSum += $estimate->getWeight();
             }
         }
 
-        if ($participantsCounter) {
-            $participants = (int)ceil($participants / $participantsCounter);
+        if ($weightSum > 0) {
+            $participants = (int)ceil($participants / $weightSum);
         }
 
         $this->ride->setEstimatedParticipants($participants);

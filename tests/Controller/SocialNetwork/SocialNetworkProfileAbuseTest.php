@@ -9,6 +9,7 @@ use App\Criticalmass\SocialNetwork\Network\NetworkInterface;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Entity\City;
 use App\Entity\SocialNetworkProfile;
+use App\Repository\SocialNetworkProfileRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpFoundation\Request;
@@ -30,11 +31,14 @@ class SocialNetworkProfileAbuseTest extends AbstractControllerTestCase
     /** @var list<string> */
     public static array $feedsCalls = [];
 
+    public static bool $deleteFails = false;
+
     private function client(): KernelBrowser
     {
         $client = static::createClient();
         $client->disableReboot();
         self::$feedsCalls = [];
+        self::$deleteFails = false;
 
         static::getContainer()->set(NetworkManagerInterface::class, new class implements NetworkManagerInterface {
             /** @return array<string, NetworkInterface> */
@@ -76,6 +80,10 @@ class SocialNetworkProfileAbuseTest extends AbstractControllerTestCase
             public function deleteProfile(int $feedsProfileId): void
             {
                 SocialNetworkProfileAbuseTest::$feedsCalls[] = 'delete:' . $feedsProfileId;
+
+                if (SocialNetworkProfileAbuseTest::$deleteFails) {
+                    throw new \RuntimeException('feeds antwortet nicht');
+                }
             }
 
             public function getProfile(int $feedsProfileId): ?Profile
@@ -590,6 +598,37 @@ class SocialNetworkProfileAbuseTest extends AbstractControllerTestCase
             self::assertSame(9001, $this->profileById($adminId)->getFeedsProfileId());
         } finally {
             $this->removeProfileById($duplicateId);
+            $this->restoreAdminProfile($adminId);
+        }
+    }
+
+    public function testFailedReleaseOfTheOldAddressIsKeptForALaterAttempt(): void
+    {
+        $client = $this->client();
+        $this->loginAs($client, self::USER);
+        $this->resetLimiters(self::USER);
+        $adminId = (int) $this->adminProfile()->getId();
+        self::$deleteFails = true;
+        $keptId = null;
+
+        try {
+            $this->editIdentifier($client, $adminId, 'https://twitter.com/neu-' . bin2hex(random_bytes(3)));
+            self::assertResponseRedirects();
+            self::assertSame(777001, $this->profileById($adminId)->getFeedsProfileId());
+
+            $kept = array_values(array_filter(
+                static::getContainer()->get(SocialNetworkProfileRepository::class)->findDisabledWithFeedsProfileId(),
+                static fn (SocialNetworkProfile $profile): bool => 9001 === $profile->getFeedsProfileId(),
+            ));
+            self::assertCount(1, $kept);
+            $keptId = (int) $kept[0]->getId();
+            self::assertSame('https://twitter.com/criticalmassHH', $kept[0]->getIdentifier());
+            self::assertSame('Hamburg', $kept[0]->getCity()?->getCity());
+        } finally {
+            if (null !== $keptId) {
+                $this->removeProfileById($keptId);
+            }
+
             $this->restoreAdminProfile($adminId);
         }
     }

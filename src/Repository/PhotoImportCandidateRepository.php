@@ -78,4 +78,24 @@ class PhotoImportCandidateRepository extends ServiceEntityRepository
 
         return array_column($builder->getQuery()->getScalarResult(), 'stagedFilename');
     }
+
+    /**
+     * Zeigt noch eine andere Zeile auf dieselbe Datei? Ältere Dateien liegen nicht je Konto,
+     * dort teilen sich zwei Konten mit demselben Upload eine Datei.
+     */
+    public function isStagedFileShared(PhotoImportCandidate $candidate): bool
+    {
+        if (null === $candidate->getStagedFilename()) {
+            return false;
+        }
+
+        return 0 < (int) $this->createQueryBuilder('c')
+            ->select('COUNT(c.id)')
+            ->where('c.stagedFilename = :path')
+            ->andWhere('c.id != :id')
+            ->setParameter('path', $candidate->getStagedFilename())
+            ->setParameter('id', $candidate->getId())
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
 }

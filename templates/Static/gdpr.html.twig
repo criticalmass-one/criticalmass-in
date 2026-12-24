@@ -175,6 +175,22 @@
                         <a href="{{ path('caldera_criticalmass_track_list') }}">Selbstverständlich kannst du deine Tracks anschließend verwalten</a>. Dir stehen verschiedene Werkzeuge zur Verfügung, mit denen du deinen Track unsichtbar schalten kannst, um ihn von anderen Nutzern und aus den Heatmaps zu verbergen, oder mit denen du deinen Track kürzen kannst, um etwa die An- und Abfahrt zu einer Critical Mass herauszuschneiden. Natürlich kannst du deine Track auch komplett aus unserer Webseite löschen. Die damit verknüpften statistischen Daten werden dann ebenfalls entfernt.
                     </p>
 
+                    <h3 id="routen">
+                        <i class="far fa-directions me-2 text-muted"></i>Routen
+                    </h3>
+
+                    <p>
+                        Eine Route ist ein geplanter Weg ohne Zeitangaben, im Unterschied zu einem Track also keine Aufzeichnung.
+                    </p>
+
+                    <p>
+                        <strong>Routenverlauf einer Tour:</strong> Als angemeldeter Nutzer kannst du an eine Tour einen Routenverlauf anhängen, etwa aus einer GPX-Datei. Wir speichern den Verlauf mit Höhenangaben, die Länge, den Zeitpunkt und dein Benutzerkonto; die hochgeladene Datei selbst bewahren wir nicht auf. Der Verlauf ist samt Anfang und Ende für alle Besucher sichtbar und lässt sich als GPX-Datei herunterladen. Wer ihn angehängt hat, zeigen wir nicht an. Jeder angemeldete Nutzer kann ihn ersetzen oder entfernen. Er wird dann sofort nicht mehr angezeigt und lässt sich nicht mehr herunterladen. Ersetzt oder entfernst du deinen eigenen Verlauf, löschen wir ihn sofort; beim Entfernen löschen wir auch deine früheren Verläufe an dieser Tour. Ersetzt oder entfernt ihn ein anderer Nutzer oder die Administration, löschen wir ihn erst nach rund 30 Tagen, damit sich Missbrauch rückgängig machen lässt. Länge, Anstieg und Zeitpunkte bleiben gespeichert, ebenso, welche Benutzerkonten ihn angehängt und ersetzt oder entfernt haben.
+                    </p>
+
+                    <p>
+                        <strong>Private Routen:</strong> Wenn dein Konto für private Routen freigeschaltet ist, speichern wir zu jeder Route Namen, Verlauf mit Höhenangaben, Wegpunkte, Länge und den Zeitpunkt der letzten Änderung. Diese Routen siehst nur du. Sie bleiben gespeichert, bis du sie löschst; gelöschte Routen werden aus der Datenbank entfernt.
+                    </p>
+
                     <h3 id="staedte-touren-zubringertouren">
                         <i class="far fa-map-marker-alt me-2 text-muted"></i>Städte, Touren und Zubringertouren
                     </h3>
@@ -324,7 +340,7 @@
                     </p>
 
                     <div id="matomo-opt-out"></div>
-                    <script src="https://matomo.caldera.cc/index.php?module=CoreAdminHome&amp;action=optOutJS&amp;divId=matomo-opt-out&amp;language=auto&amp;showIntro=1" async></script>
+                    <script src="{{ asset('js/matomo-opt-out.js') }}?v=1" defer></script>
                 </div>
             </div>
         </div>
@@ -349,6 +365,9 @@
                         </a>
                         <a class="nav-link" href="#tracks">
                             <i class="far fa-route me-2 text-muted"></i>Tracks
+                        </a>
+                        <a class="nav-link" href="#routen">
+                            <i class="far fa-directions me-2 text-muted"></i>Routen
                         </a>
                         <a class="nav-link" href="#staedte-touren-zubringertouren">
                             <i class="far fa-map-marker-alt me-2 text-muted"></i>Städte, Touren und Zubringertouren

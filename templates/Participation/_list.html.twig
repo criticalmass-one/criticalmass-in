@@ -48,7 +48,7 @@
                             </button>
                         </form>
 
-                        {% if not participation.goingYes %}
+                        {% if participation.ride.enabled and not participation.goingYes %}
                         <form method="post" action="{{ path('criticalmass_user_participation_update', { id: participation.id }) }}" class="d-inline">
                             <input type="hidden" name="_token" value="{{ csrf_token('participation_update_' ~ participation.id) }}">
                             <input type="hidden" name="status" value="yes">

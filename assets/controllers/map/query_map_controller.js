@@ -1,7 +1,7 @@
 // controllers/query_map_controller.js
 import BaseMapController from './base_map_controller';
 import L from 'leaflet';
-import Handlebars from 'handlebars';
+import { compileTemplate } from '../../lib/mini_template';
 
 // Erst holen, wenn wirklich eine Karte im Dokument steht. Ohne diese Zeile
 // landet die gesamte Kartenmaschine im Startbuendel und wird auf JEDER Seite
@@ -106,7 +106,7 @@ export default class extends BaseMapController {
 
         const tpl = el.innerHTML.trim();
 
-        return tpl ? Handlebars.compile(tpl) : null;
+        return tpl ? compileTemplate(tpl) : null;
     }
 
     getLatLngFromItem(item) {

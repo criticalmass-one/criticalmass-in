@@ -31,6 +31,13 @@ class ParticipationController extends AbstractController
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
 
+        // Absagen geht immer, zusagen nur zu Touren, die stattfinden.
+        if (!$ride->isEnabled() && 'no' !== $status) {
+            $this->addFlash('danger', 'Für diese Tour kannst du nicht zusagen.');
+
+            return $this->redirect($objectRouter->generate($ride));
+        }
+
         $participationManager->participate($ride, $status);
 
         return $this->redirect($objectRouter->generate($ride));

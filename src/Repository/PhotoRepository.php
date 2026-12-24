@@ -505,7 +505,9 @@ class PhotoRepository extends ServiceEntityRepository
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('p.deleted', ':deleted'))
-            ->setParameter('deleted', false);
+            ->setParameter('deleted', false)
+            // Abgeschaltete Staedte sind verborgen.
+            ->andWhere('c.enabled IS NULL OR c.enabled = true');
 
         // Die Timeline ist fuer alle gleich (und gecacht) und zeigt Vorschaubilder.
         self::excludeRestrictedRides($builder, 'r');

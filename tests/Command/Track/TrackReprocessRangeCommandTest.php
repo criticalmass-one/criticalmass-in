@@ -51,7 +51,6 @@ class TrackReprocessRangeCommandTest extends KernelTestCase
         $track = new Track();
         $track->setRide($ride);
         $track->setUser($fixture->getUser());
-        $track->setUsername('reprocess-test');
         $track->setSource(Track::TRACK_SOURCE_GPX);
         $track->setStartPoint(10);
         $track->setEndPoint(80);
