@@ -116,7 +116,7 @@ final class CspReportController
     {
         $path = parse_url($uri, PHP_URL_PATH);
 
-        if (!\is_string($path)) {
+        if (!\is_string($path) || !str_starts_with($path, '/')) {
             return null;
         }
 
