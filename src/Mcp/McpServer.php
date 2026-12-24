@@ -2,6 +2,7 @@
 
 namespace App\Mcp;
 
+use App\Mcp\Support\McpWriteLogger;
 use App\Mcp\Tool\McpToolException;
 use App\Mcp\Tool\McpToolInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -32,6 +33,7 @@ final class McpServer
      */
     public function __construct(
         #[AutowireIterator('app.mcp_tool')] iterable $tools,
+        private readonly McpWriteLogger $writeLogger,
     ) {
         foreach ($tools as $tool) {
             $this->tools[$tool->name()] = $tool;
@@ -140,10 +142,16 @@ final class McpServer
 
         $arguments = \is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
 
+        $text = null;
+
         try {
             $text = $tool->call($arguments);
         } catch (McpToolException $exception) {
             return $this->toolError($exception->getMessage());
+        } finally {
+            if ($tool->requiredScope()->isWrite()) {
+                $this->writeLogger->log($tool->name(), $arguments, $text);
+            }
         }
 
         return [

@@ -8,12 +8,11 @@ use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiTokenAuthenticator;
 use App\Security\ServiceToken\ServiceToken;
 use App\Entity\ApiToken;
-use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
+use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileRegistrar;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileReleaser;
 use App\Entity\City;
 use App\Entity\SocialNetworkProfile;
 use OpenApi\Attributes as OA;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -118,8 +117,7 @@ class SocialNetworkProfileController extends BaseController
     public function createSocialNetworkProfileAction(
         Request $request,
         City $city,
-        FeedsApiClientInterface $feedsApiClient,
-        LoggerInterface $logger,
+        FeedsProfileRegistrar $feedsProfileRegistrar,
         ValidatorInterface $validator,
         NetworkManagerInterface $networkManager,
     ): JsonResponse {
@@ -149,36 +147,10 @@ class SocialNetworkProfileController extends BaseController
         $manager->persist($newSocialNetworkProfile);
         $manager->flush();
 
-        $feedsSynced = false;
+        $feedsSynced = $feedsProfileRegistrar->register($newSocialNetworkProfile);
 
-        if ($newSocialNetworkProfile->getIdentifier() && $newSocialNetworkProfile->getNetwork()) {
-            try {
-                $feedsProfile = $feedsApiClient->createProfile(
-                    $newSocialNetworkProfile->getIdentifier(),
-                    $newSocialNetworkProfile->getNetwork(),
-                );
-
-                $newSocialNetworkProfile->setFeedsProfileId($feedsProfile->getId());
-                $manager->flush();
-                $feedsSynced = true;
-
-                $logger->info('Created Feeds API profile {feedsId} for {network} "{identifier}" (city {city})', [
-                    'feedsId' => $feedsProfile->getId(),
-                    'network' => $newSocialNetworkProfile->getNetwork(),
-                    'identifier' => $newSocialNetworkProfile->getIdentifier(),
-                    'city' => $city->getSlug(),
-                ]);
-            } catch (\Throwable $e) {
-                // Best-effort enrichment, but it must not fail silently: the profile is
-                // created locally while the feed is NOT registered at feeds.maltehuebner.dev.
-                $logger->error('Failed to create profile in Feeds API for {network} "{identifier}" (city {city}): {error}', [
-                    'network' => $newSocialNetworkProfile->getNetwork(),
-                    'identifier' => $newSocialNetworkProfile->getIdentifier(),
-                    'city' => $city->getSlug(),
-                    'error' => $e->getMessage(),
-                    'exception' => $e,
-                ]);
-            }
+        if ($feedsSynced) {
+            $manager->flush();
         }
 
         // Surface the feeds-sync outcome so a failed enrichment is not mistaken for a
@@ -209,12 +181,7 @@ class SocialNetworkProfileController extends BaseController
         // Bei feeds geloest wird nur, wenn kein anderes aktives Profil dieselbe
         // Feeds-ID traegt.
         if (null !== $this->apiTokenUser()) {
-            $feedsProfileId = $socialNetworkProfile->getFeedsProfileId();
-            $socialNetworkProfile->setEnabled(false)->setFeedsProfileId(null);
-
-            if (null !== $feedsProfileId) {
-                $feedsProfileReleaser->release($feedsProfileId, $socialNetworkProfile);
-            }
+            $feedsProfileReleaser->disable($socialNetworkProfile);
             $this->managerRegistry->getManager()->flush();
 
             return new JsonResponse(['status' => 'ok', 'disabledProfileId' => $socialNetworkProfile->getId()]);

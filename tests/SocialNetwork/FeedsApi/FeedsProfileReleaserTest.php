@@ -43,4 +43,27 @@ class FeedsProfileReleaserTest extends TestCase
         $this->releaser(0, $client)->release(9001, new SocialNetworkProfile());
         $this->addToAssertionCount(1);
     }
+
+    public function testDisablingReleasesTheProfile(): void
+    {
+        $client = $this->createMock(FeedsApiClientInterface::class);
+        $client->expects(self::once())->method('deleteProfile')->with(9001);
+
+        $profile = (new SocialNetworkProfile())->setFeedsProfileId(9001);
+        $this->releaser(0, $client)->disable($profile);
+
+        self::assertFalse($profile->isEnabled());
+        self::assertNull($profile->getFeedsProfileId());
+    }
+
+    public function testDisablingAnUnlinkedProfileDoesNotCallFeeds(): void
+    {
+        $client = $this->createMock(FeedsApiClientInterface::class);
+        $client->expects(self::never())->method('deleteProfile');
+
+        $profile = new SocialNetworkProfile();
+        $this->releaser(0, $client)->disable($profile);
+
+        self::assertFalse($profile->isEnabled());
+    }
 }

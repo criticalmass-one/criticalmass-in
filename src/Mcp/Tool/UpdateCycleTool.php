@@ -4,6 +4,7 @@ namespace App\Mcp\Tool;
 
 use App\Entity\CityCycle;
 use App\Mcp\Support\EntityResolver;
+use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
 use App\Repository\CityCycleRepository;
 use App\Serializer\CriticalSerializerInterface;
@@ -19,10 +20,11 @@ final class UpdateCycleTool extends AbstractWriteTool
         ManagerRegistry $registry,
         CriticalSerializerInterface $serializer,
         ValidatorInterface $validator,
+        McpActor $actor,
         private readonly EntityResolver $resolver,
         private readonly CityCycleRepository $cityCycleRepository,
     ) {
-        parent::__construct($registry, $serializer, $validator);
+        parent::__construct($registry, $serializer, $validator, $actor);
     }
 
     public function name(): string
@@ -67,6 +69,7 @@ final class UpdateCycleTool extends AbstractWriteTool
 
         $this->deserializeInto(\is_array($arguments['cycle'] ?? null) ? $arguments['cycle'] : [], $cycle);
         $cycle->setUpdatedAt(new \DateTime());
+        $cycle->setUser($this->actor->user());
 
         $this->validateEntity($cycle);
         $this->flush();

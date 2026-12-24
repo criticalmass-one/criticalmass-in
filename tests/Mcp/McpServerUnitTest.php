@@ -3,9 +3,11 @@
 namespace Tests\Mcp;
 
 use App\Mcp\McpServer;
+use App\Mcp\Support\McpWriteLogger;
 use App\Mcp\Tool\McpToolException;
 use App\Mcp\Tool\McpToolInterface;
 use App\OAuth2\OAuthScope;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -16,7 +18,7 @@ final class McpServerUnitTest extends TestCase
 {
     private function server(McpToolInterface ...$tools): McpServer
     {
-        return new McpServer($tools);
+        return new McpServer($tools, $this->createStub(McpWriteLogger::class));
     }
 
     private function tool(string $name, OAuthScope $scope, ?callable $call = null): McpToolInterface
@@ -188,6 +190,39 @@ final class McpServerUnitTest extends TestCase
 
         self::assertTrue($response['result']['isError']);
         self::assertSame('kaputt', $response['result']['content'][0]['text']);
+    }
+
+    /**
+     * @return iterable<string, array{callable, string|null}>
+     */
+    public static function writeOutcomes(): iterable
+    {
+        yield 'geklappt' => [static fn (): string => 'fertig', 'fertig'];
+        yield 'abgelehnt' => [static fn (): string => throw new McpToolException('kaputt'), null];
+        yield 'Fehler' => [static fn (): string => throw new \RuntimeException('kaputt'), null];
+    }
+
+    #[DataProvider('writeOutcomes')]
+    public function testEveryWriteCallIsLogged(callable $call, ?string $result): void
+    {
+        $logger = $this->createMock(McpWriteLogger::class);
+        $logger->expects(self::once())->method('log')->with('writer', ['postId' => 7], $result);
+
+        $server = new McpServer([$this->tool('writer', OAuthScope::PostWrite, $call)], $logger);
+
+        try {
+            $server->handle($this->request(3, 'tools/call', ['name' => 'writer', 'arguments' => ['postId' => 7]]), ['post:write']);
+        } catch (\RuntimeException) {
+        }
+    }
+
+    public function testReadCallsAreNotLogged(): void
+    {
+        $logger = $this->createMock(McpWriteLogger::class);
+        $logger->expects(self::never())->method('log');
+
+        (new McpServer([$this->tool('reader', OAuthScope::RideRead)], $logger))
+            ->handle($this->request(3, 'tools/call', ['name' => 'reader']), ['ride:read']);
     }
 
     public function testNotificationReturnsNull(): void
