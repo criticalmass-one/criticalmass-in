@@ -88,7 +88,8 @@ class PostController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
-    #[Route('/post/write/photo/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_timeline_post_write_photo', priority: 120)]
+    // Vor der Fotoseite (170): deren /{citySlug}/{rideIdentifier}/photo/{id} passt auch auf diese Adresse.
+    #[Route('/post/write/photo/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_timeline_post_write_photo', priority: 175)]
     public function writePhotoAction(Request $request, Photo $photo, ObjectRouterInterface $objectRouter, PhotoViewAccess $photoViewAccess): Response
     {
         // Kommentieren nur, was man sehen darf, und nie Ausgeblendetes: Ein

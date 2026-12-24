@@ -6,6 +6,7 @@ use App\Criticalmass\TextParser\TextLength;
 use App\Entity\City;
 use App\Entity\CitySlug;
 use App\Entity\Location;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Controller\Api\AbstractApiControllerTestCase;
 
 /**
@@ -104,19 +105,25 @@ class LocationApiWriteTest extends AbstractApiControllerTestCase
         $this->assertSame('Geänderter Treffpunkt', $updated?->getTitle());
     }
 
-    public function testTooLongDescriptionIsRejected(): void
+    /** @return iterable<string, array{string, string}> */
+    public static function descriptionRequests(): iterable
+    {
+        yield 'anlegen' => ['PUT', ''];
+        yield 'aendern' => ['POST', '/treffpunkt'];
+    }
+
+    #[DataProvider('descriptionRequests')]
+    public function testTooLongDescriptionIsRejected(string $method, string $suffix): void
     {
         $city = $this->createCity();
         $this->addLocation($city);
-        $path = '/api/' . $city->getMainSlugString() . '/location';
-        $payload = json_encode(['title' => 'Rathausmarkt', 'description' => str_repeat('a', TextLength::DESCRIPTION + 1)]);
 
-        foreach (['PUT' => $path, 'POST' => $path . '/treffpunkt'] as $method => $url) {
-            $this->client->request($method, $url, [], [], ['CONTENT_TYPE' => 'application/json'], $payload);
+        $this->client->request($method, '/api/' . $city->getMainSlugString() . '/location' . $suffix, [], [], [
+            'CONTENT_TYPE' => 'application/json',
+        ], json_encode(['title' => 'Rathausmarkt', 'description' => str_repeat('a', TextLength::DESCRIPTION + 1)]));
 
-            $this->assertResponseStatusCodeSame(400);
-            $this->assertStringContainsString('description', (string) $this->client->getResponse()->getContent());
-        }
+        $this->assertResponseStatusCodeSame(400);
+        $this->assertStringContainsString('description', (string) $this->client->getResponse()->getContent());
     }
 
     public function testDeleteLocation(): void
