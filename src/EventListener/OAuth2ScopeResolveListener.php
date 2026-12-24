@@ -17,8 +17,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
  * bekommen sie weiter zugeteilt, damit MCP-Connectoren, die alle Scopes aus
  * den Metadaten anfragen, beim Tausch des Codes nicht an invalid_scope
  * scheitern. Im Token landen sie aber nur, wenn ein Administrator sie auf der
- * Consent-Seite ausdrücklich freigegeben hat. Sonst fallen sie hier weg, ohne
- * Fehler: der Client bekommt ein Token mit den Lese-Scopes.
+ * Consent-Seite einzeln freigegeben hat. Die übrigen fallen hier weg, ohne
+ * Fehler: der Client bekommt ein Token mit den verbleibenden Scopes.
  *
  * Die Freigabe gilt nur für den Code der Anfrage, bei der der Haken gesetzt
  * wurde: der code_verifier des Token-Requests muss zu ihrer code_challenge
@@ -65,22 +65,22 @@ final class OAuth2ScopeResolveListener
         $userIdentifier = $event->getUserIdentifier();
         $codeVerifier = $this->requestStack->getCurrentRequest()?->request->get('code_verifier');
 
-        if (null !== $userIdentifier
-            && $this->consent->consumeWriteGrant(
-                $event->getClient()->getIdentifier(),
-                (string) $userIdentifier,
-                is_string($codeVerifier) ? $codeVerifier : null,
-            )) {
-            return;
-        }
+        $grantedWriteScopes = null === $userIdentifier ? [] : $this->consent->consumeWriteGrant(
+            $event->getClient()->getIdentifier(),
+            (string) $userIdentifier,
+            is_string($codeVerifier) ? $codeVerifier : null,
+        );
 
-        $readScopes = array_values(array_filter($scopes, static fn (Scope $scope): bool => !self::isWrite($scope)));
+        $grantedScopes = array_values(array_filter(
+            $scopes,
+            static fn (Scope $scope): bool => !self::isWrite($scope) || in_array((string) $scope, $grantedWriteScopes, true),
+        ));
 
-        if ([] === $readScopes) {
+        if ([] === $grantedScopes) {
             throw OAuthServerException::invalidScope(implode(' ', array_map(strval(...), $scopes)));
         }
 
-        $event->setScopes(...$readScopes);
+        $event->setScopes(...$grantedScopes);
     }
 
     private static function isWrite(Scope $scope): bool

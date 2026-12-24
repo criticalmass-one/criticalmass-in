@@ -174,8 +174,8 @@ final class OAuth2AuthorizationCodeFlowTest extends AbstractOAuth2FlowTestCase
         $clientId = $this->registerClient(['ride:read', 'ride:write']);
 
         $crawler = $this->client->request('GET', $this->authorizeUrl($clientId, 'ride:read ride:write'));
-        self::assertSame(1, $crawler->filter('input[name="grant_write"]')->count());
-        self::assertNull($crawler->filter('input[name="grant_write"]')->attr('checked'), 'Schreibrechte sind nicht vorausgewaehlt.');
+        self::assertSame(1, $crawler->filter('input[name="write_scopes[]"]')->count());
+        self::assertNull($crawler->filter('input[name="write_scopes[]"]')->attr('checked'), 'Schreibrechte sind nicht vorausgewaehlt.');
 
         // Nur „Erlauben“: Lesen ja, Schreiben nein.
         $token = $this->exchangeCode($clientId, $this->obtainCode($clientId, 'ride:read ride:write'));
@@ -190,18 +190,47 @@ final class OAuth2AuthorizationCodeFlowTest extends AbstractOAuth2FlowTestCase
         self::assertSame(['ride:read'], self::scopesOf($token['access_token']));
     }
 
+    public function testWriteScopesAreGrantedOneByOne(): void
+    {
+        $this->client->loginUser($this->createUser(['ROLE_ADMIN']), 'user');
+        $clientId = $this->registerClient(['ride:read', 'ride:write', 'city:write']);
+        $scope = 'ride:read ride:write city:write';
+
+        $crawler = $this->client->request('GET', $this->authorizeUrl($clientId, $scope));
+        self::assertSame(2, $crawler->filter('input[name="write_scopes[]"]')->count());
+
+        $token = $this->exchangeCode($clientId, $this->obtainCode($clientId, $scope, ['city:write']));
+        self::assertEqualsCanonicalizing(['ride:read', 'city:write'], self::scopesOf($token['access_token']));
+    }
+
+    public function testOnlyOfferedWriteScopesCanBeGranted(): void
+    {
+        $this->client->loginUser($this->createUser(['ROLE_ADMIN']), 'user');
+        $clientId = $this->registerClient(['ride:read', 'ride:write', 'city:write']);
+
+        $crawler = $this->client->request('GET', $this->authorizeUrl($clientId, 'ride:read ride:write'));
+        $values = $crawler->selectButton('Erlauben')->form()->getPhpValues();
+        $values['consent'] = 'approve';
+        $values['write_scopes'] = ['city:write'];
+        $this->client->request('POST', '/oauth2/consent', $values);
+        $this->client->followRedirect();
+
+        $token = $this->exchangeCode($clientId, $this->codeFromCallback());
+        self::assertSame(['ride:read'], self::scopesOf($token['access_token']));
+    }
+
     public function testRegularUsersAreNeverGrantedWriteScopes(): void
     {
         $this->client->loginUser($this->createUser(), 'user');
         $clientId = $this->registerClient(['ride:read', 'ride:write']);
 
         $crawler = $this->client->request('GET', $this->authorizeUrl($clientId, 'ride:read ride:write'));
-        self::assertSame(0, $crawler->filter('input[name="grant_write"]')->count());
+        self::assertSame(0, $crawler->filter('input[name="write_scopes[]"]')->count());
 
-        // Auch ein von Hand mitgeschicktes grant_write hilft nicht.
+        // Auch ein von Hand mitgeschicktes Schreibrecht hilft nicht.
         $values = $crawler->selectButton('Erlauben')->form()->getPhpValues();
         $values['consent'] = 'approve';
-        $values['grant_write'] = '1';
+        $values['write_scopes'] = ['ride:write'];
         $this->client->request('POST', '/oauth2/consent', $values);
         $this->client->followRedirect();
 

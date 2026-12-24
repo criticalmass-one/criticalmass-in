@@ -58,8 +58,16 @@ final class OAuth2ConsentController extends AbstractController
             $codeChallenge = is_string($query['code_challenge'] ?? null) ? $query['code_challenge'] : null;
             $codeChallengeMethod = is_string($query['code_challenge_method'] ?? null) ? $query['code_challenge_method'] : null;
 
-            if ($approved && $pending['write'] && $request->request->getBoolean('grant_write') && $this->isGranted('ROLE_ADMIN')) {
-                $consent->grantWriteScopes($clientId, $user->getUserIdentifier(), $codeChallenge, $codeChallengeMethod);
+            // Nur, was auf der Seite zur Wahl stand.
+            $writeScopes = $approved && $this->isGranted('ROLE_ADMIN')
+                ? array_values(array_filter(
+                    (array) $pending['write'],
+                    static fn (mixed $scope): bool => \in_array($scope, $request->request->all('write_scopes'), true),
+                ))
+                : [];
+
+            if ([] !== $writeScopes) {
+                $consent->grantWriteScopes($clientId, $user->getUserIdentifier(), $codeChallenge, $codeChallengeMethod, $writeScopes);
             } else {
                 $consent->revokeWriteGrant($clientId, $user->getUserIdentifier(), $codeChallenge, $codeChallengeMethod);
             }

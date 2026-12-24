@@ -210,10 +210,10 @@ final class McpServerTest extends WebTestCase
         $form = $crawler->selectButton('Erlauben')->form();
 
         // Schreibrechte erteilt ein Administrator nur ausdruecklich.
-        if ($crawler->filter('input[name="grant_write"]')->count() > 0) {
-            $field = $form['grant_write'];
-            self::assertInstanceOf(ChoiceFormField::class, $field);
-            $field->tick();
+        foreach ($form->all() as $field) {
+            if ($field instanceof ChoiceFormField && str_starts_with($field->getName(), 'write_scopes[')) {
+                $field->tick();
+            }
         }
 
         $this->client->submit($form);
