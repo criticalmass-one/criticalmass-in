@@ -51,6 +51,17 @@ final class ApiTokenAccessTest extends AbstractApiTokenTestCase
         self::assertSame(401, $this->api('GET', '/api/city', ApiToken::PREFIX . str_repeat('0', 64)));
     }
 
+    public function testTokensOfABlockedAccountAreRejected(): void
+    {
+        [, $plainToken] = $this->createApiToken([ApiScope::TrackRead], [ApiScope::TrackRead]);
+        self::assertSame(200, $this->api('GET', '/api/city', $plainToken));
+
+        $this->user(self::USER)->setBlockedAt(new \DateTimeImmutable());
+        $this->em()->flush();
+
+        self::assertSame(401, $this->api('GET', '/api/city', $plainToken));
+    }
+
     public function testTokenDoesNotInheritTheRolesOfTheAccount(): void
     {
         [, $plainToken] = $this->createApiToken([ApiScope::TrackRead], [ApiScope::TrackRead], self::ADMIN);

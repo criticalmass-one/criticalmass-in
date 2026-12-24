@@ -64,6 +64,19 @@ final class ConnectedAppsTest extends AbstractOAuth2FlowTestCase
         self::assertSame(400, $this->client->getResponse()->getStatusCode());
     }
 
+    public function testABlockedAccountCannotUseItsConnectedApps(): void
+    {
+        $user = $this->createUser();
+        $this->client->loginUser($user, 'user');
+        $clientId = $this->registerClient();
+        $token = $this->exchangeCode($clientId, $this->obtainCode($clientId));
+
+        $this->em()->getConnection()->executeStatement('UPDATE app_user SET blocked_at = now() WHERE id = ?', [$user->getId()]);
+        $this->em()->clear();
+
+        self::assertSame(401, $this->health($token['access_token']));
+    }
+
     public function testRevokeNeedsAValidCsrfToken(): void
     {
         $user = $this->createUser();

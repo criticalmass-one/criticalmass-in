@@ -16,6 +16,7 @@ security:
             pattern:    ^/mcp
             stateless:  true
             provider:   users
+            user_checker: App\Security\BlockedAccountChecker
             oauth2:     true
 
         # Die eigenen Hintergrunddienste (activity, weather-fetcher,
@@ -37,9 +38,14 @@ security:
             request_matcher: App\Security\ApiToken\ApiTokenRequestMatcher
             stateless: true
             provider: users
+            user_checker: App\Security\BlockedAccountChecker
             custom_authenticators:
                 - App\Security\ApiToken\ApiTokenAuthenticator
         main:
+            # Gesperrte Konten (User::$blockedAt) kommen nicht hinein, laufende
+            # Sitzungen enden beim naechsten Aufruf.
+            user_checker: App\Security\BlockedAccountChecker
+            user_checker_on_refresh: true
             login_link:
                 check_route: login_check
                 signature_properties: [ 'email' ]

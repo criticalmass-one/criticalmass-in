@@ -125,6 +125,9 @@ class LoginController extends AbstractController
                 // Gespeichert wird hier nichts, das Konto legt erst der
                 // AccountCreatingLoginLinkHandler beim Einloesen des Links an.
                 $user = User::forEmail($email);
+            } elseif ($user->isBlocked()) {
+                // Gesperrte Konten bekommen dieselbe Antwort, aber keine Mail.
+                return $this->render('security/login_link_sent.html.twig');
             } elseif (false === $loginEmailAccountLimiter->create($limiterKey)->consume()->isAccepted()) {
                 // Grosszuegige Tagesgrenze je Konto-Adresse ueber alle IPs: Wer viele
                 // Quelladressen hat, schickt dem Konto sonst so viele Links, wie er
