@@ -118,10 +118,11 @@ class TrackController extends BaseController
     #[OA\Parameter(name: 'startValue', in: 'query', description: 'Start ordered list with provided value.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10, at most 500, with a token granting the scope 10000.', schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function listAction(Request $request, DataQueryManagerInterface $dataQueryManager): JsonResponse
+    public function listAction(Request $request, DataQueryManagerInterface $dataQueryManager, TrackRepository $trackRepository): JsonResponse
     {
         $queryParameterList = ListParameterConverter::convert($request, Track::class);
         $trackList = $dataQueryManager->query($queryParameterList, Track::class);
+        $trackRepository->prefetchPolylines($trackList);
 
         $groups = ['api-public'];
 

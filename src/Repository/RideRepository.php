@@ -832,14 +832,19 @@ class RideRepository extends ServiceEntityRepository
         $collections = $withCollections ? ['posts', 'tracks', 'photos', 'subrides', 'socialNetworkProfiles'] : ['posts'];
 
         foreach ($collections as $collection) {
-            $this->createQueryBuilder('r')
+            $builder = $this->createQueryBuilder('r')
                 ->select('r', 'p')
                 ->leftJoin('r.' . $collection, 'p')
                 ->where('r IN (:rides)')
                 ->setParameter('rides', $rides)
-                ->orderBy('p.id', 'ASC')
-                ->getQuery()
-                ->getResult();
+                ->orderBy('p.id', 'ASC');
+
+            if ('tracks' === $collection) {
+                // Inverse Seite eines OneToOne, wuerde sonst je Track einzeln geladen.
+                $builder->leftJoin('p.rideEstimate', 're')->addSelect('re');
+            }
+
+            $builder->getQuery()->getResult();
         }
     }
 

@@ -147,6 +147,28 @@ class TrackRepository extends ServiceEntityRepository
         return $result;
     }
 
+    /**
+     * Laedt die Polylinien der uebergebenen Tracks in einem Rutsch statt je
+     * Track. Der Hydrator fuellt die Collections der verwalteten Tracks.
+     *
+     * @param array<Track> $tracks
+     */
+    public function prefetchPolylines(array $tracks): void
+    {
+        if ([] === $tracks) {
+            return;
+        }
+
+        $this->createQueryBuilder('t')
+            ->select('t', 'tp')
+            ->leftJoin('t.trackPolylines', 'tp')
+            ->where('t IN (:tracks)')
+            ->setParameter('tracks', $tracks)
+            ->orderBy('tp.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function countByUser(User $user): int
     {
         $builder = $this->createQueryBuilder('t');

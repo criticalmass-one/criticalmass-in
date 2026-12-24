@@ -3,9 +3,18 @@
 namespace Tests\Security\ApiToken;
 
 use App\Entity\City;
+use App\Entity\Photo;
+use App\Entity\Post;
 use App\Entity\Ride;
+use App\Entity\RideEstimate;
+use App\Entity\SocialNetworkProfile;
+use App\Entity\Subride;
+use App\Entity\Track;
+use App\Entity\TrackPolyline;
+use App\Enum\PolylineResolution;
 use App\Security\ApiToken\ApiScope;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 
 /**
  * Die Lesesperre der API, ein- und ausgeschaltet.
@@ -44,23 +53,69 @@ final class ApiReadLockTest extends AbstractApiTokenTestCase
         self::assertSame('Bearer', $response->headers->get('WWW-Authenticate'), $message);
     }
 
-    private function addRides(int $number): void
+    /** @param int $withContent so viele der Touren bekommen Foto, Track, Beitrag, Mini-Mass und Profil */
+    private function addRides(int $number, int $withContent = 0): void
     {
         $city = $this->em()->getRepository(City::class)->findOneBy(['city' => 'Hamburg']);
         self::assertInstanceOf(City::class, $city);
 
         for ($i = 0; $i < $number; ++$i) {
-            $this->em()->persist((new Ride())
+            $ride = new Ride();
+            $ride
                 ->setCity($city)
                 ->setTitle('Lesesperre ' . $i)
                 ->setSlug('lesesperre-' . $i)
                 ->setDateTime(new \DateTime('2031-03-28 18:00:00'))
                 ->setLatitude(53.5511)
-                ->setLongitude(9.9937));
+                ->setLongitude(9.9937);
+            $this->em()->persist($ride);
+
+            if ($i < $withContent) {
+                $this->addContent($ride);
+            }
         }
 
         $this->em()->flush();
         $this->em()->clear();
+    }
+
+    private function addContent(Ride $ride): void
+    {
+        $user = $this->user(self::USER);
+        $dateTime = new \DateTime('2031-03-28 18:00:00');
+
+        $photo = new Photo();
+        $photo->setRide($ride)->setCity($ride->getCity())->setUser($user);
+        $photo->setImageName('lesesperre.jpg');
+        $photo->setLocation('Moorweide');
+        $photo->setLatitude(53.5)->setLongitude(9.9);
+        $this->em()->persist($photo);
+        $this->em()->persist((new Post())->setRide($ride)->setUser($user)->setText('Lesesperre')->setDateTime($dateTime));
+        $this->em()->persist((new Subride())->setRide($ride)->setTitle('Mini-Mass')->setDateTime($dateTime));
+        $this->em()->persist((new SocialNetworkProfile())->setRide($ride)->setNetwork('homepage')->setIdentifier('https://example.com/')->setCreatedAt($dateTime));
+        $track = new Track();
+        $track->setRide($ride)->setUser($user)->setUsername('testuser')->setCreationDateTime($dateTime);
+        $track->addTrackPolyline((new TrackPolyline())->setResolution(PolylineResolution::COARSE)->setPolyline('grob')->setNumPoints(2));
+        $track->addTrackPolyline((new TrackPolyline())->setResolution(PolylineResolution::FINE)->setPolyline('fein')->setNumPoints(2));
+        $this->em()->persist($track);
+        $this->em()->persist((new RideEstimate())->setRide($ride)->setTrack($track)->setUser($user)->setEstimatedParticipants(10));
+    }
+
+    /** Zahl der Leseabfragen eines Aufrufs mit Dienst-Token. */
+    private function countQueries(string $path): int
+    {
+        $this->em()->clear();
+
+        /** @var DebugDataHolder $queries */
+        $queries = static::getContainer()->get('doctrine.debug_data_holder');
+        $queries->reset();
+
+        self::assertSame(200, $this->service($path));
+
+        return \count(array_filter(
+            array_merge(...array_values($queries->getData())),
+            static fn (array $query): bool => str_starts_with(ltrim((string) $query['sql']), 'SELECT'),
+        ));
     }
 
     /** @return iterable<string, array{string}> */
@@ -166,6 +221,7 @@ final class ApiReadLockTest extends AbstractApiTokenTestCase
         yield 'groesserer Umkreis' => [str_replace('radius=20', 'radius=21', self::RIDES)];
         yield 'zweiter Umkreis' => [self::RIDES . '&radius=20000'];
         yield 'Monat als Liste' => [str_replace('month=3', 'month[]=3', self::RIDES)];
+        yield 'Jahr ohne Zeitfilter' => [str_replace('year=2031', 'year=1989', self::RIDES)];
         yield 'leerer Monat' => [str_replace('month=3', 'month=', self::RIDES)];
         yield '_format' => [self::RIDES . '&_format=json'];
         yield 'andere Adresse, gleiche Parameter' => [str_replace('/api/ride', '/api/city', self::RIDES)];
@@ -291,7 +347,7 @@ final class ApiReadLockTest extends AbstractApiTokenTestCase
     public function testLongExtendedListsKeepOrderAndContent(): void
     {
         $this->boot(true);
-        $this->addRides(520);
+        $this->addRides(520, 40);
         $path = '/api/ride?year=2031&month=3&extended=true&orderBy=id&orderDirection=desc&size=';
 
         self::assertSame(200, $this->service($path . '500'));
@@ -305,6 +361,81 @@ final class ApiReadLockTest extends AbstractApiTokenTestCase
         self::assertCount(\count($long), array_unique($ids));
         rsort($ids);
         self::assertSame($ids, array_column($long, 'id'));
+
+        $full = array_values(array_filter($long, static fn (array $ride): bool => 'Lesesperre 5' === $ride['title']));
+        self::assertCount(1, $full);
+
+        foreach (['photos', 'tracks', 'posts', 'subrides', 'social_network_profiles'] as $key) {
+            self::assertCount(1, $full[0][$key], $key);
+        }
+    }
+
+    public function testLongListsLoadTheirContentAtOnce(): void
+    {
+        $paths = [
+            '/api/ride?year=2031&month=3&extended=true&size=5000',
+            '/api/track?orderBy=id&orderDirection=desc&size=10000',
+        ];
+        $counts = [];
+
+        foreach ([10, 40] as $withContent) {
+            $this->boot(true);
+            $this->addRides(520, $withContent);
+            $counts[] = array_map($this->countQueries(...), $paths);
+        }
+
+        self::assertSame($counts[0], $counts[1], 'Die Zahl der Abfragen haengt nicht an der Zahl der Tracks und Fotos.');
+        self::assertLessThan(60, $counts[1][0]);
+        self::assertLessThan(10, $counts[1][1]);
+    }
+
+    public function testTheTrackListContainsAllPolylines(): void
+    {
+        $this->boot(true);
+        $this->addRides(2, 2);
+
+        self::assertSame(200, $this->service('/api/track?orderBy=id&orderDirection=desc&size=2'));
+        $tracks = json_decode((string) $this->client->getResponse()->getContent(), true);
+
+        self::assertCount(2, $tracks);
+        self::assertSame(['grob', 'fein'], array_column($tracks[0]['track_polylines'], 'polyline'));
+        self::assertArrayNotHasKey('ride_estimate', $tracks[0]);
+    }
+
+    public function testTheProfileListIsLongerWithAToken(): void
+    {
+        [, $token] = $this->createApiToken([ApiScope::SocialNetworkRead], [ApiScope::SocialNetworkRead]);
+        $path = '/api/socialnetwork-profiles?size=20000';
+        $size = fn (): int => json_decode((string) $this->client->getResponse()->getContent(), true)['meta']['size'];
+
+        self::assertSame(200, $this->read($path));
+        self::assertSame(1000, $size());
+        self::assertSame(200, $this->api('GET', $path, $token));
+        self::assertSame(10000, $size());
+        self::assertSame(200, $this->service($path));
+        self::assertSame(10000, $size());
+    }
+
+    public function testRestrictedRidesKeepTheirPhotos(): void
+    {
+        $this->boot(true);
+        $this->addRides(1, 1);
+        $ride = $this->em()->getRepository(Ride::class)->findOneBy(['slug' => 'lesesperre-0']);
+        self::assertInstanceOf(Ride::class, $ride);
+        $paths = ['/api/hamburg/lesesperre-0', self::RIDES . '&extended=true'];
+
+        foreach ([false, true] as $restricted) {
+            $ride = $this->em()->find(Ride::class, $ride->getId());
+            $ride->setRestrictedPhotoAccess($restricted);
+            $this->em()->flush();
+
+            foreach ($paths as $path) {
+                $this->em()->clear();
+                self::assertSame(200, $this->service($path));
+                $answer = json_decode((string) $this->client->getResponse()->getContent(), true);
+                self::assertCount($restricted ? 0 : 1, ($answer[0] ?? $answer)['photos'], $path);
+            }
+        }
     }
 
     public function testTheLogOnlyCountsWhatTheLockWouldHit(): void
@@ -347,7 +478,24 @@ final class ApiReadLockTest extends AbstractApiTokenTestCase
         $documentation = json_decode((string) $this->client->getResponse()->getContent(), true);
 
         self::assertSame(['ApiToken', 'ServiceToken'], array_keys($documentation['components']['securitySchemes']));
-        self::assertArrayHasKey('401', $documentation['paths']['/api/ride']['get']['responses']);
+
+        foreach ($documentation['paths'] as $path => $operations) {
+            foreach (array_intersect_key($operations, array_flip(['get', 'put', 'post', 'patch', 'delete'])) as $method => $operation) {
+                $name = $method . ' ' . $path;
+                self::assertArrayHasKey('401', $operation['responses'], $name);
+                self::assertArrayHasKey('403', $operation['responses'], $name);
+                self::assertMatchesRegularExpression('/Required scope: <code>[a-z]+:(read|write)<\/code>|Internal services only/', $operation['description'] ?? '', $name);
+                self::assertSame(
+                    str_contains($operation['description'], 'Internal services only') ? [['ServiceToken' => []]] : null,
+                    'get /api/ride' === $name ? null : $operation['security'] ?? null,
+                    $name,
+                );
+            }
+        }
+
+        self::assertStringContainsString('ride:read', $documentation['paths']['/api/ride']['get']['description']);
+        self::assertSame([[], ['ApiToken' => []], ['ServiceToken' => []]], $documentation['paths']['/api/ride']['get']['security']);
+        self::assertStringContainsString('"security":[{},', (string) preg_replace('/\s+/', '', (string) $this->client->getResponse()->getContent()));
     }
 
     public function testNewScopesCanBeRequestedAndGranted(): void
