@@ -31,7 +31,7 @@ class TrackImporterTest extends TestCase
         $this->session = $this->createMock(SessionInterface::class);
 
         // Setup session with token
-        $token = new StravaTokenStorage('test-access-token', 'test-refresh-token', time() + 3600);
+        $token = new StravaTokenStorage('test-access-token', 'test-refresh-token', time() + 7200);
         $this->session->method('get')
             ->with('strava_token')
             ->willReturn($token);

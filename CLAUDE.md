@@ -108,6 +108,20 @@ vendor/bin/phpstan analyse                  # PHPStan level 6
 # paths single-process: vendor/bin/phpstan analyse <paths> --debug
 ```
 
+### Package Audits
+```bash
+composer audit --locked                      # must be clean
+npm audit --package-lock-only --omit=dev     # must be clean
+npm audit --package-lock-only                # build tools: CI fails on unknown "high" ones
+```
+Runs daily and on lock file changes (`.github/workflows/audit.yml`). A Composer advisory without a
+fixed version goes into `config.audit.ignore` in `composer.json`, with a reason; one for npm build
+tools goes into `KNOWN_ADVISORIES` in the workflow. Packages shipped to the browser belong into
+`dependencies`, not `devDependencies`, so the strict check covers them. Actions are pinned
+to commit SHAs (version as comment); Dependabot (`.github/dependabot.yml`) opens one grouped PR per
+ecosystem and week. CI does not build the frontend, so run `npm ci && npm run build` before merging
+an npm update.
+
 ### Frontend Assets
 ```bash
 # Braucht Node 20+. Liegt eine ältere Version im PATH, bricht encore mit
@@ -162,7 +176,9 @@ Jeder Endpunkt unter `/api` nennt mit `#[ApiAccess]` sein Recht (`ApiScope`) ode
 gesperrt. `API_SCOPES_ENFORCED=1` schaltet die Lesesperre ein (Standard 0, dann wird nur protokolliert, was sie träfe).
 Eingeschaltet bleibt ohne Token genau eine Abfrage frei: `GET /api/ride` mit `centerLatitude`, `centerLongitude`,
 `radius` (höchstens 20), `year` (ab 1990), `month` und wahlweise `extended` (`PublicRideQuery`) — Karten-Apps im Umlauf stellen
-genau diese, deshalb dort weder Parameter noch Antwortformat ändern. Alles andere: 401 ohne Token, 403 ohne Recht; eine
+genau diese, deshalb dort weder Parameter noch Antwortformat ändern. Die Antwort enthält dann nur die Felder aus
+`Ride::PUBLIC_LIST_GROUP` und `Ride::PUBLIC_EXTENDED_LIST_GROUP` (was die Critical-Maps-App liest); mit `ride:read`, mit dem
+Dienst-Token oder bei ausgeschalteter Sperre bleibt sie vollständig. Alles andere: 401 ohne Token, 403 ohne Recht; eine
 Anmeldung im Browser ersetzt kein Token, eigenes JavaScript darf also nicht aus `/api` lesen. Das Dienst-Token
 (`X-Criticalmass-Token`) liest alles.
 
@@ -204,7 +220,13 @@ Users upload GPX/FIT **tracks and photos through one form** at `/upload` (`Unifi
 
 The photo pipeline in `Criticalmass/PhotoImport/` deliberately mirrors the track pipeline in `Criticalmass/MassTrackImport/` (`PhotoImportCandidate`↔`TrackImportCandidate`, factory/decider/importer, HEIC→JPEG ↔ FIT→GPX). Both candidate entities are source-agnostic (`source`/`fileHash`/`originalName`).
 
-Everything is confirmed on **one review page** at `/upload/review` (`UnifiedReviewController`): **photos are reviewed per whole gallery** (grouped by capture date via `UploadReviewAssembler`, never per single photo) — confirm to the suggested ride, reassign to another ride **on the same date**, or reject the whole gallery; tracks are confirmed/rejected or reassigned to a same-date ride. The old `/trackupload/bulk` (Dropzone) and `/trackupload/review` routes redirect here. Housekeeping: `criticalmass:photos:purge-import-candidates` (mirrors the track variant, #1387). Per-ride single uploads still exist: `TrackUploadController` (`/{city}/{ride}/addtrack`) and `PhotoUploadController` (`/{city}/{ride}/addphoto`).
+Everything is confirmed on **one review page** at `/upload/review` (`UnifiedReviewController`): **photos are reviewed per whole gallery** (grouped by capture date via `UploadReviewAssembler`, never per single photo) — confirm to the suggested ride, reassign to another ride **on the same date**, or reject the whole gallery; tracks are confirmed/rejected or reassigned to a same-date ride. The old `/trackupload/bulk` (Dropzone) and `/trackupload/review` routes redirect here. Housekeeping: `criticalmass:tracks:purge-import-candidates` (#1387, meant to run daily by cron) and `criticalmass:photos:purge-import-candidates` remove rejected candidates, those never confirmed within 30 days (`--max-age`) and files without a row that are older than a day; always look at `--dry-run` first. The photo variant permanently deletes unconfirmed photo uploads: do not schedule or run it without explicit approval of the operator. They only touch the staging storage (`var/photo-candidates`, `tracks/candidates`), never published photos or tracks. `criticalmass:tracks:purge-import-candidates --strava-candidates` is a separate one-off run that removes the rows left by the discontinued Strava import and nothing else. Per-ride single uploads still exist: `TrackUploadController` (`/{city}/{ride}/addtrack`) and `PhotoUploadController` (`/{city}/{ride}/addphoto`).
+
+**Staged files belong to one account:** the path carries the user id (`<user>/<sha1>.<ext>`, `candidates/<user>/<sha1>.gpx`), so discarding or importing never touches another account's copy of the same file. Always use the stored path (`stagedFilename`, `trackFilename`); older rows have none of these directories and may share a file, so every place that deletes one asks `isStagedFileShared()`/`isTrackFileShared()` first.
+
+**Daily limits per account** (`Criticalmass/Upload/Quota/UploadQuota`, limiters `upload_daily_files` and `upload_daily_volume`): call `isExhausted()` before storing and `record()` after; duplicates and skipped files do not count. City and ride image forms go through `ImageFormThrottle::accept()` between `handleRequest()` and `isValid()`; without an image the form is not throttled.
+
+**Temporary copies:** whoever calls `UploadFaker::fakeUpload()` removes the returned file with `discard()` in a `finally` block, after the last reader (`PhotoUploadedEvent` still reads EXIF from it).
 
 **Frontend note:** the uploader is **Uppy** (`assets/controllers/unified_upload_controller.js`), no Compressor plugin so image EXIF survives. The `@uppy/*` packages are declared in `package.json`, but `package-lock.json` is **frozen** — `webpack`/`@babel/core` are not declared deps and survive only via the committed lock, so any re-resolution (`npm install`/`yarn install`) breaks the tree; use `npm ci`, and regenerate the lock deliberately when adding frontend deps. Frontend assets are **not** built in CI.
 
@@ -213,9 +235,10 @@ Everything is confirmed on **one review page** at `/upload/review` (`UnifiedRevi
 Seit 12/2026 können Nutzer **alle** eigenen Aufzeichnungen ablegen, nicht nur die einer Critical Mass — als Ersatz für das, was Strava über seine API nicht mehr hergibt. Der Bereich soll später unter dem Namen **caldera.cc** laufen (selbe App, selbe Konten, zweite Adresse mit eigenem Rahmen; Entscheidung des Nutzers vom 16.12.2026). **Vorerst nur für Konten mit `ROLE_ACTIVITIES`** (`bin/console criticalmass:user:role <konto> ROLE_ACTIVITIES`).
 
 - **`Activity` ist eine eigene Tabelle und bewusst kein Track ohne Tour.** Aktivitäten beginnen an der Haustür. Alles, was Tracks liest (Statistik, API, Stadtseiten, Timeline, Datenexport), kennt die Tabelle nicht — so kann nichts durchsickern. Wer hier etwas „wiederverwendet“ und Aktivitäten in `track` schreibt, macht sie öffentlich.
-- **Nur der Besitzer sieht eine Aktivität**, auch Admins nicht; fremde Nummern ergeben 404 (`ActivityController`, `/aktivitaeten`, `/aktivitaeten/{id}`).
+- **Nur der Besitzer sieht eine Aktivität**, auch Admins nicht; fremde Nummern ergeben 404 (`ActivityController`, `/aktivitaeten`, `/aktivitaeten/{id}`). Ohne die Rolle antwortet schon `access_control` (`^/aktivitaeten`), bevor etwas geladen wird; `{id}` ist deshalb auch kein Entity-Argument. Jede Antwort geht durch `keepPrivate()` (`private, no-store`, in `App\Controller\AbstractController`).
 - **Import:** `ActivityImporter` (`Criticalmass/Activity/`) nimmt GPX, FIT, TCX, auch `.gz` (`TrackFileNormalizer`), rechnet die Kennzahlen mit dem `TrackAnalyzer` und schreibt sie fertig in die Zeile — Listen, Summen und später Kalender brauchen die Datei nicht. Dieselbe Datei (SHA-1 des Originals je Nutzer) wird nur einmal angenommen. Der Importer flusht nicht.
 - **Dateien** liegen gepackt als `var/activities/<user>/<hh>/<hash>.gpx.gz` (`ActivityFileStorage`, Flysystem `flysystem_activity`), **außerhalb des Web-Verzeichnisses**. `var/activities` ist kein Cache: bei Deploy und Serverumzug mitnehmen, nie mit `var/` aufräumen.
+- **Auswertungen der Einzelansicht** merkt sich der Pool `cache.activity_analysis` 30 Tage unter `var/activities-cache` (Modus 700, `PrivateFilesystemAdapter`), bewusst nicht unter `var/cache`. Der Ordner darf jederzeit weg, alles darin wird neu gerechnet. Verfallene Dateien räumt nur `bin/console cache:pool:prune` weg.
 - **Strava-Export einlesen:** `bin/console criticalmass:activities:import-strava-export <konto> <verzeichnis> [--timezone=Europe/Berlin] [--limit=N] [--dry-run]` liest den entpackten Kontoexport (`activities.csv` + `activities/`). Wiederholbar, ein abgebrochener Lauf setzt fort. `StravaExportReader` verlässt sich auf die Reihenfolge der ersten Spalten (Nummer, Datum, Name, Art) und erkennt die Dateispalte am Inhalt — Strava übersetzt die Spaltenköpfe in die Kontosprache. Zeilen ohne Datei (Krafttraining, von Hand eingetragen) werden gezählt und ausgelassen. **Stravas Kennzahlen gehen vor** (`RecordedNumbers`: Strecke, Zeiten, Anstieg, Tempo), damit die Zahlen mit Strava übereinstimmen — der `TrackAnalyzer` misst bei echten Daten rund doppelt so viel Anstieg. **Geteilten oder gekürzten Aktivitäten legt Strava die ganze Originaldatei bei**; `TimeWindow` schneidet anhand von Beginn und Dauer aus der Liste, der Hash gilt dann je Ausschnitt. Geschnitten wird nur, wenn der Ausschnitt Stravas Strecke näher kommt als die ganze Datei — bei alten Aufzeichnungen (2014–2016) stimmen Beginn und Dauer nicht.
 - **Leistungskurve** (`/aktivitaeten/leistung`): `PowerCurveCalculator` rechnet beim Import die beste Durchschnittsleistung je Dauer aus und legt sie in `activity.powerCurve` ab (`{Sekunden: Watt}`, null ohne Leistungsmesser). Ein Messwert gilt höchstens 10 s, Pausen zählen 0 Watt, Werte über 2.500 W gelten als Aussetzer. Ändern sich Dauern oder Regeln, müssen die Kurven aus den Dateien nachgerechnet werden — einen Befehl dafür gibt es noch nicht.
 - **Aufzeichnungen ohne GPS** (Rolle, Halle; nur FIT und TCX): Der normale Weg wirft `NoGpsPointsException`, der Importer liest dann per `TrackFileNormalizer::loadSensorFile()` nur die Messwerte. Karte, Polylinie und Startpunkt sind null, Strecke kommt aus dem Tempowert, abgelegt wird `….sensors.json.gz` statt GPX — nie 0/0 als Platzhalter. Alles, was Aktivitäten auf Karten zeichnet, muss `polyline IS NOT NULL` prüfen. Für Tracks bleibt GPS Pflicht.
@@ -228,18 +251,18 @@ Seit 12/2026 können Nutzer **alle** eigenen Aufzeichnungen ablegen, nicht nur d
 
 Der öffentliche Verlauf einer Tour: `RideRoute` (Tabelle `ride_route`), `RideRouteController`, `Criticalmass/RideRoute/`. Eine **eigene Kopie** des Verlaufs, kein Verweis auf eine private Route. Nichts davon steht in API oder MCP (keine Serialisierungsgruppen).
 
-- **Jedes angemeldete Konto darf setzen, ersetzen und entfernen** (`ROLE_USER` wie beim Bearbeiten der Tour, entschieden am 23.12.2026: „ist ja ein Wiki“). Kein Voter, keine eigene Rolle. `user_id` wird gespeichert und nirgends angezeigt.
-- **Gelöscht und gekürzt wird nie.** Ersetzen legt eine neue Zeile an, Ersetzen und Entfernen setzen die alte auf `enabled = false` und lassen sie sonst unverändert. Es gilt die jüngste aktive Zeile (`RideRouteRepository::findActiveForRide()`). Was hochgeladen wird, ist samt Anfang und Ende öffentlich — es gibt keine Vorschau.
+- **Jedes angemeldete Konto darf setzen, ersetzen und entfernen** (`ROLE_USER` wie beim Bearbeiten der Tour, entschieden am 23.12.2026: „ist ja ein Wiki“). Kein Voter, keine eigene Rolle. `user_id` (gesetzt von) und `disabled_by_id`/`disabledAt` (ersetzt oder entfernt von, wann) werden gespeichert und nirgends angezeigt; beim Zusammenführen doppelter Touren bleibt `disabled_by_id` leer.
+- **Keine Zeile wird gelöscht, kein Verlauf gekürzt.** Ersetzen legt eine neue Zeile an, Ersetzen und Entfernen deaktivieren die alte (`RideRoute::disable()`). **Den eigenen Verlauf zu ersetzen oder zu entfernen leert Polylinie und Höhen sofort**, beim Entfernen auch die der früheren Verläufe desselben Kontos an dieser Tour. **Ersetzt oder entfernt ihn ein anderes Konto (auch ein Admin), bleibt der Inhalt 30 Tage in der Datenbank**, damit sich Vandalismus rückgängig machen lässt; danach leert ihn `criticalmass:ride-routes:clear-disabled` (täglicher Cron, `--dry-run`). Öffentlich ist er in der Zeit nirgends, nur im Datenexport des Kontos, das ihn gesetzt hat. Einen Knopf zum Wiederherstellen gibt es nicht. Es gilt die jüngste aktive Zeile (`RideRouteRepository::findActiveForRide()`). Was hochgeladen wird, ist samt Anfang und Ende öffentlich — es gibt keine Vorschau.
 - **Ersetzen läuft in einer Transaktion mit Sperre auf die Tour** (`RideRouteManager`, `EntityManager::lock(…, PESSIMISTIC_WRITE)`), damit zwei gleichzeitige Änderungen nicht zwei aktive Zeilen hinterlassen. Einen partiellen Unique-Index gibt es bewusst nicht.
 - **Formular `RideRouteType`: genau eine Quelle**, GPX-Datei oder eigene private Route. Die Auswahl gibt es nur mit `ROLE_ACTIVITIES` (Option `planned_route_owner`), als `EntityType` mit `query_builder` auf den Besitzer; eine fremde Nummer ist dort keine gültige Auswahl, und `RideRouteManager::setFromPlannedRoute()` prüft den Besitz noch einmal. Zur Auswahl stehen die 100 zuletzt geänderten Routen (`RideRouteType::MAX_CHOICES`). Der EntityType lädt dafür bei jedem Aufruf des Formulars ganze Zeilen samt Verlauf: an der Punktgrenze rund 0,6 MB je Route, im äußersten Fall (100 Routen mit je 20.000 Punkten und Höhen) rund 60 MB — an den Rohdaten gemessen, nicht am Hydrator. Eine Auswahl aus einer skalaren Abfrage (`ChoiceType`) käme ohne das aus, weicht aber von der Entscheidung für den `EntityType` ab und ist deshalb nicht gebaut. Die Datei liest der `PlannedRouteImporter`, also nur GPX und `.gpx.gz`; Größe, Dateiarten und `accept` stehen einmal als `PlannedRouteImporter::UPLOAD_*` und gelten für dieses Formular wie für den Import privater Routen (`RouteUploadFieldTest`). Fehler am Formular selbst (abgelaufenes CSRF-Token, POST über `post_max_size`) gibt `form_errors(form)` aus — ohne den Aufruf käme die Seite mit 422 und ohne Meldung zurück.
 - **Höchstens 5.000 Punkte** (`RideRoute::MAX_POINTS`), weil die Polylinie als Data-Attribut in jeder Tourseite steht. Ausgedünnt wird nur darüber.
 - **Sichtbar nur mit der Tour:** Bei abgesagter Tour (`enabled = false`) keine Linie und GPX 404, bei gesperrter Stadt gibt es alle drei Routen nicht (404). Das Formular selbst geht auch bei abgesagter Tour, damit sich ein Verlauf entfernen lässt; es zeigt dann aber weder Karte noch Länge, nur den Knopf zum Entfernen — sonst stünde die Linie für jedes angemeldete Konto im HTML.
 - **Tourseite:** `RideController::showAction` reicht `rideRoute` immer durch (nicht nur bei vergangenen Touren); `ride_map_controller.js` zeichnet die Linie vor den Tracks und passt die Karte darauf ein, solange es keine Tracks gibt. Länge und GPX-Knopf stehen in der Info-Spalte, der Einstieg ins Formular im Aufklappmenü neben „Bearbeiten“. Die Route steht nicht in `listTracks`.
 - **GPX** (`…/routenverlauf/gpx`, öffentlich, `RideRouteGpx`): derselbe Schreiber wie bei privaten Routen. Der Name hat höchstens 15 Zeichen und beginnt mit dem Ortstag („08.01. Hamburg“, „08.01 Stuttgart“) — Geräte zeigen oft nicht mehr. Der Name aus der hochgeladenen Datei oder der privaten Route wird nicht übernommen.
-- **Drosseln:** `track_edit` bei jedem Speichern und Entfernen, zusätzlich `upload` beim Hochladen einer Datei (nicht beim Übernehmen einer privaten Route). Beide Eimer teilt sich das Konto mit Track-Bearbeitung und den übrigen Uploads; die Kommentare in `rate_limiter.yaml` nennen die Verbraucher.
+- **Drosseln:** `track_edit` und `ride_route_change` (30 am Tag, Admins ausgenommen) bei jedem Speichern und Entfernen, zusätzlich `upload` beim Hochladen einer Datei (nicht beim Übernehmen einer privaten Route). `track_edit` und `upload` teilt sich das Konto mit Track-Bearbeitung und den übrigen Uploads; die Kommentare in `rate_limiter.yaml` nennen die Verbraucher.
 - **Priorität 70** wie `/edit` und `/profil`; kein anderes Muster trifft die drei Pfade (per `router:match` und über alle kompilierten Routen geprüft).
 - **`RideMerger` hängt die Verläufe mit um** (`Ride::$rideRoutes`), sonst bricht `criticalmass:ride-duplicates:merge` am Fremdschlüssel. Hat die Zieltour schon einen aktiven Verlauf, bleibt der; mitgebrachte werden deaktiviert.
-- **Noch offen:** v2-Fassung der Tourseite und des Formulars, Datenexport, Datenschutztext.
+- **Noch offen:** v2-Fassung der Tourseite und des Formulars.
 
 ### Geplante Routen (privat, unter `/aktivitaeten/routen`)
 
@@ -256,7 +279,7 @@ Routen zum Nachfahren, getrennt von den Aufzeichnungen: `PlannedRoute` (Tabelle 
 - **Listen sortieren und filtern nicht über die Adresse:** `PaginatorRequestParameterPass` entfernt den Sortier- und den Filter-Subscriber von KnpPaginator für die ganze Anwendung; `?sort=` und `?filterField=` bleiben wirkungslos.
 - **`{id}` mit `\d{1,9}`:** Der `IdOutOfRangeSubscriber` fängt überlange Nummern nur bei GET ab, beim Löschen wäre es ein 500er.
 - **Tests räumen selbst auf:** Routen aus dem Importer bekommen `source = 'test'`, über das Formular angelegte merkt sich der Test an der Nummer aus der Weiterleitung.
-- **Noch nicht gebaut:** Datenexport, v2-Fassungen.
+- **Noch nicht gebaut:** v2-Fassungen.
 
 #### Routeneditor (`/aktivitaeten/routen/neu`, `/aktivitaeten/routen/{id}/bearbeiten`)
 
@@ -285,6 +308,34 @@ Routen zum Nachfahren, getrennt von den Aufzeichnungen: `PlannedRoute` (Tabelle 
 - **Im Log:** `Routing-Dienst antwortet nicht.` (`error`) mit `errors` als Liste aus Fehlerklassen und Kennwörtern. `service-data` heißt: Karten prüfen (`/opt/brouter/probe.sh`), `service-killed`: mehr Verbindungen als Threads, `service-memory`: Speicher des Containers.
 - **Tests:** `BRouterClientTest` stellt den Dienst mit `MockHttpClient` nach (auch: keine Koordinate in Meldung und Log). `MockHttpClient` packt nicht und liest jede Antwort ganz — dass nur der Anfang einer Absage geholt wird und die Größengrenze bei ungepackten Antworten greift, zeigt nur ein echter HTTP-Lauf. Funktionstests setzen einen eigenen Router per `static::getContainer()->set(SegmentRouterInterface::class, …)`. Gegen einen echten BRouter läuft kein Test.
 
+### Datenexport (`/profile/export`)
+
+`UserDataExporter` packt alles zu einem Konto in ein ZIP; der Kommentar der Klasse nennt, was enthalten ist und was
+bewusst fehlt (private Aktivitäten, Bearbeiter von Städten und Touren, Zugangsgeheimnisse). Kommt eine Entity mit
+Nutzerbezug dazu, gehört sie auch dort hinein, in die Dateiliste von `Profile/export.html.twig` und in
+`UserDataExporterTest`.
+
+### Sitzungscookie nur bei Bedarf
+
+Ein `createView()` auf ein Formular mit CSRF-Schutz startet eine Sitzung, auch wenn das Template das Formular gar
+nicht ausgibt. Öffentliche Seiten erzeugen solche Formulare deshalb nur für Angemeldete (`RideController`,
+`RideTabsController`), sonst bekommt jeder Gast und jeder Bot ein Cookie samt Sitzungsdatei.
+`RideControllerTest::testGuestsGetNoSessionCookieOnTheRidePage()` prüft das für die Tourseite.
+
+### Zählerstände der Drosseln
+
+Der Pool `cache.rate_limiter` (`config/services.yaml`) liegt in `var/rate_limiter/<env>`, nicht unter `var/cache`:
+`cache:clear` und der Verzeichnistausch beim Deploy lassen ihn stehen. Abgelaufene Einträge entfernt nur
+`cache:pool:prune`. Der Befehl **muss** täglich per crontab laufen: Die Dateien enthalten den Schlüssel der Drossel,
+oft eine IP-Adresse, und die Datenschutzerklärung nennt dafür höchstens sieben Tage. Zurückgesetzt wird mit `cache:pool:clear cache.rate_limiter`.
+Im Test liegt er weiter unter `var/cache/test`.
+
+### Suchmaschinen
+
+`public/robots.txt` sperrt `/api/`, `/profile/` und `/login_check`. Seiten zu einzelnen Nutzern (`/forum/user/…`,
+`/beitraege/…`) tragen `X-Robots-Tag: noindex` und stehen deshalb **nicht** in der `robots.txt` — gesperrte Seiten
+liest kein Crawler, also auch nicht das `noindex`.
+
 ### Sichtbarkeit von Fotos und der Liip-Cache
 
 nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu fragen. Deshalb gilt:
@@ -309,6 +360,21 @@ nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu f
   `criticalmass:photos:conceal-renditions` laufen lassen.
 - `/api/photo` und MCP `list_photos` filtern eingeschränkte Touren in der Abfrage (`PublicPhotoQuery`), nicht
   danach — sonst stimmen `size` und das Blättern nicht.
+
+### Abgeschaltete Städte, Touren, Zyklen und Profile
+
+- **Stadt** (`City::enabled = false`): nur für Administration und eigene Dienste erreichbar, sonst 404.
+  `CityVisibility` entscheidet, `CityValueResolver` und der MCP-`EntityResolver` fragen es. Aktionen, die nur
+  Zyklus oder Ort als Argument nehmen, rufen `CityVisibility::denyUnlessVisible()`. Neue Timeline-Abfragen brauchen
+  `c.enabled IS NULL OR c.enabled = true`; Tourabfragen über DataQuery filtert `VisibleCityRideQuery`.
+- **Tour** (`Ride::enabled = false`): abgesagt, bleibt sichtbar, markiert und kommentierbar.
+- **`disabledByModeration`** an Tour und Zyklus: von der Administration (oder einem eigenen Dienst) abgesagt oder
+  beendet; das hebt nur sie wieder auf (`RideVoter`, `CityCycleVoter`). Bei einem künftigen Enddatum ist bis dahin nur
+  das Datum gesperrt. Alles andere ändert jedes Konto.
+- **Social-Media-Profil**: Scheitert das Lösen bei feeds, behält es seine Feeds-ID;
+  `criticalmass:social-network:release-from-feeds` holt es nach. Beiträge ohne aktives Profil zeigt die Timeline nicht.
+- **Track**: Wird er ausgeblendet, gelöscht oder beschnitten, entfernt `TrackMapImageListener` sein Kartenbild bei
+  maps.jetzt; 15 Minuten lang wird es nicht neu bestellt (länger als die Timeline im Cache liegt).
 
 ### Ride generation from city cycles
 
@@ -344,14 +410,29 @@ Die App kennt **kein Passwort**, es gibt kein Passwortfeld in der Datenbank.
 Symfony vergleicht ihn beim Auffrischen der Sitzung, und er steckt über
 `User::getRememberMeFingerprint()` in der Signatur der Remember-me-Cookies. `OtherDevicesSignOut`
 erneuert ihn (Mailwechsel, Passkey gelöscht, OAuth getrennt, Knopf „Auf allen anderen Geräten
-abmelden“) — danach enden alle anderen Sitzungen und Cookies, das eigene Cookie wird neu ausgestellt.
+abmelden“) — danach enden alle anderen Sitzungen und Cookies, das eigene Cookie wird neu ausgestellt, und
+verbundene Apps (OAuth2) verlieren den Zugriff; API-Tokens bleiben. **Abmelden** und eine
+neue Anmeldung im selben Browser beenden nur die Remember-me-Cookies der einen Anmeldung samt ihrer Erneuerungen (`RevocableRememberMeHandler`,
+`RememberMeFamilies`, Pool `cache.remember_me` in `var/remember_me/<env>` — wie `var/login_link` nicht leeren).
 Alles, was einen dauerhaften Zugang schafft oder die Anmeldewege ändert, verlangt
 `IS_AUTHENTICATED_FULLY` (ein Remember-me-Cookie allein reicht nicht): neue Mailadresse beantragen,
 Passkey anlegen (`/passkey/register`), API-Token beantragen (POST auf `/profile/api-tokens`),
-OAuth trennen. Ansehen, Passkey löschen/umbenennen, Token widerrufen und den Mailwechsel
-**bestätigen** gehen mit Remember-me. Statt des Formulars zeigen die Seiten dann einen Link auf
+Passkey löschen, OAuth trennen, andere Geräte abmelden, dazu Datenexport und Benutzername. Ansehen,
+Passkey umbenennen, Token widerrufen und den Mailwechsel **bestätigen** gehen mit Remember-me. Der letzte
+Passkey lässt sich nur löschen, wenn das Konto eine Mailadresse oder eine Facebook-/Strava-Verknüpfung hat. Statt des Formulars zeigen die Seiten dann einen Link auf
 `/profile/reauthenticate/{passkeys|api-tokens|profile}` (GET, führt über `/login` und zurück; ein
 POST hinterließe kein Sprungziel).
+
+**Konto sperren:** `criticalmass:user:block <Kontonummer|Adresse> [--unblock]` setzt `app_user.blocked_at`. Der
+`BlockedAccountChecker` prüft es bei jeder Anmeldung, in laufenden Sitzungen (`user_checker_on_refresh`), bei
+API-Tokens und MCP; einen Anmeldelink bekommt das Konto nicht. Inhalte bleiben sichtbar. **`enabled` ist keine
+Sperre**, jede Anmeldung schaltet es ein. Konsolenbefehle suchen Konten über den `AccountFinder`: Passen mehrere,
+brechen sie ab und nennen die Kontonummern; `"#123"` meint immer die Kontonummer (ein Benutzername kann aus Ziffern bestehen).
+
+**Grenzen für Anmeldemails:** `login_email_new_address_global` deckelt nur Adressen ohne Konto (500 am Tag, je
+Client-Netz 20, dieselbe Antwort); bestehende Konten zählen dort nie mit. `report_receipt_global` deckelt
+Eingangsbestätigungen an Gäste, `post_report_mail` die Mails an die Admins (danach eine Sammelmail je Stunde). Ist eine
+gemeinsame Grenze erreicht, steht das als `error` im Log: In prod verwirft `fingers_crossed` Anfragen, die nur warnen.
 
 **Anmeldelink:** Der Link aus der Mail öffnet nur eine Bestätigungsseite (GET, `LoginController::check()`);
 angemeldet wird erst per POST mit CSRF-Token `login_link` (`login_link.check_post_only`,
@@ -458,6 +539,13 @@ inzwischen selbst, und eine neue Frontend-Dependency würde die eingefrorene
 `package-lock.json` neu auflösen (siehe Frontend note oben). Die Conditional UI hängt an
 `autocomplete="username webauthn"` in `LoginType` und ist über
 `data-passkey-conditional-value` nur auf der Login-Seite aktiv.
+
+**Content-Security-Policy** (`docs/content-security-policy.md`): `CSP_ENFORCE=1` setzt sie durch, sonst melden
+Browser Verstöße nur an `/csp-report` (`var/log/csp.log`). Deshalb keine Inline-Skripte, keine `on…=`-Attribute, keine
+Skripte fremder Hosts und kein Handlebars (erzeugt Code im Browser) — Vorlagen im `<template>` füllt
+`assets/lib/mini_template.js`. Neue fremde Dienste in `App\Security\ContentSecurityPolicy` eintragen.
+`public/js/captcha-widget.js` und `matomo.js` sind Kopien, die von Hand erneuert werden. Erlaubte Hostnamen stehen
+in `TRUSTED_HOSTS` (Vorgabe in `framework.yaml`).
 
 ### Tests (`tests/`)
 

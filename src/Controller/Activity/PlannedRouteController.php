@@ -354,12 +354,4 @@ class PlannedRouteController extends AbstractController
             'csrf_token_id' => sprintf('planned_route_delete_%d', $plannedRoute->getId()),
         ]);
     }
-
-    private function keepPrivate(Response $response): Response
-    {
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
-    }
 }

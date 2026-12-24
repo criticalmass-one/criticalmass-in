@@ -2,6 +2,7 @@
 
 namespace Tests\Security;
 
+use App\Security\BlockedAccountChecker;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Yaml\Yaml;
 
@@ -119,6 +120,17 @@ final class SecurityConfigurationTest extends TestCase
         $main = $this->yaml('config/packages/security.yaml')['security']['firewalls']['main'];
 
         self::assertSame(['rememberMeFingerprint'], $main['remember_me']['signature_properties']);
+    }
+
+    public function testEveryFirewallWithAccountsChecksForBlockedAccounts(): void
+    {
+        $firewalls = $this->yaml('config/packages/security.yaml')['security']['firewalls'];
+
+        foreach (['main', 'mcp', 'api_token'] as $name) {
+            self::assertSame(BlockedAccountChecker::class, $firewalls[$name]['user_checker'] ?? null, $name);
+        }
+
+        self::assertTrue($firewalls['main']['user_checker_on_refresh']);
     }
 
     public function testEnvDistCarriesNoRealOAuthSecrets(): void

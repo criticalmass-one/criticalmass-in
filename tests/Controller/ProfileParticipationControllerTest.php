@@ -41,6 +41,10 @@ class ProfileParticipationControllerTest extends AbstractControllerTestCase
             $ride->getParticipationsNumberNo(),
         ];
 
+        // Je Konto und Tour gibt es nur eine Teilnahme; ein anderer Test kann sie schon angelegt haben.
+        $em->createQuery('DELETE FROM ' . Participation::class . ' p WHERE p.ride = :ride AND p.user = :user')
+            ->execute(['ride' => $ride, 'user' => $this->getUser('testuser@criticalmass.in')]);
+
         $participation = (new Participation())
             ->setRide($ride)
             ->setUser($this->getUser('testuser@criticalmass.in'))
@@ -177,6 +181,30 @@ class ProfileParticipationControllerTest extends AbstractControllerTestCase
 
         $this->assertSame(400, $this->client->getResponse()->getStatusCode());
         $this->assertTrue($this->findParticipation()->getGoingMaybe());
+    }
+
+    public function testConfirmingADisabledRideIsRejected(): void
+    {
+        $this->loginAs($this->client, 'testuser@criticalmass.in');
+        $this->storeCsrfToken('participation_update_' . $this->participationId, 'test_csrf_token');
+
+        $em = $this->getEntityManager();
+        $em->find(Ride::class, $this->rideId)->setEnabled(false);
+        $em->flush();
+
+        try {
+            $this->client->request('POST', sprintf('/profile/participation/%d/update', $this->participationId), [
+                'status' => 'yes',
+                '_token' => 'test_csrf_token',
+            ]);
+
+            $this->assertResponseRedirects('/profile/participation/list');
+            $this->assertTrue($this->findParticipation()->getGoingMaybe());
+        } finally {
+            $em = $this->getEntityManager();
+            $em->find(Ride::class, $this->rideId)->setEnabled(true);
+            $em->flush();
+        }
     }
 
     public function testDeleteWithValidToken(): void

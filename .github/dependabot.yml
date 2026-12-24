@@ -1,0 +1,67 @@
+version: 2
+
+# Je Paketverwaltung hoechstens ein Sammel-PR pro Woche. Hauptversionen von
+# Composer- und npm-Paketen werden bewusst von Hand angehoben. Die Regel gilt nur
+# fuer die woechentlichen Updates, Sicherheitsupdates sind davon ausgenommen.
+updates:
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Berlin
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+    labels: [ dependencies ]
+    ignore:
+      - dependency-name: '*'
+        update-types: [ 'version-update:semver-major' ]
+    groups:
+      composer:
+        applies-to: version-updates
+        patterns: [ '*' ]
+      composer-security:
+        applies-to: security-updates
+        patterns: [ '*' ]
+
+  # Die CI baut das Frontend nicht: vor dem Mergen "npm ci && npm run build".
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Berlin
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+    labels: [ dependencies ]
+    ignore:
+      - dependency-name: '*'
+        update-types: [ 'version-update:semver-major' ]
+      # Liegt in einer Registry mit Zugangsdaten, die Dependabot nicht hat.
+      - dependency-name: '@fortawesome/fontawesome-pro'
+    groups:
+      npm:
+        applies-to: version-updates
+        patterns: [ '*' ]
+      npm-security:
+        applies-to: security-updates
+        patterns: [ '*' ]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Berlin
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+    labels: [ dependencies ]
+    groups:
+      github-actions:
+        patterns: [ '*' ]

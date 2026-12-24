@@ -29,6 +29,10 @@
                             {{ form_widget(estimateForm.estimatedParticipants) }}
                         </div>
 
+                        {% if not app.user %}
+                            {% include 'Captcha/_widget.html.twig' %}
+                        {% endif %}
+
                         <div class="mt-4">
                             <button class="btn btn-primary" type="submit">
                                 <i class="far fa-save me-1"></i>

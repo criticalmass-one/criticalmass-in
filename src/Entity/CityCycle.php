@@ -118,6 +118,13 @@ class CityCycle implements RouteableInterface
     #[Groups(['cycle'])]
     protected ?\DateTime $disabledAt = null;
 
+    /**
+     * Von der Administration beendet. Das nimmt nur die Administration zurueck.
+     */
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    #[Ignore]
+    protected bool $disabledByModeration = false;
+
     #[ORM\Column(type: 'date', nullable: true)]
     #[Groups(['ride-list', 'api-write'])]
     protected ?\DateTime $validFrom = null;
@@ -316,6 +323,58 @@ class CityCycle implements RouteableInterface
         $this->validFrom ??= $this->createdAt;
         $this->validUntil ??= new \DateTime();
         $this->disabledAt = new \DateTime();
+
+        return $this;
+    }
+
+    #[Ignore]
+    public function isDisabledByModeration(): bool
+    {
+        return $this->disabledByModeration;
+    }
+
+    public function setDisabledByModeration(bool $disabledByModeration): CityCycle
+    {
+        $this->disabledByModeration = $disabledByModeration;
+
+        return $this;
+    }
+
+    /**
+     * Beendet und nur noch von der Administration zu aendern. Liegt ein von ihr
+     * gesetztes Enddatum noch vor uns, ist bis dahin nur das Datum selbst fest.
+     */
+    #[Ignore]
+    public function isEndedByModeration(): bool
+    {
+        $ended = null !== $this->disabledAt
+            || (null !== $this->validUntil && $this->validUntil->format('Y-m-d') <= date('Y-m-d', time()));
+
+        return $this->disabledByModeration && $ended;
+    }
+
+    #[Ignore]
+    public function hasSameEndAs(?\DateTime $validUntil): bool
+    {
+        return $this->validUntil?->format('Y-m-d') === $validUntil?->format('Y-m-d');
+    }
+
+    /**
+     * Nach einer Aenderung durch die Administration: Setzt sie ein Enddatum, auch
+     * ein kuenftiges, haelt das Kennzeichen das fest. Nimmt sie es heraus, faellt
+     * es weg. Ohne Aenderung am Enddatum bleibt es, wie es ist.
+     */
+    public function recordModeration(?\DateTime $previousValidUntil): CityCycle
+    {
+        if ($this->hasSameEndAs($previousValidUntil)) {
+            return $this;
+        }
+
+        if (null !== $this->validUntil) {
+            $this->disabledByModeration = true;
+        } elseif (null === $this->disabledAt) {
+            $this->disabledByModeration = false;
+        }
 
         return $this;
     }

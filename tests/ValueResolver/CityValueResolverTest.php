@@ -2,6 +2,7 @@
 
 namespace Tests\ValueResolver;
 
+use App\Criticalmass\City\CityVisibility;
 use App\Entity\City;
 use App\Entity\CitySlug;
 use App\Repository\CitySlugRepository;
@@ -18,6 +19,8 @@ final class CityValueResolverTest extends TestCase
     /** @var array<string, CitySlug> */
     private array $slugs = [];
 
+    private bool $privileged = false;
+
     private function resolver(): CityValueResolver
     {
         $repository = $this->createMock(CitySlugRepository::class);
@@ -28,7 +31,10 @@ final class CityValueResolverTest extends TestCase
         $registry = $this->createMock(ManagerRegistry::class);
         $registry->method('getRepository')->with(CitySlug::class)->willReturn($repository);
 
-        return new CityValueResolver($registry);
+        $cityVisibility = $this->createStub(CityVisibility::class);
+        $cityVisibility->method('isVisible')->willReturnCallback(fn (City $city): bool => $city->isEnabled() || $this->privileged);
+
+        return new CityValueResolver($registry, $cityVisibility);
     }
 
     private function registerCity(string $slug): City
@@ -95,6 +101,25 @@ final class CityValueResolverTest extends TestCase
         $request = Request::create('/?citySlug=atlantis');
 
         self::assertSame([], $this->resolver()->resolve($request, $this->argument(nullable: true)));
+    }
+
+    #[Test]
+    public function disabledCityIsNotFoundEvenForNullableArgument(): void
+    {
+        $this->registerCity('hamburg')->setEnabled(false);
+
+        $this->expectException(NotFoundHttpException::class);
+
+        $this->resolver()->resolve(Request::create('/?citySlug=hamburg'), $this->argument(nullable: true));
+    }
+
+    #[Test]
+    public function disabledCityIsResolvedForThePrivileged(): void
+    {
+        $city = $this->registerCity('hamburg')->setEnabled(false);
+        $this->privileged = true;
+
+        self::assertSame([$city], $this->resolver()->resolve(Request::create('/?citySlug=hamburg'), $this->argument()));
     }
 
     #[Test]

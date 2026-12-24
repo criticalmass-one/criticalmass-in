@@ -40,8 +40,30 @@ class FeedsProfileReleaserTest extends TestCase
         $client = $this->createMock(FeedsApiClientInterface::class);
         $client->method('deleteProfile')->willThrowException(new \RuntimeException('down'));
 
-        $this->releaser(0, $client)->release(9001, new SocialNetworkProfile());
-        $this->addToAssertionCount(1);
+        self::assertFalse($this->releaser(0, $client)->release(9001, new SocialNetworkProfile()));
+    }
+
+    public function testDisablingKeepsTheFeedsIdForARetryWhenFeedsIsDown(): void
+    {
+        $client = $this->createMock(FeedsApiClientInterface::class);
+        $client->method('deleteProfile')->willThrowException(new \RuntimeException('down'));
+
+        $profile = (new SocialNetworkProfile())->setFeedsProfileId(9001);
+        $this->releaser(0, $client)->disable($profile);
+
+        self::assertFalse($profile->isEnabled());
+        self::assertSame(9001, $profile->getFeedsProfileId());
+    }
+
+    public function testDisablingASharedProfileDropsTheFeedsId(): void
+    {
+        $client = $this->createMock(FeedsApiClientInterface::class);
+        $client->expects(self::never())->method('deleteProfile');
+
+        $profile = (new SocialNetworkProfile())->setFeedsProfileId(9001);
+        $this->releaser(1, $client)->disable($profile);
+
+        self::assertNull($profile->getFeedsProfileId());
     }
 
     public function testDisablingReleasesTheProfile(): void

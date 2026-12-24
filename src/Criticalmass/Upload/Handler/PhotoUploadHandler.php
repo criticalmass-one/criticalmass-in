@@ -58,6 +58,6 @@ class PhotoUploadHandler
         $manager->persist($candidate);
         $manager->flush();
 
-        return new UploadResult(UploadResult::KIND_PHOTO, UploadResult::STATUS_STAGED, 'Bild gespeichert — du kannst es gleich einer Tour zuordnen.');
+        return new UploadResult(UploadResult::KIND_PHOTO, UploadResult::STATUS_STAGED, 'Bild gespeichert — du kannst es gleich einer Tour zuordnen.', strlen($parsed->getImageBytes()));
     }
 }

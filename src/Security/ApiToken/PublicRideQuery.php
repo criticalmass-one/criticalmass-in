@@ -10,6 +10,8 @@ use Symfony\Component\HttpFoundation\Request;
  *
  *     GET /api/ride?centerLatitude=…&centerLongitude=…&radius=…&year=…&month=…[&extended=true]
  *
+ * Die Antwort enthaelt nur die Felder aus Ride::PUBLIC_LIST_GROUP, mit
+ * `extended` dazu Ride::PUBLIC_EXTENDED_LIST_GROUP.
  * Alles andere braucht ein Token: weitere, fehlende, leere oder doppelte
  * Parameter, Listen (year[]=2026) und Werte ausserhalb der Grenzen.
  */

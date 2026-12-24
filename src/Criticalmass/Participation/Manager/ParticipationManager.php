@@ -6,6 +6,8 @@ use App\Entity\Participation;
 use App\Entity\Ride;
 use App\Entity\User;
 use App\Event\Participation\ParticipationCreatedEvent;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
@@ -30,16 +32,25 @@ class ParticipationManager implements ParticipationManagerInterface
 
     public function participate(Ride $ride, string $status): Participation
     {
-        $participation = $this->findOrCreateParticipation($ride);
-
-        $participation
-            ->setGoingYes($status === 'yes')
-            ->setGoingMaybe($status === 'maybe')
-            ->setGoingNo($status === 'no');
-
+        /** @var EntityManagerInterface $em */
         $em = $this->registry->getManager();
-        $em->persist($participation);
-        $em->flush();
+
+        $participation = $em->wrapInTransaction(function (EntityManagerInterface $em) use ($ride, $status): Participation {
+            // Gleichzeitige Anfragen desselben Kontos laufen nacheinander; die zweite
+            // findet dann die Teilnahme der ersten, statt am Unique-Index zu scheitern.
+            $em->lock($this->getUser(), LockMode::PESSIMISTIC_WRITE);
+
+            $participation = $this->findOrCreateParticipation($ride);
+
+            $participation
+                ->setGoingYes($status === 'yes')
+                ->setGoingMaybe($status === 'maybe')
+                ->setGoingNo($status === 'no');
+
+            $em->persist($participation);
+
+            return $participation;
+        });
 
         $this->eventDispatcher->dispatch(new ParticipationCreatedEvent($participation), ParticipationCreatedEvent::NAME);
 

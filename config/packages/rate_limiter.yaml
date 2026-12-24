@@ -29,18 +29,42 @@ framework:
         # Adresse taugt immer auch zum Aussperren. Bei 40 am Tag kostet das
         # Aussperren am Tag 40 geloeste Captchas statt fuenf je Viertelstunde,
         # und eine Mailbombe endet bei 40 Mails. Wer darueber liegt, bekommt
-        # dieselbe Antwort ohne Mail; das Log bekommt eine Warnung.
+        # dieselbe Antwort ohne Mail; das Log bekommt einen Eintrag.
         login_email_account:
             policy: sliding_window
             limit: 40
             interval: '1 day'
 
-        # Wechsel der Mailadresse, je Konto und je Zieladresse: Jeder Versuch
-        # verschickt eine Mail an eine frei waehlbare Adresse.
+        # Anmeldelinks an Adressen ohne Konto, je Client-Netz. Sonst fuellten schon
+        # wenige Absender die gemeinsame Grenze darunter. Gleiche Antwort ohne Mail.
+        login_email_new_address_network:
+            policy: sliding_window
+            limit: 20
+            interval: '1 day'
+
+        # Anmeldelinks an Adressen ohne Konto, alle zusammen. Konten zaehlen hier
+        # nie mit, ihre Anmeldung haengt also nicht an dieser Grenze. Mit Absicht
+        # weit ueber dem, was an neuen Konten am Tag entsteht; wer darueber liegt,
+        # bekommt dieselbe Antwort ohne Mail, das Log einen Eintrag.
+        # Im Notfall zuruecksetzen: bin/console cache:pool:delete cache.rate_limiter
+        # mit dem SHA-1 von „login_email_new_address_global-all“ als Schluessel.
+        login_email_new_address_global:
+            policy: sliding_window
+            limit: 500
+            interval: '1 day'
+
+        # Wechsel der Mailadresse, je Konto und je Zieladresse (ohne +Zusatz wie
+        # beim Login): Jeder Versuch verschickt eine Mail an eine frei waehlbare
+        # Adresse. email_change_daily zaehlt dasselbe ueber den Tag.
         email_change:
             policy: sliding_window
             limit: 5
             interval: '1 hour'
+
+        email_change_daily:
+            policy: sliding_window
+            limit: 10
+            interval: '1 day'
 
         # Passkey-Endpunkte pro Client-IP. Der Token Bucket verkraftet Lastspitzen —
         # die Conditional UI ruft /passkey/login/options bei jedem Aufruf der Login-Seite
@@ -55,11 +79,27 @@ framework:
         # legitime Bulk-Importe durchgehen, aber Missbrauch gedrosselt wird.
         # Aus demselben Eimer: GPX-Import einer privaten Route
         # (/aktivitaeten/routen/import) und GPX-Upload für den Routenverlauf einer
-        # Tour (/{city}/{ride}/routenverlauf).
+        # Tour (/{city}/{ride}/routenverlauf). Bilder in den Formularen für Stadt und
+        # Vorschaubild einer Tour ebenso, aber nur, wenn ein Bild dabei ist.
         upload:
             policy: token_bucket
             limit: 150
             rate: { interval: '1 minute', amount: 10 }
+
+        # Tagesgrenzen je Konto für gespeicherte Uploads (UploadQuota): Tracks, Fotos,
+        # Stadt- und Tourbilder. Weit über dem, was eine Galerie mit mehreren Hundert
+        # Fotos oder ein Sammelimport aller Tracks braucht; Dubletten und aussortierte
+        # Dateien zählen nicht.
+        upload_daily_files:
+            policy: sliding_window
+            limit: 5000
+            interval: '1 day'
+
+        # Dasselbe nach Größe, in angefangenen MiB je Datei: 20480 = 20 GiB.
+        upload_daily_volume:
+            policy: sliding_window
+            limit: 20480
+            interval: '1 day'
 
         # Zuschneiden und Zeitverschieben eigener Tracks, pro Nutzer. Jede Aenderung liest
         # die ganze GPX-Datei (bei 200.000 Punkten rund 2,5 s), das Verschieben schreibt sie
@@ -72,6 +112,13 @@ framework:
             policy: token_bucket
             limit: 20
             rate: { interval: '1 minute', amount: 5 }
+
+        # Dasselbe Setzen, Ersetzen und Entfernen ueber den ganzen Tag, je Konto,
+        # zusaetzlich zu track_edit. Admins sind ausgenommen.
+        ride_route_change:
+            policy: sliding_window
+            limit: 30
+            interval: '1 day'
 
         # Abschnitte, die der Routeneditor entlang von Wegen rechnen laesst, pro
         # Nutzer und je Abschnitt gezaehlt (ein Aufruf bringt bis zu acht). Jeder
@@ -113,6 +160,19 @@ framework:
             limit: 20
             interval: '15 minutes'
 
+        # Mails an die Admins ueber neue Meldungen, alle zusammen. Meldungen darueber
+        # stehen trotzdem in der Moderationsliste, das Log bekommt einen Eintrag und
+        # die Admins hoechstens einmal je Stunde eine Sammelmail.
+        post_report_mail:
+            policy: sliding_window
+            limit: 30
+            interval: '1 hour'
+
+        post_report_mail_summary:
+            policy: sliding_window
+            limit: 1
+            interval: '1 hour'
+
         # Eingangsbestaetigungen an die Adresse, die ein Gast angibt -- je
         # Adresse, egal von wo (Sicherheitspruefung F19). Die Adresse ist nicht
         # bestaetigt; ohne diese Grenze liesse sich ein fremdes Postfach mit
@@ -120,6 +180,13 @@ framework:
         report_receipt:
             policy: sliding_window
             limit: 3
+            interval: '1 day'
+
+        # Dieselben Bestaetigungen, alle Gaeste zusammen. Konten zaehlen nicht mit;
+        # die Meldung geht trotzdem ein, das Log bekommt einen Eintrag.
+        report_receipt_global:
+            policy: sliding_window
+            limit: 200
             interval: '1 day'
 
         # Neue Themen und Antworten im Forum je Nutzer (Sicherheitspruefung F26).
@@ -289,6 +356,20 @@ framework:
             limit: 3
             interval: '1 day'
 
+        # Dieselbe Tour von allen Gaesten zusammen. Ist der Eimer leer, koennen
+        # angemeldete Konten weiter schaetzen.
+        ride_estimate_guest_ride_total:
+            policy: fixed_window
+            limit: 20
+            interval: '1 day'
+
+        # Abgeschickte Gast-Schaetzungen je Client-Netz, gezaehlt vor dem Captcha:
+        # Jede Pruefung fragt den Captcha-Server (wie post_report_attempt).
+        ride_estimate_guest_attempt:
+            policy: sliding_window
+            limit: 20
+            interval: '15 minutes'
+
         # Foto zensieren, pro Konto (F31). Jeder Bereich kopiert das ganze Bild.
         photo_censor:
             policy: token_bucket
@@ -340,3 +421,12 @@ framework:
             policy: sliding_window
             limit: 10
             interval: '1 hour'
+
+        # Meldungen der Browser ueber Verstoesse gegen die Content-Security-Policy,
+        # alle zusammen: Jede schreibt eine Zeile ins Log, und fuer die Auswertung
+        # genuegt eine Stichprobe. Bewusst nicht je Absender, damit keine
+        # IP-Adresse in die Zaehlung eingeht.
+        csp_report:
+            policy: token_bucket
+            limit: 100
+            rate: { interval: '1 minute', amount: 5 }

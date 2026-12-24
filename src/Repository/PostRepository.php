@@ -355,7 +355,9 @@ class PostRepository extends ServiceEntityRepository
             ->andWhere($builder->expr()->neq('p', 'thread.firstPost'))
             // Antworten zurueckgezogener Themen bleiben draussen (F14, Post::isPubliclyVisible()).
             ->andWhere($builder->expr()->eq('thread.enabled', ':threadEnabled'))
-            ->setParameter('threadEnabled', true);
+            ->setParameter('threadEnabled', true)
+            // Abgeschaltete Staedte sind verborgen.
+            ->andWhere('tc.enabled IS NULL OR tc.enabled = true');
 
         if ($startDateTime) {
             $builder
@@ -400,7 +402,9 @@ class PostRepository extends ServiceEntityRepository
             ->addSelect('u')
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
-            ->andWhere($builder->expr()->isNotNull('p.ride'));
+            ->andWhere($builder->expr()->isNotNull('p.ride'))
+            // Abgeschaltete Staedte sind verborgen.
+            ->andWhere('rc.enabled IS NULL OR rc.enabled = true');
 
         if ($startDateTime) {
             $builder
@@ -454,7 +458,9 @@ class PostRepository extends ServiceEntityRepository
             // eingeschraenktem Fotozugriff bleiben draussen (F13, F27).
             ->andWhere($builder->expr()->eq('p2.enabled', ':photoEnabled'))
             ->setParameter('photoEnabled', true)
-            ->andWhere('pr.id IS NULL OR pr.restrictedPhotoAccess = false OR pr.restrictedPhotoAccess IS NULL');
+            ->andWhere('pr.id IS NULL OR pr.restrictedPhotoAccess = false OR pr.restrictedPhotoAccess IS NULL')
+            // Abgeschaltete Staedte sind verborgen.
+            ->andWhere('prc.enabled IS NULL OR prc.enabled = true');
 
         if ($startDateTime) {
             $builder

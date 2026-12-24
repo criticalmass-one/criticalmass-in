@@ -379,7 +379,14 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
         $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
         $this->assertNotEmpty($rides);
 
-        $ride = $rides[0];
+        // Andere Tests legen am Tag der ersten Tour weitere mit Slug an, das Datum allein
+        // waere dort nicht eindeutig.
+        $day = static fn (Ride $ride): string => $ride->getCity()->getId() . ' ' . $ride->getDateTime()->format('Y-m-d');
+        $ridesPerDay = array_count_values(array_map($day, $rides));
+        $unambiguousRides = array_values(array_filter($rides, static fn (Ride $ride): bool => 1 === $ridesPerDay[$day($ride)]));
+        $this->assertNotEmpty($unambiguousRides);
+
+        $ride = $unambiguousRides[0];
         $rideId = $ride->getId();
         $citySlug = $ride->getCity()->getMainSlugString();
         $dateString = $ride->getDateTime()->format('Y-m-d');

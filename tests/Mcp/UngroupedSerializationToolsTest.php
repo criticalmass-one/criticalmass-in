@@ -7,6 +7,7 @@ use App\Entity\Ride;
 use App\Entity\SocialNetworkProfile;
 use App\Entity\Track;
 use App\Entity\TrackPolyline;
+use App\Entity\User;
 use App\Enum\PolylineResolution;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -93,11 +94,14 @@ final class UngroupedSerializationToolsTest extends AbstractMcpTestCase
         $past = $this->createRide($this->city, '2026-09-01 19:00:00');
         $current = $this->createRide($this->city, (new \DateTime('+7 days'))->format('Y-m-d 19:00:00'));
 
+        $hiddenOwner = (new User())->setUsername(self::HIDDEN_USERNAME)->setEmail('f3-mcp@example.org');
+        $this->em()->persist($hiddenOwner);
+
         foreach ([$past, $current] as $ride) {
             $this->city->addRide($ride);
-            $this->addTrack($ride, true, false, 'f3-mcp-sichtbar', 'f3_mcp_sichtbare_route');
-            $this->addTrack($ride, true, true);
-            $this->addTrack($ride, false, false);
+            $this->addTrack($ride, true, false, $this->user, 'f3_mcp_sichtbare_route');
+            $this->addTrack($ride, true, true, $hiddenOwner);
+            $this->addTrack($ride, false, false, $hiddenOwner);
         }
 
         $cityProfile = $this->createSocialProfile($this->city, self::DISABLED_PROFILE);
@@ -124,11 +128,11 @@ final class UngroupedSerializationToolsTest extends AbstractMcpTestCase
         return $past->getDateTime()->format('Y-m-d');
     }
 
-    private function addTrack(Ride $ride, bool $enabled, bool $deleted, string $username = self::HIDDEN_USERNAME, string $polyline = self::HIDDEN_POLYLINE): void
+    private function addTrack(Ride $ride, bool $enabled, bool $deleted, User $owner, string $polyline = self::HIDDEN_POLYLINE): void
     {
         $track = $this->createTrack($ride);
         $track
-            ->setUsername($username)
+            ->setUser($owner)
             ->setEnabled($enabled)
             ->setDeleted($deleted)
             ->setSource(Track::TRACK_SOURCE_STRAVA)

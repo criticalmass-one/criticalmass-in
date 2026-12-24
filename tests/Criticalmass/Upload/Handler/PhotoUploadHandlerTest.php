@@ -73,6 +73,7 @@ final class PhotoUploadHandlerTest extends TestCase
 
         self::assertSame(UploadResult::KIND_PHOTO, $result->kind);
         self::assertSame(UploadResult::STATUS_DUPLICATE, $result->status);
+        self::assertSame(0, $result->storedBytes);
     }
 
     #[Test]
@@ -88,5 +89,6 @@ final class PhotoUploadHandlerTest extends TestCase
         $result = $this->handler($bytes)->handle('/tmp/x.png', 'x.png', $this->user);
 
         self::assertSame(UploadResult::STATUS_STAGED, $result->status);
+        self::assertSame(strlen($bytes), $result->storedBytes);
     }
 }

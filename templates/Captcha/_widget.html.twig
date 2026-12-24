@@ -5,7 +5,8 @@
   und schreibt die Lösung in `captcha-solution`; geprüft wird sie in
   App\Criticalmass\Captcha\CaptchaClient. Wird vorher abgeschickt, hält das Widget
   das Absenden an und schickt das Formular selbst ab, sobald die Lösung fertig ist.
-  Das ?v=2 löst alte Fassungen des Widgets in den Zwischenspeichern ab.
+  Das Skript liegt als Kopie in public/js/captcha-widget.js, vom Captcha-Server kommen nur
+  Aufgabe und Prüfung. Bei jeder neuen Kopie ?v= erhöhen (docs/content-security-policy.md).
 #}
 <div class="captcha-widget mb-3"
      data-captcha
@@ -16,4 +17,4 @@
     <input type="hidden" name="captcha-solution" data-captcha-solution>
     <div class="form-text" data-captcha-status aria-live="polite"></div>
 </div>
-<script src="{{ captcha_server_url|trim('/', 'right') }}/js/captcha-widget.js?v=2" defer></script>
+<script src="{{ asset('js/captcha-widget.js') }}?v=2" defer></script>

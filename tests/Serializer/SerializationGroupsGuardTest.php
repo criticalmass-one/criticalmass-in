@@ -10,6 +10,7 @@ use App\Entity\SocialNetworkProfile;
 use App\Entity\Subride;
 use App\Entity\Track;
 use App\Entity\TrackPolyline;
+use App\Entity\User;
 use App\Enum\PolylineResolution;
 use App\Serializer\CriticalSerializer;
 use App\Serializer\CriticalSerializerInterface;
@@ -184,7 +185,7 @@ class SerializationGroupsGuardTest extends TestCase
     private function createTrack(string $username, string $polyline, bool $enabled, bool $deleted): Track
     {
         $track = (new Track())
-            ->setUsername($username)
+            ->setUser((new User())->setUsername($username))
             ->setEnabled($enabled)
             ->setDeleted($deleted)
             ->setStravaActivityId(4242424242);

@@ -124,6 +124,9 @@ class CityCycleRepository extends ServiceEntityRepository
             $builder
                 ->andWhere($builder->expr()->eq('cc.city', ':city'))
                 ->setParameter('city', $city);
+        } else {
+            // Ohne genannte Stadt keine Zyklen abgeschalteter Staedte.
+            $builder->andWhere('c.enabled IS NULL OR c.enabled = true');
         }
 
         if ($region) {

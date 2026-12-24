@@ -46,6 +46,8 @@
                             </div>
                         {% endif %}
 
+                        {% include 'Track/_privacy_hint.html.twig' %}
+
                         <div class="mb-3">
                             <label class="form-label">Datei:</label>
                             {{ form_widget(form.trackFile, {'attr': {'class': 'form-control', 'accept': '.gpx,.fit,.tcx,.gz' }}) }}

@@ -11,6 +11,7 @@ use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 use App\Event\Track\TrackHiddenEvent;
 use App\Event\Track\TrackUploadedEvent;
+use App\Repository\TrackImportCandidateRepository;
 use App\Repository\TrackRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
@@ -31,7 +32,9 @@ class FileTrackImporterTest extends TestCase
 
         $uploadFaker = $this->createMock(UploadFakerInterface::class);
         $uploadFaker->expects(self::once())->method('fakeUpload')
-            ->with(self::isInstanceOf(Track::class), 'trackFile', '<gpx/>', 'upload.gpx');
+            ->with(self::isInstanceOf(Track::class), 'trackFile', '<gpx/>', 'upload.gpx')
+            ->willReturn('/tmp/whatever');
+        $uploadFaker->expects(self::once())->method('discard')->with('/tmp/whatever');
 
         $manager = $this->createMock(ObjectManager::class);
         $manager->expects(self::once())->method('persist')->with(self::isInstanceOf(Track::class));
@@ -143,6 +146,7 @@ class FileTrackImporterTest extends TestCase
     ): FileTrackImporter {
         $registry = $this->createMock(ManagerRegistry::class);
         $registry->method('getManager')->willReturn($manager);
+        $registry->method('getRepository')->willReturn($this->createMock(TrackImportCandidateRepository::class));
 
         $trackRepository = $this->createMock(TrackRepository::class);
         $trackRepository->method('findVisibleByUserAndRide')->willReturn($existingTracks);

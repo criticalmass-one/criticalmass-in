@@ -111,14 +111,18 @@ class RideController extends AbstractController
             $participation = null;
         }
 
-        $estimateForm = $this->createForm(RideEstimateType::class, new RideEstimate(), [
-            'action' => $objectRouter->generate($ride, 'caldera_criticalmass_ride_addestimate'),
-        ]);
-
         // Gleiche Bedingung wie "pastRide and ride.enabled" in Ride.html.twig: Nur dann zeigt die Seite
         // die Zaehler und Reiter fuer Schaetzungen, Fotos und Tracks, sonst sparen wir uns die Abfragen.
         $now = new \DateTime();
         $showRideTabs = $now > $ride->getDateTime() && $ride->isEnabled();
+
+        // Nur, wenn die Seite das Formular auch ausgibt: Sein CSRF-Token startet eine Sitzung, und die
+        // soll ein Gast auf der Tourseite nicht bekommen.
+        $estimateForm = $this->getUser() && $now > $ride->getDateTime()
+            ? $this->createForm(RideEstimateType::class, new RideEstimate(), [
+                'action' => $objectRouter->generate($ride, 'caldera_criticalmass_ride_addestimate'),
+            ])->createView()
+            : null;
 
         return $this->render('Ride/show.html.twig', [
             'city' => $ride->getCity(),
@@ -133,7 +137,7 @@ class RideController extends AbstractController
             'weatherForecast' => $weatherForecast,
             'participation' => $participation,
             'location' => $locationRepository->findLocationForRide($ride),
-            'estimateForm' => $estimateForm->createView(),
+            'estimateForm' => $estimateForm,
             // Immer, nicht nur bei vergangenen Touren: Der Routenverlauf ist vor allem vor der Tour gefragt.
             // Bei abgesagter Tour gibt es keinen.
             'rideRoute' => $ride->isEnabled() ? $rideRouteRepository->findActiveForRide($ride) : null,

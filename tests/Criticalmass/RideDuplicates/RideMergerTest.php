@@ -93,6 +93,8 @@ final class RideMergerTest extends TestCase
         self::assertCount(4, $target->getRideRoutes());
         self::assertTrue($own->isEnabled());
         self::assertFalse($moved->isEnabled());
+        self::assertNotNull($moved->getDisabledAt());
+        self::assertNull($moved->getDisabledBy(), 'Hier handelt kein Konto.');
         self::assertFalse($ownOld->isEnabled());
         self::assertFalse($movedOld->isEnabled());
         self::assertSame('quelle', $moved->getPolyline(), 'Deaktiviert wird nur; der Verlauf bleibt stehen.');

@@ -82,6 +82,25 @@ class ModerationMailer
     }
 
     /**
+     * Statt einzelner Mails, wenn in kurzer Zeit sehr viele Meldungen eingehen.
+     */
+    public function notifyAdminsOfFurtherReports(): void
+    {
+        $toAdmins = $this->notification(
+            'Weitere Meldungen in der Moderation',
+            'Es gibt weitere Meldungen',
+            ['Zurzeit gehen sehr viele Meldungen ein. Zu einigen bekommst du keine eigene Mail, sie stehen in der Moderation.'],
+            null,
+            'Zur Moderation',
+            $this->urlGenerator->generate('caldera_criticalmass_moderation_reports', [], UrlGeneratorInterface::ABSOLUTE_URL)
+        );
+
+        foreach ($this->userRepository->findAdmins() as $admin) {
+            $this->send($toAdmins, $admin->getEmail());
+        }
+    }
+
+    /**
      * Eingangsbestaetigung an die meldende Person (Art. 16 Abs. 4 DSA).
      */
     public function confirmReceipt(PostReport $report): void

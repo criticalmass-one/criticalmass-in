@@ -31,9 +31,10 @@ class UploadFaker extends AbstractUploadFaker
         return new UploadedFile($filename, $originalFilename, null, null, true);
     }
 
+    /** Legt die Datei mit Modus 0600 an; dumpFile() behält ihn bei. */
     protected function generateFilename(): string
     {
-        return sprintf('%s/%s', self::TMP, bin2hex(random_bytes(16)));
+        return $this->filesystem->tempnam(sys_get_temp_dir(), 'upload-');
     }
 
     protected function dumpContentToTmp(string $filename, string $fileContent): UploadFaker
@@ -43,10 +44,8 @@ class UploadFaker extends AbstractUploadFaker
         return $this;
     }
 
-    protected function deleteTmpFile(string $filename): UploadFaker
+    public function discard(string $tmpFilename): void
     {
-        $this->filesystem->remove($filename);
-
-        return $this;
+        $this->filesystem->remove($tmpFilename);
     }
 }

@@ -104,27 +104,31 @@
                             <td>
                                 {% if not cycle.disabledAt %}
                                     <div class="btn-group">
-                                        <a class="btn btn-secondary btn-sm" title="Turnus editieren"
-                                           href="{{ object_path(cycle, 'caldera_criticalmass_citycycle_edit') }}">
-                                            <i class="far fa-wrench"></i>
-                                        </a>
+                                        {% if is_granted('edit', cycle) %}
+                                            <a class="btn btn-secondary btn-sm" title="Turnus editieren"
+                                               href="{{ object_path(cycle, 'caldera_criticalmass_citycycle_edit') }}">
+                                                <i class="far fa-wrench"></i>
+                                            </a>
+                                        {% endif %}
 
                                         <a class="btn btn-secondary btn-sm" title="zugehörige Touren anzeigen"
                                            href="{{ object_path(cycle, 'caldera_criticalmass_citycycle_ride_list') }}">
                                             <i class="far fa-bicycle"></i>
                                         </a>
 
-                                        <a class="btn btn-secondary btn-sm" title="Turnus manuell auslösen"
-                                           href="{{ object_path(cycle, 'caldera_criticalmass_citycycle_execute') }}">
-                                            <i class="far fa-play"></i>
-                                        </a>
+                                        {% if is_granted('edit', cycle) %}
+                                            <a class="btn btn-secondary btn-sm" title="Turnus manuell auslösen"
+                                               href="{{ object_path(cycle, 'caldera_criticalmass_citycycle_execute') }}">
+                                                <i class="far fa-play"></i>
+                                            </a>
 
-                                        <form method="post" action="{{ object_path(cycle, 'caldera_criticalmass_citycycle_disable') }}" class="d-inline">
-                                            <input type="hidden" name="_token" value="{{ csrf_token('citycycle_disable_' ~ cycle.id) }}">
-                                            <button type="submit" class="btn btn-secondary btn-sm" title="Turnus deaktivieren">
-                                                <i class="far fa-trash-alt"></i>
-                                            </button>
-                                        </form>
+                                            <form method="post" action="{{ object_path(cycle, 'caldera_criticalmass_citycycle_disable') }}" class="d-inline">
+                                                <input type="hidden" name="_token" value="{{ csrf_token('citycycle_disable_' ~ cycle.id) }}">
+                                                <button type="submit" class="btn btn-secondary btn-sm" title="Turnus deaktivieren">
+                                                    <i class="far fa-trash-alt"></i>
+                                                </button>
+                                            </form>
+                                        {% endif %}
                                     </div>
                                 {% endif %}
                             </td>

@@ -4,6 +4,7 @@ namespace App\Controller\Track;
 
 use App\Criticalmass\Geo\TrackFile\TrackFileNormalizer;
 use App\Criticalmass\Router\ObjectRouterInterface;
+use App\Criticalmass\Upload\Quota\UploadQuota;
 use App\Event\Track\TrackUploadedEvent;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormInterface;
@@ -39,6 +40,7 @@ class TrackUploadController extends AbstractController
         #[Target] RateLimiterFactoryInterface $uploadLimiter,
         EntityManagerInterface $entityManager,
         UploadHandler $uploadHandler,
+        UploadQuota $uploadQuota,
     ): Response {
         $track = new Track();
 
@@ -64,13 +66,13 @@ class TrackUploadController extends AbstractController
                 return $response;
             }
 
-            return $this->uploadPostAction($request, $eventDispatcher, $objectRouter, $track, $ride, $form, $trackFileNormalizer, $entityManager, $uploadHandler);
+            return $this->uploadPostAction($request, $eventDispatcher, $objectRouter, $track, $ride, $form, $trackFileNormalizer, $entityManager, $uploadHandler, $uploadQuota);
         }
 
         return $this->renderUploadForm($ride, $form);
     }
 
-    public function uploadPostAction(Request $request, EventDispatcherInterface $eventDispatcher, ObjectRouterInterface $objectRouter, Track $track, Ride $ride, FormInterface $form, TrackFileNormalizer $trackFileNormalizer, EntityManagerInterface $entityManager, UploadHandler $uploadHandler): Response
+    public function uploadPostAction(Request $request, EventDispatcherInterface $eventDispatcher, ObjectRouterInterface $objectRouter, Track $track, Ride $ride, FormInterface $form, TrackFileNormalizer $trackFileNormalizer, EntityManagerInterface $entityManager, UploadHandler $uploadHandler, UploadQuota $uploadQuota): Response
     {
         $form->handleRequest($request);
 
@@ -85,16 +87,28 @@ class TrackUploadController extends AbstractController
         /** @var Track $track */
         $track = $form->getData();
 
+        $user = $this->getUser();
+        $uploadedFile = $track->getTrackFile();
+
+        if ($user instanceof User && $uploadQuota->isExhausted($user, (int) $uploadedFile?->getSize())) {
+            $response = $this->renderUploadForm($ride, $form, UploadQuota::MESSAGE_EXHAUSTED);
+            $response->setStatusCode(Response::HTTP_TOO_MANY_REQUESTS);
+
+            return $response;
+        }
+
         try {
             $source = $this->normaliseToGpx($track, $trackFileNormalizer);
         } catch (\RuntimeException $e) {
             return $this->renderUploadForm($ride, $form, sprintf('Die Datei konnte nicht gelesen werden: %s', $e->getMessage()));
         }
 
+        $gpxFile = $track->getTrackFile();
+        $bytes = (int) $gpxFile?->getSize();
+
         $track
             ->setRide($ride)
             ->setUser($this->getUser())
-            ->setUsername($this->getUser()->getUsername())
             ->setSource($source);
 
         // Alles oder nichts: Der Track wird gespeichert, bevor TrackUploadedEvent die Datei
@@ -114,7 +128,18 @@ class TrackUploadController extends AbstractController
             $uploadHandler->remove($track, 'trackFile');
 
             throw $exception;
+        } finally {
+            // Vich hat die umgewandelte Datei kopiert; die temporäre bliebe sonst liegen.
+            if (null !== $gpxFile && $gpxFile !== $uploadedFile) {
+                @unlink($gpxFile->getPathname());
+            }
         }
+
+        if ($user instanceof User) {
+            $uploadQuota->record($user, $bytes);
+        }
+
+        $this->addTrackPrivacyFlash($track);
 
         return $this->redirect($objectRouter->generate($track));
     }

@@ -120,8 +120,7 @@ class TrackImporter implements TrackImporterInterface
             ->setSource(Track::TRACK_SOURCE_STRAVA)
             ->setApp($this->getActivity()->device_name ?? null)
             ->setUser($this->user)
-            ->setRide($this->ride)
-            ->setUsername($this->user->getUsername());
+            ->setRide($this->ride);
 
         return $track;
     }
@@ -146,11 +145,16 @@ class TrackImporter implements TrackImporterInterface
 
         $track = $this->createTrack();
 
-        $this->uploadFaker->fakeUpload($track, 'trackFile', $fileContent, 'upload.gpx');
+        $tmpFilename = $this->uploadFaker->fakeUpload($track, 'trackFile', $fileContent, 'upload.gpx');
 
         $em = $this->registry->getManager();
-        $em->persist($track);
-        $em->flush();
+
+        try {
+            $em->persist($track);
+            $em->flush();
+        } finally {
+            $this->uploadFaker->discard($tmpFilename);
+        }
 
         return $track;
     }

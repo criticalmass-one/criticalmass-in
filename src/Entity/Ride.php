@@ -42,11 +42,21 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
 #[ORM\Index(fields: ['coordinates'], name: 'ride_coordinates_gist', flags: ['spatial'])]
 class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterface, AuditableInterface, PostableInterface, SocialNetworkProfileAble, OrderedEntityInterface, CoordinateInterface
 {
+    /**
+     * Die Felder, die Karten-Apps aus /api/ride lesen; mehr gibt es dort bei
+     * eingeschalteter Lesesperre ohne Token nicht. Die Apps sind im Umlauf:
+     * nichts entfernen oder umbenennen.
+     */
+    public const string PUBLIC_LIST_GROUP = 'public-ride-list';
+
+    /** Dazu mit `extended` die Stadt. */
+    public const string PUBLIC_EXTENDED_LIST_GROUP = 'public-extended-ride-list';
+
     #[DataQuery\Sortable]
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
     #[ORM\GeneratedValue(strategy: 'AUTO')]
-    #[Groups(['ride-list', 'ride-details'])]
+    #[Groups(['ride-list', 'ride-details', self::PUBLIC_LIST_GROUP])]
     protected ?int $id = null;
 
     #[ORM\ManyToOne(targetEntity: 'User', fetch: 'LAZY')]
@@ -64,7 +74,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Routing\RouteParameter(name: 'citySlug')]
     #[ORM\ManyToOne(targetEntity: 'City', inversedBy: 'rides', fetch: 'LAZY')]
     #[ORM\JoinColumn(name: 'city_id', referencedColumnName: 'id')]
-    #[Groups(['extended-ride-list', 'ride-details'])]
+    #[Groups(['extended-ride-list', 'ride-details', self::PUBLIC_EXTENDED_LIST_GROUP])]
     protected ?City $city = null;
 
     // Ausgegeben wird nur getVisibleTracks(): Die Collection enthaelt auch
@@ -80,21 +90,21 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?string $slug = null;
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
     #[Assert\NotBlank]
     #[ORM\Column(type: 'string', length: 255, nullable: false)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?string $title = null;
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
     #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?string $description = null;
 
     #[DataQuery\Sortable]
@@ -108,27 +118,27 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[DataQuery\Sortable]
     #[DataQuery\DateTimeQueryable(format: 'strict_date', pattern: 'Y-m-d')]
     #[ORM\Column(type: 'datetime', nullable: true)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?\DateTime $dateTime = null;
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
     #[ORM\Column(type: 'string', length: 512, nullable: true)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?string $location = null;
 
     #[Assert\Range(min: -90, max: 90)]
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
     #[ORM\Column(type: 'float', nullable: true)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?float $latitude = 0.0;
 
     #[Assert\Range(min: -180, max: 180)]
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
     #[ORM\Column(type: 'float', nullable: true)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?float $longitude = 0.0;
     /**
      * Dieselbe Stelle noch einmal, diesmal als Geometrie.
@@ -148,19 +158,19 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     // smallint: Werte darueber endeten als Datenbankfehler mit 500 (F12).
     #[Assert\Range(min: 0, max: 32767)]
     #[ORM\Column(type: 'smallint', nullable: true)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?int $estimatedParticipants = null;
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
     #[ORM\Column(type: 'float', nullable: true)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?float $estimatedDistance = null;
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
     #[ORM\Column(type: 'float', nullable: true)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?float $estimatedDuration = null;
 
     // EXTRA_LAZY: der Zaehler auf der Tourseite braucht nur ein COUNT statt aller Beitraege
@@ -238,15 +248,22 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     #[OE\Boolean(value: true)]
     #[ORM\Column(type: 'boolean', options: ['default' => true])]
-    #[Groups(['ride-list', 'ride-details'])]
+    #[Groups(['ride-list', 'ride-details', self::PUBLIC_LIST_GROUP])]
     protected bool $enabled = true;
 
+    /**
+     * Von der Administration abgesagt. Das nimmt nur die Administration zurueck.
+     */
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    #[Ignore]
+    protected bool $disabledByModeration = false;
+
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
-    #[Groups(['ride-list'])]
+    #[Groups(['ride-list', self::PUBLIC_LIST_GROUP])]
     protected ?string $disabledReason = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?string $rideType = null;
 
     #[ORM\OneToMany(targetEntity: 'App\Entity\TrackImportCandidate', mappedBy: 'ride')]
@@ -255,7 +272,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
-    #[Groups(['ride-list'])]
+    #[Groups(['ride-list', self::PUBLIC_LIST_GROUP])]
     private ?string $disabledReasonMessage = null;
 
     /**
@@ -667,9 +684,9 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     }
 
     /**
-     * Was die API unter `photos` ausgibt: nur aktive, nicht geloeschte Fotos.
-     * Die Collection selbst traegt keine Gruppe mehr (#1585). Touren mit
-     * eingeschraenktem Fotozugriff geben keine heraus, wie listPhotos.
+     * Was die API unter `photos` ausgibt: nur oeffentliche Fotos, also aktive,
+     * nicht geloeschte und keine aus Touren mit eingeschraenktem Fotozugriff.
+     * Die Collection selbst traegt keine Gruppe mehr (#1585).
      *
      * @return list<Photo>
      */
@@ -682,7 +699,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
         }
 
         return $this->photos
-            ->filter(fn (Photo $photo): bool => $photo->isEnabled() && !$photo->isDeleted())
+            ->filter(fn (Photo $photo): bool => $photo->isPubliclyVisible())
             ->getValues();
     }
 
@@ -1020,6 +1037,19 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function isEnabled(): bool
     {
         return $this->enabled;
+    }
+
+    #[Ignore]
+    public function isDisabledByModeration(): bool
+    {
+        return $this->disabledByModeration;
+    }
+
+    public function setDisabledByModeration(bool $disabledByModeration): Ride
+    {
+        $this->disabledByModeration = $disabledByModeration;
+
+        return $this;
     }
 
     /**

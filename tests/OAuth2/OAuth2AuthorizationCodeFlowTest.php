@@ -59,6 +59,8 @@ final class OAuth2AuthorizationCodeFlowTest extends AbstractOAuth2FlowTestCase
         self::assertStringContainsString('connector.example.org', $crawler->filter('#oauth2-redirect-host')->text());
         self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
         self::assertSame(0, $crawler->filter('input[name="authorize_url"]')->count());
+        // Das Formular endet auf der Seite der App.
+        self::assertStringContainsString("form-action 'self' https: http:;", (string) $this->client->getResponse()->headers->get('Content-Security-Policy-Report-Only'));
     }
 
     public function testConsentWithoutCsrfTokenIsRejected(): void
@@ -291,6 +293,28 @@ final class OAuth2AuthorizationCodeFlowTest extends AbstractOAuth2FlowTestCase
         self::assertStringStartsWith(self::REDIRECT_URI, $location);
         self::assertStringContainsString('error=access_denied', $location);
         self::assertStringNotContainsString('code=', $location);
+    }
+
+    public function testSigningInMayLeadStraightBackToTheApp(): void
+    {
+        $user = $this->createUser();
+        $clientId = $this->registerClient([OAuthScope::RideWrite->value]);
+
+        // Nicht angemeldet: erst zum Login, das Ziel merkt sich die Sitzung.
+        $this->client->request('GET', $this->authorizeUrl($clientId, OAuthScope::RideWrite->value));
+        self::assertResponseRedirects();
+
+        $link = self::getContainer()->get('security.authenticator.login_link_handler.main')->createLoginLink($user)->getUrl();
+        $crawler = $this->client->request('GET', $link);
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString("form-action 'self' https: http:;", (string) $this->client->getResponse()->headers->get('Content-Security-Policy-Report-Only'));
+
+        // Vom Formular fuehren nur Weiterleitungen zur App.
+        $this->client->submit($crawler->selectButton('Anmelden')->form());
+        self::assertResponseRedirects();
+        $this->client->followRedirect();
+        self::assertResponseRedirects();
+        self::assertStringStartsWith(self::REDIRECT_URI, (string) $this->client->getResponse()->headers->get('Location'));
     }
 
     public function testRefreshWithoutScopeParameterKeepsTheGrantedScopes(): void

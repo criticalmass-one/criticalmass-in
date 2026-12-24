@@ -57,7 +57,7 @@ final class DeleteCycleTool implements McpToolInterface
             throw new McpToolException('Cycle nicht gefunden oder gehört nicht zu dieser Stadt.');
         }
 
-        $cycle->retire();
+        $cycle->retire()->setDisabledByModeration(true);
         $this->registry->getManager()->flush();
 
         return json_encode(['status' => 'ok', 'disabledCycleId' => $cycle->getId()], JSON_THROW_ON_ERROR);

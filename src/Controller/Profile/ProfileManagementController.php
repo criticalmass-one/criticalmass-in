@@ -47,7 +47,7 @@ class ProfileManagementController extends AbstractController
         ]);
     }
 
-    #[IsGranted('ROLE_USER')]
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[Route(
         '/profile/username',
         name: 'criticalmass_user_usermanagement_editusername',
