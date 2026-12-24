@@ -5,6 +5,7 @@ namespace App\Controller\Moderation;
 use App\Controller\AbstractController;
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoFileLocator;
 use App\Criticalmass\Image\HiddenPhoto\PhotoFilePurger;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\Photo;
 use App\Entity\User;
 use App\Form\Type\HiddenPhotoFilterType;
@@ -43,7 +44,7 @@ class HiddenPhotoAdminController extends AbstractController
 
         $pagination = $paginator->paginate(
             $photoRepository->buildQueryHiddenPhotos($status),
-            max(1, $request->query->getInt('page', 1)),
+            PageNumber::fromRequest($request),
             self::PER_PAGE,
         );
 

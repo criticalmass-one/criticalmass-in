@@ -3,6 +3,7 @@
 namespace App\Controller\Api;
 
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
+use App\Criticalmass\Util\PageNumber;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiTokenAuthenticator;
@@ -43,7 +44,7 @@ class SocialNetworkProfileController extends BaseController
     {
         $networkIdentifier = $request->query->get('networkIdentifier');
         $autoFetch = (bool)$request->query->get('autoFetch');
-        $page = max(0, $request->query->getInt('page', 0));
+        $page = min(PageNumber::MAX, max(0, $request->query->getInt('page', 0)));
         $size = min(1000, max(1, $request->query->getInt('size', 100)));
 
         if ($entities = $request->query->get('entities')) {
