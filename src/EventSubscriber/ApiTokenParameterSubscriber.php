@@ -39,9 +39,9 @@ final class ApiTokenParameterSubscriber implements EventSubscriberInterface
         $request = $event->getRequest();
         ApiTokenParameter::cleanReferer($request);
 
-        // Weiter gefasst als RequestPath::isApi(): /api und //api/… sind keine
-        // Endpunkte, der Router leitet sie aber samt Abfrage um.
-        if (1 !== preg_match('#^/+api(/|$)#D', rawurldecode($request->getPathInfo()))) {
+        // Weiter gefasst als RequestPath::isApi(): /api, //api/… und /API/… sind
+        // keine Endpunkte, der Router leitet sie aber samt Abfrage um.
+        if (1 !== preg_match('#^[/\\\\.]+api(/|$)#Di', rawurldecode($request->getPathInfo()))) {
             return;
         }
 

@@ -299,7 +299,7 @@ final class ApiTokenQueryTest extends AbstractApiTokenTestCase
 
             $paths = ['/api/ride', '/api/city', '/api/city/', '/api', '/api/', '/api/gibt-es-nicht', '/api/gibt/es/wirklich/nicht/hier', '/api/ride?size=abc', '/api/doc.json', '/%61pi/ride'];
             // Mit Host, sonst liest der Testclient //api als Hostnamen.
-            array_push($paths, 'http://localhost//api', 'http://localhost//api/city', 'http://localhost//api/ride', 'http://localhost///api/city/', 'http://localhost/%2Fapi/city');
+            array_push($paths, 'http://localhost//api', 'http://localhost//api/city', 'http://localhost//api/ride', 'http://localhost///api/city/', 'http://localhost/%2Fapi/city', '/API/city', '/API/city/', '/%5Capi/city/');
 
             foreach ($paths as $path) {
                 foreach (['GET', 'HEAD', 'POST', 'DELETE'] as $method) {
