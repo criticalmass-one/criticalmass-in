@@ -19,7 +19,7 @@ final class ListRideEstimatesAdminTest extends ListRideEstimatesPrivacyTest
     {
         [$foreign, , $foreignUser] = $this->createEstimates();
 
-        $entry = $this->listEstimates('ride:read estimate:write')[$foreign->getId()];
+        $entry = $this->listEstimates('estimate:read estimate:write')[$foreign->getId()];
 
         self::assertSame(self::LATITUDE, $entry['latitude']);
         self::assertSame(self::LONGITUDE, $entry['longitude']);
@@ -32,7 +32,7 @@ final class ListRideEstimatesAdminTest extends ListRideEstimatesPrivacyTest
         $anonymous = $this->estimateBy($ride, null, 77);
         $this->em()->flush();
 
-        $entry = $this->listEstimates('ride:read estimate:write')[$anonymous->getId()];
+        $entry = $this->listEstimates('estimate:read estimate:write')[$anonymous->getId()];
 
         self::assertSame(self::LATITUDE, $entry['latitude']);
         self::assertArrayHasKey('user', $entry);

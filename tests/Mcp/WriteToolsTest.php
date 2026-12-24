@@ -313,7 +313,7 @@ final class WriteToolsTest extends AbstractMcpTestCase
         $city = $this->createCity();
         $ride = $this->createRide($city, '2026-09-01 19:00:00');
         $estimate = $this->createRideEstimate($ride, 123);
-        $token = $this->obtainAccessToken('ride:read');
+        $token = $this->obtainAccessToken('estimate:read');
 
         $result = $this->callTool($token, 'list_ride_estimates', [
             'citySlug' => $city->getMainSlugString(),
@@ -323,6 +323,17 @@ final class WriteToolsTest extends AbstractMcpTestCase
         self::assertFalse($result['isError'], $result['text']);
         $ids = array_column($result['json']['estimates'], 'id');
         self::assertContains($estimate->getId(), $ids);
+    }
+
+    public function testListRideEstimatesNeedsItsOwnScope(): void
+    {
+        $result = $this->callTool($this->obtainAccessToken('ride:read estimate:write'), 'list_ride_estimates', [
+            'citySlug' => 'hamburg',
+            'rideIdentifier' => '2026-09-01',
+        ]);
+
+        self::assertTrue($result['isError']);
+        self::assertSame('Fehlender Scope: estimate:read', $result['text']);
     }
 
     public function testUpdateRideEstimateChangesEstimation(): void

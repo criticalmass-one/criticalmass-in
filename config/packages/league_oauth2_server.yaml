@@ -23,6 +23,7 @@ league_oauth2_server:
             - track:read
             - photo:read
             - post:read
+            - estimate:read
             - track:write
             - participation:write
             - estimate:write
