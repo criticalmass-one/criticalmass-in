@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Enum\PostReportReasonEnum;
 use App\Enum\PostReportStatusEnum;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -88,6 +89,43 @@ class PostReportRepository extends ServiceEntityRepository
             ->setParameter('status', PostReportStatusEnum::OPEN)
             ->getQuery()
             ->getSingleScalarResult();
+    }
+
+    /**
+     * Meldungen, ueber die vor dem Zeitpunkt entschieden wurde und an denen noch
+     * die Adresse eines Gastes steht.
+     */
+    public function countReporterEmailsDecidedBefore(\DateTime $decidedBefore): int
+    {
+        return (int) $this->whereReporterEmailDecidedBefore(
+            $this->createQueryBuilder('r')->select('COUNT(r.id)'),
+            $decidedBefore
+        )->getQuery()->getSingleScalarResult();
+    }
+
+    /**
+     * Leert diese Adressen; die Meldungen selbst bleiben unveraendert.
+     *
+     * @return int Zahl der geleerten Adressen
+     */
+    public function clearReporterEmailsDecidedBefore(\DateTime $decidedBefore): int
+    {
+        return (int) $this->whereReporterEmailDecidedBefore(
+            $this->getEntityManager()->createQueryBuilder()
+                ->update(PostReport::class, 'r')
+                ->set('r.reporterEmail', 'NULL'),
+            $decidedBefore
+        )->getQuery()->execute();
+    }
+
+    private function whereReporterEmailDecidedBefore(QueryBuilder $builder, \DateTime $decidedBefore): QueryBuilder
+    {
+        return $builder
+            ->where('r.status <> :open')
+            ->andWhere('r.reporterEmail IS NOT NULL')
+            ->andWhere('r.decidedAt < :decidedBefore')
+            ->setParameter('open', PostReportStatusEnum::OPEN)
+            ->setParameter('decidedBefore', $decidedBefore);
     }
 
     public function countOpen(): int
