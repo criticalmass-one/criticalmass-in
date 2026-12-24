@@ -321,14 +321,27 @@ Die App kennt **kein Passwort**, es gibt kein Passwortfeld in der Datenbank.
 Symfony vergleicht ihn beim Auffrischen der Sitzung, und er steckt über
 `User::getRememberMeFingerprint()` in der Signatur der Remember-me-Cookies. `OtherDevicesSignOut`
 erneuert ihn (Mailwechsel, Passkey gelöscht, OAuth getrennt, Knopf „Auf allen anderen Geräten
-abmelden“) — danach enden alle anderen Sitzungen und Cookies, das eigene Cookie wird neu ausgestellt.
+abmelden“) — danach enden alle anderen Sitzungen und Cookies, das eigene Cookie wird neu ausgestellt, und
+verbundene Apps (OAuth2) verlieren den Zugriff; API-Tokens bleiben. **Abmelden** beendet nur die
+Remember-me-Cookies dieser einen Anmeldung samt ihrer Erneuerungen (`RevocableRememberMeHandler`,
+`RememberMeFamilies`, Pool `cache.remember_me` in `var/remember_me/<env>` — wie `var/login_link` nicht leeren).
 Alles, was einen dauerhaften Zugang schafft oder die Anmeldewege ändert, verlangt
 `IS_AUTHENTICATED_FULLY` (ein Remember-me-Cookie allein reicht nicht): neue Mailadresse beantragen,
 Passkey anlegen (`/passkey/register`), API-Token beantragen (POST auf `/profile/api-tokens`),
-OAuth trennen. Ansehen, Passkey löschen/umbenennen, Token widerrufen und den Mailwechsel
-**bestätigen** gehen mit Remember-me. Statt des Formulars zeigen die Seiten dann einen Link auf
+Passkey löschen, OAuth trennen, andere Geräte abmelden, dazu Datenexport und Benutzername. Ansehen,
+Passkey umbenennen, Token widerrufen und den Mailwechsel **bestätigen** gehen mit Remember-me. Der letzte
+Passkey lässt sich nur löschen, wenn das Konto eine Mailadresse oder eine Facebook-/Strava-Verknüpfung hat. Statt des Formulars zeigen die Seiten dann einen Link auf
 `/profile/reauthenticate/{passkeys|api-tokens|profile}` (GET, führt über `/login` und zurück; ein
 POST hinterließe kein Sprungziel).
+
+**Konto sperren:** `criticalmass:user:block <Kontonummer|Adresse> [--unblock]` setzt `app_user.blocked_at`. Der
+`BlockedAccountChecker` prüft es bei jeder Anmeldung, in laufenden Sitzungen (`user_checker_on_refresh`), bei
+API-Tokens und MCP; einen Anmeldelink bekommt das Konto nicht. Inhalte bleiben sichtbar. **`enabled` ist keine
+Sperre**, jede Anmeldung schaltet es ein. Konsolenbefehle suchen Konten über den `AccountFinder`: Passen mehrere,
+brechen sie ab und nennen die Kontonummern.
+
+**Grenzen für Anmeldemails:** `login_email_new_address_global` deckelt nur Adressen ohne Konto (500 am Tag, dieselbe
+Antwort, Warnung im Log); bestehende Konten zählen dort nie mit.
 
 **Anmeldelink:** Der Link aus der Mail öffnet nur eine Bestätigungsseite (GET, `LoginController::check()`);
 angemeldet wird erst per POST mit CSRF-Token `login_link` (`login_link.check_post_only`,
