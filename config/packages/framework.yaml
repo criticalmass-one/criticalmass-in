@@ -59,6 +59,12 @@ framework:
                 adapter: cache.adapter.filesystem
                 default_lifetime: 86400
 
+            # Auswertungen privater Aktivitaeten (Puls, Leistung). Eigener
+            # Speicherort ausserhalb von var/cache, siehe services.yaml.
+            cache.activity_analysis:
+                adapter: cache.adapter.activity
+                default_lifetime: 2592000
+
     translator: { fallbacks: [de] }
     form: ~
     csrf_protection:
@@ -107,6 +113,8 @@ when@test:
                 cache.image_failures:
                     adapter: cache.adapter.array
                 cache.candidate_preview:
+                    adapter: cache.adapter.array
+                cache.activity_analysis:
                     adapter: cache.adapter.array
         session:
             storage_factory_id: session.storage.factory.mock_file

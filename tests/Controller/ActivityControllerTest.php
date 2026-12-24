@@ -50,6 +50,49 @@ class ActivityControllerTest extends AbstractControllerTestCase
         $this->assertResponseRedirects();
     }
 
+    public function testANumberIsAnsweredTheSameWhetherItExistsOrNot(): void
+    {
+        $client = static::createClient();
+        $existing = '/aktivitaeten/' . $this->activity($this->otherUser(), 'Fremde Fahrt', 'Ride', '2026-05-05 10:00:00')->getId();
+        $missing = '/aktivitaeten/999999998';
+
+        foreach ([$existing, $missing] as $path) {
+            $client->request('GET', $path);
+            $this->assertResponseRedirects();
+            $this->assertStringEndsWith('/login', (string) $client->getResponse()->headers->get('Location'), $path);
+        }
+
+        $this->loginAs($client, self::OWNER_EMAIL);
+
+        foreach ([$existing, $missing] as $path) {
+            $client->request('GET', $path);
+            $this->assertResponseStatusCodeSame(403, $path);
+        }
+
+        $this->grant($client, self::OWNER_EMAIL);
+
+        foreach ([$existing, $missing] as $path) {
+            $client->request('GET', $path);
+            $this->assertResponseStatusCodeSame(404, $path);
+        }
+    }
+
+    public function testNoPageMayBeStored(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $activity = $this->activity($owner, 'Abendradfahrt', 'Ride', '2024-05-03 16:00:00');
+
+        foreach (['', '/' . $activity->getId(), '/leistung', '/heatmap', '/heatmap/2024', '/kalender', '/kalender/2024', '/kalender/2024/05'] as $path) {
+            $client->request('GET', '/aktivitaeten' . $path);
+
+            $this->assertLessThan(400, $client->getResponse()->getStatusCode(), $path);
+            $cacheControl = (string) $client->getResponse()->headers->get('Cache-Control');
+            $this->assertStringContainsString('no-store', $cacheControl, $path);
+            $this->assertStringContainsString('private', $cacheControl, $path);
+        }
+    }
+
     public function testAccountsWithoutTheRoleAreRefused(): void
     {
         $client = static::createClient();
