@@ -173,15 +173,7 @@ class SocialNetworkManagementController extends AbstractController
                 return $this->redirectToList($socialNetworkHelper, $socialNetworkProfile);
             }
 
-            $feedsProfileId = $socialNetworkProfile->getFeedsProfileId();
-
-            $socialNetworkProfile->setEnabled(false);
-            $socialNetworkProfile->setFeedsProfileId(null);
-
-            if (null !== $feedsProfileId) {
-                $feedsProfileReleaser->release($feedsProfileId, $socialNetworkProfile);
-            }
-
+            $feedsProfileReleaser->disable($socialNetworkProfile);
             $entityManager->flush();
         } finally {
             $lock->release();
