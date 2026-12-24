@@ -130,8 +130,6 @@ final class ApiReadLockTest extends AbstractApiTokenTestCase
     #[DataProvider('appQueries')]
     public function testTheAppQueryStaysOpenWithTheLock(string $path): void
     {
-        $answers = [];
-
         foreach ([false, true] as $enforced) {
             $this->boot($enforced);
             $this->addRides(12);
@@ -141,11 +139,12 @@ final class ApiReadLockTest extends AbstractApiTokenTestCase
             self::assertCount(10, $rides, 'Standardlaenge');
             self::assertSame(str_contains($path, 'extended'), isset($rides[0]['city']));
 
-            $answers[] = array_column($rides, 'title');
+            // Die Abfrage sortiert nicht: Welche zehn der gleichzeitigen Touren kommen, ist offen.
+            $titles = array_column($rides, 'title');
+            self::assertCount(10, array_unique($titles));
+            self::assertSame([], preg_grep('/^Lesesperre \d+$/', $titles, PREG_GREP_INVERT));
             self::assertSame(200, $this->read($path, method: 'HEAD'));
         }
-
-        self::assertSame($answers[0], $answers[1]);
     }
 
     /** Der genaue Feldsatz, den die Critical-Maps-App liest (Ride.swift), samt Typen. */
