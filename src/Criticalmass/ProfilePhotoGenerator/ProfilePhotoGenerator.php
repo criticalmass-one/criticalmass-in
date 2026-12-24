@@ -49,6 +49,17 @@ class ProfilePhotoGenerator implements ProfilePhotoGeneratorInterface
         return $filename;
     }
 
+    /**
+     * Entfernt ein abgeloestes Bild. Den Namen setzt der Generator ohne Vich, deshalb
+     * loescht es sonst niemand.
+     */
+    public function discard(string $filename): void
+    {
+        if ($this->filesystem->fileExists($filename)) {
+            $this->filesystem->delete($filename);
+        }
+    }
+
     protected function createImage(): ImageInterface
     {
         $imagine = new Imagine();
