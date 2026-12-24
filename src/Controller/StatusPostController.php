@@ -51,7 +51,7 @@ class StatusPostController extends AbstractController
     ): Response {
         $this->denyUnlessActive($featureManager);
 
-        return $this->render('StatusPost/user.html.twig', [
+        $response = $this->render('StatusPost/user.html.twig', [
             'author' => $user,
             'posts' => $paginator->paginate(
                 $postRepository->queryStatusPosts($user),
@@ -59,6 +59,9 @@ class StatusPostController extends AbstractController
                 self::POSTS_PER_PAGE
             ),
         ]);
+        $response->headers->set('X-Robots-Tag', 'noindex');
+
+        return $response;
     }
 
     private function denyUnlessActive(FeatureManagerInterface $featureManager): void

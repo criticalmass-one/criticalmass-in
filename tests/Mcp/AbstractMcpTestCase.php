@@ -227,7 +227,6 @@ abstract class AbstractMcpTestCase extends WebTestCase
         $track = new Track();
         $track->setRide($ride);
         $track->setUser($this->user);
-        $track->setUsername('mcp-tester');
         $track->setEnabled(true);
         $track->setDeleted(false);
         $this->em()->persist($track);

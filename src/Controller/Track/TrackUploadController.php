@@ -109,7 +109,6 @@ class TrackUploadController extends AbstractController
         $track
             ->setRide($ride)
             ->setUser($this->getUser())
-            ->setUsername($this->getUser()->getUsername())
             ->setSource($source);
 
         // Alles oder nichts: Der Track wird gespeichert, bevor TrackUploadedEvent die Datei

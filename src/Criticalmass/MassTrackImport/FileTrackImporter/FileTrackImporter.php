@@ -50,7 +50,6 @@ class FileTrackImporter implements FileTrackImporterInterface
         $track = new Track();
         $track
             ->setUser($user)
-            ->setUsername($user->getUsername())
             ->setRide($ride)
             ->setSource($this->resolveSource($candidate));
 
