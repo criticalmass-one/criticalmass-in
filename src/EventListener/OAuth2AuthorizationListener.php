@@ -3,6 +3,7 @@
 namespace App\EventListener;
 
 use App\Entity\User;
+use App\EventSubscriber\SecurityHeadersEventSubscriber;
 use App\OAuth2\AuthorizationConsent;
 use App\OAuth2\OAuthScope;
 use App\OAuth2\RedirectUriPolicy;
@@ -124,6 +125,9 @@ final class OAuth2AuthorizationListener
             'redirect_host' => RedirectUriPolicy::displayHost($redirectUri),
             'redirect_uri' => $redirectUri,
         ]);
+
+        // Nach der Entscheidung geht es weiter zur App.
+        $request->attributes->set(SecurityHeadersEventSubscriber::FORM_LEADS_TO_OTHER_SITE, true);
 
         $response = new Response($html);
         $response->headers->set('Cache-Control', 'no-store, private');

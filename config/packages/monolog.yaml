@@ -1,3 +1,7 @@
+# Gemeldete Verstoesse gegen die Content-Security-Policy (CspReportController).
+monolog:
+    channels: [ csp ]
+
 when@prod:
     monolog:
         channels:
@@ -8,6 +12,13 @@ when@prod:
                 action_level: error
                 handler: nested
                 excluded_http_codes: [400, 401, 403, 404, 405, 410, 429]
+                channels: ["!csp"]
+            csp:
+                type: rotating_file
+                path: "%kernel.logs_dir%/csp.log"
+                level: info
+                max_files: 14
+                channels: ["csp"]
             nested:
                 type: stream
                 path: "%kernel.logs_dir%/%kernel.environment%.log"

@@ -38,7 +38,10 @@
                                     </a>
                                 {% endif %}
                                 {% if is_granted('delete', estimate) %}
-                                    <form method="post" action="{{ object_path(ride, 'caldera_criticalmass_ride_deleteestimate', { estimateId: estimate.id }) }}" class="d-inline" onsubmit="return confirm('Schätzung wirklich löschen?')">
+                                    <form method="post" action="{{ object_path(ride, 'caldera_criticalmass_ride_deleteestimate', { estimateId: estimate.id }) }}" class="d-inline"
+                                          data-controller="confirm-submit"
+                                          data-confirm-submit-message-value="Schätzung wirklich löschen?"
+                                          data-action="submit->confirm-submit#confirm">
                                         <input type="hidden" name="_token" value="{{ csrf_token('rideestimate_delete_' ~ estimate.id) }}">
                                         <button type="submit" class="btn btn-sm btn-outline-danger" title="Löschen">
                                             <i class="far fa-trash-alt"></i>

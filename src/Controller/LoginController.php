@@ -6,6 +6,7 @@ use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Criticalmass\Captcha\CaptchaInterface;
 use App\Criticalmass\Mail\EmailNormalizer;
 use App\Entity\User;
+use App\EventSubscriber\SecurityHeadersEventSubscriber;
 use App\Form\Type\LoginType;
 use App\Notifier\CriticalMassLoginLinkNotification;
 use App\Repository\UserRepository;
@@ -21,9 +22,12 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Security\Http\LoginLink\LoginLinkDetails;
 use Symfony\Component\Security\Http\LoginLink\LoginLinkHandlerInterface;
+use Symfony\Component\Security\Http\Util\TargetPathTrait;
 
 class LoginController extends AbstractController
 {
+    use TargetPathTrait;
+
     public function __construct(
         private readonly CaptchaInterface $captcha
     )
@@ -212,6 +216,12 @@ class LoginController extends AbstractController
             return $this->redirectToRoute('login');
         }
 
+        // Wer beim Verbinden einer App zur Anmeldung geschickt wurde, landet danach
+        // womoeglich ohne weitere Seite wieder bei der App.
+        if ($this->continuesToAuthorization($request)) {
+            $request->attributes->set(SecurityHeadersEventSubscriber::FORM_LEADS_TO_OTHER_SITE, true);
+        }
+
         $response = $this->render('security/login_link_confirm.html.twig', [
             'fields' => $fields,
             'email' => $fields['user'],
@@ -222,6 +232,14 @@ class LoginController extends AbstractController
         $response->headers->set('Cache-Control', 'no-store, private');
 
         return $response;
+    }
+
+    private function continuesToAuthorization(Request $request): bool
+    {
+        $targetPath = $this->getTargetPath($request->getSession(), 'main');
+
+        return null !== $targetPath
+            && parse_url($targetPath, \PHP_URL_PATH) === $this->generateUrl('oauth2_authorize');
     }
 
     /**

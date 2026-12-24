@@ -451,6 +451,13 @@ inzwischen selbst, und eine neue Frontend-Dependency würde die eingefrorene
 `autocomplete="username webauthn"` in `LoginType` und ist über
 `data-passkey-conditional-value` nur auf der Login-Seite aktiv.
 
+**Content-Security-Policy** (`docs/content-security-policy.md`): `CSP_ENFORCE=1` setzt sie durch, sonst melden
+Browser Verstöße nur an `/csp-report` (`var/log/csp.log`). Deshalb keine Inline-Skripte, keine `on…=`-Attribute, keine
+Skripte fremder Hosts und kein Handlebars (erzeugt Code im Browser) — Vorlagen im `<template>` füllt
+`assets/lib/mini_template.js`. Neue fremde Dienste in `App\Security\ContentSecurityPolicy` eintragen.
+`public/js/captcha-widget.js` und `matomo.js` sind Kopien, die von Hand erneuert werden. Erlaubte Hostnamen stehen
+in `TRUSTED_HOSTS` (Vorgabe in `framework.yaml`).
+
 ### Tests (`tests/`)
 
 Mirror `src/` structure. Controller tests extend `AbstractControllerTestCase`. Domain tests cover entities, serializers, validators, ride namer, geo, participation, statistics, etc. PHPUnit 11, `APP_ENV=test`.

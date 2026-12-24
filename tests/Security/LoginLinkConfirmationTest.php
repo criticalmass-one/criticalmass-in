@@ -35,6 +35,7 @@ final class LoginLinkConfirmationTest extends AbstractControllerTestCase
         self::assertResponseIsSuccessful();
         self::assertStringContainsString(self::EMAIL, $crawler->filter('.login-card')->text());
         self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
+        self::assertStringContainsString("form-action 'self';", (string) $this->client->getResponse()->headers->get('Content-Security-Policy-Report-Only'));
         self::assertFalse($this->isSignedIn(), 'Ein GET (etwa durch einen Linkpruefer) darf nicht anmelden.');
 
         // Der Linkpruefer hat ihn nicht verbraucht.
