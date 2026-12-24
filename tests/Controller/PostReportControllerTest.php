@@ -61,6 +61,7 @@ class PostReportControllerTest extends AbstractControllerTestCase
     private function resetLimiter(string $key): void
     {
         static::getContainer()->get('limiter.post_report')->create($key)->reset();
+        static::getContainer()->get('limiter.post_report_mail')->create('all')->reset();
 
         // Bei Gaesten zaehlt vor dem Captcha ein zweiter Begrenzer, ohne Praefix.
         if (str_starts_with($key, 'ip-')) {

@@ -196,6 +196,20 @@ final class LoginMailAbuseTest extends AbstractControllerTestCase
         self::assertSelectorTextContains('.lead', 'E-Mail mit einem Link');
     }
 
+    public function testTheCapAcrossAllNewAddressesNeverStopsAccounts(): void
+    {
+        $limiter = self::getContainer()->get('limiter.login_email_new_address_global')->create('all');
+
+        while ($limiter->consume(50)->isAccepted()) {
+        }
+
+        self::assertSame([], $this->requestLink('neu.' . uniqid() . '@example.org'));
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('.lead', 'E-Mail mit einem Link');
+
+        self::assertCount(1, $this->requestLink(self::EXISTING, '10.0.0.2'));
+    }
+
     public function testDotVariantsOfAGmailAddressShareTheDailyLimit(): void
     {
         $local = 'postfach' . bin2hex(random_bytes(4));

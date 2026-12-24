@@ -35,12 +35,28 @@ framework:
             limit: 40
             interval: '1 day'
 
-        # Wechsel der Mailadresse, je Konto und je Zieladresse: Jeder Versuch
-        # verschickt eine Mail an eine frei waehlbare Adresse.
+        # Anmeldelinks an Adressen ohne Konto, alle zusammen. Konten zaehlen hier
+        # nie mit, ihre Anmeldung haengt also nicht an dieser Grenze. Mit Absicht
+        # weit ueber dem, was an neuen Konten am Tag entsteht; wer darueber liegt,
+        # bekommt dieselbe Antwort ohne Mail, das Log eine Warnung.
+        # Im Notfall zuruecksetzen: Schluessel „all“ im Pool cache.rate_limiter.
+        login_email_new_address_global:
+            policy: sliding_window
+            limit: 500
+            interval: '1 day'
+
+        # Wechsel der Mailadresse, je Konto und je Zieladresse (ohne +Zusatz wie
+        # beim Login): Jeder Versuch verschickt eine Mail an eine frei waehlbare
+        # Adresse. email_change_daily zaehlt dasselbe ueber den Tag.
         email_change:
             policy: sliding_window
             limit: 5
             interval: '1 hour'
+
+        email_change_daily:
+            policy: sliding_window
+            limit: 10
+            interval: '1 day'
 
         # Passkey-Endpunkte pro Client-IP. Der Token Bucket verkraftet Lastspitzen —
         # die Conditional UI ruft /passkey/login/options bei jedem Aufruf der Login-Seite
@@ -112,6 +128,13 @@ framework:
             policy: sliding_window
             limit: 20
             interval: '15 minutes'
+
+        # Mails an die Admins ueber neue Meldungen, alle zusammen. Meldungen darueber
+        # stehen trotzdem in der Moderationsliste, das Log bekommt eine Warnung.
+        post_report_mail:
+            policy: sliding_window
+            limit: 30
+            interval: '1 hour'
 
         # Eingangsbestaetigungen an die Adresse, die ein Gast angibt -- je
         # Adresse, egal von wo (Sicherheitspruefung F19). Die Adresse ist nicht

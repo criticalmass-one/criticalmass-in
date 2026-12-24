@@ -145,6 +145,34 @@ final class EmailChangeControllerTest extends AbstractControllerTestCase
         self::assertEmailCount(5);
     }
 
+    public function testSpellingsOfTheSameMailboxShareTheLimit(): void
+    {
+        $limiter = self::getContainer()->get('limiter.email_change')->create('email-'.hash('sha256', $this->new));
+
+        for ($i = 0; $i < 5; ++$i) {
+            $limiter->consume();
+        }
+
+        $this->submitEmail(str_replace('@', '+zusatz@', mb_strtoupper($this->new)));
+        self::assertResponseStatusCodeSame(422);
+        self::assertEmailCount(0);
+    }
+
+    public function testTheNumberOfMailsPerDayIsLimited(): void
+    {
+        $limiter = self::getContainer()->get('limiter.email_change_daily')->create('user-'.$this->getUser(self::OLD)->getId());
+
+        for ($i = 0; $i < 9; ++$i) {
+            $limiter->consume();
+        }
+
+        $this->submitEmail($this->new);
+        self::assertResponseRedirects('/profile/');
+        $this->submitEmail('2'.$this->new);
+        self::assertResponseStatusCodeSame(422);
+        self::assertEmailCount(1);
+    }
+
     public function testLoginIsRequired(): void
     {
         $this->client->getCookieJar()->clear();

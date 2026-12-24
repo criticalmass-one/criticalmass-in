@@ -50,6 +50,7 @@ class LoginController extends AbstractController
         #[Target] RateLimiterFactoryInterface $loginLimiter,
         #[Target] RateLimiterFactoryInterface $loginEmailLimiter,
         #[Target] RateLimiterFactoryInterface $loginEmailNewAddressLimiter,
+        #[Target] RateLimiterFactoryInterface $loginEmailNewAddressGlobalLimiter,
         #[Target] RateLimiterFactoryInterface $loginEmailAccountLimiter,
         LoggerInterface $logger,
         #[Autowire('%notification.mail.sender_address%')] string $senderAddress
@@ -111,6 +112,13 @@ class LoginController extends AbstractController
                 // Tagesgrenze je Adresse fremde Postfaecher vor Mailbomben. Die Antwort
                 // bleibt dieselbe, damit sie nicht verraet, ob es ein Konto gibt.
                 if (false === $loginEmailNewAddressLimiter->create($limiterKey)->consume()->isAccepted()) {
+                    return $this->render('security/login_link_sent.html.twig');
+                }
+
+                // Und eine ueber alle solchen Adressen. Konten sind davon nie betroffen.
+                if (false === $loginEmailNewAddressGlobalLimiter->create('all')->consume()->isAccepted()) {
+                    $logger->warning('Anmeldelinks an Adressen ohne Konto gedrosselt');
+
                     return $this->render('security/login_link_sent.html.twig');
                 }
 
