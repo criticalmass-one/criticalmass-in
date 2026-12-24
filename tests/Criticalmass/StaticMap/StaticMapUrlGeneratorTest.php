@@ -116,6 +116,55 @@ class StaticMapUrlGeneratorTest extends TestCase
         self::assertNull($this->generator($client)->forPolyline('abc'));
     }
 
+    public function testRemovingDeletesTheImageAndForgetsTheUrl(): void
+    {
+        $requests = [];
+        $client = new MockHttpClient(function (string $method, string $url, array $options) use (&$requests) {
+            $requests[] = $method . ' ' . $url;
+
+            if ('DELETE' === $method) {
+                self::assertContains('Authorization: Bearer geheim', $options['headers']);
+
+                return new MockResponse('', ['http_code' => 204]);
+            }
+
+            return new MockResponse(json_encode(['url' => self::IMAGE]));
+        });
+
+        $generator = $this->generator($client);
+        $generator->forPolyline('abc', '#112233');
+
+        self::assertTrue($generator->removePolyline('abc', '#112233'));
+        $generator->forPolyline('abc', '#112233');
+
+        self::assertSame([
+            'POST https://maps.jetzt/api/static-map',
+            'DELETE https://maps.jetzt/api/maps/0123456789abcdef0123456789abcdef.webp',
+            'POST https://maps.jetzt/api/static-map',
+        ], $requests);
+    }
+
+    public function testRemovingAnImageThatIsAlreadyGoneSucceeds(): void
+    {
+        $client = new MockHttpClient([new MockResponse(json_encode(['url' => self::IMAGE])), new MockResponse('', ['http_code' => 404])]);
+
+        self::assertTrue($this->generator($client)->removePolyline('abc'));
+    }
+
+    public function testFailedRemovalIsReported(): void
+    {
+        $client = new MockHttpClient([new MockResponse(json_encode(['url' => self::IMAGE])), new MockResponse('', ['http_code' => 500])]);
+
+        self::assertFalse($this->generator($client)->removePolyline('abc'));
+    }
+
+    public function testRemovingWithoutTokenAsksNobody(): void
+    {
+        $client = new MockHttpClient(fn () => throw new \LogicException('darf nicht fragen'));
+
+        self::assertFalse($this->generator($client, '')->removePolyline('abc'));
+    }
+
     private function generator(MockHttpClient $client, string $token = 'geheim'): StaticMapUrlGenerator
     {
         return new StaticMapUrlGenerator($client, new ArrayAdapter(), new NullLogger(), 'https://maps.jetzt/', $token);

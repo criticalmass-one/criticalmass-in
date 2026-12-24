@@ -50,12 +50,52 @@ class StaticMapUrlGenerator
             return null;
         }
 
-        return $this->generate([[
-            'type' => 'polyline',
-            'data' => $polyline,
-            'color' => $this->normalizeColor($color) ?? self::RIDE_COLOR,
-            'strokeWidth' => 4,
-        ]]);
+        return $this->generate($this->polylineElements($polyline, $color));
+    }
+
+    /**
+     * Entfernt das Bild einer Strecke bei maps.jetzt und hier die gemerkte Adresse.
+     *
+     * Ist die Adresse nicht mehr gemerkt, nennt sie der Dienst erneut: Gleicher
+     * Inhalt ergibt dort dieselbe Datei.
+     */
+    public function removePolyline(string $polyline, ?string $color = null): bool
+    {
+        if ('' === $this->mapsJetztToken || '' === $polyline) {
+            return false;
+        }
+
+        $url = $this->forPolyline($polyline, $color);
+
+        if (null === $url) {
+            $this->logger->warning('Kartenbild nicht entfernt: Adresse unbekannt');
+
+            return false;
+        }
+
+        try {
+            $filename = basename((string) parse_url($url, \PHP_URL_PATH));
+            $statusCode = $this->httpClient->request('DELETE', rtrim($this->mapsJetztUrl, '/') . '/api/maps/' . rawurlencode($filename), [
+                'auth_bearer' => $this->mapsJetztToken,
+                'timeout' => self::TIMEOUT_SECONDS,
+                'max_duration' => self::TIMEOUT_SECONDS,
+            ])->getStatusCode();
+        } catch (\Throwable $exception) {
+            $this->logger->warning('Kartenbild nicht entfernt: ' . $exception->getMessage());
+
+            return false;
+        }
+
+        // 404: Das Bild ist schon weg.
+        if (300 <= $statusCode && 404 !== $statusCode) {
+            $this->logger->warning('Kartenbild nicht entfernt', ['status' => $statusCode]);
+
+            return false;
+        }
+
+        $this->cache->delete($this->cacheKey($this->payload($this->polylineElements($polyline, $color))));
+
+        return true;
     }
 
     public function forMarker(?float $latitude, ?float $longitude, string $icon = 'bicycle', string $color = self::RIDE_COLOR): ?string
@@ -82,14 +122,8 @@ class StaticMapUrlGenerator
             return null;
         }
 
-        $payload = [
-            'width' => self::WIDTH,
-            'height' => self::HEIGHT,
-            'format' => 'webp',
-            'elements' => $elements,
-        ];
-
-        $key = 'static_map_' . md5((string) json_encode($payload));
+        $payload = $this->payload($elements);
+        $key = $this->cacheKey($payload);
 
         return $this->cache->get($key, function (ItemInterface $item) use ($payload): ?string {
             $item->expiresAfter(self::URL_LIFETIME);
@@ -117,6 +151,42 @@ class StaticMapUrlGenerator
 
             return null;
         });
+    }
+
+    /**
+     * @return list<array<string, string|int>>
+     */
+    private function polylineElements(string $polyline, ?string $color): array
+    {
+        return [[
+            'type' => 'polyline',
+            'data' => $polyline,
+            'color' => $this->normalizeColor($color) ?? self::RIDE_COLOR,
+            'strokeWidth' => 4,
+        ]];
+    }
+
+    /**
+     * @param list<array<string, string|int|float>> $elements
+     *
+     * @return array<string, mixed>
+     */
+    private function payload(array $elements): array
+    {
+        return [
+            'width' => self::WIDTH,
+            'height' => self::HEIGHT,
+            'format' => 'webp',
+            'elements' => $elements,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function cacheKey(array $payload): string
+    {
+        return 'static_map_' . md5((string) json_encode($payload));
     }
 
     private function normalizeColor(?string $color): ?string
