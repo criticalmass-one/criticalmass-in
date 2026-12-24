@@ -2,7 +2,27 @@ nelmio_api_doc:
   documentation:
     info:
       title: criticalmass.one
-      description: ApiDoc of criticalmass.one
+      description: >-
+        Reading and writing needs an API token with the matching scope: request one in your
+        account and send it as `Authorization: Bearer cm_…`. Without a token, only the list
+        of rides of one month within at most 20 kilometers around a point is available
+        (`GET /api/ride` with centerLatitude, centerLongitude, radius, year and month,
+        optionally extended). 401 means the token is missing or invalid, 403 that the
+        scope has not been granted.
       version: 1.0.0
+    components:
+      securitySchemes:
+        ApiToken:
+          type: http
+          scheme: bearer
+          description: Personal API token with granted scopes
+        ServiceToken:
+          type: apiKey
+          in: header
+          name: X-Criticalmass-Token
+          description: Internal services only
+    security:
+      - ApiToken: []
+      - ServiceToken: []
   areas:
     path_patterns: [ ^/api ]

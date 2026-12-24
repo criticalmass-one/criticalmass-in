@@ -8,6 +8,7 @@ use App\Entity\Photo;
 use App\Entity\Post;
 use App\Entity\Ride;
 use App\Entity\Track;
+use App\Security\ApiToken\ApiGrant;
 use MalteHuebner\DataQueryBundle\Exception\InvalidParameterValueException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -39,6 +40,36 @@ final class ListParameterConverterTest extends TestCase
     public function testSizeIsLimited(string $query, string $fqcn, string $expected): void
     {
         self::assertSame($expected, ListParameterConverter::convert(Request::create('/api/x?' . $query), $fqcn)->get('size'));
+    }
+
+    /** @return iterable<string, array{string, class-string, string}> */
+    public static function grantedSizeProvider(): iterable
+    {
+        yield 'rides' => ['size=5000', Ride::class, '5000'];
+        yield 'rides, capped' => ['size=10001', Ride::class, '10000'];
+        yield 'extended rides' => ['size=5000&extended=true', Ride::class, '5000'];
+        yield 'extended rides, capped' => ['size=10000&extended=1', Ride::class, '5000'];
+        yield 'cities' => ['size=20000', City::class, '10000'];
+        yield 'extended only matters for rides' => ['size=20000&extended=true', City::class, '10000'];
+        yield 'tracks' => ['size=20000', Track::class, '10000'];
+        yield 'beyond int' => ['size=99999999999999999999', Photo::class, '10000'];
+    }
+
+    /** @param class-string $fqcn */
+    #[DataProvider('grantedSizeProvider')]
+    public function testAVerifiedTokenRaisesTheLimit(string $query, string $fqcn, string $expected): void
+    {
+        $request = Request::create('/api/x?' . $query);
+        ApiGrant::grant($request);
+
+        self::assertSame($expected, ListParameterConverter::convert($request, $fqcn)->get('size'));
+    }
+
+    public function testNothingInTheRequestItselfRaisesTheLimit(): void
+    {
+        $request = Request::create('/api/x?size=20000&_api_granted=1', 'GET', [], [], [], ['HTTP_AUTHORIZATION' => 'Bearer cm_x', 'HTTP_X_CRITICALMASS_TOKEN' => 'x']);
+
+        self::assertSame('1000', ListParameterConverter::convert($request, Ride::class)->get('size'));
     }
 
     public function testWithoutSizeNoneIsAdded(): void

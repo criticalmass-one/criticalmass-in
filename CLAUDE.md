@@ -156,6 +156,19 @@ Feld sonst auf null), `estimate`, `city-activity`, `location`, `subride-list`. A
 `feeds_profile_id` stehen in `SocialNetworkProfile::INTERNAL_GROUP`; die GET-Endpunkte geben sie nur bei gültigem
 `X-Criticalmass-Token` oder einem API-Token mit `socialnetwork:read` aus, unabhängig von `API_SCOPES_ENFORCED`.
 
+### Zugriff auf die API
+
+Jeder Endpunkt unter `/api` nennt mit `#[ApiAccess]` sein Recht (`ApiScope`) oder `serviceOnly`; ohne Angabe gilt er als
+gesperrt. `API_SCOPES_ENFORCED=1` schaltet die Lesesperre ein (Standard 0, dann wird nur protokolliert, was sie träfe).
+Eingeschaltet bleibt ohne Token genau eine Abfrage frei: `GET /api/ride` mit `centerLatitude`, `centerLongitude`,
+`radius` (höchstens 20), `year`, `month` und wahlweise `extended` (`PublicRideQuery`) — Karten-Apps im Umlauf stellen
+genau diese, deshalb dort weder Parameter noch Antwortformat ändern. Alles andere: 401 ohne Token, 403 ohne Recht; eine
+Anmeldung im Browser ersetzt kein Token, eigenes JavaScript darf also nicht aus `/api` lesen. Das Dienst-Token
+(`X-Criticalmass-Token`) liest alles.
+
+Die Obergrenzen für `size` (`ListParameterConverter`) liegen mit geprüftem Token (`ApiGrant`) bei 10.000, für Touren mit
+`extended` bei 5.000; solche Listen gibt der `RideController` in Portionen aus, damit der Speicher reicht.
+
 ### Custom Entity Router
 
 Notable pattern: entities are annotated with `#[Routing\DefaultRoute]` and `#[Routing\RouteParameter]` attributes. The `DelegatedRouterManager` in `src/Criticalmass/Router/` generates canonical URLs for any entity by introspecting these attributes. Used extensively in Twig via `RouterTwigExtension`.

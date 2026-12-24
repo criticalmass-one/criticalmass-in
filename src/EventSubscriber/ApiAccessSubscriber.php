@@ -6,8 +6,11 @@ use App\Controller\Api\BaseController;
 use App\Criticalmass\ApiToken\ApiAccessLogger;
 use App\Entity\ApiToken;
 use App\Security\ApiToken\ApiAccess;
+use App\Security\ApiToken\ApiGrant;
 use App\Security\ApiToken\ApiTokenAuthenticator;
+use App\Security\ApiToken\PublicRideQuery;
 use App\Security\RequestPath;
+use App\Security\ServiceToken\ServiceToken;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -23,7 +26,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  *
  * Schreiben mit einem API-Token verlangt das Recht immer. Lesen wird erst mit
  * API_SCOPES_ENFORCED=1 abgewiesen; bis dahin steht nur im Protokoll, was die
- * Sperre treffen wuerde.
+ * Sperre treffen wuerde. Ohne Token frei bleibt dann nur PublicRideQuery; eine
+ * Anmeldung im Browser ersetzt kein Token.
  */
 final class ApiAccessSubscriber implements EventSubscriberInterface
 {
@@ -31,6 +35,7 @@ final class ApiAccessSubscriber implements EventSubscriberInterface
 
     public function __construct(
         private readonly ApiAccessLogger $accessLogger,
+        private readonly ServiceToken $serviceToken,
         #[Autowire('%env(bool:API_SCOPES_ENFORCED)%')] private readonly bool $enforced,
     ) {
     }
@@ -63,7 +68,15 @@ final class ApiAccessSubscriber implements EventSubscriberInterface
         } else {
             $controller = $event->getController();
 
-            if (!\is_array($controller) || !$controller[0] instanceof BaseController || (null !== $access && null === $access->scope)) {
+            // Auch was unter /api ohne BaseController liegt, ist gesperrt. OPTIONS liest nichts.
+            if ($request->isMethod('OPTIONS') || (!RequestPath::isApi($request) && !(\is_array($controller) && $controller[0] instanceof BaseController))) {
+                return;
+            }
+
+            // Die eigenen Dienste lesen alles mit ihrem Dienst-Token.
+            if ($this->serviceToken->istGueltig($request)) {
+                ApiGrant::grant($request);
+
                 return;
             }
         }
@@ -71,6 +84,12 @@ final class ApiAccessSubscriber implements EventSubscriberInterface
         $scope = $access?->scope;
 
         if (null !== $scope && !$access->serviceOnly && null !== $apiToken && $apiToken->allows($scope)) {
+            ApiGrant::grant($request);
+
+            return;
+        }
+
+        if (!$write && PublicRideQuery::matches($request)) {
             return;
         }
 

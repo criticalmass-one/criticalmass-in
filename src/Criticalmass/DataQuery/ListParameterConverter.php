@@ -4,7 +4,9 @@ namespace App\Criticalmass\DataQuery;
 
 use App\Entity\City;
 use App\Entity\Ride;
+use App\Security\ApiToken\ApiGrant;
 use MalteHuebner\DataQueryBundle\Exception\InvalidParameterValueException;
+use MalteHuebner\DataQueryBundle\Parameter\SizeParameter;
 use MalteHuebner\DataQueryBundle\RequestParameterList\RequestParameterList;
 use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
 use Symfony\Component\HttpFoundation\Request;
@@ -24,9 +26,14 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class ListParameterConverter
 {
+    /** Ohne geprueftes Token. */
     public const int MAX_SIZE = 500;
     public const int MAX_SIZE_CITY = 2000;
     public const int MAX_SIZE_RIDE = 1000;
+
+    /** Mit API-Token samt freigegebenem Recht oder mit Dienst-Token (ApiGrant). */
+    public const int MAX_SIZE_GRANTED = SizeParameter::DEFAULT_MAX_SIZE;
+    public const int MAX_SIZE_GRANTED_RIDE_EXTENDED = 5000;
 
     /** Kleinster und groesster Wert je Parameter; ohne Eintrag zaehlt nur der Bereich von int. */
     private const array RANGES = [
@@ -74,9 +81,15 @@ final class ListParameterConverter
     /** @param class-string $entityFqcn */
     private static function maxSize(Request $request, string $entityFqcn): int
     {
+        $extended = Ride::class === $entityFqcn && $request->query->getBoolean('extended');
+
+        if (ApiGrant::isGranted($request)) {
+            return $extended ? self::MAX_SIZE_GRANTED_RIDE_EXTENDED : self::MAX_SIZE_GRANTED;
+        }
+
         return match ($entityFqcn) {
             City::class => self::MAX_SIZE_CITY,
-            Ride::class => $request->query->getBoolean('extended') ? self::MAX_SIZE : self::MAX_SIZE_RIDE,
+            Ride::class => $extended ? self::MAX_SIZE : self::MAX_SIZE_RIDE,
             default => self::MAX_SIZE,
         };
     }

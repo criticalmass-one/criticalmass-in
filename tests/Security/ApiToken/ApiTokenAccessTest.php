@@ -32,8 +32,6 @@ final class ApiTokenAccessTest extends AbstractApiTokenTestCase
         [, $pending] = $this->createApiToken([ApiScope::TrackRead]);
         [, $tracks] = $this->createApiToken([ApiScope::TrackRead, ApiScope::PhotoRead], [ApiScope::TrackRead]);
 
-        self::assertSame(200, $this->api('GET', '/api/ride'), 'Touren bleiben frei');
-        self::assertSame(200, $this->api('GET', '/api/city', $pending), 'freie Endpunkte auch mit offenem Token');
         self::assertSame(401, $this->api('GET', '/api/track'));
         self::assertSame(403, $this->api('GET', '/api/track', $pending));
         self::assertSame(200, $this->api('GET', '/api/track', $tracks));
@@ -72,7 +70,7 @@ final class ApiTokenAccessTest extends AbstractApiTokenTestCase
         [$apiToken, $plainToken] = $this->createApiToken([ApiScope::PhotoRead], [ApiScope::PhotoRead]);
 
         $this->client->setServerParameter('REMOTE_ADDR', '203.0.113.77');
-        $this->api('GET', '/api/ride?centerLatitude=53.55&centerLongitude=9.99&radius=10', $plainToken);
+        $this->api('GET', '/api/ride?centerLatitude=53.55&centerLongitude=9.99&radius=10&year=2026&month=12', $plainToken);
         $this->api('GET', '/api/track', $plainToken);
 
         $rows = $this->connection()->fetchAllAssociative('SELECT * FROM api_access_log WHERE api_token_id = ? ORDER BY id', [$apiToken->getId()]);

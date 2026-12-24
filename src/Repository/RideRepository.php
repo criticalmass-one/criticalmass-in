@@ -804,11 +804,13 @@ class RideRepository extends ServiceEntityRepository
      * tracks, subrides, photos und socialNetworkProfiles bleiben bewusst lazy: ohne
      * #[OrderBy] liefert PostgreSQL sie in physischer Reihenfolge (ctid), die bei
      * einem Teil der Touren nicht der id-Reihenfolge entspricht. Ein Vorabladen
-     * wuerde die Reihenfolge im JSON veraendern.
+     * wuerde die Reihenfolge im JSON veraendern. Nur die langen Listen, die es
+     * allein mit Token gibt, laden auch sie vorab ($withCollections): Dort waeren
+     * es sonst vier weitere Abfragen je Tour.
      *
      * @param array<Ride> $rides
      */
-    public function prefetchExtendedListAssociations(array $rides): void
+    public function prefetchExtendedListAssociations(array $rides, bool $withCollections = false): void
     {
         if ([] === $rides) {
             return;
@@ -827,14 +829,18 @@ class RideRepository extends ServiceEntityRepository
             ->getQuery()
             ->getResult();
 
-        $this->createQueryBuilder('r')
-            ->select('r', 'p')
-            ->leftJoin('r.posts', 'p')
-            ->where('r IN (:rides)')
-            ->setParameter('rides', $rides)
-            ->orderBy('p.id', 'ASC')
-            ->getQuery()
-            ->getResult();
+        $collections = $withCollections ? ['posts', 'tracks', 'photos', 'subrides', 'socialNetworkProfiles'] : ['posts'];
+
+        foreach ($collections as $collection) {
+            $this->createQueryBuilder('r')
+                ->select('r', 'p')
+                ->leftJoin('r.' . $collection, 'p')
+                ->where('r IN (:rides)')
+                ->setParameter('rides', $rides)
+                ->orderBy('p.id', 'ASC')
+                ->getQuery()
+                ->getResult();
+        }
     }
 
     public function findRidesInRegionInInterval(

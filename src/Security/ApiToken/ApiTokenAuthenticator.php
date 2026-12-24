@@ -68,6 +68,6 @@ final class ApiTokenAuthenticator extends AbstractAuthenticator
 
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): Response
     {
-        return new JsonResponse(['message' => 'Invalid API token.'], Response::HTTP_UNAUTHORIZED);
+        return new JsonResponse(['message' => 'Invalid API token.'], Response::HTTP_UNAUTHORIZED, ['WWW-Authenticate' => 'Bearer error="invalid_token"']);
     }
 }

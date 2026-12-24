@@ -3,6 +3,7 @@
 namespace App\Controller\Api;
 
 use App\Security\ApiToken\ApiAccess;
+use App\Security\ApiToken\ApiScope;
 use App\Entity\Ride;
 use App\Entity\Weather;
 use OpenApi\Attributes as OA;
@@ -63,7 +64,7 @@ class WeatherController extends BaseController
      * Lists the weather entries of a ride, including their ids.
      */
     #[Route(path: '/api/{citySlug}/{rideIdentifier}/weather', name: 'caldera_criticalmass_rest_weather_list', methods: ['GET'], priority: 190)]
-    #[ApiAccess]
+    #[ApiAccess(ApiScope::RideRead)]
     #[OA\Tag(name: 'Weather')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'rideIdentifier', in: 'path', description: 'Identifier of the ride (date or slug)', required: true, schema: new OA\Schema(type: 'string'))]

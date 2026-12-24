@@ -4,6 +4,7 @@ namespace App\Controller\Api;
 
 use App\Criticalmass\Geo\CoordinatePayload;
 use App\Security\ApiToken\ApiAccess;
+use App\Security\ApiToken\ApiScope;
 use App\Entity\City;
 use App\Entity\Location;
 use App\Repository\LocationRepository;
@@ -22,7 +23,7 @@ class LocationController extends BaseController
      * Retrieve a list of locations of a city.
      */
     #[Route(path: '/api/{citySlug}/location', name: 'caldera_criticalmass_rest_location_list', methods: ['GET'], priority: 190)]
-    #[ApiAccess]
+    #[ApiAccess(ApiScope::CityRead)]
     #[OA\Tag(name: 'Location')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
@@ -37,7 +38,7 @@ class LocationController extends BaseController
      * Show details of a specified location.
      */
     #[Route(path: '/api/{citySlug}/location/{slug}', name: 'caldera_criticalmass_rest_location_show', methods: ['GET'], priority: 190)]
-    #[ApiAccess]
+    #[ApiAccess(ApiScope::CityRead)]
     #[OA\Tag(name: 'Location')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'locationSlug', in: 'path', description: 'Slug of the location', required: true, schema: new OA\Schema(type: 'string'))]
