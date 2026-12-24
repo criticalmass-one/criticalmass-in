@@ -234,10 +234,13 @@ class UnifiedReviewController extends AbstractController
         $candidates = $this->galleryCandidates($user, $galleryKey);
         $manager = $this->managerRegistry->getManager();
 
+        /** @var PhotoImportCandidateRepository $repository */
+        $repository = $this->managerRegistry->getRepository(PhotoImportCandidate::class);
+
         foreach ($candidates as $candidate) {
             $storagePath = $candidate->getStagedFilename();
 
-            if ($storagePath !== null && $photoCandidateFilesystem->fileExists($storagePath)) {
+            if ($storagePath !== null && !$repository->isStagedFileShared($candidate) && $photoCandidateFilesystem->fileExists($storagePath)) {
                 $photoCandidateFilesystem->delete($storagePath);
             }
 

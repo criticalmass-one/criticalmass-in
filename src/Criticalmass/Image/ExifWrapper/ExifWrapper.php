@@ -23,18 +23,19 @@ class ExifWrapper implements ExifWrapperInterface
     {
         $filename = $this->dumpFileToTmp($photo);
 
-        $exif = $this->readExifDataFromFile($filename);
-
-        $this->deleteTmpFile($filename);
-
-        return $exif;
+        try {
+            return $this->readExifDataFromFile($filename);
+        } finally {
+            $this->deleteTmpFile($filename);
+        }
     }
 
     protected function dumpFileToTmp(Photo $photo): string
     {
-        $path = sprintf('/tmp/%s', bin2hex(random_bytes(16)));
-
         $imageContent = $this->flysystemFilesystem->read($photo->getImageName());
+
+        // tempnam() legt mit Modus 0600 an, dumpFile() behält ihn bei.
+        $path = $this->symfonyFilesystem->tempnam(sys_get_temp_dir(), 'photo-exif-');
 
         $this->symfonyFilesystem->dumpFile($path, $imageContent);
 

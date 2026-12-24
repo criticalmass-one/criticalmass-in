@@ -146,11 +146,16 @@ class TrackImporter implements TrackImporterInterface
 
         $track = $this->createTrack();
 
-        $this->uploadFaker->fakeUpload($track, 'trackFile', $fileContent, 'upload.gpx');
+        $tmpFilename = $this->uploadFaker->fakeUpload($track, 'trackFile', $fileContent, 'upload.gpx');
 
         $em = $this->registry->getManager();
-        $em->persist($track);
-        $em->flush();
+
+        try {
+            $em->persist($track);
+            $em->flush();
+        } finally {
+            $this->uploadFaker->discard($tmpFilename);
+        }
 
         return $track;
     }

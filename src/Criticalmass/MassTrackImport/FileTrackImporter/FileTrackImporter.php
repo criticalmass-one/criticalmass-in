@@ -9,6 +9,7 @@ use App\Criticalmass\UploadFaker\UploadFakerInterface;
 use App\Entity\Track;
 use App\Entity\TrackImportCandidate;
 use App\Event\Track\TrackUploadedEvent;
+use App\Repository\TrackImportCandidateRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemOperator;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -53,11 +54,16 @@ class FileTrackImporter implements FileTrackImporterInterface
             ->setRide($ride)
             ->setSource($this->resolveSource($candidate));
 
-        $this->uploadFaker->fakeUpload($track, 'trackFile', $this->trackFilesystem->read($storagePath), 'upload.gpx');
+        $tmpFilename = $this->uploadFaker->fakeUpload($track, 'trackFile', $this->trackFilesystem->read($storagePath), 'upload.gpx');
 
         $manager = $this->registry->getManager();
-        $manager->persist($track);
-        $manager->flush();
+
+        try {
+            $manager->persist($track);
+            $manager->flush();
+        } finally {
+            $this->uploadFaker->discard($tmpFilename);
+        }
 
         $this->eventDispatcher->dispatch(new TrackUploadedEvent($track), TrackUploadedEvent::NAME);
 
@@ -70,8 +76,14 @@ class FileTrackImporter implements FileTrackImporterInterface
             $this->eventDispatcher->dispatch(new TrackHiddenEvent($stravaTrack), TrackHiddenEvent::NAME);
         }
 
+        /** @var TrackImportCandidateRepository $repository */
+        $repository = $this->registry->getRepository(TrackImportCandidate::class);
+
         // The candidate has been consumed — drop it and its stored file.
-        $this->trackFilesystem->delete($storagePath);
+        if (!$repository->isTrackFileShared($candidate)) {
+            $this->trackFilesystem->delete($storagePath);
+        }
+
         $manager->remove($candidate);
         $manager->flush();
 

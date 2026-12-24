@@ -4,6 +4,7 @@ namespace App\Controller\Ride;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\Router\ObjectRouterInterface;
+use App\Criticalmass\Upload\Quota\ImageFormThrottle;
 use App\Entity\City;
 use App\Entity\Ride;
 use App\Form\Type\RideDisableType;
@@ -163,6 +164,7 @@ class RideManagementController extends AbstractController
         Request $request,
         ObjectRouterInterface $objectRouter,
         Ride $ride,
+        ImageFormThrottle $imageFormThrottle,
         ?UserInterface $user = null
     ): Response {
         $form = $this->createForm(RideSocialPreviewType::class, $ride, [
@@ -170,7 +172,7 @@ class RideManagementController extends AbstractController
         ]);
 
         if ($request->isMethod(Request::METHOD_POST)) {
-            return $this->socialPreviewPostAction($entityManager, $request, $ride, $form, $user);
+            return $this->socialPreviewPostAction($entityManager, $request, $ride, $form, $imageFormThrottle, $user);
         } else {
             return $this->socialPreviewGetAction($entityManager, $request, $ride, $form, $user);
         }
@@ -194,9 +196,11 @@ class RideManagementController extends AbstractController
         Request $request,
         Ride $ride,
         Form $form,
+        ImageFormThrottle $imageFormThrottle,
         ?UserInterface $user = null
     ): Response {
         $form->handleRequest($request);
+        $accepted = $imageFormThrottle->accept($form, $user);
 
         if ($form->isSubmitted() && $form->isValid()) {
             $ride
@@ -208,7 +212,13 @@ class RideManagementController extends AbstractController
             $request->getSession()->getFlashBag()->add('success', 'Änderungen gespeichert!');
         }
 
-        return $this->socialPreviewGetAction($entityManager, $request, $ride, $form, $user);
+        $response = $this->socialPreviewGetAction($entityManager, $request, $ride, $form, $user);
+
+        if (!$accepted) {
+            $response->setStatusCode(Response::HTTP_TOO_MANY_REQUESTS);
+        }
+
+        return $response;
     }
 
     #[IsGranted('ROLE_USER')]

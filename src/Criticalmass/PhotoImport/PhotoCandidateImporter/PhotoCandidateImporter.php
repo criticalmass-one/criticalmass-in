@@ -7,6 +7,7 @@ use App\Entity\Photo;
 use App\Entity\PhotoImportCandidate;
 use App\Entity\Ride;
 use App\Event\Photo\PhotoUploadedEvent;
+use App\Repository\PhotoImportCandidateRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use League\Flysystem\FilesystemOperator;
@@ -68,14 +69,24 @@ class PhotoCandidateImporter implements PhotoCandidateImporterInterface
             $this->uploadName($candidate),
         );
 
-        $manager->persist($photo);
+        try {
+            $manager->persist($photo);
 
-        // flush=true plus the temp filename lets the subscriber read EXIF from the
-        // freshly injected file and geolocate against the ride's track.
-        $this->eventDispatcher->dispatch(new PhotoUploadedEvent($photo, true, $tmpFilename), PhotoUploadedEvent::NAME);
+            // flush=true plus the temp filename lets the subscriber read EXIF from the
+            // freshly injected file and geolocate against the ride's track.
+            $this->eventDispatcher->dispatch(new PhotoUploadedEvent($photo, true, $tmpFilename), PhotoUploadedEvent::NAME);
+        } finally {
+            $this->uploadFaker->discard($tmpFilename);
+        }
+
+        /** @var PhotoImportCandidateRepository $repository */
+        $repository = $this->registry->getRepository(PhotoImportCandidate::class);
 
         // The candidate has been consumed — drop it and its staged file.
-        $this->photoCandidateFilesystem->delete($storagePath);
+        if (!$repository->isStagedFileShared($candidate)) {
+            $this->photoCandidateFilesystem->delete($storagePath);
+        }
+
         $manager->remove($candidate);
         $manager->flush();
 

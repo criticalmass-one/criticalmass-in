@@ -79,11 +79,27 @@ framework:
         # legitime Bulk-Importe durchgehen, aber Missbrauch gedrosselt wird.
         # Aus demselben Eimer: GPX-Import einer privaten Route
         # (/aktivitaeten/routen/import) und GPX-Upload für den Routenverlauf einer
-        # Tour (/{city}/{ride}/routenverlauf).
+        # Tour (/{city}/{ride}/routenverlauf). Bilder in den Formularen für Stadt und
+        # Vorschaubild einer Tour ebenso, aber nur, wenn ein Bild dabei ist.
         upload:
             policy: token_bucket
             limit: 150
             rate: { interval: '1 minute', amount: 10 }
+
+        # Tagesgrenzen je Konto für gespeicherte Uploads (UploadQuota): Tracks, Fotos,
+        # Stadt- und Tourbilder. Weit über dem, was eine Galerie mit mehreren Hundert
+        # Fotos oder ein Sammelimport aller Tracks braucht; Dubletten und aussortierte
+        # Dateien zählen nicht.
+        upload_daily_files:
+            policy: sliding_window
+            limit: 5000
+            interval: '1 day'
+
+        # Dasselbe nach Größe, in angefangenen MiB je Datei: 20480 = 20 GiB.
+        upload_daily_volume:
+            policy: sliding_window
+            limit: 20480
+            interval: '1 day'
 
         # Zuschneiden und Zeitverschieben eigener Tracks, pro Nutzer. Jede Aenderung liest
         # die ganze GPX-Datei (bei 200.000 Punkten rund 2,5 s), das Verschieben schreibt sie

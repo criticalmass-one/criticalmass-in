@@ -18,7 +18,7 @@ class PhotoCandidateFactoryTest extends TestCase
 
         $this->withTempFile('whatever', function (string $path): void {
             $this->factory($this->normalizer(), $this->exifWrapper(null))
-                ->createFromUpload($path, 'notes.txt', $this->createMock(User::class));
+                ->createFromUpload($path, 'notes.txt', $this->user());
         });
     }
 
@@ -31,12 +31,12 @@ class PhotoCandidateFactoryTest extends TestCase
         $normalizer = $this->normalizer(new NormalizedImage('JPEGBYTES', 'image/jpeg', 'jpg'));
         $factory = $this->factory($normalizer, $this->exifWrapper($exif));
 
-        $parsed = $this->withTempFile('heic-bytes', fn (string $path) => $factory->createFromUpload($path, 'IMG_4711.heic', $this->createMock(User::class)));
+        $parsed = $this->withTempFile('heic-bytes', fn (string $path) => $factory->createFromUpload($path, 'IMG_4711.heic', $this->user()));
 
         $candidate = $parsed->getCandidate();
 
         self::assertSame(sha1('heic-bytes'), $candidate->getFileHash());
-        self::assertSame(sha1('heic-bytes') . '.jpg', $candidate->getStagedFilename(), 'HEIC is staged as the normalised JPEG.');
+        self::assertSame('42/' . sha1('heic-bytes') . '.jpg', $candidate->getStagedFilename(), 'HEIC is staged as the normalised JPEG.');
         self::assertSame('IMG_4711.heic', $candidate->getOriginalName());
         self::assertSame('image/jpeg', $candidate->getMimeType());
         self::assertSame('2024-06-01 18:30:00', $candidate->getExifCreationDate()?->format('Y-m-d H:i:s'));
@@ -51,11 +51,11 @@ class PhotoCandidateFactoryTest extends TestCase
         $normalizer = $this->normalizer(new NormalizedImage('PNGBYTES', 'image/png', 'png'));
         $factory = $this->factory($normalizer, $this->exifWrapper(null));
 
-        $parsed = $this->withTempFile('png-bytes', fn (string $path) => $factory->createFromUpload($path, 'screenshot.PNG', $this->createMock(User::class)));
+        $parsed = $this->withTempFile('png-bytes', fn (string $path) => $factory->createFromUpload($path, 'screenshot.PNG', $this->user()));
 
         $candidate = $parsed->getCandidate();
 
-        self::assertSame(sha1('png-bytes') . '.png', $candidate->getStagedFilename());
+        self::assertSame('42/' . sha1('png-bytes') . '.png', $candidate->getStagedFilename());
         self::assertNull($candidate->getExifCreationDate());
         self::assertNull($candidate->getGalleryKey(), 'A dateless photo has no gallery key.');
         self::assertNull($candidate->getLatitude());
@@ -70,7 +70,7 @@ class PhotoCandidateFactoryTest extends TestCase
 
         $factory = $this->factory($this->normalizer(new NormalizedImage('JPEGBYTES', 'image/jpeg', 'jpg')), $this->exifWrapper($exif));
 
-        $parsed = $this->withTempFile('jpeg-bytes', fn (string $path) => $factory->createFromUpload($path, 'photo.jpg', $this->createMock(User::class)));
+        $parsed = $this->withTempFile('jpeg-bytes', fn (string $path) => $factory->createFromUpload($path, 'photo.jpg', $this->user()));
 
         self::assertNull($parsed->getCandidate()->getLatitude());
         self::assertNull($parsed->getCandidate()->getLongitude());
@@ -84,7 +84,7 @@ class PhotoCandidateFactoryTest extends TestCase
 
         $factory = $this->factory($this->normalizer(new NormalizedImage('JPEGBYTES', 'image/jpeg', 'jpg')), $this->exifWrapper($exif));
 
-        $parsed = $this->withTempFile('jpeg-bytes', fn (string $path) => $factory->createFromUpload($path, 'photo.jpg', $this->createMock(User::class)));
+        $parsed = $this->withTempFile('jpeg-bytes', fn (string $path) => $factory->createFromUpload($path, 'photo.jpg', $this->user()));
 
         self::assertNull($parsed->getCandidate()->getLatitude());
         self::assertNull($parsed->getCandidate()->getLongitude());
@@ -132,5 +132,13 @@ class PhotoCandidateFactoryTest extends TestCase
         } finally {
             @unlink($path);
         }
+    }
+
+    private function user(): User
+    {
+        $user = $this->createMock(User::class);
+        $user->method('getId')->willReturn(42);
+
+        return $user;
     }
 }
