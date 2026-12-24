@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\Geo\CoordinatePayload;
 use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiScope;
@@ -180,6 +181,10 @@ class PhotoController extends BaseController
         }
 
         $this->denyServiceFields($payload, 'deleted');
+
+        if ([] !== $errors = CoordinatePayload::errors($payload)) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errors);
+        }
 
         if (array_key_exists('description', $payload)) {
             $photo->setDescription(null === $payload['description'] ? null : (string) $payload['description']);

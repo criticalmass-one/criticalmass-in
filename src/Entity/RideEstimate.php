@@ -42,10 +42,12 @@ class RideEstimate
     #[Ignore]
     protected ?Track $track = null;
 
+    #[Assert\Range(min: -90, max: 90)]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['estimate'])]
     protected ?float $latitude = null;
 
+    #[Assert\Range(min: -180, max: 180)]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['estimate'])]
     protected ?float $longitude = null;

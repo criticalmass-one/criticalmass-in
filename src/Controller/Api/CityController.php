@@ -128,6 +128,7 @@ class CityController extends BaseController
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city to be created', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\RequestBody(description: 'JSON representation of city', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
+    #[OA\Response(response: 400, description: 'Returned when the submitted city is invalid')]
     #[OA\Response(response: 409, description: 'Returned when a city with this slug already exists')]
     #[ApiAccess(ApiScope::CityWrite)]
     public function createCityAction(Request $request, string $citySlug, ValidatorInterface $validator, RegionRepository $regionRepository): JsonResponse
@@ -160,10 +161,10 @@ class CityController extends BaseController
             }
 
             $city->setRegion($region)->setUser($user);
+        }
 
-            if (0 < count($violations = $validator->validate($city))) {
-                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, [$violations[0]->getPropertyPath() => $violations[0]->getMessage()]);
-            }
+        if (0 < count($violations = $validator->validate($city))) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, [$violations[0]->getPropertyPath() => $violations[0]->getMessage()]);
         }
 
         $citySlugs = CitySlugHandler::createSlugsForCity($city);

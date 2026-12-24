@@ -60,12 +60,14 @@ class Post
     #[Ignore]
     protected ?Photo $photo = null;
 
+    #[Assert\Range(min: -90, max: 90)]
     #[DataQuery\Queryable]
     #[DataQuery\Sortable]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['post-list'])]
     protected ?float $latitude = null;
 
+    #[Assert\Range(min: -180, max: 180)]
     #[DataQuery\Queryable]
     #[DataQuery\Sortable]
     #[ORM\Column(type: 'float', nullable: true)]

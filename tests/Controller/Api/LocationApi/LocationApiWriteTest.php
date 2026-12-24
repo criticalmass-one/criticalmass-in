@@ -125,4 +125,20 @@ class LocationApiWriteTest extends AbstractApiControllerTestCase
 
         $this->assertEquals(404, $this->client->getResponse()->getStatusCode());
     }
+
+    public function testLocationsRejectCoordinatesOutOfRange(): void
+    {
+        $this->client->disableReboot();
+        $city = $this->createCity();
+        $this->addLocation($city);
+        $path = '/api/' . $city->getMainSlugString() . '/location';
+
+        foreach ([['PUT', $path], ['POST', $path . '/treffpunkt']] as [$method, $uri]) {
+            $this->client->request($method, $uri, [], [], ['CONTENT_TYPE' => 'application/json'], '{"title": "Rathausmarkt", "latitude": 1e999}');
+
+            $this->assertEquals(400, $this->client->getResponse()->getStatusCode(), $method);
+        }
+
+        $this->assertCount(1, $this->entityManager->getRepository(Location::class)->findBy(['city' => $city]));
+    }
 }

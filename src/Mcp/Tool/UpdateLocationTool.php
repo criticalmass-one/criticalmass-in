@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Geo\CoordinatePayload;
 use App\Entity\Location;
 use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
@@ -59,6 +60,10 @@ final class UpdateLocationTool implements McpToolInterface
         );
 
         $data = \is_array($arguments['location'] ?? null) ? $arguments['location'] : [];
+
+        if ([] !== $errors = CoordinatePayload::errors($data)) {
+            throw new McpToolException('Validierung fehlgeschlagen: ' . implode(' ', $errors));
+        }
 
         if (array_key_exists('title', $data)) {
             $title = trim((string) $data['title']);

@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Geo\CoordinatePayload;
 use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
 use App\Mcp\Support\EntityResolver;
 use App\Entity\User;
@@ -67,6 +68,10 @@ final class UpdatePhotoTool implements McpToolInterface
 
         $photo = $this->resolver->photo((int) $arguments['photoId']);
         $data = \is_array($arguments['photo'] ?? null) ? $arguments['photo'] : [];
+
+        if ([] !== $errors = CoordinatePayload::errors($data)) {
+            throw new McpToolException('Validierung fehlgeschlagen: ' . implode(' ', $errors));
+        }
 
         if (array_key_exists('description', $data)) {
             $photo->setDescription(null === $data['description'] ? null : (string) $data['description']);

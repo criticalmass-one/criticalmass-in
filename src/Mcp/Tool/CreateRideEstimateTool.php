@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Geo\CoordinatePayload;
 use App\Entity\RideEstimate;
 use App\Event\RideEstimate\RideEstimateCreatedEvent;
 use App\Mcp\Support\EntityResolver;
@@ -58,6 +59,10 @@ final class CreateRideEstimateTool implements McpToolInterface
 
         if (!isset($arguments['estimation']) || (int) $arguments['estimation'] < 0 || (int) $arguments['estimation'] > RideEstimate::MAX_ESTIMATED_PARTICIPANTS) {
             throw new McpToolException(sprintf('estimation muss eine Zahl zwischen 0 und %d sein.', RideEstimate::MAX_ESTIMATED_PARTICIPANTS));
+        }
+
+        if ([] !== $errors = CoordinatePayload::errors($arguments)) {
+            throw new McpToolException('Validierung fehlgeschlagen: ' . implode(' ', $errors));
         }
 
         try {

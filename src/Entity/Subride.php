@@ -62,10 +62,12 @@ class Subride implements AuditableInterface, SocialNetworkProfileAble, Routeable
     #[Groups(['subride-list', 'extended-subride-list'])]
     protected ?string $location = null;
 
+    #[Assert\Range(min: -90, max: 90)]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['subride-list', 'extended-subride-list'])]
     protected ?float $latitude = null;
 
+    #[Assert\Range(min: -180, max: 180)]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['subride-list', 'extended-subride-list'])]
     protected ?float $longitude = null;

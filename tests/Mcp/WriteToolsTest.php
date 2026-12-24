@@ -834,4 +834,42 @@ final class WriteToolsTest extends AbstractMcpTestCase
         self::assertTrue($result['isError']);
         self::assertStringContainsString('Fehlender Scope', $result['text']);
     }
+
+    public function testWriteToolsRejectCoordinatesOutOfRange(): void
+    {
+        $city = $this->createCity();
+        $ride = $this->createRide($city, '2026-09-01 19:00:00');
+        $estimate = $this->createRideEstimate($ride, 123);
+        $slug = $city->getMainSlugString();
+        $token = $this->obtainAccessToken('estimate:write location:write post:write');
+        $coordinates = ['latitude' => 9999, 'longitude' => 9.99];
+
+        foreach ([
+            ['create_ride_estimate', ['citySlug' => $slug, 'rideIdentifier' => '2026-09-01', 'estimation' => 5] + $coordinates],
+            ['update_ride_estimate', ['estimateId' => $estimate->getId()] + $coordinates],
+            ['create_location', ['citySlug' => $slug, 'location' => ['title' => 'Rathausmarkt'] + $coordinates]],
+            ['create_post', ['citySlug' => $slug, 'post' => ['message' => 'Hallo'] + $coordinates]],
+        ] as [$tool, $arguments]) {
+            $result = $this->callTool($token, $tool, $arguments);
+
+            self::assertTrue($result['isError'], $tool);
+            self::assertStringContainsString('latitude', $result['text'], $tool);
+        }
+    }
+
+    public function testCityToolsRejectAnUnknownTimezone(): void
+    {
+        $city = $this->createCity();
+        $token = $this->obtainAccessToken('city:write');
+
+        foreach ([
+            ['create_city', ['citySlug' => $this->uniqueSlug(), 'city' => ['city' => 'Zeitzonenstadt', 'timezone' => 'Europe/Nirgendwo']]],
+            ['update_city', ['citySlug' => $city->getMainSlugString(), 'city' => ['timezone' => 'Europe/Nirgendwo']]],
+        ] as [$tool, $arguments]) {
+            $result = $this->callTool($token, $tool, $arguments);
+
+            self::assertTrue($result['isError'], $tool);
+            self::assertStringContainsString('timezone', $result['text'], $tool);
+        }
+    }
 }
