@@ -6,6 +6,7 @@ use App\Entity\TrackImportCandidate;
 use App\Repository\TrackImportCandidateRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemOperator;
+use League\Flysystem\StorageAttributes;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -16,8 +17,10 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Housekeeping for bulk-upload track candidates (#1387): removes rejected and expired,
  * never-confirmed upload candidates together with their stored files, and deletes orphaned
- * files in the candidate storage that no candidate references. Strava candidates (which
- * carry no uploaded file) are left untouched.
+ * files in the candidate storage that no candidate references.
+ *
+ * Strava candidates (which carry no uploaded file) are left untouched unless
+ * --strava-candidates is given; that run handles only them, regardless of their age.
  */
 #[AsCommand(
     name: 'criticalmass:tracks:purge-import-candidates',
@@ -27,6 +30,9 @@ class PurgeTrackImportCandidatesCommand extends Command
 {
     private const CANDIDATE_DIRECTORY = 'candidates';
     private const DEFAULT_MAX_AGE_DAYS = 30;
+
+    /** Jüngere Dateien bleiben: Ein laufender Upload schreibt erst die Datei, dann die Zeile. */
+    private const int ORPHAN_MIN_AGE_SECONDS = 86400;
 
     public function __construct(
         private readonly ManagerRegistry $registry,
@@ -39,6 +45,7 @@ class PurgeTrackImportCandidatesCommand extends Command
     {
         $this
             ->addOption('max-age', null, InputOption::VALUE_REQUIRED, 'Maximum age in days for never-confirmed candidates', (string) self::DEFAULT_MAX_AGE_DAYS)
+            ->addOption('strava-candidates', null, InputOption::VALUE_NONE, 'Remove all candidates of the discontinued Strava import instead of upload candidates')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Show what would be deleted without deleting anything');
     }
 
@@ -52,6 +59,19 @@ class PurgeTrackImportCandidatesCommand extends Command
 
         if ($dryRun) {
             $io->note('Dry run — nothing will be deleted.');
+        }
+
+        if ($input->getOption('strava-candidates')) {
+            /** @var TrackImportCandidateRepository $repository */
+            $repository = $this->registry->getRepository(TrackImportCandidate::class);
+
+            $io->success(sprintf(
+                '%s %d Strava candidate(s).',
+                $dryRun ? 'Would remove' : 'Removed',
+                $dryRun ? $repository->countStravaCandidates() : $repository->removeStravaCandidates(),
+            ));
+
+            return Command::SUCCESS;
         }
 
         $io->section('Rejected & expired upload candidates');
@@ -89,16 +109,21 @@ class PurgeTrackImportCandidatesCommand extends Command
             $reason = $candidate->isRejected() ? 'rejected' : 'expired';
             $storagePath = $candidate->getTrackFilename();
 
+            // Die Datei bleibt, solange eine andere Zeile sie braucht; danach räumt sie
+            // der Lauf über die verwaisten Dateien weg.
+            $fileShared = $repository->isTrackFileShared($candidate);
+
             $io->writeln(sprintf(
-                ' - #%d "%s" (%s, created %s)',
+                ' - #%d "%s" (%s, created %s)%s',
                 $candidate->getId(),
                 (string) $candidate->getOriginalName(),
                 $reason,
                 $candidate->getCreatedAt()->format('Y-m-d'),
+                $fileShared ? ', file kept for another candidate' : '',
             ));
 
             if (!$dryRun) {
-                if ($storagePath !== null && $this->trackFilesystem->fileExists($storagePath)) {
+                if ($storagePath !== null && !$fileShared && $this->trackFilesystem->fileExists($storagePath)) {
                     $this->trackFilesystem->delete($storagePath);
                 }
 
@@ -129,7 +154,7 @@ class PurgeTrackImportCandidatesCommand extends Command
 
         $count = 0;
 
-        foreach ($this->trackFilesystem->listContents(self::CANDIDATE_DIRECTORY) as $item) {
+        foreach ($this->trackFilesystem->listContents(self::CANDIDATE_DIRECTORY, true) as $item) {
             if (!$item->isFile()) {
                 continue;
             }
@@ -137,6 +162,10 @@ class PurgeTrackImportCandidatesCommand extends Command
             $path = $item->path();
 
             if (isset($referenced[$path])) {
+                continue;
+            }
+
+            if (!$this->isOldEnough($item)) {
                 continue;
             }
 
@@ -154,5 +183,12 @@ class PurgeTrackImportCandidatesCommand extends Command
         }
 
         return $count;
+    }
+
+    private function isOldEnough(StorageAttributes $file): bool
+    {
+        $lastModified = $file->lastModified();
+
+        return null !== $lastModified && $lastModified <= time() - self::ORPHAN_MIN_AGE_SECONDS;
     }
 }

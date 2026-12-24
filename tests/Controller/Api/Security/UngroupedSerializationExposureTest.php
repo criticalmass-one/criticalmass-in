@@ -71,10 +71,13 @@ class UngroupedSerializationExposureTest extends AbstractApiControllerTestCase
         self::assertInstanceOf(User::class, $owner);
         $owner->setStravaId(self::USER_STRAVA_ID)->setFacebookId(self::USER_FACEBOOK_ID);
 
+        $hiddenOwner = (new User())->setUsername(self::HIDDEN_USERNAME)->setEmail('f3-zurueckgezogen@example.org');
+        $this->entityManager->persist($hiddenOwner);
+
         foreach ([$this->pastRide, $this->currentRide] as $ride) {
-            $this->addTrack($ride, $owner, enabled: true, deleted: true);
-            $this->addTrack($ride, $owner, enabled: false, deleted: false);
-            $this->addTrack($ride, $owner, enabled: true, deleted: false, username: 'f3-sichtbar', polyline: '_p~iF~ps|U_ulLnnqC', stravaActivityId: (int) self::VISIBLE_STRAVA_ACTIVITY_ID);
+            $this->addTrack($ride, $hiddenOwner, enabled: true, deleted: true);
+            $this->addTrack($ride, $hiddenOwner, enabled: false, deleted: false);
+            $this->addTrack($ride, $owner, enabled: true, deleted: false, polyline: '_p~iF~ps|U_ulLnnqC', stravaActivityId: (int) self::VISIBLE_STRAVA_ACTIVITY_ID);
         }
 
         $cityProfile = (new SocialNetworkProfile())
@@ -403,10 +406,10 @@ class UngroupedSerializationExposureTest extends AbstractApiControllerTestCase
         ]);
     }
 
-    private function addTrack(Ride $ride, User $owner, bool $enabled, bool $deleted, string $username = self::HIDDEN_USERNAME, string $polyline = self::HIDDEN_POLYLINE, int $stravaActivityId = 98765432123): void
+    private function addTrack(Ride $ride, User $owner, bool $enabled, bool $deleted, string $polyline = self::HIDDEN_POLYLINE, int $stravaActivityId = 98765432123): void
     {
         $track = new Track();
-        $track->setRide($ride)->setUser($owner)->setUsername($username);
+        $track->setRide($ride)->setUser($owner);
         $track->setSource(Track::TRACK_SOURCE_STRAVA);
         $track->setStravaActivityId($stravaActivityId);
         $track->setDistance(12.3);

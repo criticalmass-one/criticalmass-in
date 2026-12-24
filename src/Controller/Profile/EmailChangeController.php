@@ -4,6 +4,7 @@ namespace App\Controller\Profile;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\EmailChange\EmailChanger;
+use App\Criticalmass\Mail\EmailNormalizer;
 use App\Entity\User;
 use App\Form\Type\ConfirmEmailType;
 use App\Form\Type\UserEmailType;
@@ -31,6 +32,7 @@ class EmailChangeController extends AbstractController
         #[CurrentUser] User $user,
         EmailChanger $emailChanger,
         #[Target] RateLimiterFactoryInterface $emailChangeLimiter,
+        #[Target] RateLimiterFactoryInterface $emailChangeDailyLimiter,
     ): Response {
         // Bewusst nicht an den User gebunden: Der angemeldete Nutzer traegt seine
         // Adresse als Kennung in der Sitzung, auch eine abgelehnte landete dort.
@@ -39,12 +41,16 @@ class EmailChangeController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             $newEmail = $form->get('email')->getData();
+            $accountKey = 'user-'.$user->getId();
+            $addressKey = 'email-'.hash('sha256', EmailNormalizer::limiterKey((string) $newEmail));
 
             if ($newEmail === $user->getEmail()) {
                 $form->get('email')->addError(new FormError('Das ist schon deine E-Mail-Adresse.'));
             } elseif (
-                !$emailChangeLimiter->create('user-'.$user->getId())->consume()->isAccepted()
-                || !$emailChangeLimiter->create('email-'.hash('sha256', mb_strtolower($newEmail)))->consume()->isAccepted()
+                !$emailChangeLimiter->create($accountKey)->consume()->isAccepted()
+                || !$emailChangeDailyLimiter->create($accountKey)->consume()->isAccepted()
+                || !$emailChangeLimiter->create($addressKey)->consume()->isAccepted()
+                || !$emailChangeDailyLimiter->create($addressKey)->consume()->isAccepted()
             ) {
                 $form->get('email')->addError(new FormError('Zu viele Versuche. Bitte versuche es später erneut.'));
             } else {

@@ -32,7 +32,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * Der Routenverlauf einer Tour: setzen, ersetzen, entfernen und als GPX herunterladen.
  *
  * Setzen darf jedes angemeldete Konto, wie das Bearbeiten der Tour — es ist ein Wiki.
- * Wer es war, wird gespeichert und nirgends angezeigt.
+ * Wer einen Verlauf gesetzt und wer ihn abgelöst oder entfernt hat, wird gespeichert und
+ * nirgends angezeigt.
  *
  * Priorität 70 wie `/edit` und `/profil`: über der Tourseite (-100) und unter allem,
  * was einen festen zweiten Abschnitt hat. Bei gesperrter Stadt gibt es die Seiten nicht.
@@ -52,6 +53,7 @@ class RideRouteController extends AbstractController
         FormFactoryInterface $formFactory,
         #[Target] RateLimiterFactoryInterface $uploadLimiter,
         #[Target] RateLimiterFactoryInterface $trackEditLimiter,
+        #[Target] RateLimiterFactoryInterface $rideRouteChangeLimiter,
     ): Response {
         $this->denyBlockedCity($ride, $blockedCityRepository);
 
@@ -63,7 +65,7 @@ class RideRouteController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $this->throttle($trackEditLimiter);
+            $this->throttleChange($trackEditLimiter, $rideRouteChangeLimiter);
 
             $file = $form->get('file')->getData();
             $plannedRoute = $form->has('plannedRoute') ? $form->get('plannedRoute')->getData() : null;
@@ -92,6 +94,7 @@ class RideRouteController extends AbstractController
 
         $rideRoute = $rideRouteRepository->findActiveForRide($ride);
 
+        // Privat, weil die Seite mit ROLE_ACTIVITIES die Namen der eigenen Routen zeigt.
         return $this->keepPrivate($this->render('RideRoute/edit.html.twig', [
             'ride' => $ride,
             'city' => $ride->getCity(),
@@ -106,11 +109,13 @@ class RideRouteController extends AbstractController
     public function removeAction(
         Request $request,
         Ride $ride,
+        #[CurrentUser] User $user,
         BlockedCityRepository $blockedCityRepository,
         RideRouteManager $rideRouteManager,
         ObjectRouterInterface $objectRouter,
         FormFactoryInterface $formFactory,
         #[Target] RateLimiterFactoryInterface $trackEditLimiter,
+        #[Target] RateLimiterFactoryInterface $rideRouteChangeLimiter,
     ): Response {
         $this->denyBlockedCity($ride, $blockedCityRepository);
 
@@ -125,9 +130,9 @@ class RideRouteController extends AbstractController
             return $this->keepPrivate($this->redirect($objectRouter->generate($ride, 'caldera_criticalmass_ride_route')));
         }
 
-        $this->throttle($trackEditLimiter);
+        $this->throttleChange($trackEditLimiter, $rideRouteChangeLimiter);
 
-        if ($rideRouteManager->remove($ride)) {
+        if ($rideRouteManager->remove($ride, $user)) {
             $this->addFlash('success', 'Der Routenverlauf ist entfernt.');
         }
 
@@ -180,13 +185,15 @@ class RideRouteController extends AbstractController
     }
 
     /**
-     * Die Formularseite zeigt mit ROLE_ACTIVITIES die Namen der eigenen privaten Routen.
+     * Zwei Grenzen je Konto: track_edit gegen Skripte, ride_route_change für den ganzen Tag.
+     * Die Tagesgrenze gilt nicht für die Administration.
      */
-    private function keepPrivate(Response $response): Response
+    private function throttleChange(RateLimiterFactoryInterface $trackEditLimiter, RateLimiterFactoryInterface $rideRouteChangeLimiter): void
     {
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
+        $this->throttle($trackEditLimiter);
 
-        return $response;
+        if (!$this->isGranted('ROLE_ADMIN')) {
+            $this->throttle($rideRouteChangeLimiter);
+        }
     }
 }

@@ -1,0 +1,6 @@
+# Nutzerseiten (/forum/user/, /beitraege/<name>) stehen hier mit Absicht nicht:
+# Sie tragen "X-Robots-Tag: noindex", und das sieht nur, wer sie abrufen darf.
+User-agent: *
+Disallow: /api/
+Disallow: /profile/
+Disallow: /login_check

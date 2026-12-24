@@ -51,7 +51,7 @@ class RideType extends AbstractType
                 'required' => true,
             ]);
 
-        if (!$ride->isEnabled()) {
+        if (!$ride->isEnabled() && (!$ride->isDisabledByModeration() || $this->isAdmin())) {
             $builder->add('enabled', CheckboxType::class, ['required' => false]);
         }
 

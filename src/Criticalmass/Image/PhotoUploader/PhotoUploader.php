@@ -139,9 +139,13 @@ class PhotoUploader implements PhotoUploaderInterface
 
         $tmpFilename = $this->uploadFaker->fakeUpload($photo, 'imageFile', file_get_contents($sourceFilename), $this->extractFilename($sourceFilename));
 
-        $this->doctrine->getManager()->persist($photo);
-        
-        $this->eventDispatcher->dispatch(new PhotoUploadedEvent($photo, true, $tmpFilename), PhotoUploadedEvent::NAME);
+        try {
+            $this->doctrine->getManager()->persist($photo);
+
+            $this->eventDispatcher->dispatch(new PhotoUploadedEvent($photo, true, $tmpFilename), PhotoUploadedEvent::NAME);
+        } finally {
+            $this->uploadFaker->discard($tmpFilename);
+        }
 
         $this->addedPhotoList[] = $photo;
 

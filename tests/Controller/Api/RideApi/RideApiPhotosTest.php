@@ -65,6 +65,24 @@ class RideApiPhotosTest extends AbstractApiControllerTestCase
         self::assertContains($active->getId(), $ids);
     }
 
+    #[TestDox('GET /api/{citySlug}/{rideIdentifier} lists no photos of a ride with restricted photo access')]
+    public function testRestrictedRideListsNoPhotos(): void
+    {
+        $ride = $this->photoNamed('berlin_ride_001.jpg')->getRide();
+        $this->client->disableReboot();
+        $connection = $this->entityManager->getConnection();
+        $connection->beginTransaction();
+
+        try {
+            $connection->executeStatement('UPDATE ride SET restrictedphotoaccess = true WHERE id = ?', [$ride->getId()]);
+            $this->entityManager->clear();
+
+            self::assertSame([], $this->photoIdsFromRideDetails($ride));
+        } finally {
+            $connection->rollBack();
+        }
+    }
+
     #[TestDox('A photo in photos carries the same fields as before')]
     public function testPhotoShapeIsUnchanged(): void
     {

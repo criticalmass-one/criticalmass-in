@@ -71,7 +71,9 @@ class PhotoCandidateFactory
         $candidate
             ->setUser($user)
             ->setFileHash($fileHash)
-            ->setStagedFilename(sprintf('%s.%s', $fileHash, $normalized->extension))
+            // Mit Konto im Pfad: Dieselbe Datei kann auch ein anderes Konto hochladen,
+            // und jedes verwirft oder übernimmt nur seine eigene Kopie.
+            ->setStagedFilename(sprintf('%d/%s.%s', $user->getId(), $fileHash, $normalized->extension))
             ->setOriginalName($originalName)
             ->setMimeType($normalized->mimeType)
             ->setExifCreationDate($exifDate)

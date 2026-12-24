@@ -1,3 +1,8 @@
+parameters:
+    # Im Test unter var/cache/test: Wer das Verzeichnis vor einem Lauf leert, faengt
+    # wie bisher auch mit leeren Drosseln an.
+    rate_limiter.directory: '%kernel.cache_dir%/pools/rate_limiter'
+
 services:
     _defaults:
         public: true

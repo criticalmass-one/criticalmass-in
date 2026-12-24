@@ -27,7 +27,11 @@ class FeedItemProvider implements FeedItemProviderInterface
             return [];
         }
 
-        $cacheKey = sprintf('feeds_city_%d_page_%d', $city->getId(), $page);
+        // Die Profile gehoeren in den Schluessel, sonst blieben Beitraege eines
+        // abgeschalteten Profils bis zum Ablauf des Eintrags stehen.
+        $sortedIds = $profileIds;
+        sort($sortedIds);
+        $cacheKey = sprintf('feeds_city_%d_%s_page_%d', $city->getId(), md5(implode(',', $sortedIds)), $page);
 
         return $this->cache->get($cacheKey, function (ItemInterface $item) use ($profileIds, $page): array {
             $item->expiresAfter($this->feedsCacheTtl);

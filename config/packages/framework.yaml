@@ -1,3 +1,10 @@
+parameters:
+    # Hostnamen, unter denen die Seite antwortet, durch Kommas getrennt; jeder
+    # andere bekommt 400. Leer = jeder Name. Lokal und im Test gilt keine Liste
+    # (siehe unten), in Produktion diese Vorgabe, solange TRUSTED_HOSTS nichts
+    # anderes sagt.
+    env(TRUSTED_HOSTS): 'criticalmass.in,www.criticalmass.in,criticalmass.one,www.criticalmass.one'
+
 framework:
     secret: '%env(APP_SECRET)%'
     #default_locale: en
@@ -9,7 +16,10 @@ framework:
     # Default leer = keinem Proxy vertrauen; echte Proxy-IPs/-Ranges per ENV
     # TRUSTED_PROXIES je Deployment setzen (z. B. "127.0.0.1,10.0.0.0/8").
     trusted_proxies: '%env(TRUSTED_PROXIES)%'
-    trusted_headers: [ 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port' ]
+    # Host und Port kommen aus der Host-Kopfzeile, die der Proxy unveraendert
+    # weiterreicht, nicht aus X-Forwarded-Host/-Port.
+    trusted_headers: [ 'x-forwarded-for', 'x-forwarded-proto' ]
+    trusted_hosts: '%env(host_patterns:TRUSTED_HOSTS)%'
 
     #esi: true
     #fragments: true
@@ -59,6 +69,12 @@ framework:
                 adapter: cache.adapter.filesystem
                 default_lifetime: 86400
 
+            # Auswertungen privater Aktivitaeten (Puls, Leistung). Eigener
+            # Speicherort ausserhalb von var/cache, siehe services.yaml.
+            cache.activity_analysis:
+                adapter: cache.adapter.activity
+                default_lifetime: 2592000
+
     translator: { fallbacks: [de] }
     form: ~
     csrf_protection:
@@ -94,7 +110,13 @@ when@prod:
             # Proxy ohne passende TRUSTED_PROXIES ein Cookie ohne Secure-Flag.
             cookie_secure: true
 
+when@dev:
+    parameters:
+        env(TRUSTED_HOSTS): ''
+
 when@test:
+    parameters:
+        env(TRUSTED_HOSTS): ''
     framework:
         test: true
         # Zwischenspeicher, die sonst Laeufe ueberdauern und Tests von der
@@ -107,6 +129,8 @@ when@test:
                 cache.image_failures:
                     adapter: cache.adapter.array
                 cache.candidate_preview:
+                    adapter: cache.adapter.array
+                cache.activity_analysis:
                     adapter: cache.adapter.array
         session:
             storage_factory_id: session.storage.factory.mock_file

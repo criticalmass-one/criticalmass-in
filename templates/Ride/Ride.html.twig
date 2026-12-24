@@ -223,7 +223,9 @@
                                 <span class="d-none d-sm-inline">Kalender</span>
                             </a>
                         {% endif %}
-                        {% include('Ride/Includes/_participation.html.twig') with { 'pastRide': pastRide, 'participation': participation, 'inButtonGroup': true } %}
+                        {% if ride.enabled or participation %}
+                            {% include('Ride/Includes/_participation.html.twig') with { 'pastRide': pastRide, 'participation': participation, 'inButtonGroup': true } %}
+                        {% endif %}
                         {% if pastRide %}
                             {% if app.user %}
                                 <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#estimate-modal">
@@ -315,7 +317,7 @@
 </div>
 
 {# Modal für Teilnehmerschätzung #}
-{% if pastRide and app.user %}
+{% if estimateForm %}
     <div class="modal fade" id="estimate-modal" tabindex="-1" aria-labelledby="estimate-modal-label" aria-hidden="true">
         <div class="modal-dialog modal-sm modal-dialog-centered">
             <div class="modal-content">

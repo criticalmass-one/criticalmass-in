@@ -1,7 +1,7 @@
 // controllers/query_map_controller.js
 import BaseMapController from './base_map_controller';
 import L from 'leaflet';
-import Handlebars from 'handlebars';
+import { compileTemplate } from '../../lib/mini_template';
 
 // Helfer fuer das Popup-Template der Promotionsseite (templates/Promotion/
 // index.html.twig, <template id="ride-popup">). Sie hingen frueher am alten
@@ -32,14 +32,16 @@ const formatInCityZone = (item, locale, options) => {
 
 const DAY = { year: 'numeric', month: '2-digit', day: '2-digit' };
 
-Handlebars.registerHelper('formatDateLocal', (item) => formatInCityZone(item, 'de-DE', DAY));
-Handlebars.registerHelper('formatTimeLocal', (item) => formatInCityZone(item, 'de-DE', { hour: '2-digit', minute: '2-digit' }));
-Handlebars.registerHelper('rideUrl', (item) => {
-    const citySlug = item?.city?.main_slug?.slug ?? '';
+const POPUP_HELPERS = {
+    formatDateLocal: (item) => formatInCityZone(item, 'de-DE', DAY),
+    formatTimeLocal: (item) => formatInCityZone(item, 'de-DE', { hour: '2-digit', minute: '2-digit' }),
+    rideUrl: (item) => {
+        const citySlug = item?.city?.main_slug?.slug ?? '';
 
-    // Ohne eigenen Slug liegt die Tour unter ihrem Datum; en-CA liefert JJJJ-MM-TT.
-    return `/${citySlug}/${item?.slug || formatInCityZone(item, 'en-CA', DAY)}`;
-});
+        // Ohne eigenen Slug liegt die Tour unter ihrem Datum; en-CA liefert JJJJ-MM-TT.
+        return `/${citySlug}/${item?.slug || formatInCityZone(item, 'en-CA', DAY)}`;
+    },
+};
 
 // Erst holen, wenn wirklich eine Karte im Dokument steht. Ohne diese Zeile
 // landet die gesamte Kartenmaschine im Startbuendel und wird auf JEDER Seite
@@ -145,7 +147,7 @@ export default class extends BaseMapController {
 
         const tpl = el.innerHTML.trim();
 
-        return tpl ? Handlebars.compile(tpl) : null;
+        return tpl ? compileTemplate(tpl, POPUP_HELPERS) : null;
     }
 
     getLatLngFromItem(item) {

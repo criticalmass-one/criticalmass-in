@@ -23,6 +23,8 @@ final readonly class UploadResult
         public string $kind,
         public string $status,
         public string $message,
+        /** Größe der abgelegten Datei; 0, wenn nichts gespeichert wurde. */
+        public int $storedBytes = 0,
     ) {
     }
 }

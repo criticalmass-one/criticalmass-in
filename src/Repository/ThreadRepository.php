@@ -144,6 +144,8 @@ class ThreadRepository extends ServiceEntityRepository
             ->addSelect('tb')
             ->where($builder->expr()->eq('t.enabled', ':enabled'))
             ->setParameter('enabled', true)
+            // Abgeschaltete Staedte sind verborgen.
+            ->andWhere('tc.enabled IS NULL OR tc.enabled = true')
             ->addOrderBy('firstPost.dateTime', 'DESC');
 
         if ($startDateTime) {

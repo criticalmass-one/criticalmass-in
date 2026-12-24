@@ -35,6 +35,8 @@ class RideEstimateRepository extends ServiceEntityRepository
             ->andWhere($builder->expr()->isNull('e.estimatedDistance'))
             ->andWhere($builder->expr()->isNull('e.estimatedDuration'))
             ->andWhere($builder->expr()->isNotNull('e.user'))
+            // Abgeschaltete Staedte sind verborgen.
+            ->andWhere('c.enabled IS NULL OR c.enabled = true')
             ->addOrderBy('e.dateTime', 'DESC');
 
         if ($startDateTime) {

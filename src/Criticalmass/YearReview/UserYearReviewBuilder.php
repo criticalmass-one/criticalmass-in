@@ -136,6 +136,7 @@ class UserYearReviewBuilder
             ->join('r.city', 'c')
             ->where('p.user = :user')
             ->andWhere('p.goingYes = true')
+            ->andWhere('p.duplicate = false')
             ->andWhere('r.enabled = true')
             ->setParameter('user', $user);
 

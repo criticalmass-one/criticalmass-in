@@ -6,8 +6,9 @@ use App\Criticalmass\Activity\ActivityImporter;
 use App\Criticalmass\Activity\ActivityImportResult;
 use App\Criticalmass\Activity\ActivityMetadata;
 use App\Criticalmass\Activity\StravaExport\StravaExportReader;
+use App\Criticalmass\Profile\AccountFinder;
+use App\Criticalmass\Profile\AccountLookupException;
 use App\Entity\Activity;
-use App\Entity\User;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -34,6 +35,7 @@ class ImportStravaExportCommand extends Command
         private readonly StravaExportReader $reader,
         private readonly ActivityImporter $importer,
         private readonly UserRepository $userRepository,
+        private readonly AccountFinder $accountFinder,
         private readonly EntityManagerInterface $entityManager,
     ) {
         parent::__construct();
@@ -64,10 +66,10 @@ class ImportStravaExportCommand extends Command
             return Command::INVALID;
         }
 
-        $user = $this->findUser($identifier);
-
-        if (null === $user) {
-            $io->error(sprintf('Kein Konto zu „%s“ gefunden.', $identifier));
+        try {
+            $user = $this->accountFinder->byIdOrEmail($identifier);
+        } catch (AccountLookupException $exception) {
+            $io->error($exception->getMessage());
 
             return Command::FAILURE;
         }
@@ -140,12 +142,5 @@ class ImportStravaExportCommand extends Command
         }
 
         return Command::SUCCESS;
-    }
-
-    private function findUser(string $identifier): ?User
-    {
-        return ctype_digit($identifier)
-            ? $this->userRepository->find((int) $identifier)
-            : $this->userRepository->findOneBy(['email' => $identifier]);
     }
 }

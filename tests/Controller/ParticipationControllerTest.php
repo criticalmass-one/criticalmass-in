@@ -2,10 +2,36 @@
 
 namespace Tests\Controller;
 
+use App\Entity\Participation;
 use App\Entity\Ride;
+use App\Entity\User;
+use App\Repository\ParticipationRepository;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\DomCrawler\Crawler;
 
 class ParticipationControllerTest extends AbstractControllerTestCase
 {
+    /** @var list<int> */
+    private array $createdRideIds = [];
+
+    protected function tearDown(): void
+    {
+        // Die Suite teilt sich eine Datenbank; andere Tests suchen die juengste Hamburger Tour.
+        $connection = static::getContainer()->get('doctrine')->getConnection();
+
+        foreach ($this->createdRideIds as $rideId) {
+            $connection->executeStatement('DELETE FROM participation WHERE ride_id = ?', [$rideId]);
+            $connection->executeStatement('DELETE FROM ride WHERE id = ?', [$rideId]);
+        }
+
+        $this->createdRideIds = [];
+
+        parent::tearDown();
+    }
+
     private function getFirstRideForCity(string $citySlug): ?Ride
     {
         $em = static::getContainer()->get('doctrine')->getManager();
@@ -63,5 +89,162 @@ class ParticipationControllerTest extends AbstractControllerTestCase
         ]);
 
         $this->assertEquals(302, $client->getResponse()->getStatusCode());
+    }
+
+    private function postParticipation(KernelBrowser $client, Ride $ride, string $status): void
+    {
+        $client->request('GET', $this->buildRideUrl($ride));
+        $session = $client->getRequest()->getSession();
+        $session->set('_csrf/participation_' . $ride->getId(), 'test_csrf_token');
+        $session->save();
+
+        $client->request('POST', $this->buildRideUrl($ride) . '/participation/' . $status, ['_token' => 'test_csrf_token']);
+        $this->assertEquals(302, $client->getResponse()->getStatusCode());
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return static::getContainer()->get('doctrine')->getManager();
+    }
+
+    private function createRide(bool $enabled = true): Ride
+    {
+        $hamburgRide = $this->getFirstRideForCity('hamburg');
+        $this->assertNotNull($hamburgRide);
+        $city = $hamburgRide->getCity();
+
+        // Eigener Tag je Tour, damit die Adresse eindeutig ist.
+        $dateTime = new \DateTime(sprintf('2031-01-01 +%d days 18:00', random_int(0, 3000)));
+        $ride = (new Ride())->setCity($city)->setTitle('Teilnahmetest')->setDateTime($dateTime)->setEnabled($enabled);
+        $this->em()->persist($ride);
+        $this->em()->flush();
+        $this->createdRideIds[] = (int) $ride->getId();
+
+        return $ride;
+    }
+
+    /** @return list<Participation> */
+    private function participationsOf(Ride $ride): array
+    {
+        $this->em()->clear();
+
+        return $this->em()->getRepository(Participation::class)->findBy(['ride' => $ride->getId()], ['id' => 'ASC']);
+    }
+
+    public function testRepeatedParticipationKeepsOneRow(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $ride = $this->createRide();
+
+        $this->postParticipation($client, $ride, 'yes');
+        $this->postParticipation($client, $ride, 'maybe');
+
+        $participations = $this->participationsOf($ride);
+        $this->assertCount(1, $participations);
+        $this->assertTrue($participations[0]->getGoingMaybe());
+        $storedRide = $participations[0]->getRide();
+        $this->assertNotNull($storedRide);
+        $this->assertSame(1, $storedRide->getParticipationsNumberMaybe());
+        $this->assertSame(0, $storedRide->getParticipationsNumberYes());
+    }
+
+    public function testMarkedDuplicatesAreIgnored(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $ride = $this->createRide();
+        $user = $this->getUser('testuser@criticalmass.in');
+
+        $duplicate = (new Participation())
+            ->setRide($this->em()->getReference(Ride::class, $ride->getId()))
+            ->setUser($this->em()->getReference(User::class, $user->getId()))
+            ->setGoingYes(true)->setGoingMaybe(false)->setGoingNo(false)
+            ->setDuplicate(true);
+        $this->em()->persist($duplicate);
+        $this->em()->flush();
+
+        $this->postParticipation($client, $ride, 'yes');
+
+        $participations = $this->participationsOf($ride);
+        $this->assertCount(2, $participations);
+        $this->assertTrue($participations[0]->isDuplicate());
+        $this->assertFalse($participations[1]->isDuplicate());
+        $this->assertSame(1, $participations[1]->getRide()?->getParticipationsNumberYes());
+
+        $listed = static::getContainer()->get(ParticipationRepository::class)->findByUser($participations[1]->getUser());
+        $ids = array_map(static fn (Participation $participation): ?int => $participation->getId(), $listed);
+        $this->assertContains($participations[1]->getId(), $ids);
+        $this->assertNotContains($participations[0]->getId(), $ids);
+    }
+
+    public function testDatabaseRejectsASecondParticipation(): void
+    {
+        static::createClient();
+        $ride = $this->createRide();
+        $user = $this->getUser('testuser@criticalmass.in');
+
+        $this->expectException(UniqueConstraintViolationException::class);
+
+        foreach ([1, 2] as $ignored) {
+            $this->em()->persist((new Participation())
+                ->setRide($this->em()->getReference(Ride::class, $ride->getId()))
+                ->setUser($this->em()->getReference(User::class, $user->getId())));
+        }
+
+        $this->em()->flush();
+    }
+
+    public function testDisabledRideAcceptsOnlyCancellations(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $ride = $this->createRide(enabled: false);
+
+        $this->postParticipation($client, $ride, 'yes');
+        $this->assertCount(0, $this->participationsOf($ride));
+
+        $this->postParticipation($client, $ride, 'no');
+        $participations = $this->participationsOf($ride);
+        $this->assertCount(1, $participations);
+        $this->assertTrue($participations[0]->getGoingNo());
+    }
+
+    /** @param list<string> $offered */
+    #[DataProvider('disabledRideAnswers')]
+    public function testDisabledRideOffersOnlyCancelling(string $status, array $offered): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $ride = $this->createRide();
+        $this->postParticipation($client, $ride, $status);
+
+        $this->em()->find(Ride::class, $ride->getId())?->setEnabled(false);
+        $this->em()->flush();
+
+        $crawler = $client->request('GET', $this->buildRideUrl($ride));
+        $this->assertResponseIsSuccessful();
+
+        $statuses = $crawler->filter('form[action*="/participation/"]')->each(
+            static fn (Crawler $form): string => basename((string) $form->attr('action'))
+        );
+        $this->assertSame($offered, $statuses);
+
+        $crawler = $client->request('GET', '/profile/participation/list');
+        $this->assertResponseIsSuccessful();
+        $row = $crawler->filter('tr')->reduce(
+            fn (Crawler $row): bool => $row->filter('a[href$="' . $this->buildRideUrl($ride) . '"]')->count() > 0
+        );
+        $this->assertCount(1, $row);
+        $this->assertCount(0, $row->filter('input[name="status"][value="yes"]'));
+        $this->assertCount(count($offered), $row->filter('input[name="status"][value="no"]'));
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function disabledRideAnswers(): iterable
+    {
+        yield 'yes' => ['yes', ['no']];
+        yield 'maybe' => ['maybe', ['no']];
+        yield 'no' => ['no', []];
     }
 }

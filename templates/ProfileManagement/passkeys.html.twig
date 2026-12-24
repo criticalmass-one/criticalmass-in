@@ -118,15 +118,21 @@
                                         </div>
 
                                         <div class="col-md-2 text-md-end">
-                                            <form method="post"
-                                                  action="{{ path('criticalmass_user_profile_passkey_delete', {'id': credential.id}) }}"
-                                                  data-action="submit->passkey#confirmDelete">
-                                                <input type="hidden" name="_token"
-                                                       value="{{ csrf_token('passkey-delete-' ~ credential.id) }}">
-                                                <button type="submit" class="btn btn-outline-danger btn-sm">
+                                            {% if is_granted('IS_AUTHENTICATED_FULLY') %}
+                                                <form method="post"
+                                                      action="{{ path('criticalmass_user_profile_passkey_delete', {'id': credential.id}) }}"
+                                                      data-action="submit->passkey#confirmDelete">
+                                                    <input type="hidden" name="_token"
+                                                           value="{{ csrf_token('passkey-delete-' ~ credential.id) }}">
+                                                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                                                        <i class="far fa-trash me-1"></i>Löschen
+                                                    </button>
+                                                </form>
+                                            {% else %}
+                                                <a class="btn btn-outline-danger btn-sm" href="{{ path('criticalmass_user_reauthenticate', {target: 'passkeys'}) }}">
                                                     <i class="far fa-trash me-1"></i>Löschen
-                                                </button>
-                                            </form>
+                                                </a>
+                                            {% endif %}
                                         </div>
                                     </div>
                                 </li>

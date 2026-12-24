@@ -38,7 +38,10 @@
                                     </a>
                                 {% endif %}
                                 {% if is_granted('delete', estimate) %}
-                                    <form method="post" action="{{ object_path(ride, 'caldera_criticalmass_ride_deleteestimate', { estimateId: estimate.id }) }}" class="d-inline" onsubmit="return confirm('Schätzung wirklich löschen?')">
+                                    <form method="post" action="{{ object_path(ride, 'caldera_criticalmass_ride_deleteestimate', { estimateId: estimate.id }) }}" class="d-inline"
+                                          data-controller="confirm-submit"
+                                          data-confirm-submit-message-value="Schätzung wirklich löschen?"
+                                          data-action="submit->confirm-submit#confirm">
                                         <input type="hidden" name="_token" value="{{ csrf_token('rideestimate_delete_' ~ estimate.id) }}">
                                         <button type="submit" class="btn btn-sm btn-outline-danger" title="Löschen">
                                             <i class="far fa-trash-alt"></i>
@@ -54,14 +57,16 @@
 
         {% if estimates|length > 1 %}
             {% set total = 0 %}
+            {% set weights = 0 %}
             {% for estimate in estimates %}
-                {% set total = total + estimate.estimatedParticipants %}
+                {% set total = total + estimate.estimatedParticipants * estimate.weight %}
+                {% set weights = weights + estimate.weight %}
             {% endfor %}
             <div class="card bg-light border-0 mt-3">
                 <div class="card-body py-2">
                     <div class="d-flex justify-content-between align-items-center">
                         <span class="text-muted">Durchschnitt aus {{ estimates|length }} Schätzungen</span>
-                        <strong>{{ (total / estimates|length)|round(0)|number_format(0) }}</strong>
+                        <strong>{{ (total / weights)|round(0)|number_format(0) }}</strong>
                     </div>
                 </div>
             </div>

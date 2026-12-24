@@ -113,6 +113,15 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
     #[Ignore]
     private ?string $securityStamp = null;
 
+    /**
+     * Seit wann das Konto gesperrt ist, NULL: nicht gesperrt. Geprueft vom
+     * BlockedAccountChecker, gesetzt mit criticalmass:user:block. Nicht mit
+     * $enabled verwechseln, das jede Anmeldung wieder einschaltet.
+     */
+    #[ORM\Column(name: 'blocked_at', type: 'datetime_immutable', nullable: true)]
+    #[Ignore]
+    private ?\DateTimeImmutable $blockedAt = null;
+
     #[ORM\Column(name: 'facebook_id', type: 'string', length: 255, nullable: true)]
     #[Ignore]
     protected ?string $facebookId = null;
@@ -744,6 +753,25 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
         $this->enabled = $enabled;
 
         return $this;
+    }
+
+    #[Ignore]
+    public function getBlockedAt(): ?\DateTimeImmutable
+    {
+        return $this->blockedAt;
+    }
+
+    public function setBlockedAt(?\DateTimeImmutable $blockedAt): self
+    {
+        $this->blockedAt = $blockedAt;
+
+        return $this;
+    }
+
+    #[Ignore]
+    public function isBlocked(): bool
+    {
+        return null !== $this->blockedAt;
     }
 
     #[Ignore]

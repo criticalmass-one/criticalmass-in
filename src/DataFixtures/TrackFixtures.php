@@ -47,7 +47,6 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
         $hamburgTrack1 = $this->createTrack(
             $hamburgRidePast,
             $regularUser,
-            'testuser',
             Track::TRACK_SOURCE_GPX,
             15.5,
             2.5,
@@ -59,7 +58,6 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
         $hamburgTrack2 = $this->createTrack(
             $hamburgRidePast,
             $cyclistUser,
-            'cyclist',
             Track::TRACK_SOURCE_STRAVA,
             16.2,
             2.75,
@@ -72,7 +70,6 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
         $berlinTrack1 = $this->createTrack(
             $berlinRidePast,
             $regularUser,
-            'testuser',
             Track::TRACK_SOURCE_GPX,
             18.0,
             3.0,
@@ -84,7 +81,6 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
         $munichTrack1 = $this->createTrack(
             $munichRidePast,
             $cyclistUser,
-            'cyclist',
             Track::TRACK_SOURCE_CRITICALMAPS,
             12.5,
             2.0,
@@ -96,7 +92,6 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
         $deletedTrack = $this->createTrack(
             $hamburgRidePast,
             $regularUser,
-            'testuser',
             Track::TRACK_SOURCE_GPX,
             14.0,
             2.0,
@@ -110,7 +105,6 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
         $disabledTrack = $this->createTrack(
             $berlinRidePast,
             $cyclistUser,
-            'cyclist',
             Track::TRACK_SOURCE_STRAVA,
             13.0,
             1.5,
@@ -128,7 +122,6 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
     private function createTrack(
         Ride $ride,
         User $user,
-        string $username,
         string $source,
         float $distance,
         float $durationHours,
@@ -143,7 +136,6 @@ class TrackFixtures extends Fixture implements DependentFixtureInterface
         $track
             ->setRide($ride)
             ->setUser($user)
-            ->setUsername($username)
             ->setSource($source)
             ->setDistance($distance)
             ->setPoints($points)

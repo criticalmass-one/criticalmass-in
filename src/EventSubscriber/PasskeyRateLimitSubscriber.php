@@ -5,7 +5,9 @@ namespace App\EventSubscriber;
 use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Security\RequestPath;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -13,7 +15,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
  * Drosselt die vier Passkey-Endpunkte pro Client-IP. Die echte IP setzt trusted_proxies
- * voraus.
+ * voraus. Anfragen nach Anmeldeoptionen für ein bestimmtes Konto lehnt er ab.
  *
  * Ein Subscriber statt der Drosselung im Controller, weil die Controller vom Bundle
  * kommen und uns nicht gehören. Symfonys `login_throttling` an der Firewall wäre die
@@ -58,5 +60,17 @@ final class PasskeyRateLimitSubscriber implements EventSubscriberInterface
                 'Zu viele Passkey-Anfragen. Bitte versuche es später erneut.',
             );
         }
+
+        // Angemeldet wird ohne Kennung, der Browser bietet die passenden Passkeys selbst an.
+        if (RequestPath::startsWith($request, '/passkey/login/options') && self::namesAccount($request)) {
+            throw new BadRequestHttpException('The username is not supported.');
+        }
+    }
+
+    private static function namesAccount(Request $request): bool
+    {
+        $body = json_decode($request->getContent(), true);
+
+        return \is_array($body) && isset($body['username']);
     }
 }

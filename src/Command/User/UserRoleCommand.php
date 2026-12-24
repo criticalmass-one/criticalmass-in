@@ -2,8 +2,8 @@
 
 namespace App\Command\User;
 
-use App\Entity\User;
-use App\Repository\UserRepository;
+use App\Criticalmass\Profile\AccountFinder;
+use App\Criticalmass\Profile\AccountLookupException;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -18,7 +18,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  *
  * Eine Oberflaeche dafuer gibt es nicht. Wer Meldungen bearbeiten soll, braucht
  * ROLE_ADMIN — und Benutzernamen sind nicht eindeutig, deshalb geht der Befehl
- * ueber die Kontonummer oder die E-Mail-Adresse.
+ * ueber die Kontonummer oder die E-Mail-Adresse. Vor dem Speichern zeigt er das
+ * Konto und fragt nach (nicht mit --no-interaction).
  */
 #[AsCommand(
     name: 'criticalmass:user:role',
@@ -27,7 +28,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 class UserRoleCommand extends Command
 {
     public function __construct(
-        private readonly UserRepository $userRepository,
+        private readonly AccountFinder $accountFinder,
         private readonly ManagerRegistry $registry
     ) {
         parent::__construct();
@@ -54,13 +55,24 @@ class UserRoleCommand extends Command
             return Command::INVALID;
         }
 
-        $user = ctype_digit($identifier)
-            ? $this->userRepository->find((int) $identifier)
-            : $this->userRepository->findOneBy(['email' => $identifier]);
+        try {
+            $user = $this->accountFinder->byIdOrEmail($identifier);
+        } catch (AccountLookupException $exception) {
+            $io->error($exception->getMessage());
 
-        if (!$user instanceof User) {
-            $io->error(sprintf('Kein Konto zu "%s" gefunden.', $identifier));
+            return Command::FAILURE;
+        }
 
+        $question = sprintf(
+            '%s (#%d, %s): %s %s?',
+            $user->getUsername(),
+            $user->getId(),
+            $user->getEmail(),
+            $role,
+            $input->getOption('revoke') ? 'entziehen' : 'vergeben',
+        );
+
+        if ($input->isInteractive() && !$io->confirm($question, false)) {
             return Command::FAILURE;
         }
 

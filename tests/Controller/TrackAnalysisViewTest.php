@@ -121,7 +121,6 @@ class TrackAnalysisViewTest extends AbstractControllerTestCase
 
         $track = (new Track())
             ->setUser($owner)
-            ->setUsername('testuser')
             ->setRide($ride)
             ->setSource(Track::TRACK_SOURCE_GPX)
             ->setReviewed(true);

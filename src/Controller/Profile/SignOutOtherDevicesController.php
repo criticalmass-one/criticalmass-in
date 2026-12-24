@@ -13,9 +13,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * Beendet alle Sitzungen und Remember-me-Cookies des Kontos ausser der eigenen,
- * etwa nach einem verlorenen Geraet.
+ * etwa nach einem verlorenen Geraet. Nur mit frischer Anmeldung.
  */
-#[IsGranted('ROLE_USER')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
 class SignOutOtherDevicesController extends AbstractController
 {
     #[Route('/profile/sign-out-other-devices', name: 'criticalmass_user_sign_out_other_devices', methods: ['POST'], priority: 180)]

@@ -109,8 +109,9 @@ class UnifiedReviewController extends AbstractController
         $candidate->setRide($ride);
 
         try {
-            $fileTrackImporter->importCandidate($candidate);
+            $track = $fileTrackImporter->importCandidate($candidate);
             $this->addFlash('success', sprintf('Track für „%s“ übernommen.', $ride->getTitle()));
+            $this->addTrackPrivacyFlash($track);
         } catch (\RuntimeException $exception) {
             $logger->error('Track review confirm failed', ['candidate' => $candidate->getId(), 'exception' => $exception]);
             $this->addFlash('danger', sprintf('Track für „%s“ konnte nicht übernommen werden.', $ride->getTitle()));
@@ -154,10 +155,11 @@ class UnifiedReviewController extends AbstractController
 
         $imported = 0;
         $failed = 0;
+        $importedTracks = [];
 
         foreach ($repository->findMatchedUploadCandidatesForUser($user) as $candidate) {
             try {
-                $fileTrackImporter->importCandidate($candidate);
+                $importedTracks[] = $fileTrackImporter->importCandidate($candidate);
                 ++$imported;
             } catch (\RuntimeException $exception) {
                 // Eine kaputte Datei darf den Rest nicht aufhalten.
@@ -167,6 +169,12 @@ class UnifiedReviewController extends AbstractController
         }
 
         $this->addFlash('success', sprintf('%d Track(s) übernommen.', $imported));
+
+        if (1 === count($importedTracks)) {
+            $this->addTrackPrivacyFlash($importedTracks[0]);
+        } elseif (count($importedTracks) > 1) {
+            $this->addTrackPrivacyFlash();
+        }
 
         if ($failed > 0) {
             $this->addFlash('warning', sprintf('%d Datei(en) konnten nicht übernommen werden und bleiben zur Prüfung.', $failed));
@@ -226,10 +234,13 @@ class UnifiedReviewController extends AbstractController
         $candidates = $this->galleryCandidates($user, $galleryKey);
         $manager = $this->managerRegistry->getManager();
 
+        /** @var PhotoImportCandidateRepository $repository */
+        $repository = $this->managerRegistry->getRepository(PhotoImportCandidate::class);
+
         foreach ($candidates as $candidate) {
             $storagePath = $candidate->getStagedFilename();
 
-            if ($storagePath !== null && $photoCandidateFilesystem->fileExists($storagePath)) {
+            if ($storagePath !== null && !$repository->isStagedFileShared($candidate) && $photoCandidateFilesystem->fileExists($storagePath)) {
                 $photoCandidateFilesystem->delete($storagePath);
             }
 

@@ -198,6 +198,8 @@ class GenerateRidesCommand extends Command
             ->andWhere('cycle.validUntil IS NULL OR cycle.validUntil >= :fromDate')
             ->setParameter('fromDate', $fromDate)
             ->setParameter('untilDate', $untilDate)
+            // Abgeschaltete Staedte beantwortet /api/cycles mit 404.
+            ->andWhere('city.enabled IS NULL OR city.enabled = true')
             ->groupBy('city.id')
             ->orderBy('city.city', 'ASC');
 
