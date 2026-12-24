@@ -287,6 +287,19 @@ nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu f
 - `/api/photo` und MCP `list_photos` filtern eingeschränkte Touren in der Abfrage (`PublicPhotoQuery`), nicht
   danach — sonst stimmen `size` und das Blättern nicht.
 
+### Abgeschaltete Städte, Touren, Zyklen und Profile
+
+- **Stadt** (`City::enabled = false`): nur für Administration und eigene Dienste erreichbar, sonst 404.
+  `CityVisibility` entscheidet, `CityValueResolver` und der MCP-`EntityResolver` fragen es. Neue Timeline-Abfragen
+  brauchen `c.enabled IS NULL OR c.enabled = true`.
+- **Tour** (`Ride::enabled = false`): abgesagt, bleibt sichtbar, markiert und kommentierbar.
+- **`disabledByModeration`** an Tour und Zyklus: von der Administration (oder einem eigenen Dienst) abgesagt oder
+  beendet; das hebt nur sie wieder auf (`RideVoter`, `CityCycleVoter`). Alles andere ändert jedes Konto.
+- **Social-Media-Profil**: Scheitert das Lösen bei feeds, behält es seine Feeds-ID;
+  `criticalmass:social-network:release-from-feeds` holt es nach. Beiträge ohne aktives Profil zeigt die Timeline nicht.
+- **Track**: Wird er ausgeblendet, gelöscht oder beschnitten, entfernt `TrackMapImageListener` sein Kartenbild bei
+  maps.jetzt.
+
 ### Ride generation from city cycles
 
 Rides are not entered by hand — they are generated from `CityCycle` recurrence patterns by
