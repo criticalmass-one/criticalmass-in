@@ -2,8 +2,11 @@
 
 namespace App\Controller;
 
+use App\Entity\Region;
 use App\Repository\CityRepository;
 use App\Repository\RegionRepository;
+use Symfony\Bridge\Doctrine\Attribute\MapEntity;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
@@ -75,5 +78,19 @@ class RegionController extends AbstractController
             'cityCounter' => $cityCounter,
             'hasChildrenCities' => $hasChildrenCities,
         ]);
+    }
+
+    /** Die Marker der Regionskarte, bewusst ausserhalb von /api: Sie hat kein Popup, also nur Orte. */
+    #[Route('/map/regions/{regionSlug}', name: 'caldera_criticalmass_region_map_data', methods: ['GET'], priority: 280)]
+    public function mapDataAction(
+        #[MapEntity(mapping: ['regionSlug' => 'slug'])] Region $region,
+        CityRepository $cityRepository,
+    ): JsonResponse {
+        $positions = array_map(static fn (array $city): array => [
+            'latitude' => $city['latitude'],
+            'longitude' => $city['longitude'],
+        ], $cityRepository->findForMap($region));
+
+        return (new JsonResponse($positions, headers: ['X-Robots-Tag' => 'noindex']))->setPublic()->setMaxAge(120);
     }
 }

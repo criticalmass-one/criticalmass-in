@@ -5,8 +5,8 @@
 {% block content %}
     <div class="explore-container"
          data-controller="map--explore-map"
-         data-map--explore-map-api-type-value="city"
-         data-map--explore-map-api-query-value="{{ path('caldera_criticalmass_rest_city_list', { size: 2000 }) }}"
+         data-map--explore-map-marker-type-value="city"
+         data-map--explore-map-data-url-value="{{ path('caldera_criticalmass_explore_map_data') }}"
          data-map--explore-map-popup-template-id-value="city-popup"
          data-map--explore-map-sidebar-item-template-id-value="sidebar-item-template">
 
@@ -38,7 +38,7 @@
         <div class="popup">
             <h4 class="popup__title">{{title}}</h4>
             <div class="popup__actions">
-                <a class="btn btn-primary btn-sm" href="/{{main_slug.slug}}">
+                <a class="btn btn-primary btn-sm" href="{{url}}">
                     Zur Stadtseite
                 </a>
             </div>

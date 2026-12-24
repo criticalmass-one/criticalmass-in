@@ -3,44 +3,6 @@ import BaseMapController from './base_map_controller';
 import L from 'leaflet';
 import Handlebars from 'handlebars';
 
-// Helfer fuer das Popup-Template der Promotionsseite (templates/Promotion/
-// index.html.twig, <template id="ride-popup">). Sie hingen frueher am alten
-// map_controller.js und gingen beim Umbau auf Stimulus verloren — seitdem
-// warf jedes Popup "Missing helper" und die Karte blieb ohne eine Tour.
-// Datum und Uhrzeit in der Zeitzone der Stadt, wie die Tour-URL selbst.
-const toDate = (value) => {
-    if (value === null || value === undefined) {
-        return null;
-    }
-
-    if (typeof value === 'number') {
-        return new Date(value > 2e10 ? value : value * 1000);
-    }
-
-    return new Date(value);
-};
-
-const formatInCityZone = (item, locale, options) => {
-    const date = toDate(item?.date_time ?? item?.dateTime);
-
-    if (!date || Number.isNaN(date.getTime())) {
-        return '';
-    }
-
-    return new Intl.DateTimeFormat(locale, { timeZone: item?.city?.timezone || 'Europe/Berlin', ...options }).format(date);
-};
-
-const DAY = { year: 'numeric', month: '2-digit', day: '2-digit' };
-
-Handlebars.registerHelper('formatDateLocal', (item) => formatInCityZone(item, 'de-DE', DAY));
-Handlebars.registerHelper('formatTimeLocal', (item) => formatInCityZone(item, 'de-DE', { hour: '2-digit', minute: '2-digit' }));
-Handlebars.registerHelper('rideUrl', (item) => {
-    const citySlug = item?.city?.main_slug?.slug ?? '';
-
-    // Ohne eigenen Slug liegt die Tour unter ihrem Datum; en-CA liefert JJJJ-MM-TT.
-    return `/${citySlug}/${item?.slug || formatInCityZone(item, 'en-CA', DAY)}`;
-});
-
 // Erst holen, wenn wirklich eine Karte im Dokument steht. Ohne diese Zeile
 // landet die gesamte Kartenmaschine im Startbuendel und wird auf JEDER Seite
 // geladen — auch im Impressum und in der Datenschutzerklaerung, wo keine
@@ -54,8 +16,8 @@ Handlebars.registerHelper('rideUrl', (item) => {
 export default class extends BaseMapController {
     static values = {
         ...BaseMapController.values,
-        apiQuery: String,
-        apiType: { type: String, default: 'generic' },
+        dataUrl: String,
+        markerType: { type: String, default: 'generic' },
         popupTemplateId: String
     };
 
@@ -65,17 +27,16 @@ export default class extends BaseMapController {
     }
 
     async loadAndRender() {
-        const url = this.apiQueryValue || this.element.dataset.apiQuery;
-        if (!url) {
+        if (!this.dataUrlValue) {
             return;
         }
 
         let json;
 
         try {
-            json = await this.loadJson(url);
+            json = await this.loadJson(this.dataUrlValue);
         } catch (e) {
-            console.warn('[query-map] API-Request fehlgeschlagen', e);
+            console.warn('[query-map] Kartendaten nicht geladen', e);
 
             return;
         }
@@ -87,7 +48,7 @@ export default class extends BaseMapController {
         }
 
         const group = L.featureGroup();
-        const icon = this.getIconForType(this.apiTypeValue);
+        const icon = this.getIconForType(this.markerTypeValue);
         const popupTemplate = this.getPopupTemplate();
 
         for (const item of items) {
