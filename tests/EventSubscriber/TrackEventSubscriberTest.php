@@ -21,6 +21,7 @@ use App\EventSubscriber\TrackEventSubscriber;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use phpGPX\Models\GpxFile;
@@ -187,13 +188,7 @@ final class TrackEventSubscriberTest extends TestCase
         $user = $this->createMock(\App\Entity\User::class);
         $track = (new Track())->setRide($this->ride)->setUser($user);
         $points = [self::point('2024-05-31T19:00:00Z'), self::point('2024-05-31T20:30:00Z')];
-        $segment = new \phpGPX\Models\Segment();
-        $segment->points = $points;
-        $gpxTrack = new \phpGPX\Models\Track();
-        $gpxTrack->segments[] = $segment;
-        $gpxTrack->recalculateStats();
-        $gpxFile = new GpxFile();
-        $gpxFile->tracks[] = $gpxTrack;
+        $gpxFile = self::gpxFile($points);
 
         $this->gpxService->expects(self::once())->method('loadFromTrack')->with($track)->willReturn($gpxFile);
         $this->gpxService->expects(self::once())->method('getPointsFromGpxFile')->with($gpxFile)->willReturn($points);
@@ -209,6 +204,41 @@ final class TrackEventSubscriberTest extends TestCase
         self::assertSame(0, $track->getStartPoint());
         self::assertSame(1, $track->getEndPoint());
         self::assertCount(count(PolylineResolution::cases()), $track->getTrackPolylines());
+    }
+
+    #[Test]
+    #[TestWith([true, 1])]
+    #[TestWith([false, 0])]
+    public function uploadConfirmsParticipationOnlyForEnabledRides(bool $enabled, int $expectedParticipations): void
+    {
+        $this->ride->setEnabled($enabled);
+        $track = (new Track())->setRide($this->ride)->setUser(new \App\Entity\User());
+
+        $points = [self::point('2024-05-31T19:00:00Z'), self::point('2024-05-31T20:30:00Z')];
+        $this->gpxService->method('loadFromTrack')->willReturn(self::gpxFile($points));
+        $this->gpxService->method('getPointsFromGpxFile')->willReturn($points);
+        $this->gpxService->method('generatePolylineFromPoints')->willReturn('_p~iF~ps|U');
+        $this->gpxService->method('generateLatLngListFromPoints')->willReturn('[]');
+        $this->estimateConverter->method('addEstimateFromTrack')->willReturnSelf();
+        $this->participationManager->expects(self::exactly($expectedParticipations))->method('participate')->with($this->ride, 'yes');
+
+        $this->subscriber->onTrackUploaded(new TrackUploadedEvent($track));
+
+        self::assertSame(2, $track->getPoints());
+    }
+
+    /** @param Point[] $points */
+    private static function gpxFile(array $points): GpxFile
+    {
+        $segment = new \phpGPX\Models\Segment();
+        $segment->points = $points;
+        $gpxTrack = new \phpGPX\Models\Track();
+        $gpxTrack->segments[] = $segment;
+        $gpxTrack->recalculateStats();
+        $gpxFile = new GpxFile();
+        $gpxFile->tracks[] = $gpxTrack;
+
+        return $gpxFile;
     }
 
     private static function point(string $time): Point

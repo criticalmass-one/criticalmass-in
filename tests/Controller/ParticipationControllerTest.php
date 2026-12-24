@@ -8,7 +8,9 @@ use App\Entity\User;
 use App\Repository\ParticipationRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\DomCrawler\Crawler;
 
 class ParticipationControllerTest extends AbstractControllerTestCase
 {
@@ -206,5 +208,43 @@ class ParticipationControllerTest extends AbstractControllerTestCase
         $participations = $this->participationsOf($ride);
         $this->assertCount(1, $participations);
         $this->assertTrue($participations[0]->getGoingNo());
+    }
+
+    /** @param list<string> $offered */
+    #[DataProvider('disabledRideAnswers')]
+    public function testDisabledRideOffersOnlyCancelling(string $status, array $offered): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $ride = $this->createRide();
+        $this->postParticipation($client, $ride, $status);
+
+        $this->em()->find(Ride::class, $ride->getId())?->setEnabled(false);
+        $this->em()->flush();
+
+        $crawler = $client->request('GET', $this->buildRideUrl($ride));
+        $this->assertResponseIsSuccessful();
+
+        $statuses = $crawler->filter('form[action*="/participation/"]')->each(
+            static fn (Crawler $form): string => basename((string) $form->attr('action'))
+        );
+        $this->assertSame($offered, $statuses);
+
+        $crawler = $client->request('GET', '/profile/participation/list');
+        $this->assertResponseIsSuccessful();
+        $row = $crawler->filter('tr')->reduce(
+            fn (Crawler $row): bool => $row->filter('a[href$="' . $this->buildRideUrl($ride) . '"]')->count() > 0
+        );
+        $this->assertCount(1, $row);
+        $this->assertCount(0, $row->filter('input[name="status"][value="yes"]'));
+        $this->assertCount(count($offered), $row->filter('input[name="status"][value="no"]'));
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function disabledRideAnswers(): iterable
+    {
+        yield 'yes' => ['yes', ['no']];
+        yield 'maybe' => ['maybe', ['no']];
+        yield 'no' => ['no', []];
     }
 }

@@ -10,8 +10,10 @@ use Doctrine\Migrations\AbstractMigration;
 /**
  * Je Konto und Tour nur noch eine Teilnahme.
  *
- * Vorhandene Mehrfachzeilen bleiben erhalten: Die juengste gilt, die uebrigen
- * werden als duplicate markiert und fallen aus dem Unique-Index und allen Zaehlern.
+ * Vorhandene Mehrfachzeilen bleiben erhalten: Die aelteste gilt, denn sie hat die
+ * Tourseite bisher in der Regel angezeigt und geaendert, eine spaetere Antwort steht
+ * also dort. Die uebrigen werden als duplicate markiert und fallen aus dem
+ * Unique-Index und allen Zaehlern.
  */
 final class Version20261224130000 extends AbstractMigration
 {
@@ -24,7 +26,7 @@ final class Version20261224130000 extends AbstractMigration
     {
         // Die Sperre des ALTER TABLE haelt bis zum Ende der Transaktion, dazwischen kommt also keine Zeile hinzu.
         $this->addSql('ALTER TABLE participation ADD duplicate BOOLEAN DEFAULT false NOT NULL');
-        $this->addSql('UPDATE participation p SET duplicate = true WHERE EXISTS (SELECT 1 FROM participation n WHERE n.user_id = p.user_id AND n.ride_id = p.ride_id AND n.id > p.id)');
+        $this->addSql('UPDATE participation p SET duplicate = true WHERE EXISTS (SELECT 1 FROM participation n WHERE n.user_id = p.user_id AND n.ride_id = p.ride_id AND n.id < p.id)');
         $this->addSql('CREATE UNIQUE INDEX participation_user_ride_unique ON participation (user_id, ride_id) WHERE (duplicate = false)');
 
         // Zaehler der betroffenen Touren neu bilden, wie RideParticipationCalculator.
