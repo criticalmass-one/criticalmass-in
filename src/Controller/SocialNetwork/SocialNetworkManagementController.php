@@ -107,7 +107,7 @@ class SocialNetworkManagementController extends AbstractController
         }
 
         if ($changed && $socialNetworkProfile->isEnabled()) {
-            $this->reregisterAtFeeds($socialNetworkProfile, $feedsApiClient, $feedsProfileReleaser, $logger);
+            $this->reregisterAtFeeds($socialNetworkProfile, $feedsApiClient, $feedsProfileReleaser, $logger, $before);
         }
 
         $this->managerRegistry->getManager()->persist($socialNetworkProfile);
@@ -232,11 +232,15 @@ class SocialNetworkManagementController extends AbstractController
         return false;
     }
 
+    /**
+     * @param array{?string, ?string} $before Kennung und Netzwerk vor der Aenderung
+     */
     private function reregisterAtFeeds(
         SocialNetworkProfile $socialNetworkProfile,
         FeedsApiClientInterface $feedsApiClient,
         FeedsProfileReleaser $feedsProfileReleaser,
         LoggerInterface $logger,
+        array $before,
     ): void {
         $oldFeedsProfileId = $socialNetworkProfile->getFeedsProfileId();
         $newFeedsProfileId = null;
@@ -256,7 +260,24 @@ class SocialNetworkManagementController extends AbstractController
         $socialNetworkProfile->setFeedsProfileId($newFeedsProfileId);
 
         if (null !== $oldFeedsProfileId && $oldFeedsProfileId !== $newFeedsProfileId) {
-            $feedsProfileReleaser->release($oldFeedsProfileId, $socialNetworkProfile);
+            if ($feedsProfileReleaser->release($oldFeedsProfileId, $socialNetworkProfile)) {
+                return;
+            }
+
+            // Die alte Adresse bleibt als abgeschaltetes Profil mit ihrer Feeds-ID
+            // stehen, damit criticalmass:social-network:release-from-feeds das
+            // Loesen nachholt.
+            $this->managerRegistry->getManager()->persist((new SocialNetworkProfile())
+                ->setUser($socialNetworkProfile->getUser())
+                ->setCity($socialNetworkProfile->getCity())
+                ->setRide($socialNetworkProfile->getRide())
+                ->setSubride($socialNetworkProfile->getSubride())
+                ->setIdentifier((string) $before[0])
+                ->setNetwork((string) $before[1])
+                ->setCreatedAt($socialNetworkProfile->getCreatedAt())
+                ->setCreatedBy($socialNetworkProfile->getCreatedBy())
+                ->setEnabled(false)
+                ->setFeedsProfileId($oldFeedsProfileId));
         }
     }
 }
