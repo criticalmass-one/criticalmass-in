@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Repository\RegionRepository;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
@@ -10,7 +11,6 @@ use App\Entity\City;
 use App\Entity\CitySlug;
 use App\Repository\CityRepository;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
-use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -82,7 +82,7 @@ class CityController extends BaseController
     #[OA\Parameter(name: 'orderDirection', in: 'query', description: 'Sort ascending or descending.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'distanceOrderDirection', in: 'query', description: 'Enable distance sorting in combination with radius query.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'startValue', in: 'query', description: 'Start ordered list with provided value.', schema: new OA\Schema(type: 'string'))]
-    #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10.', schema: new OA\Schema(type: 'integer'))]
+    #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10, at most 2000.', schema: new OA\Schema(type: 'integer'))]
     #[OA\Parameter(name: 'extended', in: 'query', description: 'Set true to retrieve a more detailed list.', schema: new OA\Schema(type: 'boolean'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function listAction(
@@ -90,7 +90,7 @@ class CityController extends BaseController
         DataQueryManagerInterface $dataQueryManager,
         CityRepository $cityRepository,
     ): JsonResponse {
-        $queryParameterList = RequestToListConverter::convert($request);
+        $queryParameterList = ListParameterConverter::convert($request, City::class);
         $cityList = $dataQueryManager->query($queryParameterList, City::class);
 
         // slugs gehoert zur Gruppe ride-list und wuerde sonst je Stadt einzeln geladen

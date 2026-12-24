@@ -2,9 +2,9 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Serializer\CriticalSerializerInterface;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
-use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -50,7 +50,7 @@ abstract class AbstractDataQueryTool implements McpToolInterface
         $request = Request::create('/', 'GET', $this->toQueryParameters($arguments));
 
         try {
-            $parameterList = RequestToListConverter::convert($request);
+            $parameterList = ListParameterConverter::convert($request, $this->entityClass());
             $result = $this->dataQueryManager->query($parameterList, $this->entityClass());
             $this->afterQuery($result);
         } catch (\Throwable $exception) {
