@@ -4,6 +4,7 @@ namespace Tests\OAuth2;
 
 use App\Entity\User;
 use App\OAuth2\TokenSubject;
+use App\Repository\UserRepository;
 use League\Bundle\OAuth2ServerBundle\Entity\AccessToken as AccessTokenEntity;
 use League\Bundle\OAuth2ServerBundle\Entity\Client as ClientEntity;
 use League\Bundle\OAuth2ServerBundle\Entity\Scope as ScopeEntity;
@@ -67,7 +68,7 @@ final class TokenSubjectTest extends AbstractOAuth2FlowTestCase
         $user = $this->createUser();
         $subject = self::subjects()->of($user);
 
-        self::assertNull($this->em()->getRepository(User::class)->findOneByUserIdentifier($subject));
+        self::assertNull(self::getContainer()->get(UserRepository::class)->findOneByUserIdentifier($subject));
         self::assertNull(self::subjects()->find('user:'));
         self::assertNull(self::subjects()->find('user:keine-uuid'));
     }
