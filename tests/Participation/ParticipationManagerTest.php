@@ -8,8 +8,9 @@ use App\Entity\Ride;
 use App\Entity\User;
 use App\Event\Participation\ParticipationCreatedEvent;
 use App\Repository\ParticipationRepository;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
-use Doctrine\Persistence\ObjectManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -23,7 +24,7 @@ final class ParticipationManagerTest extends TestCase
     private User $user;
     private Ride $ride;
     private MockObject&ParticipationRepository $repository;
-    private MockObject&ObjectManager $manager;
+    private MockObject&EntityManagerInterface $manager;
     private MockObject&EventDispatcherInterface $dispatcher;
     private ParticipationManager $participationManager;
 
@@ -33,7 +34,14 @@ final class ParticipationManagerTest extends TestCase
         $this->ride = new Ride();
 
         $this->repository = $this->createMock(ParticipationRepository::class);
-        $this->manager = $this->createMock(ObjectManager::class);
+        $this->manager = $this->createMock(EntityManagerInterface::class);
+        // Schreibt wie das Original erst, wenn die Funktion fertig ist.
+        $this->manager->method('wrapInTransaction')->willReturnCallback(function (callable $function): mixed {
+            $result = $function($this->manager);
+            $this->manager->flush();
+
+            return $result;
+        });
         $this->dispatcher = $this->createMock(EventDispatcherInterface::class);
 
         $registry = $this->createMock(ManagerRegistry::class);
@@ -87,6 +95,23 @@ final class ParticipationManagerTest extends TestCase
         self::assertSame($existing, $participation);
         self::assertFalse($participation->getGoingYes());
         self::assertTrue($participation->getGoingNo());
+    }
+
+    #[Test]
+    public function locksTheUserBeforeLookingForAnExistingParticipation(): void
+    {
+        $locked = false;
+        $this->manager->expects(self::once())->method('lock')->with($this->user, LockMode::PESSIMISTIC_WRITE)
+            ->willReturnCallback(static function () use (&$locked): void {
+                $locked = true;
+            });
+        $this->repository->method('findParticipationForUserAndRide')->willReturnCallback(static function () use (&$locked): ?Participation {
+            self::assertTrue($locked);
+
+            return null;
+        });
+
+        $this->participationManager->participate($this->ride, 'yes');
     }
 
     #[Test]

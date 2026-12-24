@@ -79,6 +79,10 @@ final class SetParticipationTool implements McpToolInterface
             throw new McpToolException(sprintf('Kein Ride gefunden für "%s/%s".', $citySlug, $rideIdentifier));
         }
 
+        if (!$ride->isEnabled() && 'no' !== $status) {
+            throw new McpToolException('Für diese Tour kannst du nicht zusagen.');
+        }
+
         $this->participationManager->participate($ride, $status);
 
         return json_encode([

@@ -263,6 +263,20 @@ final class WriteToolsTest extends AbstractMcpTestCase
         self::assertNotNull($participation);
     }
 
+    public function testSetParticipationRejectsConfirmationForDisabledRide(): void
+    {
+        $city = $this->createCity();
+        $ride = $this->createRide($city, '2026-09-01 19:00:00');
+        $ride->setEnabled(false);
+        $this->em()->flush();
+        $token = $this->obtainAccessToken('participation:write');
+
+        $arguments = ['citySlug' => $city->getMainSlugString(), 'rideIdentifier' => '2026-09-01'];
+
+        self::assertTrue($this->callTool($token, 'set_participation', $arguments + ['status' => 'yes'])['isError']);
+        self::assertFalse($this->callTool($token, 'set_participation', $arguments + ['status' => 'no'])['isError']);
+    }
+
     public function testSetParticipationRejectsInvalidStatus(): void
     {
         $city = $this->createCity();
