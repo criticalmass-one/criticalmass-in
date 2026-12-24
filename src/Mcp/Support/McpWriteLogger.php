@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Support;
 
+use App\Mcp\Tool\McpToolInterface;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Psr\Log\LoggerInterface;
@@ -27,15 +28,15 @@ class McpWriteLogger
      * @param array<string, mixed> $arguments
      * @param string|null          $result    Ergebnis des Werkzeugs, null bei einem Fehler
      */
-    public function log(string $tool, array $arguments, ?string $result): void
+    public function log(McpToolInterface $tool, array $arguments, ?string $result): void
     {
         try {
             $this->connection->insert('mcp_write_log', [
                 'created_at' => (new \DateTimeImmutable())->format('Y-m-d H:i:s'),
                 'user_id' => $this->actor->user()?->getId(),
                 'client_id' => $this->actor->clientId(),
-                'tool' => $tool,
-                'target' => self::target($arguments, $result),
+                'tool' => $tool->name(),
+                'target' => self::target($tool, $arguments, $result),
                 'success' => null !== $result,
             ], ['success' => ParameterType::BOOLEAN]);
         } catch (\Throwable $exception) {
@@ -45,17 +46,24 @@ class McpWriteLogger
 
     /**
      * Die Kennungen aus den Argumenten (citySlug, rideIdentifier, postId …) und
-     * bei neuen Objekten die vergebene ID aus dem Ergebnis.
+     * bei neuen Objekten die vergebene ID aus dem Ergebnis. Es zählen nur Argumente
+     * aus dem Schema des Werkzeugs, umgewandelt wie im Werkzeug selbst.
      *
      * @param array<string, mixed> $arguments
      */
-    private static function target(array $arguments, ?string $result): string
+    private static function target(McpToolInterface $tool, array $arguments, ?string $result): string
     {
         $parts = [];
 
-        foreach ($arguments as $name => $value) {
-            if (1 === preg_match('/^(rideIdentifier|[a-z]+Slug|[a-z]+Id)$/', (string) $name) && (\is_string($value) || \is_int($value))) {
-                $parts[] = sprintf('%s=%s', $name, mb_substr(mb_scrub((string) $value), 0, 60));
+        foreach ((array) ($tool->inputSchema()['properties'] ?? []) as $name => $property) {
+            if (1 !== preg_match('/^(rideIdentifier|[a-z]+Slug|[a-z]+Id)$/', (string) $name)) {
+                continue;
+            }
+
+            $value = self::identifier($arguments[$name] ?? null, 'integer' === ($property['type'] ?? null));
+
+            if ('' !== $value) {
+                $parts[] = sprintf('%s=%s', $name, $value);
             }
         }
 
@@ -66,5 +74,20 @@ class McpWriteLogger
         }
 
         return mb_substr(implode(' ', $parts), 0, 255);
+    }
+
+    private static function identifier(mixed $value, bool $integer): string
+    {
+        if ($integer) {
+            return is_numeric($value) ? (string) (int) $value : '';
+        }
+
+        if (!\is_scalar($value)) {
+            return '';
+        }
+
+        $text = preg_replace('/\p{Cc}+/u', '', mb_scrub((string) $value)) ?? '';
+
+        return mb_substr(trim($text), 0, 60);
     }
 }

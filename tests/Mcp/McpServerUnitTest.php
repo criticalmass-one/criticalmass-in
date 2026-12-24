@@ -205,10 +205,11 @@ final class McpServerUnitTest extends TestCase
     #[DataProvider('writeOutcomes')]
     public function testEveryWriteCallIsLogged(callable $call, ?string $result): void
     {
+        $tool = $this->tool('writer', OAuthScope::PostWrite, $call);
         $logger = $this->createMock(McpWriteLogger::class);
-        $logger->expects(self::once())->method('log')->with('writer', ['postId' => 7], $result);
+        $logger->expects(self::once())->method('log')->with($tool, ['postId' => 7], $result);
 
-        $server = new McpServer([$this->tool('writer', OAuthScope::PostWrite, $call)], $logger);
+        $server = new McpServer([$tool], $logger);
 
         try {
             $server->handle($this->request(3, 'tools/call', ['name' => 'writer', 'arguments' => ['postId' => 7]]), ['post:write']);

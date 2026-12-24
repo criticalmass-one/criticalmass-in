@@ -150,7 +150,7 @@ final class McpServer
             return $this->toolError($exception->getMessage());
         } finally {
             if ($tool->requiredScope()->isWrite()) {
-                $this->writeLogger->log($tool->name(), $arguments, $text);
+                $this->writeLogger->log($tool, $arguments, $text);
             }
         }
 
