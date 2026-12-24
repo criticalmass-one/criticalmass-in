@@ -101,11 +101,18 @@ class DataExportControllerTest extends AbstractControllerTestCase
         $names = array_keys($entries);
         self::assertSame(['profil.json', 'teilnahmen.csv', 'fotos.csv', 'tracks.csv'], array_slice($names, 0, 4));
 
-        // GPX-Dateien gibt es nur, wenn ein anderer Test der Suite einen echten Track hochgeladen hat.
-        foreach (array_slice($names, 4) as $name) {
-            self::assertMatchesRegularExpression('#^tracks/\d+\.gpx$#', $name);
-            self::assertStringContainsString($name, $entries['tracks.csv']);
+        // GPX-Dateien gibt es nur, wenn ein anderer Test der Suite einen echten Track oder eine Route hinterlassen hat.
+        $files = array_values(array_filter($names, static fn (string $name): bool => str_contains($name, '/')));
+
+        foreach ($files as $name) {
+            self::assertMatchesRegularExpression('#^(tracks|routen|tourverlaeufe)/\d+\.gpx$#', $name);
+            self::assertStringContainsString($name, $entries[dirname($name) . '.csv']);
         }
+
+        self::assertSame([
+            'beitraege.csv', 'schaetzungen.csv', 'forum-abos.csv', 'meldungen.csv', 'social-media-profile.csv',
+            'offene-uploads.csv', 'api-zugriffe.csv', 'app-schreibzugriffe.csv', 'routen.csv', 'tourverlaeufe.csv',
+        ], array_values(array_diff(array_slice($names, 4), $files)));
         self::assertSame(self::TESTUSER, json_decode($entries['profil.json'], true)['email']);
         self::assertCount(count($doctrine->getRepository(Track::class)->findBy(['user' => $user])), self::csvRows($entries['tracks.csv']));
         self::assertCount(count($doctrine->getRepository(Photo::class)->findBy(['user' => $user])), self::csvRows($entries['fotos.csv']));
