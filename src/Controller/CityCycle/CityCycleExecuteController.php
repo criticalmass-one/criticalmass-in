@@ -34,14 +34,19 @@ class CityCycleExecuteController extends AbstractController
     private HttpClientInterface $httpClient;
     private string $rideGeneratorBaseUrl;
 
+    /** @var array<string, string> */
+    private array $rideGeneratorAuthHeaders;
+
     public function __construct(
         HttpClientInterface $httpClient,
         string $criticalmassRideGeneratorUrl,
+        #[\SensitiveParameter] string $criticalmassRideGeneratorToken,
         #[Target] private readonly RateLimiterFactoryInterface $cycleExecuteLimiter,
         private readonly CityVisibility $cityVisibility,
     ) {
         $this->httpClient = $httpClient;
         $this->rideGeneratorBaseUrl = rtrim($criticalmassRideGeneratorUrl, '/');
+        $this->rideGeneratorAuthHeaders = '' === $criticalmassRideGeneratorToken ? [] : ['X-API-Token' => $criticalmassRideGeneratorToken];
     }
 
     #[IsGranted('ROLE_USER')]
@@ -201,7 +206,7 @@ class CityCycleExecuteController extends AbstractController
 
         // Ohne Deckel haelt ein haengender Generator einen FPM-Worker unbegrenzt fest.
         $response = $this->httpClient->request('POST', $this->rideGeneratorBaseUrl . '/api/preview', [
-            'headers' => ['Content-Type' => 'application/json'],
+            'headers' => ['Content-Type' => 'application/json'] + $this->rideGeneratorAuthHeaders,
             'body' => $json,
             'timeout' => 10,
             'max_duration' => 30,

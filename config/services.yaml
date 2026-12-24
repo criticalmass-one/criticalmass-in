@@ -14,6 +14,9 @@ parameters:
     # Adresse ohne Pfad, etwa http://127.0.0.1:17777. Leer heisst: kein Dienst,
     # der Editor zeichnet gerade Linien.
     env(ROUTING_URL): ''
+    # Geheimnis fuer den ride-generator (Kopf X-API-Token), derselbe Wert wie
+    # API_AUTH_TOKEN dort. Leer heisst: Der Kopf wird nicht mitgeschickt.
+    env(CRITICALMASS_RIDE_GENERATOR_TOKEN): ''
     locale: de
     secret: '%env(APP_SECRET)%'
     kernel.secret: '%env(APP_SECRET)%'
@@ -85,6 +88,7 @@ services:
             $cachedTimelineTtl: '%timeline.ttl%'
             $projectDirectory: '%kernel.project_dir%'
             $criticalmassRideGeneratorUrl: '%env(CRITICALMASS_RIDE_GENERATOR_URL)%'
+            $criticalmassRideGeneratorToken: '%env(trim:CRITICALMASS_RIDE_GENERATOR_TOKEN)%'
             cachePrefix: 'media/cache'
             $feedsApiUrl: '%env(FEEDS_API_URL)%'
             $criticalMapsUrl: '%env(CRITICALMAPS_URL)%'
