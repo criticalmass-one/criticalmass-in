@@ -61,8 +61,12 @@ final class SessionRevocationTest extends AbstractControllerTestCase
         self::assertTrue($this->signedInWith($otherCookie), 'Vorher gilt das Cookie des anderen Geraets.');
         self::assertTrue($this->signedInWith($otherSession));
 
-        // Dieses Geraet: angemeldet ueber sein Remember-me-Cookie.
+        // Dieses Geraet: angemeldet ueber sein Remember-me-Cookie, dann frisch angemeldet.
         $this->useOnly($ownCookie);
+        $crawler = $this->client->request('GET', '/profile/');
+        self::assertCount(0, $crawler->selectButton('Auf allen anderen Geräten abmelden'));
+        self::assertSame('/profile/reauthenticate/profile', $crawler->selectLink('Auf allen anderen Geräten abmelden')->attr('href'));
+        $this->consumeLoginLink($this->client, $this->link(true));
         $crawler = $this->client->request('GET', '/profile/');
         $this->client->submit($crawler->selectButton('Auf allen anderen Geräten abmelden')->form());
         self::assertResponseRedirects('/profile/');
@@ -153,8 +157,8 @@ final class SessionRevocationTest extends AbstractControllerTestCase
     }
 
     /**
-     * Ansehen, Widerrufen und Loeschen nehmen nur Zugang weg und bleiben mit
-     * Remember-me moeglich. Anlegen fuehrt ueber /login und zurueck.
+     * Ansehen und Widerrufen bleiben mit Remember-me moeglich. Anlegen und Loeschen
+     * fuehren ueber /login und zurueck.
      */
     public function testRememberedDeviceSeesListsButCreatesOnlyAfterAFreshLogin(): void
     {
@@ -165,9 +169,8 @@ final class SessionRevocationTest extends AbstractControllerTestCase
         $crawler = $this->client->request('GET', '/profile/passkeys');
         self::assertResponseIsSuccessful();
         self::assertSelectorNotExists('[data-action="passkey#register"]');
-        self::assertCount(1, $crawler->filter('form[action*="/delete"]'));
-        $reauth = $crawler->filter('a[href="/profile/reauthenticate/passkeys"]');
-        self::assertCount(1, $reauth);
+        self::assertCount(0, $crawler->filter('form[action*="/delete"]'));
+        self::assertCount(2, $crawler->filter('a[href="/profile/reauthenticate/passkeys"]'));
 
         $this->client->request('GET', '/profile/api-tokens');
         self::assertResponseIsSuccessful();
@@ -183,6 +186,7 @@ final class SessionRevocationTest extends AbstractControllerTestCase
         self::assertResponseRedirects('/profile/passkeys');
         $this->client->followRedirect();
         self::assertSelectorExists('[data-action="passkey#register"]');
+        self::assertSelectorExists('form[action*="/delete"]');
 
         $this->client->request('GET', '/profile/api-tokens');
         self::assertSelectorExists('form[name="api_token"]');
@@ -226,6 +230,9 @@ final class SessionRevocationTest extends AbstractControllerTestCase
         yield 'Passkey anlegen' => ['POST', '/passkey/register/options'];
         yield 'API-Token anlegen' => ['POST', '/profile/api-tokens'];
         yield 'OAuth trennen' => ['POST', '/profile/connection/strava/disconnect'];
+        yield 'Datenexport' => ['GET', '/profile/export'];
+        yield 'Benutzername' => ['GET', '/profile/username'];
+        yield 'Andere Geraete abmelden' => ['POST', '/profile/sign-out-other-devices'];
         yield 'Weg zur frischen Anmeldung' => ['GET', '/profile/reauthenticate/passkeys'];
     }
 
@@ -250,6 +257,43 @@ final class SessionRevocationTest extends AbstractControllerTestCase
             $this->client->request('GET', $path);
             self::assertResponseIsSuccessful($path);
         }
+    }
+
+    public function testDeletingAPasskeyNeedsAFreshLogin(): void
+    {
+        $credential = $this->createPasskey();
+        $this->useOnly($this->rememberMeCookie());
+
+        $this->client->request('POST', sprintf('/profile/passkeys/%d/delete', $credential));
+
+        self::assertResponseRedirects('/login');
+        self::assertNotNull(self::getContainer()->get('doctrine')->getRepository(WebauthnCredential::class)->find($credential));
+    }
+
+    /**
+     * Abmelden beendet alle Cookies dieser Anmeldung, auch das von vor der letzten
+     * Erneuerung. Das andere Geraet bleibt angemeldet.
+     */
+    public function testSigningOutEndsTheCookiesOfThisLoginOnly(): void
+    {
+        $otherCookie = $this->rememberMeCookie();
+        // Das Cookie haengt an der Sekunde der Ausstellung.
+        sleep(1);
+        $firstCookie = $this->rememberMeCookie();
+        sleep(1);
+
+        $this->useOnly($firstCookie);
+        $crawler = $this->client->request('GET', '/profile/');
+        $renewedCookie = $this->client->getCookieJar()->get('REMEMBERME');
+        self::assertNotSame($firstCookie->getValue(), $renewedCookie->getValue());
+
+        $this->client->submit($crawler->selectButton('Abmelden')->form(), [], ['HTTP_SEC_FETCH_SITE' => 'same-origin']);
+        self::assertResponseRedirects();
+        self::assertNull($this->client->getCookieJar()->get('REMEMBERME'));
+
+        self::assertFalse($this->signedInWith($renewedCookie));
+        self::assertFalse($this->signedInWith($firstCookie));
+        self::assertTrue($this->signedInWith($otherCookie));
     }
 
     private function link(bool $remember = false): string

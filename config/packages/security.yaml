@@ -61,7 +61,8 @@ security:
                 # Adresse die Ersatzkennung) und am Sicherheitsstempel des
                 # Kontos (User::getRememberMeFingerprint()): Mailwechsel, gelöschter
                 # Passkey oder „Auf anderen Geräten abmelden“ machen alte Cookies
-                # ungültig.
+                # ungültig. Abmelden beendet nur die Cookies dieser einen Anmeldung
+                # (RevocableRememberMeHandler).
                 signature_properties: [ 'rememberMeFingerprint' ]
                 lifetime: 31536000 # ein Jahr
                 secure: auto

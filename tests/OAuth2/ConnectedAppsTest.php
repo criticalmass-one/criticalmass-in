@@ -43,6 +43,27 @@ final class ConnectedAppsTest extends AbstractOAuth2FlowTestCase
         self::assertCount(0, $crawler->filter('#connected-app-' . $clientId));
     }
 
+    public function testSigningOutOtherDevicesRevokesConnectedApps(): void
+    {
+        $user = $this->createUser();
+        $this->client->loginUser($user, 'user');
+        $clientId = $this->registerClient();
+        $token = $this->exchangeCode($clientId, $this->obtainCode($clientId));
+        self::assertSame(200, $this->health($token['access_token']));
+
+        $crawler = $this->client->request('GET', '/profile/');
+        $this->client->submit($crawler->selectButton('Auf allen anderen Geräten abmelden')->form());
+        self::assertResponseRedirects('/profile/');
+
+        self::assertSame(401, $this->health($token['access_token']));
+        $this->client->request('POST', '/token', [
+            'grant_type' => 'refresh_token',
+            'client_id' => $clientId,
+            'refresh_token' => $token['refresh_token'],
+        ]);
+        self::assertSame(400, $this->client->getResponse()->getStatusCode());
+    }
+
     public function testRevokeNeedsAValidCsrfToken(): void
     {
         $user = $this->createUser();
