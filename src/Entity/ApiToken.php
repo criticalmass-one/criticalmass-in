@@ -4,13 +4,18 @@ namespace App\Entity;
 
 use App\Repository\ApiTokenRepository;
 use App\Security\ApiToken\ApiScope;
+use App\Security\ApiToken\ApiTokenVariant;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * Ein API-Token eines Kontos. Gespeichert wird nur der Hash; den Klartext gibt
  * es genau einmal, als Rueckgabe von generate(). Ein Token laeuft nicht ab, es
  * endet nur durch Widerruf.
+ *
+ * Die Variante bestimmt, ob es schreiben darf oder auch als GET-Parameter gilt,
+ * und wie viele Aufrufe am Tag es hat (ApiTokenDailyLimit).
  */
 #[ORM\Table(name: 'api_token')]
 #[ORM\Entity(repositoryClass: ApiTokenRepository::class)]
@@ -55,6 +60,9 @@ class ApiToken
     #[ORM\Column(name: 'granted_scopes', type: 'json')]
     protected array $grantedScopes = [];
 
+    #[ORM\Column(name: 'variant', type: 'string', length: 20, enumType: ApiTokenVariant::class, options: ['default' => 'read_write'])]
+    protected ApiTokenVariant $variant = ApiTokenVariant::ReadWrite;
+
     #[ORM\Column(name: 'created_at', type: 'datetime_immutable')]
     protected \DateTimeImmutable $createdAt;
 
@@ -94,7 +102,7 @@ class ApiToken
      * Ein schneller Hash genuegt: Das Token hat 256 Bit Zufall und laesst sich
      * anders als ein Passwort nicht durchprobieren.
      */
-    public static function hash(string $plainToken): string
+    public static function hash(#[\SensitiveParameter] string $plainToken): string
     {
         return hash('sha256', $plainToken);
     }
@@ -153,6 +161,50 @@ class ApiToken
         return $this;
     }
 
+    public function getVariant(): ApiTokenVariant
+    {
+        return $this->variant;
+    }
+
+    /**
+     * Steht mit dem Ausstellen fest; wer es anders braucht, beantragt ein neues Token.
+     *
+     * @param ApiTokenVariant|null $variant null kommt nur aus einem Formular ohne Auswahl, das die Pruefung ablehnt
+     */
+    public function setVariant(?ApiTokenVariant $variant): self
+    {
+        if ('' !== $this->tokenHash) {
+            throw new \LogicException('The variant of an issued API token is final.');
+        }
+
+        $this->variant = $variant ?? $this->variant;
+
+        return $this;
+    }
+
+    #[Assert\Callback]
+    public function validateRequestedScopes(ExecutionContextInterface $context): void
+    {
+        if ($this->getRequestedScopes() !== $this->getGrantableScopes()) {
+            $context->buildViolation('Dieses Token darf nur lesen.')
+                ->atPath('requestedScopes')
+                ->addViolation();
+        }
+    }
+
+    /**
+     * Was von den beantragten Rechten ueberhaupt freigegeben werden kann.
+     *
+     * @return list<ApiScope>
+     */
+    public function getGrantableScopes(): array
+    {
+        return array_values(array_filter(
+            $this->getRequestedScopes(),
+            fn (ApiScope $scope): bool => $this->variant->permits($scope),
+        ));
+    }
+
     /** @return list<ApiScope> */
     public function getGrantedScopes(): array
     {
@@ -160,13 +212,13 @@ class ApiToken
     }
 
     /**
-     * Haelt die Entscheidung fest. Freigegeben wird hoechstens, was beantragt ist.
+     * Haelt die Entscheidung fest. Freigegeben wird hoechstens, was beantragt und zulaessig ist.
      *
      * @param iterable<ApiScope> $scopes
      */
     public function decide(iterable $scopes, User $administrator): self
     {
-        $this->grantedScopes = array_values(array_intersect(self::toValues($scopes), $this->requestedScopes));
+        $this->grantedScopes = array_values(array_intersect(self::toValues($scopes), self::toValues($this->getGrantableScopes())));
         $this->decidedAt = new \DateTimeImmutable();
         $this->decidedBy = $administrator;
 
@@ -175,7 +227,9 @@ class ApiToken
 
     public function allows(ApiScope $scope): bool
     {
-        return !$this->isRevoked() && \in_array($scope->value, $this->grantedScopes, true);
+        return !$this->isRevoked()
+            && $this->variant->permits($scope)
+            && \in_array($scope->value, $this->grantedScopes, true);
     }
 
     public function getCreatedAt(): \DateTimeImmutable

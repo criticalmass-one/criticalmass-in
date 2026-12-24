@@ -126,7 +126,7 @@ class ApiTokenAdminController extends AbstractController
             ['grantedScopes' => $apiToken->getGrantedScopes()],
             [
                 'action' => $this->generateUrl('caldera_criticalmass_moderation_api_token_decide', ['id' => $apiToken->getId()]),
-                'requested_scopes' => $apiToken->getRequestedScopes(),
+                'requested_scopes' => $apiToken->getGrantableScopes(),
             ],
         );
     }

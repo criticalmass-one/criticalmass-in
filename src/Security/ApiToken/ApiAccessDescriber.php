@@ -20,6 +20,9 @@ final class ApiAccessDescriber implements RouteDescriberInterface
 {
     use RouteDescriberTrait;
 
+    /** Als Parameter geht das Token nur beim Lesen. */
+    private const array READ_SECURITY = [['ApiToken' => []], ['ApiTokenQuery' => []], ['ServiceToken' => []]];
+
     public function describe(OA\OpenApi $api, Route $route, \ReflectionMethod $reflectionMethod): void
     {
         $access = ($reflectionMethod->getAttributes(ApiAccess::class)[0] ?? null)?->newInstance();
@@ -38,7 +41,9 @@ final class ApiAccessDescriber implements RouteDescriberInterface
             if ($access->serviceOnly) {
                 $operation->security = [['ServiceToken' => []]];
             } elseif (PublicRideQuery::PATH === $route->getPath() && 'get' === $operation->method) {
-                $operation->security = [new \stdClass(), ['ApiToken' => []], ['ServiceToken' => []]];
+                $operation->security = [new \stdClass(), ...self::READ_SECURITY];
+            } elseif ('get' === $operation->method) {
+                $operation->security = self::READ_SECURITY;
             }
 
             $this->addResponse($operation, 401, 'Returned when the token is missing or invalid');

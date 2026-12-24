@@ -32,7 +32,7 @@ security:
                 - App\Security\ServiceToken\ServiceTokenAuthenticator
 
         # Zugriffe auf /api mit einem API-Token eines Nutzers (Authorization:
-        # Bearer cm_...). Das Token bekommt nur ROLE_API_TOKEN, nicht die Rollen
+        # Bearer cm_..., beim Lesen auch ?token=cm_...). Das Token bekommt nur ROLE_API_TOKEN, nicht die Rollen
         # des Kontos. Was es darf, prueft der ApiAccessSubscriber.
         api_token:
             request_matcher: App\Security\ApiToken\ApiTokenRequestMatcher

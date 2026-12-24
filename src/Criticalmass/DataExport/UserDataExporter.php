@@ -139,6 +139,7 @@ class UserDataExporter
             'api_tokens' => array_map(static fn (ApiToken $apiToken): array => [
                 'name' => $apiToken->getName(),
                 'zweck' => $apiToken->getPurpose(),
+                'zugang' => $apiToken->getVariant()->label(),
                 'rechte' => array_map(static fn (ApiScope $scope): string => $scope->value, $apiToken->getGrantedScopes()),
                 'angelegt' => $apiToken->getCreatedAt()->format(\DATE_ATOM),
                 'zuletzt_benutzt' => $apiToken->getLastUsedAt()?->format(\DATE_ATOM),

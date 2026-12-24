@@ -26,6 +26,11 @@ enum ApiScope: string
     case PhotoWrite = 'photo:write';
     case TrackWrite = 'track:write';
 
+    public function isWrite(): bool
+    {
+        return str_ends_with($this->value, ':write');
+    }
+
     public function label(): string
     {
         return match ($this) {

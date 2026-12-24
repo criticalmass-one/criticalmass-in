@@ -4,7 +4,10 @@ nelmio_api_doc:
       title: criticalmass.one
       description: >-
         Reading and writing needs an API token with the matching scope: request one in your
-        account and send it as `Authorization: Bearer cm_…`. Without a token, only the list
+        account and send it as `Authorization: Bearer cm_…`. GET requests also accept it as
+        `?token=cm_…` if it was requested as a read-only token. Read-only tokens have 1,000 calls
+        a day, all others 25,000 (then 429 until midnight, Europe/Berlin). Prefer the header,
+        because addresses end up in logs and browser histories. Without a token, only the list
         of rides of one month within at most 20 kilometers around a point is available
         (`GET /api/ride` with centerLatitude, centerLongitude, radius, year and month,
         optionally extended). 401 means the token is missing or invalid, 403 that the
@@ -16,6 +19,11 @@ nelmio_api_doc:
           type: http
           scheme: bearer
           description: Personal API token with granted scopes
+        ApiTokenQuery:
+          type: apiKey
+          in: query
+          name: token
+          description: The same personal API token, for GET requests only and only for read-only tokens. Prefer the Authorization header.
         ServiceToken:
           type: apiKey
           in: header

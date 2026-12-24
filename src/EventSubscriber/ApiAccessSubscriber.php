@@ -8,6 +8,7 @@ use App\Entity\ApiToken;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiGrant;
 use App\Security\ApiToken\ApiTokenAuthenticator;
+use App\Security\ApiToken\ApiTokenVariant;
 use App\Security\ApiToken\PublicRideQuery;
 use App\Security\RequestPath;
 use App\Security\ServiceToken\ServiceToken;
@@ -82,8 +83,10 @@ final class ApiAccessSubscriber implements EventSubscriberInterface
         }
 
         $scope = $access?->scope;
+        // Gilt auch dann, wenn ein schreibender Endpunkt versehentlich nur ein Leserecht nennt.
+        $readOnly = ApiTokenVariant::ReadOnly === $apiToken?->getVariant();
 
-        if (null !== $scope && !$access->serviceOnly && null !== $apiToken && $apiToken->allows($scope)) {
+        if (null !== $scope && !($write && $readOnly) && !$access->serviceOnly && null !== $apiToken && $apiToken->allows($scope)) {
             ApiGrant::grant($request);
 
             return;

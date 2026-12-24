@@ -2,13 +2,16 @@
 
 namespace Tests\Security\ApiToken;
 
+use App\Criticalmass\ApiToken\ApiTokenDailyLimit;
 use App\Entity\ApiToken;
 use App\Entity\User;
 use App\Security\ApiToken\ApiScope;
+use App\Security\ApiToken\ApiTokenVariant;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\RateLimiter\LimiterInterface;
 
 /**
  * Jeder Test laeuft in einer Transaktion, die am Ende zurueckgerollt wird.
@@ -89,12 +92,13 @@ abstract class AbstractApiTokenTestCase extends WebTestCase
      *
      * @return array{ApiToken, string}
      */
-    protected function createApiToken(array $requested, ?array $granted = null, string $email = self::USER): array
+    protected function createApiToken(array $requested, ?array $granted = null, string $email = self::USER, ApiTokenVariant $variant = ApiTokenVariant::ReadWrite): array
     {
         $apiToken = (new ApiToken($this->user($email)))
             ->setName('Testprogramm')
             ->setPurpose('Auswertung')
-            ->setRequestedScopes($requested);
+            ->setRequestedScopes($requested)
+            ->setVariant($variant);
         $plainToken = $apiToken->generate();
 
         if (null !== $granted) {
@@ -104,7 +108,23 @@ abstract class AbstractApiTokenTestCase extends WebTestCase
         $this->em()->persist($apiToken);
         $this->em()->flush();
 
+        // Die Zaehler ueberdauern den Lauf, die Nummern der Tokens nicht.
+        $this->dailyLimiter($apiToken)->reset();
+
         return [$apiToken, $plainToken];
+    }
+
+    protected function dailyLimiter(ApiToken $apiToken): LimiterInterface
+    {
+        return static::getContainer()
+            ->get('limiter.api_token_daily_' . $apiToken->getVariant()->value)
+            ->create(ApiTokenDailyLimit::key($apiToken, new \DateTimeImmutable('now', new \DateTimeZone('Europe/Berlin'))));
+    }
+
+    /** Aufrufe, die heute noch frei sind. */
+    protected function remainingCalls(ApiToken $apiToken): int
+    {
+        return $this->dailyLimiter($apiToken)->consume(0)->getRemainingTokens();
     }
 
     /** @param array<string, mixed>|null $payload */
