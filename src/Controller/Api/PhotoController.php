@@ -16,6 +16,7 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class PhotoController extends BaseController
 {
@@ -163,7 +164,7 @@ class PhotoController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the photo does not exist')]
     #[ApiAccess(ApiScope::PhotoWrite)]
-    public function updatePhotoAction(Request $request, int $id, PhotoVisibilityChanger $visibilityChanger): JsonResponse
+    public function updatePhotoAction(Request $request, int $id, PhotoVisibilityChanger $visibilityChanger, ValidatorInterface $validator): JsonResponse
     {
         $photo = $this->managerRegistry->getRepository(Photo::class)->find($id);
 
@@ -182,7 +183,13 @@ class PhotoController extends BaseController
         $this->denyServiceFields($payload, 'deleted');
 
         if (array_key_exists('description', $payload)) {
-            $photo->setDescription(null === $payload['description'] ? null : (string) $payload['description']);
+            $description = null === $payload['description'] ? null : (string) $payload['description'];
+
+            if (0 < count($violations = $validator->validatePropertyValue(Photo::class, 'description', $description))) {
+                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['description' => $violations[0]->getMessage()]);
+            }
+
+            $photo->setDescription($description);
         }
 
         if (array_key_exists('enabled', $payload)) {

@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Validator\Constraint\SafeImage;
 use App\Criticalmass\Geo\Coord\Coord;
 use App\Criticalmass\Geo\Coord\CoordInterface;
@@ -87,6 +88,7 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
 
 
     #[DataQuery\Sortable]
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG)]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['photo-details'])]
     protected ?string $description = null;

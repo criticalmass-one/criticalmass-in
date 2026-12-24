@@ -11,7 +11,11 @@
                 </h1>
 
                 <p class="lead">
-                    Du hast leider gar keinen Kommentar eingegeben.
+                    {% if form.text.vars.value is empty %}
+                        Du hast leider gar keinen Kommentar eingegeben.
+                    {% else %}
+                        {{ form_errors(form.text) }}
+                    {% endif %}
                 </p>
             </div>
         </div>
@@ -24,7 +28,7 @@
             <div class="col-md-6 col-md-offset-3">
                 <div class="form-group{% if form_errors(form.text) %} has-error has-feedback{% endif %}">
                     <label for="" class="control-label">Dein Kommentar:</label>
-                    {{ form_widget(form.text, {'attr': {'class': 'form-control', 'rows': 10}}) }}
+                    {{ form_widget(form.text, {'attr': form.text.vars.attr|merge({'class': 'form-control', 'rows': 10})}) }}
                 </div>
             </div>
         </div>

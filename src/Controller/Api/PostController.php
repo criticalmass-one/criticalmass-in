@@ -11,8 +11,10 @@ use App\Repository\RideRepository;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
 use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
 use OpenApi\Attributes as OA;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -123,7 +125,7 @@ class PostController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the submitted post is invalid')]
     #[ApiAccess(ApiScope::PostWrite)]
-    public function createPostAction(Request $request, City $city, RideRepository $rideRepository, ValidatorInterface $validator): JsonResponse
+    public function createPostAction(Request $request, City $city, RideRepository $rideRepository, ValidatorInterface $validator, #[Target] RateLimiterFactoryInterface $commentPostLimiter): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);
 
@@ -178,11 +180,20 @@ class PostController extends BaseController
                 return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['rideIdentifier' => 'A rideIdentifier is required.']);
             }
 
+            if (!$post->getRide()->isOpenForPosts()) {
+                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['rideIdentifier' => 'This ride does not accept comments.']);
+            }
+
             $post->setUser($user);
         }
 
         if (null !== $errorResponse = $this->validatePost($post, $validator)) {
             return $errorResponse;
+        }
+
+        // Derselbe Eimer wie auf der Webseite.
+        if (null !== $user && !$commentPostLimiter->create((string) $user->getId())->consume()->isAccepted()) {
+            return $this->createErrors(JsonResponse::HTTP_TOO_MANY_REQUESTS, ['message' => 'Too many comments. Please try again later.']);
         }
 
         $manager = $this->managerRegistry->getManager();
