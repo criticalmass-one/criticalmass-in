@@ -2,7 +2,10 @@
 {% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
 {% import 'Activity/_macros.html.twig' as macros %}
 
-{% block title %}{{ activity.displayTitle }}{% endblock %}
+{% block analytics %}{% endblock %}
+
+{# Fest „Aktivität“: Der Seitentitel landet im Verlauf des Browsers, der Name der Aufzeichnung nicht. #}
+{% block title %}Aktivität{% endblock %}
 
 {% block breadcrumb %}
     {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}

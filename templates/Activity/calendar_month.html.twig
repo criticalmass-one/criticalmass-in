@@ -7,6 +7,8 @@
 {% set previous = calendar.month == 1 ? { year: calendar.year - 1, month: '12' } : { year: calendar.year, month: '%02d'|format(calendar.month - 1) } %}
 {% set next = calendar.month == 12 ? { year: calendar.year + 1, month: '01' } : { year: calendar.year, month: '%02d'|format(calendar.month + 1) } %}
 
+{% block analytics %}{% endblock %}
+
 {% block title %}Kalender {{ title }}{% endblock %}
 
 {% block breadcrumb %}

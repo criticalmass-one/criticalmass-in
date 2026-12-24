@@ -3,7 +3,9 @@
 {% set c = 'map--route-editor' %}
 {% set back = route.id ? path('caldera_planned_route_view', { id: route.id }) : path('caldera_planned_route_list') %}
 
-{# Fest: Der Seitentitel landet in der Statistik und im Verlauf des Browsers, der Name der Route nicht. #}
+{% block analytics %}{% endblock %}
+
+{# Fest: Der Seitentitel landet im Verlauf des Browsers, der Name der Route nicht. #}
 {% block title %}{{ route.id ? 'Route bearbeiten' : 'Neue Route' }}{% endblock %}
 
 {% block content %}
