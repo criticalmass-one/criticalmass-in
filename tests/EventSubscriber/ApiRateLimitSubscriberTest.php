@@ -6,6 +6,7 @@ use App\Entity\ApiToken;
 use App\Entity\User;
 use App\EventSubscriber\ApiRateLimitSubscriber;
 use App\Security\ApiToken\ApiTokenAuthenticator;
+use App\Security\ApiToken\ApiTokenRequestMatcher;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -290,6 +291,29 @@ final class ApiRateLimitSubscriberTest extends TestCase
 
         $event = $this->eventMitNutzerToken('GET', '/api/ride');
         $subscriber->onKernelRequest($event);
+        $event->getRequest()->attributes->set(ApiTokenAuthenticator::REQUEST_ATTRIBUTE, $this->apiToken(7));
+        $subscriber->onAuthenticatedRequest($event);
+
+        $this->expectException(TooManyRequestsHttpException::class);
+        $subscriber->onAuthenticatedRequest($event);
+    }
+
+    public function testEncodedPathsCountLikePlainOnes(): void
+    {
+        $subscriber = new ApiRateLimitSubscriber($this->factory(), $this->factory(), 'geheim', apiReadLimiter: $this->factory());
+        $subscriber->onKernelRequest($this->event('GET', '/%61pi/ride'));
+
+        $this->expectException(TooManyRequestsHttpException::class);
+        $subscriber->onKernelRequest($this->event('GET', '/api/ride'));
+    }
+
+    public function testEncodedPathsWithUserTokensCountPerToken(): void
+    {
+        $subscriber = new ApiRateLimitSubscriber($this->factory(), $this->factory(), 'geheim', $this->factory(), $this->factory(), $this->factory());
+
+        $event = $this->eventMitNutzerToken('GET', '/%61pi/ride');
+        self::assertTrue((new ApiTokenRequestMatcher())->matches($event->getRequest()));
+
         $event->getRequest()->attributes->set(ApiTokenAuthenticator::REQUEST_ATTRIBUTE, $this->apiToken(7));
         $subscriber->onAuthenticatedRequest($event);
 

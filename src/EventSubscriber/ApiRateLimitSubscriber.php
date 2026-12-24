@@ -6,6 +6,7 @@ use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Entity\ApiToken;
 use App\Security\ApiToken\ApiTokenAuthenticator;
 use App\Security\ApiToken\ApiTokenRequestMatcher;
+use App\Security\RequestPath;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -78,7 +79,7 @@ final class ApiRateLimitSubscriber implements EventSubscriberInterface
 
         $request = $event->getRequest();
 
-        if (!str_starts_with($request->getPathInfo(), '/api/')) {
+        if (!RequestPath::isApi($request)) {
             return;
         }
 
@@ -119,7 +120,7 @@ final class ApiRateLimitSubscriber implements EventSubscriberInterface
 
         $request = $event->getRequest();
 
-        if (!str_starts_with($request->getPathInfo(), '/api/')) {
+        if (!RequestPath::isApi($request)) {
             return;
         }
 
@@ -153,7 +154,7 @@ final class ApiRateLimitSubscriber implements EventSubscriberInterface
 
         $request = $event->getRequest();
 
-        if (!str_starts_with($request->getPathInfo(), '/api/') || null === ApiTokenRequestMatcher::extract($request)) {
+        if (!RequestPath::isApi($request) || null === ApiTokenRequestMatcher::extract($request)) {
             return;
         }
 

@@ -7,6 +7,7 @@ use App\Criticalmass\ApiToken\ApiAccessLogger;
 use App\Entity\ApiToken;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiTokenAuthenticator;
+use App\Security\RequestPath;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -92,7 +93,7 @@ final class ApiAccessSubscriber implements EventSubscriberInterface
         $route = $request->attributes->get('_route');
 
         // Ohne Route ist es kein Endpunkt, sondern ein Scanner.
-        if (!\is_string($route) || !str_starts_with($request->getPathInfo(), '/api/')) {
+        if (!\is_string($route) || !RequestPath::isApi($request)) {
             return;
         }
 

@@ -2,6 +2,7 @@
 
 namespace App\EventSubscriber;
 
+use App\Security\RequestPath;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -36,7 +37,7 @@ final class ApiAuthenticationRequiredSubscriber implements EventSubscriberInterf
 
     public function onKernelException(ExceptionEvent $event): void
     {
-        if (!str_starts_with($event->getRequest()->getPathInfo(), '/api/')) {
+        if (!RequestPath::isApi($event->getRequest())) {
             return;
         }
 
