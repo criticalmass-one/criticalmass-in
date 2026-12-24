@@ -6,11 +6,13 @@ use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Criticalmass\DataQuery\Query\VisibleCityRideQuery;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
+use App\Security\ApiToken\ApiGrant;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
 use App\Entity\City;
 use App\Entity\Ride;
 use App\Repository\RideRepository;
 use OpenApi\Attributes as OA;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -66,7 +68,7 @@ class RideController extends BaseController
     /**
      * Get a list of critical mass rides.
      *
-     * Without a token, exactly these parameters are accepted: <code>centerLatitude</code>, <code>centerLongitude</code>, <code>radius</code> (at most 20 kilometers), <code>year</code> and <code>month</code>, all of them required, and optionally <code>extended</code>. Everything else needs a token with the scope <code>ride:read</code>.
+     * Without a token, exactly these parameters are accepted: <code>centerLatitude</code>, <code>centerLongitude</code>, <code>radius</code> (at most 20 kilometers), <code>year</code> and <code>month</code>, all of them required, and optionally <code>extended</code>. Everything else needs a token with the scope <code>ride:read</code>. Such a query returns at most <code>id</code>, <code>slug</code>, <code>title</code>, <code>description</code>, <code>date_time</code>, <code>location</code>, <code>latitude</code>, <code>longitude</code>, <code>estimated_participants</code>, <code>estimated_distance</code>, <code>estimated_duration</code>, <code>enabled</code>, <code>disabled_reason</code>, <code>disabled_reason_message</code> and <code>ride_type</code>, and with <code>extended</code> the <code>city</code> with <code>id</code>, <code>name</code> and <code>timezone</code>.
      *
      * You may specify your query with the following parameters.
      *
@@ -166,6 +168,7 @@ class RideController extends BaseController
         Request $request,
         DataQueryManagerInterface $dataQueryManager,
         RideRepository $rideRepository,
+        #[Autowire('%env(bool:API_SCOPES_ENFORCED)%')] bool $scopesEnforced,
         ?City $city = null,
     ): JsonResponse {
         $queryParameterList = ListParameterConverter::convert($request, Ride::class);
@@ -177,9 +180,17 @@ class RideController extends BaseController
 
         $rideList = $dataQueryManager->query($queryParameterList, Ride::class);
 
+        $extended = $request->query->getBoolean('extended');
+
+        if ($scopesEnforced && !ApiGrant::isGranted($request)) {
+            return $this->createStandardResponse($rideList, ['groups' => $extended
+                ? [Ride::PUBLIC_LIST_GROUP, Ride::PUBLIC_EXTENDED_LIST_GROUP]
+                : [Ride::PUBLIC_LIST_GROUP]]);
+        }
+
         $groups = ['ride-list'];
 
-        if ($request->query->has('extended') && true === $request->query->getBoolean('extended')) {
+        if ($extended) {
             $groups[] = 'extended-ride-list';
 
             if (\count($rideList) > self::EXTENDED_CHUNK_SIZE) {

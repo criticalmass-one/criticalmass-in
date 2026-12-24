@@ -12,6 +12,8 @@ use App\Entity\Subride;
 use App\Entity\Track;
 use App\Entity\TrackPolyline;
 use App\Enum\PolylineResolution;
+use App\Enum\RideDisabledReasonEnum;
+use App\Enum\RideTypeEnum;
 use App\Security\ApiToken\ApiScope;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
@@ -94,7 +96,7 @@ final class ApiReadLockTest extends AbstractApiTokenTestCase
         $this->em()->persist((new Subride())->setRide($ride)->setTitle('Mini-Mass')->setDateTime($dateTime));
         $this->em()->persist((new SocialNetworkProfile())->setRide($ride)->setNetwork('homepage')->setIdentifier('https://example.com/')->setCreatedAt($dateTime));
         $track = new Track();
-        $track->setRide($ride)->setUser($user)->setUsername('testuser')->setCreationDateTime($dateTime);
+        $track->setRide($ride)->setUser($user)->setCreationDateTime($dateTime);
         $track->addTrackPolyline((new TrackPolyline())->setResolution(PolylineResolution::COARSE)->setPolyline('grob')->setNumPoints(2));
         $track->addTrackPolyline((new TrackPolyline())->setResolution(PolylineResolution::FINE)->setPolyline('fein')->setNumPoints(2));
         $this->em()->persist($track);
@@ -126,7 +128,7 @@ final class ApiReadLockTest extends AbstractApiTokenTestCase
     }
 
     #[DataProvider('appQueries')]
-    public function testTheAppQueryAnswersTheSameWithAndWithoutTheLock(string $path): void
+    public function testTheAppQueryStaysOpenWithTheLock(string $path): void
     {
         $answers = [];
 
@@ -135,19 +137,110 @@ final class ApiReadLockTest extends AbstractApiTokenTestCase
             $this->addRides(12);
 
             self::assertSame(200, $this->read($path));
-            $rides = json_decode((string) $this->client->getResponse()->getContent(), true);
+            $rides = $this->rides();
             self::assertCount(10, $rides, 'Standardlaenge');
             self::assertSame(str_contains($path, 'extended'), isset($rides[0]['city']));
 
-            foreach (['title', 'date_time', 'latitude', 'longitude', 'enabled'] as $key) {
-                self::assertArrayHasKey($key, $rides[0]);
-            }
-
-            $answers[] = array_map(array_keys(...), $rides);
+            $answers[] = array_column($rides, 'title');
             self::assertSame(200, $this->read($path, method: 'HEAD'));
         }
 
         self::assertSame($answers[0], $answers[1]);
+    }
+
+    /** Der genaue Feldsatz, den die Critical-Maps-App liest (Ride.swift), samt Typen. */
+    #[DataProvider('appQueries')]
+    public function testWithTheLockTheAppQueryContainsOnlyTheFieldsOfTheApp(string $path): void
+    {
+        $this->boot(true);
+        $this->addRides(1, 1);
+        $ride = $this->em()->getRepository(Ride::class)->findOneBy(['slug' => 'lesesperre-0']);
+        self::assertInstanceOf(Ride::class, $ride);
+        $city = $ride->getCity();
+        self::assertInstanceOf(City::class, $city);
+        $ride
+            ->setDescription('Beschreibung')
+            ->setLocation('Moorweide')
+            ->setEstimatedParticipants(100)
+            ->setEstimatedDistance(12.5)
+            ->setEstimatedDuration(1.5)
+            ->setEnabled(false)
+            ->setDisabledReason(RideDisabledReasonEnum::CANCELLED_WEATHER)
+            ->setDisabledReasonMessage('Faellt aus')
+            ->setRideType(RideTypeEnum::CRITICAL_MASS);
+        $expected = [
+            'id' => $ride->getId(),
+            'slug' => 'lesesperre-0',
+            'title' => 'Lesesperre 0',
+            'description' => 'Beschreibung',
+            'date_time' => $ride->getDateTime()?->getTimestamp(),
+            'location' => 'Moorweide',
+            'latitude' => 53.5511,
+            'longitude' => 9.9937,
+            'estimated_participants' => 100,
+            'estimated_distance' => 12.5,
+            'estimated_duration' => 1.5,
+            'enabled' => false,
+            'disabled_reason' => 'CANCELLED_WEATHER',
+            'disabled_reason_message' => 'Faellt aus',
+            'ride_type' => 'CRITICAL_MASS',
+        ];
+
+        if (str_contains($path, 'extended')) {
+            $expected['city'] = ['id' => $city->getId(), 'name' => $city->getCity(), 'timezone' => $city->getTimezone()];
+        }
+
+        $this->em()->flush();
+        $this->em()->clear();
+        [, $granted] = $this->createApiToken([ApiScope::RideRead], [ApiScope::RideRead]);
+        [, $pending] = $this->createApiToken([ApiScope::RideRead]);
+
+        self::assertSame(200, $this->read($path));
+        self::assertCount(1, $this->rides());
+        ksort($expected);
+        $public = $this->rides()[0];
+        ksort($public);
+        self::assertSame($expected, $public);
+
+        $this->em()->clear();
+        self::assertSame(200, $this->api('GET', $path, $pending));
+        $public = $this->rides()[0];
+        ksort($public);
+        self::assertSame($expected, $public, 'Recht nicht freigegeben');
+
+        $this->em()->clear();
+        self::assertSame(200, $this->service($path));
+        $full = $this->rides()[0];
+        self::assertArrayHasKey('participations_number_yes', $full);
+        self::assertSame(isset($expected['city']), isset($full['photos'], $full['city']['main_slug']));
+
+        foreach (array_diff_key($expected, ['city' => null]) as $key => $value) {
+            self::assertSame($value, $full[$key], $key);
+        }
+
+        $this->em()->clear();
+        self::assertSame(200, $this->api('GET', $path, $granted));
+        self::assertSame($full, $this->rides()[0]);
+    }
+
+    public function testWithoutTheLockTheAppQueryKeepsAllFields(): void
+    {
+        $this->addRides(1, 1);
+        $path = self::RIDES . '&extended=true';
+
+        self::assertSame(200, $this->read($path));
+        $anonymous = $this->rides();
+        self::assertArrayHasKey('participations_number_yes', $anonymous[0]);
+        self::assertCount(1, $anonymous[0]['photos']);
+        $this->em()->clear();
+        self::assertSame(200, $this->service($path));
+        self::assertSame($anonymous, $this->rides());
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function rides(): array
+    {
+        return json_decode((string) $this->client->getResponse()->getContent(), true);
     }
 
     /** @return list<string> alle GET-Adressen unter /api, die Platzhalter mit gueltigen Werten gefuellt */

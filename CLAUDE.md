@@ -176,7 +176,9 @@ Jeder Endpunkt unter `/api` nennt mit `#[ApiAccess]` sein Recht (`ApiScope`) ode
 gesperrt. `API_SCOPES_ENFORCED=1` schaltet die Lesesperre ein (Standard 0, dann wird nur protokolliert, was sie träfe).
 Eingeschaltet bleibt ohne Token genau eine Abfrage frei: `GET /api/ride` mit `centerLatitude`, `centerLongitude`,
 `radius` (höchstens 20), `year` (ab 1990), `month` und wahlweise `extended` (`PublicRideQuery`) — Karten-Apps im Umlauf stellen
-genau diese, deshalb dort weder Parameter noch Antwortformat ändern. Alles andere: 401 ohne Token, 403 ohne Recht; eine
+genau diese, deshalb dort weder Parameter noch Antwortformat ändern. Die Antwort enthält dann nur die Felder aus
+`Ride::PUBLIC_LIST_GROUP` und `Ride::PUBLIC_EXTENDED_LIST_GROUP` (was die Critical-Maps-App liest); mit `ride:read`, mit dem
+Dienst-Token oder bei ausgeschalteter Sperre bleibt sie vollständig. Alles andere: 401 ohne Token, 403 ohne Recht; eine
 Anmeldung im Browser ersetzt kein Token, eigenes JavaScript darf also nicht aus `/api` lesen. Das Dienst-Token
 (`X-Criticalmass-Token`) liest alles.
 

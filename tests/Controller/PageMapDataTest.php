@@ -194,7 +194,9 @@ final class PageMapDataTest extends AbstractControllerTestCase
         foreach (['templates', 'assets', 'public/js'] as $directory) {
             /** @var \SplFileInfo $file */
             foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/' . $directory, \FilesystemIterator::SKIP_DOTS)) as $file) {
+                // Das Captcha-Widget ruft unter diesem Pfad den Captcha-Server auf, nicht unsere API.
                 if (in_array($file->getExtension(), ['twig', 'js'], true)
+                    && 'captcha-widget.js' !== $file->getFilename()
                     && preg_match('#criticalmass_rest_|["\'`]/api/#', (string) file_get_contents($file->getPathname()))) {
                     $hits[] = $file->getPathname();
                 }
