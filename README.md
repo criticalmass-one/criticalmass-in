@@ -261,6 +261,9 @@ Die REST-API ist unter `/api/` verfügbar. Eine interaktive Dokumentation (Swagg
 http://localhost:8000/api/doc
 ```
 
+Mit `API_SCOPES_ENFORCED=1` verlangen alle Endpunkte ein Token (`Authorization: Bearer …`). Frei bleibt nur
+`GET /api/ride` mit `centerLatitude`, `centerLongitude`, `radius` (höchstens 20), `year` und `month`, wahlweise `extended`.
+
 ### API-Endpunkte (Auswahl)
 
 | Methode | Endpunkt | Beschreibung |
