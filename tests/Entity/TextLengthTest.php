@@ -63,7 +63,7 @@ class TextLengthTest extends TestCase
         self::assertFalse($photo->isOpenForPosts());
     }
 
-    public function testCancelledRidesAndRidesOfDisabledCitiesAreClosedForPosts(): void
+    public function testOnlyRidesOfDisabledCitiesAreClosedForPosts(): void
     {
         $city = (new City())->setEnabled(true);
         $ride = (new Ride())->setCity($city)->setEnabled(true);
@@ -71,9 +71,8 @@ class TextLengthTest extends TestCase
         self::assertTrue($ride->isOpenForPosts());
 
         $ride->setEnabled(false);
-        self::assertFalse($ride->isOpenForPosts());
+        self::assertTrue($ride->isOpenForPosts(), 'Abgesagte Touren bleiben kommentierbar');
 
-        $ride->setEnabled(true);
         $city->setEnabled(false);
         self::assertFalse($ride->isOpenForPosts());
     }

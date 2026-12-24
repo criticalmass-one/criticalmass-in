@@ -188,7 +188,7 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         self::assertSame(403, $this->api('POST', sprintf('/api/post/%d', $id), $token, ['enabled' => true]), 'nicht wieder einschaltbar');
     }
 
-    public function testPostsHaveAMaximumLengthAndNeedAnActiveRide(): void
+    public function testPostsHaveAMaximumLengthAndNeedAnActiveCity(): void
     {
         [$ride] = $this->ride();
         $path = sprintf('/api/%s/post', $ride->getCity()->getMainSlugString());
@@ -199,6 +199,11 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         self::assertSame(200, $this->api('PUT', $path, $token, $payload));
 
         $this->connection()->executeStatement('UPDATE ride SET enabled = false WHERE id = ?', [$ride->getId()]);
+        $this->em()->clear();
+
+        self::assertSame(200, $this->api('PUT', $path, $token, $payload), 'abgesagte Touren bleiben kommentierbar');
+
+        $this->connection()->executeStatement('UPDATE city SET enabled = false WHERE id = ?', [$ride->getCity()->getId()]);
         $this->em()->clear();
 
         self::assertSame(400, $this->api('PUT', $path, $token, $payload));

@@ -1016,12 +1016,13 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     }
 
     /**
-     * Abgesagte Touren und Touren abgeschalteter Staedte nehmen keine Kommentare an.
+     * Touren abgeschalteter Staedte nehmen keine Kommentare an. Abgesagte Touren
+     * bleiben kommentierbar, etwa fuer Rueckfragen zur Absage.
      */
     #[Ignore]
     public function isOpenForPosts(): bool
     {
-        return $this->isEnabled() && (null === $this->city || $this->city->isEnabled());
+        return null === $this->city || $this->city->isEnabled();
     }
 
     public function getDisabledReason(): ?RideDisabledReasonEnum
