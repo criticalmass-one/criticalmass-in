@@ -56,7 +56,11 @@ class UploadedPhotoThumbnailListener
             return;
         }
 
-        set_time_limit((int) ceil($this->budgetSeconds) + 30);
+        // Nur verlaengern, nie einfuehren: Auf der Kommandozeile gibt es keine Grenze.
+        if (0 < (int) ini_get('max_execution_time')) {
+            set_time_limit((int) ceil($this->budgetSeconds) + 30);
+        }
+
         $deadline = microtime(true) + $this->budgetSeconds;
 
         foreach ($uploaded as $photo) {

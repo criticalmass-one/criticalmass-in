@@ -55,6 +55,7 @@ final class UploadedPhotoThumbnailListenerTest extends TestCase
 
         $listener->renderThumbnails();
         self::assertCount(32, $this->rendered, 'Jedes Foto nur einmal.');
+        self::assertSame('0', ini_get('max_execution_time'), 'Auf der Kommandozeile bleibt die Laufzeit unbegrenzt.');
     }
 
     public function testPhotosThatAreNotPublicAreLeftOut(): void
