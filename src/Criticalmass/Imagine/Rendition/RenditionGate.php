@@ -32,7 +32,8 @@ use Symfony\Component\Lock\SharedLockInterface;
  *   ImageMagick-Grenzen. Jetzt rechnen hoechstens MAX_PARALLEL_RENDERS
  *   gleichzeitig (benannte Sperren als Plaetze); wer binnen WAIT_SECONDS
  *   keinen Platz bekommt, erhaelt 503 mit Retry-After, statt einen
- *   FPM-Prozess unbegrenzt zu blockieren.
+ *   FPM-Prozess unbegrenzt zu blockieren. Warten schon MAX_WAITING
+ *   Anfragen, kommt die 503 sofort.
  *
  * Gemerkt werden nur Fehler, die am Bild liegen (ImageRejectedException,
  * Imagine/ImageMagick). Eine Ablehnung durch die Zugriffsregel, ein
@@ -48,7 +49,10 @@ class RenditionGate
     public const int MAX_PARALLEL_RENDERS = 4;
 
     /** So lange wartet eine Anfrage hoechstens auf einen Platz oder auf dieselbe Fassung. */
-    public const float WAIT_SECONDS = 20.0;
+    public const float WAIT_SECONDS = 5.0;
+
+    /** So viele Anfragen warten gleichzeitig, ueber alle FPM-Prozesse hinweg. */
+    public const int MAX_WAITING = 16;
 
     private const int POLL_MICROSECONDS = 100_000;
 
@@ -59,6 +63,7 @@ class RenditionGate
         private readonly LoggerInterface $logger,
         private readonly int $slots = self::MAX_PARALLEL_RENDERS,
         private readonly float $waitSeconds = self::WAIT_SECONDS,
+        private readonly int $maxWaiting = self::MAX_WAITING,
     ) {
     }
 
@@ -75,14 +80,15 @@ class RenditionGate
     /**
      * @template T
      *
-     * @param callable(): T $render
+     * @param callable(): T           $render
+     * @param (callable(): bool)|null $isStored liegt die Fassung inzwischen vor? Dann braucht $render keinen Rechenplatz.
      *
      * @return T
      *
      * @throws NotLoadableException   wenn die Fassung schon einmal gescheitert ist
-     * @throws RenditionBusyException wenn binnen WAIT_SECONDS kein Platz frei wird
+     * @throws RenditionBusyException wenn binnen WAIT_SECONDS kein Platz frei wird oder schon zu viele warten
      */
-    public function render(string $filter, string $path, callable $render, bool $retryFailed = false): mixed
+    public function render(string $filter, string $path, callable $render, bool $retryFailed = false, ?callable $isStored = null): mixed
     {
         if (!$retryFailed && $this->hasFailed($filter, $path)) {
             throw new NotLoadableException(sprintf('Rendering "%s" with filter "%s" failed before.', $path, $filter));
@@ -99,9 +105,13 @@ class RenditionGate
                 throw new NotLoadableException(sprintf('Rendering "%s" with filter "%s" failed before.', $path, $filter));
             }
 
+            if (null !== $isStored && $isStored()) {
+                return $render();
+            }
+
             $slot = null;
             $this->waitFor(function () use (&$slot): bool {
-                $slot = $this->freeSlot();
+                $slot = $this->takePlace('rendition-slot-', $this->slots);
 
                 return null !== $slot;
             }, $deadline, 'Alle Plaetze fuer Bildfassungen sind belegt.');
@@ -128,10 +138,10 @@ class RenditionGate
         }
     }
 
-    private function freeSlot(): ?SharedLockInterface
+    private function takePlace(string $prefix, int $places): ?SharedLockInterface
     {
-        for ($slot = 0; $slot < $this->slots; ++$slot) {
-            $lock = $this->lockFactory->createLock('rendition-slot-' . $slot, self::LOCK_TTL);
+        for ($place = 0; $place < $places; ++$place) {
+            $lock = $this->lockFactory->createLock($prefix . $place, self::LOCK_TTL);
 
             if ($lock->acquire(false)) {
                 return $lock;
@@ -146,12 +156,24 @@ class RenditionGate
      */
     private function waitFor(callable $attempt, float $deadline, string $message): void
     {
-        while (!$attempt()) {
-            if (microtime(true) >= $deadline) {
-                throw new RenditionBusyException($message);
-            }
+        $seat = null;
 
-            usleep(self::POLL_MICROSECONDS);
+        try {
+            while (!$attempt()) {
+                if (microtime(true) >= $deadline) {
+                    throw new RenditionBusyException($message);
+                }
+
+                $seat ??= $this->takePlace('rendition-wait-', $this->maxWaiting);
+
+                if (null === $seat) {
+                    throw new RenditionBusyException('Zu viele Anfragen warten auf eine Bildfassung.');
+                }
+
+                usleep(self::POLL_MICROSECONDS);
+            }
+        } finally {
+            $seat?->release();
         }
     }
 

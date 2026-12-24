@@ -84,6 +84,7 @@ class LiipResolveBackupAccessTest extends WebTestCase
 
         $photo = $this->entityManager->find(Photo::class, $this->editedPhoto->getId());
         $photo?->setBackupName($this->previousBackupName);
+        $photo?->getUser()?->setBlurGalleries(false);
         $this->entityManager->flush();
 
         parent::tearDown();
@@ -195,6 +196,11 @@ class LiipResolveBackupAccessTest extends WebTestCase
     #[DataProvider('unwatermarkedGalleryFilterProvider')]
     public function testResolveRouteRendersTheCurrentImageOfAnActivePhoto(string $filter): void
     {
+        if ('gallery_photo_blurred' === $filter) {
+            // Die verschleierte Fassung zeigt die Seite nur bei dieser Einstellung.
+            $this->blurGalleriesOfThePhotographer(true);
+        }
+
         $cacheFile = $this->cacheFile($filter, 'hamburg_ride_001.jpg');
         self::assertFileDoesNotExist($cacheFile, 'Eine Fassung aus einem frueheren Lauf verfaelscht den Test');
         $this->renderedCacheFiles[] = $cacheFile;
@@ -204,6 +210,25 @@ class LiipResolveBackupAccessTest extends WebTestCase
         self::assertResponseRedirects();
         self::assertStringEndsWith(sprintf('/media/cache/%s/hamburg_ride_001.jpg', $filter), (string) $this->client->getResponse()->headers->get('Location'));
         self::assertFileExists($cacheFile);
+    }
+
+    /** Was keine Seite verlinkt, berechnet die Route nicht; vorhandene Fassungen liefert sie weiter. */
+    public function testResolveRouteOnlyRendersLinkedRenditions(): void
+    {
+        foreach (['gallery_photo_large', 'gallery_photo_blurred'] as $filter) {
+            $cacheFile = $this->cacheFile($filter, 'hamburg_ride_001.jpg');
+            self::assertFileDoesNotExist($cacheFile, 'Eine Fassung aus einem frueheren Lauf verfaelscht den Test');
+            $this->renderedCacheFiles[] = $cacheFile;
+
+            $this->client->request('GET', sprintf('/media/cache/resolve/%s/hamburg_ride_001.jpg', $filter));
+            self::assertResponseStatusCodeSame(404);
+            self::assertFileDoesNotExist($cacheFile);
+
+            (new Filesystem())->dumpFile($cacheFile, 'stored');
+            $this->client->request('GET', sprintf('/media/cache/resolve/%s/hamburg_ride_001.jpg', $filter));
+            self::assertResponseRedirects();
+            self::assertStringEqualsFile($cacheFile, 'stored');
+        }
     }
 
     /**
@@ -335,6 +360,14 @@ class LiipResolveBackupAccessTest extends WebTestCase
         }
 
         static::getContainer()->set('liip_imagine.imagick', new GdImagine());
+    }
+
+    private function blurGalleriesOfThePhotographer(bool $blur): void
+    {
+        $photographer = $this->editedPhoto->getUser();
+        self::assertInstanceOf(User::class, $photographer);
+        $photographer->setBlurGalleries($blur);
+        $this->entityManager->flush();
     }
 
     private function cacheFile(string $filter, string $name): string

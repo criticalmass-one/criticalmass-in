@@ -6,8 +6,10 @@ use App\Criticalmass\Imagine\DataLoader\ImageRejectedException;
 use App\Criticalmass\Imagine\Rendition\GuardedFilterService;
 use App\Criticalmass\Imagine\Rendition\RenditionBusyException;
 use App\Criticalmass\Imagine\Rendition\RenditionGate;
+use App\Criticalmass\Imagine\Rendition\VisitorRenditionGuard;
 use Imagine\Exception\RuntimeException as ImagineRuntimeException;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
+use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use Liip\ImagineBundle\Service\FilterService;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
@@ -133,7 +135,7 @@ final class RenditionGateTest extends TestCase
             ->method('getUrlOfFilteredImage')
             ->willThrowException(new ImageRejectedException('Bildbombe'));
 
-        $service = new GuardedFilterService($inner, $this->gate());
+        $service = new GuardedFilterService($inner, $this->gate(), $this->createStub(CacheManager::class), $this->createStub(VisitorRenditionGuard::class));
 
         for ($i = 0; $i < 3; ++$i) {
             try {
@@ -154,7 +156,7 @@ final class RenditionGateTest extends TestCase
         );
         $inner->method('bustCache')->willReturn(true);
 
-        $service = new GuardedFilterService($inner, $gate);
+        $service = new GuardedFilterService($inner, $gate, $this->createStub(CacheManager::class), $this->createStub(VisitorRenditionGuard::class));
 
         try {
             $service->getUrlOfFilteredImage('photo.jpg', 'thumb');
@@ -261,5 +263,54 @@ final class RenditionGateTest extends TestCase
 
         self::assertInstanceOf(RenditionBusyException::class, self::thrownBy(static fn () => $gate->render('thumb', 'photo.jpg', static fn (): string => 'ok')));
         self::assertLessThan(2.0, microtime(true) - $started);
+    }
+
+    public function testARequestIsTurnedAwayAtOnceWhenTooManyAreWaiting(): void
+    {
+        $locks = new LockFactory(new InMemoryStore());
+        $held = [$other = $locks->createLock('rendition-' . hash('xxh128', "thumb\0photo.jpg"))];
+        $other->acquire(false);
+
+        for ($seat = 0; $seat < RenditionGate::MAX_WAITING; ++$seat) {
+            $held[] = $lock = $locks->createLock('rendition-wait-' . $seat);
+            $lock->acquire(false);
+        }
+
+        $gate = $this->gate(locks: $locks);
+        $started = microtime(true);
+
+        self::assertInstanceOf(RenditionBusyException::class, self::thrownBy(static fn () => $gate->render('thumb', 'photo.jpg', static fn (): string => 'ok')));
+        self::assertLessThan(1.0, microtime(true) - $started);
+
+        // Wer nicht warten muss, braucht keinen Warteplatz.
+        self::assertSame('ok', $gate->render('thumb', 'other.jpg', static fn (): string => 'ok'));
+
+        foreach ($held as $lock) {
+            $lock->release();
+        }
+    }
+
+    public function testTheWaitingSeatIsGivenBack(): void
+    {
+        $locks = new LockFactory(new InMemoryStore());
+        $other = $locks->createLock('rendition-' . hash('xxh128', "thumb\0photo.jpg"));
+        $other->acquire(false);
+
+        self::thrownBy(fn () => $this->gate(locks: $locks, wait: 0.1)->render('thumb', 'photo.jpg', static fn (): string => 'ok'));
+
+        self::assertTrue($locks->createLock('rendition-wait-0')->acquire(false));
+    }
+
+    public function testARenditionFinishedMeanwhileNeedsNoSlot(): void
+    {
+        $locks = new LockFactory(new InMemoryStore());
+        $held = [];
+
+        for ($slot = 0; $slot < RenditionGate::MAX_PARALLEL_RENDERS; ++$slot) {
+            $held[] = $lock = $locks->createLock('rendition-slot-' . $slot);
+            self::assertTrue($lock->acquire(false));
+        }
+
+        self::assertSame('ok', $this->gate(locks: $locks, wait: 0.1)->render('thumb', 'photo.jpg', static fn (): string => 'ok', isStored: static fn (): bool => true));
     }
 }

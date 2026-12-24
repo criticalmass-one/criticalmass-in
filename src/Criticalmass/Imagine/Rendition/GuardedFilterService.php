@@ -2,12 +2,16 @@
 
 namespace App\Criticalmass\Imagine\Rendition;
 
+use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use Liip\ImagineBundle\Service\FilterService;
 
 /**
  * Liips FilterService hinter dem RenditionGate: kein erneutes Rechnen einer
  * gescheiterten Fassung, und je Filter und Datei rechnet nur eine Anfrage
  * gleichzeitig (Fund G2).
+ *
+ * Eine vorhandene Fassung geht an alldem vorbei: kein Warten, kein Zaehlen.
+ * Nur was erst berechnet werden muss, prueft der VisitorRenditionGuard.
  *
  * Liips Controller verlangt die Klasse FilterService, deshalb erbt der
  * Dekorierer, statt eine Schnittstelle umzusetzen. Den Elternkonstruktor ruft
@@ -18,6 +22,8 @@ class GuardedFilterService extends FilterService
     public function __construct(
         private readonly FilterService $inner,
         private readonly RenditionGate $gate,
+        private readonly CacheManager $cacheManager,
+        private readonly VisitorRenditionGuard $visitorGuard,
     ) {
     }
 
@@ -37,7 +43,16 @@ class GuardedFilterService extends FilterService
 
     public function getUrlOfFilteredImage($path, $filter, $resolver = null, bool $webpSupported = false)
     {
-        return $this->gate->render((string) $filter, (string) $path, fn () => $this->inner->getUrlOfFilteredImage($path, $filter, $resolver, $webpSupported));
+        $render = fn () => $this->inner->getUrlOfFilteredImage($path, $filter, $resolver, $webpSupported);
+        $isStored = fn (): bool => (bool) $this->cacheManager->isStored($path, $filter, $resolver);
+
+        if ($isStored()) {
+            return $render();
+        }
+
+        $this->visitorGuard->assertMayRender((string) $filter, (string) $path, $resolver);
+
+        return $this->gate->render((string) $filter, (string) $path, $render, isStored: $isStored);
     }
 
     /**
@@ -45,8 +60,17 @@ class GuardedFilterService extends FilterService
      */
     public function getUrlOfFilteredImageWithRuntimeFilters($path, $filter, array $runtimeFilters = [], $resolver = null, bool $webpSupported = false)
     {
+        $render = fn () => $this->inner->getUrlOfFilteredImageWithRuntimeFilters($path, $filter, $runtimeFilters, $resolver, $webpSupported);
+        $isStored = fn (): bool => (bool) $this->cacheManager->isStored($this->cacheManager->getRuntimePath($path, $runtimeFilters), $filter, $resolver);
+
+        if ($isStored()) {
+            return $render();
+        }
+
+        $this->visitorGuard->assertMayRender((string) $filter, (string) $path, $resolver);
+
         $key = (string) $path . '?' . md5(serialize($runtimeFilters));
 
-        return $this->gate->render((string) $filter, $key, fn () => $this->inner->getUrlOfFilteredImageWithRuntimeFilters($path, $filter, $runtimeFilters, $resolver, $webpSupported));
+        return $this->gate->render((string) $filter, $key, $render, isStored: $isStored);
     }
 }
