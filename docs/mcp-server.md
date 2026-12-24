@@ -138,6 +138,10 @@ und damit nur mit ausdrücklicher Nutzer-Zustimmung im OAuth-Consent nutzbar.
   (`oauth_app_revoke_<client_id>`). `league:oauth2-server:clear-expired-tokens`
   nicht laufen lassen: Es trennt Refresh-Tokens von ihrem Access-Token, danach
   sind sie keinem Nutzer mehr zuzuordnen und nicht mehr widerrufbar.
+- **Drossel:** `/mcp` je Access-Token (`mcp_token`: 120 Aufrufe am Stück, dann 30
+  je Minute) und je Konto über alle Apps (`mcp_account`: 240, dann 60 je Minute).
+  Darüber antwortet der Server mit 429, `Retry-After` und einem JSON-RPC-Fehler
+  (`McpRateLimitSubscriber`).
 - **Kennung im Token:** `sub` ist `user:<UUID>` (`App\OAuth2\TokenSubject`), nie
   die Mailadresse. Ältere Tokens mit der Adresse gelten bis zu ihrem Ablauf und
   bekommen beim Erneuern die neue Kennung. Gibt es das Konto nicht mehr, endet
