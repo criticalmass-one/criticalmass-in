@@ -29,9 +29,10 @@
 
     {# Matomo (selbst gehostet, cookielos, IP-anonymisiert — siehe Datenschutzerklärung).
        Externe Datei statt Inline-Snippet, damit die CSP ohne unsafe-inline/Nonce auskommt.
-       Konto- und Aktivitätsseiten sowie Seiten mit einem Schlüssel in der Adresse leeren den Block. #}
+       Konto- und Aktivitätsseiten sowie Seiten mit einem Schlüssel in der Adresse leeren den Block.
+       Bei jeder Änderung an der Datei ?v= erhöhen, damit Browser die neue Fassung laden. #}
     {% block analytics %}
-        <script src="{{ asset('js/matomo-init.js') }}" async></script>
+        <script src="{{ asset('js/matomo-init.js') }}?v=2" async></script>
     {% endblock %}
 
 </head>

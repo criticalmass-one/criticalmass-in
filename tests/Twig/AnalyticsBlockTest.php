@@ -73,7 +73,7 @@ final class AnalyticsBlockTest extends KernelTestCase
 
     public function testPublicPagesLoadAnalytics(): void
     {
-        self::assertStringContainsString('js/matomo-init.js', $this->renderAnalytics('City/show.html.twig'));
+        self::assertStringContainsString('js/matomo-init.js?v=', $this->renderAnalytics('City/show.html.twig'));
     }
 
     public function testInitScriptReducesTheReportedData(): void
