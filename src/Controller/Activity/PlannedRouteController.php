@@ -11,6 +11,7 @@ use App\Criticalmass\PlannedRoute\PlannedRouteImportException;
 use App\Criticalmass\PlannedRoute\RouteGeometry;
 use App\Criticalmass\PlannedRoute\Routing\RoutingProfile;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRouterInterface;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\PlannedRoute;
 use App\Entity\User;
 use App\Form\Type\PlannedRouteDeleteType;
@@ -61,7 +62,7 @@ class PlannedRouteController extends AbstractController
     {
         $routes = $paginator->paginate(
             $repository->createListQueryBuilder($user),
-            max(1, $request->query->getInt('page', 1)),
+            PageNumber::fromRequest($request),
             self::PER_PAGE,
         );
 

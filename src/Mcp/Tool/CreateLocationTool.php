@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Geo\CoordinatePayload;
 use App\Entity\Location;
 use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
@@ -58,6 +59,10 @@ final class CreateLocationTool implements McpToolInterface
     {
         $city = $this->resolver->city((string) ($arguments['citySlug'] ?? ''));
         $data = \is_array($arguments['location'] ?? null) ? $arguments['location'] : [];
+
+        if ([] !== $errors = CoordinatePayload::errors($data)) {
+            throw new McpToolException('Validierung fehlgeschlagen: ' . implode(' ', $errors));
+        }
 
         $title = trim((string) ($data['title'] ?? ''));
 

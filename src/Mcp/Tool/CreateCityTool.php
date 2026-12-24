@@ -65,6 +65,8 @@ final class CreateCityTool extends AbstractWriteTool
 
         $city->setCreatedAt(new \DateTime());
 
+        $this->validateEntity($city);
+
         foreach (CitySlugHandler::createSlugsForCity($city) as $slug) {
             $slug->setCity($city);
             $manager->persist($slug);

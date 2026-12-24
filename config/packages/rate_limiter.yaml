@@ -166,6 +166,16 @@ framework:
             limit: 120
             interval: '15 minutes'
 
+        # Lesende API-Anfragen, ohne Token je Client-Netz, mit Nutzer-Token je
+        # Token; wer den Dienst-Token schickt, ist ausgenommen. Mit Absicht sehr
+        # weit: Die eigenen Hintergrundlaeufe lesen zum Teil ohne Token. Der
+        # Aktivitaetslauf wartet 100 ms je Anfrage, kommt also auf hoechstens 600
+        # in der Minute.
+        api_read:
+            policy: token_bucket
+            limit: 3000
+            rate: { interval: '1 minute', amount: 1200 }
+
         # Fehlgeschlagene Anmeldungen mit einem Nutzer-Token (falsch oder
         # widerrufen), je Client-Netz. Ist der Eimer leer, wird ein Token gar
         # nicht erst geprueft.

@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\Geo\CoordinatePayload;
 use App\Security\ApiToken\ApiAccess;
 use App\Entity\City;
 use App\Entity\Location;
@@ -86,6 +87,10 @@ class LocationController extends BaseController
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['description' => $violations[0]->getMessage()]);
         }
 
+        if ([] !== $errors = CoordinatePayload::errors($payload)) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errors);
+        }
+
         $location = new Location();
         $location
             ->setCity($city)
@@ -125,6 +130,10 @@ class LocationController extends BaseController
 
         if (!is_array($payload)) {
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['body' => 'A JSON object is required.']);
+        }
+
+        if ([] !== $errors = CoordinatePayload::errors($payload)) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errors);
         }
 
         if (array_key_exists('title', $payload)) {

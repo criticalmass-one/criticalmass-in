@@ -77,6 +77,19 @@ class PhotoCandidateFactoryTest extends TestCase
         self::assertSame('2024-06-01 18:30:00', $parsed->getCandidate()->getExifCreationDate()?->format('Y-m-d H:i:s'));
     }
 
+    public function testGpsOutOfRangeYieldsNoCoordinates(): void
+    {
+        $exif = $this->createMock(Exif::class);
+        $exif->method('getGPS')->willReturn('999,13.40');
+
+        $factory = $this->factory($this->normalizer(new NormalizedImage('JPEGBYTES', 'image/jpeg', 'jpg')), $this->exifWrapper($exif));
+
+        $parsed = $this->withTempFile('jpeg-bytes', fn (string $path) => $factory->createFromUpload($path, 'photo.jpg', $this->createMock(User::class)));
+
+        self::assertNull($parsed->getCandidate()->getLatitude());
+        self::assertNull($parsed->getCandidate()->getLongitude());
+    }
+
     private function factory(PhotoNormalizerInterface $normalizer, ExifWrapperInterface $exifWrapper): PhotoCandidateFactory
     {
         return new PhotoCandidateFactory($normalizer, $exifWrapper);

@@ -7,6 +7,7 @@ use App\Criticalmass\Router\Attribute\RouteParameter;
 use App\Criticalmass\TextParser\TextLength;
 use App\EntityInterface\AuditableInterface;
 use App\EntityInterface\RouteableInterface;
+use Symfony\Component\Validator\Constraints as Assert;
 use Doctrine\ORM\Mapping as ORM;
 use Jsor\Doctrine\PostGIS\Types\PostGISType;
 use Symfony\Component\Serializer\Attribute\Groups;
@@ -36,10 +37,12 @@ class Location implements RouteableInterface, AuditableInterface
     #[Groups(['location'])]
     protected ?string $slug = null;
 
+    #[Assert\Range(min: -90, max: 90)]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['location'])]
     protected ?float $latitude = null;
 
+    #[Assert\Range(min: -180, max: 180)]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['location'])]
     protected ?float $longitude = null;

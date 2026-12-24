@@ -90,12 +90,14 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[Groups(['ride-list', 'api-write'])]
     protected ?string $description = null;
 
+    #[Assert\Range(min: -90, max: 90)]
     #[DataQuery\Queryable]
     #[DataQuery\Sortable]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?float $latitude = 0.0;
 
+    #[Assert\Range(min: -180, max: 180)]
     #[DataQuery\Queryable]
     #[DataQuery\Sortable]
     #[ORM\Column(type: 'float', nullable: true)]
@@ -195,6 +197,8 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[Ignore]
     protected bool $enableBoard = false;
 
+    #[Assert\NotBlank]
+    #[Assert\Timezone(zone: \DateTimeZone::ALL_WITH_BC)]
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     #[Groups(['ride-list', 'api-write'])]
     protected string $timezone = 'Europe/Berlin';

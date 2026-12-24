@@ -2,6 +2,7 @@
 
 namespace App\EventSubscriber;
 
+use App\Security\RequestPath;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -19,7 +20,7 @@ class CorsEventSubscriber implements EventSubscriberInterface
     {
         $request = $event->getRequest();
 
-        if (!str_starts_with($request->getPathInfo(), '/api/')) {
+        if (!RequestPath::isApi($request)) {
             return;
         }
 

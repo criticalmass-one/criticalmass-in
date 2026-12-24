@@ -2,6 +2,7 @@
 
 namespace App\Security\ServiceToken;
 
+use App\Security\RequestPath;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestMatcherInterface;
 
@@ -16,7 +17,7 @@ final class ServiceTokenRequestMatcher implements RequestMatcherInterface
 
     public function matches(Request $request): bool
     {
-        return str_starts_with($request->getPathInfo(), '/api/')
+        return RequestPath::isApi($request)
             && \in_array($request->getMethod(), self::WRITE_METHODS, true)
             && ServiceToken::wirdMitgeschickt($request);
     }

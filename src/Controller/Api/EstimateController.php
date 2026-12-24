@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\Geo\CoordinatePayload;
 use App\Entity\User;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiScope;
@@ -67,6 +68,10 @@ class EstimateController extends BaseController
             return $this->estimationError();
         }
 
+        if ([] !== $errors = CoordinatePayload::errors(self::coordinates($estimateModel))) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errors);
+        }
+
         $rideEstimation = $this->createRideEstimate($estimateModel);
 
         if (!$rideEstimation) {
@@ -121,6 +126,10 @@ class EstimateController extends BaseController
 
         if (null !== $estimateModel->getEstimation() && !self::isValidEstimation($estimateModel->getEstimation())) {
             return $this->estimationError();
+        }
+
+        if ([] !== $errors = CoordinatePayload::errors(self::coordinates($estimateModel))) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errors);
         }
 
         $rideEstimation = $this->createRideEstimate($estimateModel, $ride);
@@ -186,6 +195,10 @@ class EstimateController extends BaseController
         }
 
         $this->denyServiceFields($payload, 'source');
+
+        if ([] !== $errors = CoordinatePayload::errors($payload)) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errors);
+        }
 
         if (array_key_exists('estimation', $payload)) {
             if (!is_numeric($payload['estimation']) || !self::isValidEstimation((int) $payload['estimation'])) {
@@ -260,6 +273,10 @@ class EstimateController extends BaseController
             return $this->estimationError();
         }
 
+        if ([] !== $errors = CoordinatePayload::errors(self::coordinates($model))) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errors);
+        }
+
         $existing = $repository->findParticipantEstimateByUserAndRide($user, $ride);
         $rideEstimate = $existing ?? (new RideEstimate())->setRide($ride)->setUser($user);
         $rideEstimate
@@ -287,6 +304,14 @@ class EstimateController extends BaseController
     private static function isValidEstimation(?int $estimation): bool
     {
         return null !== $estimation && 0 <= $estimation && RideEstimate::MAX_ESTIMATED_PARTICIPANTS >= $estimation;
+    }
+
+    /**
+     * @return array{latitude: ?float, longitude: ?float}
+     */
+    private static function coordinates(CreateEstimateModel $model): array
+    {
+        return ['latitude' => $model->getLatitude(), 'longitude' => $model->getLongitude()];
     }
 
     private function estimationError(): JsonResponse

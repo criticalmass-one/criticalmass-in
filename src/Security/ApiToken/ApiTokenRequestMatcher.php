@@ -3,6 +3,7 @@
 namespace App\Security\ApiToken;
 
 use App\Entity\ApiToken;
+use App\Security\RequestPath;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestMatcherInterface;
 
@@ -16,7 +17,7 @@ final class ApiTokenRequestMatcher implements RequestMatcherInterface
 
     public function matches(Request $request): bool
     {
-        return str_starts_with($request->getPathInfo(), '/api/') && null !== self::extract($request);
+        return RequestPath::isApi($request) && null !== self::extract($request);
     }
 
     public static function extract(Request $request): ?string

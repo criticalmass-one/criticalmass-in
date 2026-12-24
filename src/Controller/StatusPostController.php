@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\User;
 use App\Repository\PostRepository;
 use Flagception\Manager\FeatureManagerInterface;
@@ -34,7 +35,7 @@ class StatusPostController extends AbstractController
         return $this->render('StatusPost/feed.html.twig', [
             'posts' => $paginator->paginate(
                 $postRepository->queryStatusPosts(),
-                $request->query->getInt('page', 1),
+                PageNumber::fromRequest($request),
                 self::POSTS_PER_PAGE
             ),
         ]);
@@ -54,7 +55,7 @@ class StatusPostController extends AbstractController
             'author' => $user,
             'posts' => $paginator->paginate(
                 $postRepository->queryStatusPosts($user),
-                $request->query->getInt('page', 1),
+                PageNumber::fromRequest($request),
                 self::POSTS_PER_PAGE
             ),
         ]);

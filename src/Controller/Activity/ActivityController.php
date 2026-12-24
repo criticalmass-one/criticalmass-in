@@ -5,6 +5,7 @@ namespace App\Controller\Activity;
 use App\Criticalmass\Activity\ActivityAnalysisProvider;
 use App\Criticalmass\Activity\Calendar\ActivityCalendarBuilder;
 use App\Criticalmass\Activity\Power\PowerRecordProvider;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\Activity;
 use App\Entity\User;
 use App\Form\Type\ActivityFilterType;
@@ -46,7 +47,7 @@ class ActivityController extends AbstractController
         return $this->render('Activity/list.html.twig', [
             'activities' => $paginator->paginate(
                 $repository->createListQueryBuilder($user, $sport, $year),
-                max(1, $request->query->getInt('page', 1)),
+                PageNumber::fromRequest($request),
                 self::PER_PAGE,
             ),
             'totals' => $repository->totals($user, $sport, $year),

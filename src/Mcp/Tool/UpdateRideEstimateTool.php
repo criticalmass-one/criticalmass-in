@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Geo\CoordinatePayload;
 use App\Entity\RideEstimate;
 use App\Event\RideEstimate\RideEstimateUpdatedEvent;
 use App\Mcp\Support\EntityResolver;
@@ -61,6 +62,10 @@ final class UpdateRideEstimateTool implements McpToolInterface
         }
 
         $estimate = $this->resolver->rideEstimate((int) $arguments['estimateId']);
+
+        if ([] !== $errors = CoordinatePayload::errors($arguments)) {
+            throw new McpToolException('Validierung fehlgeschlagen: ' . implode(' ', $errors));
+        }
 
         if (array_key_exists('estimation', $arguments)) {
             if ((int) $arguments['estimation'] < 0 || (int) $arguments['estimation'] > RideEstimate::MAX_ESTIMATED_PARTICIPANTS) {

@@ -7,6 +7,7 @@ use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
 use App\Criticalmass\Image\PhotoManipulator\CensorAreaList;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulatorInterface;
 use App\Criticalmass\Router\ObjectRouterInterface;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Entity\User;
@@ -48,7 +49,7 @@ class PhotoManagementController extends AbstractController
 
         $pagination = $paginator->paginate(
             $query,
-            $request->query->getInt('page', 1),
+            PageNumber::fromRequest($request),
             32
         );
 
@@ -85,7 +86,7 @@ class PhotoManagementController extends AbstractController
 
         $pagination = $paginator->paginate(
             $query,
-            $request->query->getInt('page', 1),
+            PageNumber::fromRequest($request),
             32
         );
 

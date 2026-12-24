@@ -80,11 +80,13 @@ class CityCycle implements RouteableInterface
     #[Groups(['ride-list', 'api-write'])]
     protected ?string $location = null;
 
+    #[Assert\Range(min: -90, max: 90)]
     #[Assert\NotEqualTo(value: '0.0')]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'api-write'])]
     protected ?float $latitude = null;
 
+    #[Assert\Range(min: -180, max: 180)]
     #[Assert\NotEqualTo(value: '0.0')]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'api-write'])]
