@@ -117,7 +117,9 @@ class TrackRepository extends ServiceEntityRepository
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('t.deleted', ':deleted'))
             ->setParameter('deleted', false)
-            ->andWhere('SIZE(t.trackPolylines) > 0');
+            ->andWhere('SIZE(t.trackPolylines) > 0')
+            // Abgeschaltete Staedte sind verborgen.
+            ->andWhere('c.enabled IS NULL OR c.enabled = true');
 
         if ($startDateTime) {
             $builder

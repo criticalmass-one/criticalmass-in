@@ -343,6 +343,7 @@ class CityRepository extends ServiceEntityRepository
             ->addSelect('u')
             ->where($builder->expr()->isNotNull('c.updatedAt'))
             ->andWhere($builder->expr()->isNotNull('c.user'))
+            ->andWhere('c.enabled IS NULL OR c.enabled = true')
             ->addOrderBy('c.updatedAt', 'DESC');
 
         if ($startDateTime) {
@@ -379,6 +380,7 @@ class CityRepository extends ServiceEntityRepository
             ->addSelect('u')
             ->where($builder->expr()->isNull('c.updatedAt'))
             ->andWhere($builder->expr()->isNotNull('c.user'))
+            ->andWhere('c.enabled IS NULL OR c.enabled = true')
             ->addOrderBy('c.createdAt', 'DESC');
 
         if ($startDateTime) {

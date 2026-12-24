@@ -2,6 +2,7 @@
 
 namespace Tests\Mcp;
 
+use App\Criticalmass\City\CityVisibility;
 use App\Criticalmass\City\NewCityCheck;
 use App\Criticalmass\Forum\ContentWithdrawal;
 use App\Criticalmass\SocialNetwork\FeedsApi\Dto\Profile;
@@ -57,7 +58,10 @@ final class WriteToolRulesTest extends TestCase
 
     private function resolver(ManagerRegistry $registry): EntityResolver
     {
-        return new EntityResolver($registry, $this->createStub(RideRepository::class));
+        $cityVisibility = $this->createStub(CityVisibility::class);
+        $cityVisibility->method('isVisible')->willReturn(true);
+
+        return new EntityResolver($registry, $this->createStub(RideRepository::class), $cityVisibility);
     }
 
     private function actor(User $user): McpActor
