@@ -914,7 +914,7 @@ final class WriteToolsTest extends AbstractMcpTestCase
             ['create_ride_estimate', ['citySlug' => $slug, 'rideIdentifier' => '2026-09-01', 'estimation' => 5] + $coordinates],
             ['update_ride_estimate', ['estimateId' => $estimate->getId()] + $coordinates],
             ['create_location', ['citySlug' => $slug, 'location' => ['title' => 'Rathausmarkt'] + $coordinates]],
-            ['create_post', ['citySlug' => $slug, 'post' => ['message' => 'Hallo'] + $coordinates]],
+            ['create_post', ['citySlug' => $slug, 'rideIdentifier' => '2026-09-01', 'post' => ['message' => 'Hallo'] + $coordinates]],
         ] as [$tool, $arguments]) {
             $result = $this->callTool($token, $tool, $arguments);
 
@@ -929,7 +929,7 @@ final class WriteToolsTest extends AbstractMcpTestCase
         $token = $this->obtainAccessToken('city:write');
 
         foreach ([
-            ['create_city', ['citySlug' => $this->uniqueSlug(), 'city' => ['city' => 'Zeitzonenstadt', 'timezone' => 'Europe/Nirgendwo']]],
+            ['create_city', ['citySlug' => $this->uniqueSlug(), 'region' => 'bayern', 'city' => ['city' => 'Zeitzonenstadt', 'timezone' => 'Europe/Nirgendwo']]],
             ['update_city', ['citySlug' => $city->getMainSlugString(), 'city' => ['timezone' => 'Europe/Nirgendwo']]],
         ] as [$tool, $arguments]) {
             $result = $this->callTool($token, $tool, $arguments);
