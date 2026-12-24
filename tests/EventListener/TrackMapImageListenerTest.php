@@ -22,6 +22,9 @@ final class TrackMapImageListenerTest extends KernelTestCase
     /** @var list<array{string, ?string}> */
     private array $removed = [];
 
+    /** @var list<string> */
+    private array $allowed = [];
+
     protected function setUp(): void
     {
         self::bootKernel();
@@ -33,6 +36,10 @@ final class TrackMapImageListenerTest extends KernelTestCase
             $this->removed[] = [$polyline, $color];
 
             return true;
+        });
+
+        $generator->method('allowPolyline')->willReturnCallback(function (string $polyline): void {
+            $this->allowed[] = $polyline;
         });
 
         $this->listener = new TrackMapImageListener(static fn (): StaticMapUrlGenerator => $generator, new NullLogger());
@@ -79,8 +86,10 @@ final class TrackMapImageListenerTest extends KernelTestCase
         $this->track->setDeleted(true);
         self::assertSame([], $this->flush(), 'Der Track war schon nicht mehr zu sehen.');
 
+        self::assertSame([], $this->allowed);
         $this->track->setEnabled(true)->setDeleted(false);
         self::assertSame([], $this->flush());
+        self::assertSame([$this->polyline], $this->allowed, 'Wieder sichtbar, das Bild darf neu entstehen.');
 
         $this->track->setDeleted(true);
         self::assertSame($expected, $this->flush());

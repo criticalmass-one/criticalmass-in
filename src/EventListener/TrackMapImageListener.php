@@ -23,7 +23,9 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * Wie der PhotoVisibilityListener an Doctrine gehaengt, damit jeder Weg (Seite,
  * API, MCP, Konsole) erfasst ist. Die Anfragen laufen erst nach dem Senden der
  * Antwort. Wird ein Bild doch noch gebraucht, etwa weil ein anderer Track
- * dieselbe Strecke zeigt, erzeugt es die naechste Ansicht neu.
+ * dieselbe Strecke zeigt, erzeugt es nach Ablauf der Sperre im
+ * StaticMapUrlGenerator die naechste Ansicht neu. Wird der Track wieder
+ * eingeblendet, faellt die Sperre sofort.
  */
 #[AsDoctrineListener(event: Events::onFlush)]
 #[AsEventListener(event: KernelEvents::TERMINATE, method: 'removeImages', priority: -256)]
@@ -34,6 +36,9 @@ class TrackMapImageListener
 
     /** @var array<string, array{string, ?string}> Polylinie und Farbe */
     private array $pending = [];
+
+    /** @var array<string, array{string, ?string}> wieder sichtbare Strecken */
+    private array $restored = [];
 
     /**
      * @param \Closure(): StaticMapUrlGenerator $staticMapUrlGenerator erst bei Bedarf: kernel.terminate laeuft bei jeder Anfrage
@@ -52,6 +57,8 @@ class TrackMapImageListener
         foreach ($unitOfWork->getScheduledEntityUpdates() as $entity) {
             if ($entity instanceof Track && (!$entity->getEnabled() || $entity->getDeleted())) {
                 $this->collect($entity, $unitOfWork);
+            } elseif ($entity instanceof Track) {
+                $this->allowAgain($entity, $unitOfWork);
             }
 
             // Das Bild zeigt die grobe Aufloesung (RideTrackCollector).
@@ -75,6 +82,12 @@ class TrackMapImageListener
     {
         $pending = $this->pending;
         $this->pending = [];
+        $restored = $this->restored;
+        $this->restored = [];
+
+        foreach ($restored as [$polyline, $color]) {
+            ($this->staticMapUrlGenerator)()->allowPolyline($polyline, $color);
+        }
 
         if ([] === $pending) {
             return;
@@ -122,5 +135,25 @@ class TrackMapImageListener
         $color = $track->getUser()->getColor();
 
         $this->pending[md5($data . $color)] = [$data, $color];
+        unset($this->restored[md5($data . $color)]);
+    }
+
+    private function allowAgain(Track $track, UnitOfWork $unitOfWork): void
+    {
+        $changeSet = $unitOfWork->getEntityChangeSet($track);
+
+        if (!isset($changeSet['enabled']) && !isset($changeSet['deleted'])) {
+            return;
+        }
+
+        $data = $track->getPolylineString(PolylineResolution::COARSE);
+
+        if (null === $data || '' === $data) {
+            return;
+        }
+
+        $color = $track->getUser()?->getColor();
+
+        $this->restored[md5($data . $color)] = [$data, $color];
     }
 }

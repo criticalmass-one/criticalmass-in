@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\StaticMap;
 
+use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\Cache\CacheInterface;
@@ -29,13 +30,19 @@ class StaticMapUrlGenerator
     private const int URL_LIFETIME = 30 * 86400;
     private const int FAILURE_LIFETIME = 600;
 
+    /**
+     * So lange bestellt niemand ein entferntes Bild neu. Muss laenger sein als
+     * CachedTimeline::TTL: Bis dahin zeigt die Timeline noch die alte Strecke.
+     */
+    private const int REMOVED_LIFETIME = 900;
+
     public const string RIDE_COLOR = '#a23336';
     public const string CITY_COLOR = '#2e7bb4';
 
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         #[Autowire(service: 'cache.static_map')]
-        private readonly CacheInterface $cache,
+        private readonly CacheInterface&CacheItemPoolInterface $cache,
         private readonly LoggerInterface $logger,
         #[Autowire('%env(MAPS_JETZT_URL)%')]
         private readonly string $mapsJetztUrl,
@@ -54,7 +61,8 @@ class StaticMapUrlGenerator
     }
 
     /**
-     * Entfernt das Bild einer Strecke bei maps.jetzt und hier die gemerkte Adresse.
+     * Entfernt das Bild einer Strecke bei maps.jetzt und sperrt sie hier fuer
+     * kurze Zeit, forPolyline() liefert dann null.
      *
      * Ist die Adresse nicht mehr gemerkt, nennt sie der Dienst erneut: Gleicher
      * Inhalt ergibt dort dieselbe Datei.
@@ -65,7 +73,14 @@ class StaticMapUrlGenerator
             return false;
         }
 
-        $url = $this->forPolyline($polyline, $color);
+        $payload = $this->payload($this->polylineElements($polyline, $color));
+        $item = $this->cache->getItem($this->cacheKey($payload));
+        $url = $item->get();
+
+        // Erst sperren, dann loeschen, sonst bestellt eine Ansicht dazwischen es neu.
+        $this->cache->save($item->set(null)->expiresAfter(self::REMOVED_LIFETIME));
+
+        $url ??= $this->requestUrl($payload);
 
         if (null === $url) {
             $this->logger->warning('Kartenbild nicht entfernt: Adresse unbekannt');
@@ -93,9 +108,15 @@ class StaticMapUrlGenerator
             return false;
         }
 
-        $this->cache->delete($this->cacheKey($this->payload($this->polylineElements($polyline, $color))));
-
         return true;
+    }
+
+    /**
+     * Hebt die Sperre aus removePolyline() auf, wenn die Strecke wieder zu sehen ist.
+     */
+    public function allowPolyline(string $polyline, ?string $color = null): void
+    {
+        $this->cache->delete($this->cacheKey($this->payload($this->polylineElements($polyline, $color))));
     }
 
     public function forMarker(?float $latitude, ?float $longitude, string $icon = 'bicycle', string $color = self::RIDE_COLOR): ?string
@@ -126,31 +147,38 @@ class StaticMapUrlGenerator
         $key = $this->cacheKey($payload);
 
         return $this->cache->get($key, function (ItemInterface $item) use ($payload): ?string {
-            $item->expiresAfter(self::URL_LIFETIME);
+            $url = $this->requestUrl($payload);
+            $item->expiresAfter(null === $url ? self::FAILURE_LIFETIME : self::URL_LIFETIME);
 
-            try {
-                $response = $this->httpClient->request('POST', rtrim($this->mapsJetztUrl, '/') . '/api/static-map', [
-                    'json' => $payload,
-                    'auth_bearer' => $this->mapsJetztToken,
-                    'timeout' => self::TIMEOUT_SECONDS,
-                    'max_duration' => self::TIMEOUT_SECONDS,
-                ]);
+            return $url;
+        });
+    }
 
-                $url = $response->toArray()['url'] ?? null;
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function requestUrl(array $payload): ?string
+    {
+        try {
+            $response = $this->httpClient->request('POST', rtrim($this->mapsJetztUrl, '/') . '/api/static-map', [
+                'json' => $payload,
+                'auth_bearer' => $this->mapsJetztToken,
+                'timeout' => self::TIMEOUT_SECONDS,
+                'max_duration' => self::TIMEOUT_SECONDS,
+            ]);
 
-                if (is_string($url) && str_starts_with($url, 'https://')) {
-                    return $url;
-                }
+            $url = $response->toArray()['url'] ?? null;
 
-                $this->logger->warning('maps.jetzt lieferte keine Bildadresse', ['response' => $response->getContent(false)]);
-            } catch (\Throwable $exception) {
-                $this->logger->warning('maps.jetzt nicht erreichbar: ' . $exception->getMessage());
+            if (is_string($url) && str_starts_with($url, 'https://')) {
+                return $url;
             }
 
-            $item->expiresAfter(self::FAILURE_LIFETIME);
+            $this->logger->warning('maps.jetzt lieferte keine Bildadresse', ['response' => $response->getContent(false)]);
+        } catch (\Throwable $exception) {
+            $this->logger->warning('maps.jetzt nicht erreichbar: ' . $exception->getMessage());
+        }
 
-            return null;
-        });
+        return null;
     }
 
     /**
