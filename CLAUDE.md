@@ -290,15 +290,17 @@ nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu f
 ### Abgeschaltete Städte, Touren, Zyklen und Profile
 
 - **Stadt** (`City::enabled = false`): nur für Administration und eigene Dienste erreichbar, sonst 404.
-  `CityVisibility` entscheidet, `CityValueResolver` und der MCP-`EntityResolver` fragen es. Neue Timeline-Abfragen
-  brauchen `c.enabled IS NULL OR c.enabled = true`.
+  `CityVisibility` entscheidet, `CityValueResolver` und der MCP-`EntityResolver` fragen es. Aktionen, die nur
+  Zyklus oder Ort als Argument nehmen, rufen `CityVisibility::denyUnlessVisible()`. Neue Timeline-Abfragen brauchen
+  `c.enabled IS NULL OR c.enabled = true`; Tourabfragen über DataQuery filtert `VisibleCityRideQuery`.
 - **Tour** (`Ride::enabled = false`): abgesagt, bleibt sichtbar, markiert und kommentierbar.
 - **`disabledByModeration`** an Tour und Zyklus: von der Administration (oder einem eigenen Dienst) abgesagt oder
-  beendet; das hebt nur sie wieder auf (`RideVoter`, `CityCycleVoter`). Alles andere ändert jedes Konto.
+  beendet; das hebt nur sie wieder auf (`RideVoter`, `CityCycleVoter`). Bei einem künftigen Enddatum ist bis dahin nur
+  das Datum gesperrt. Alles andere ändert jedes Konto.
 - **Social-Media-Profil**: Scheitert das Lösen bei feeds, behält es seine Feeds-ID;
   `criticalmass:social-network:release-from-feeds` holt es nach. Beiträge ohne aktives Profil zeigt die Timeline nicht.
 - **Track**: Wird er ausgeblendet, gelöscht oder beschnitten, entfernt `TrackMapImageListener` sein Kartenbild bei
-  maps.jetzt.
+  maps.jetzt; 15 Minuten lang wird es nicht neu bestellt (länger als die Timeline im Cache liegt).
 
 ### Ride generation from city cycles
 
