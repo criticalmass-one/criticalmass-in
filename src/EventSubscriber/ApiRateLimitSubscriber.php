@@ -18,7 +18,8 @@ use Symfony\Component\Security\Http\Event\LoginFailureEvent;
 
 /**
  * Drosselt schreibende Zugriffe (POST/PUT/PATCH/DELETE) auf die anonyme
- * /api-Firewall (#1392). Die echte IP setzt trusted_proxies voraus.
+ * /api-Firewall (#1392), lesende deutlich weiter (api_read). Die echte IP setzt
+ * trusted_proxies voraus.
  *
  * Wer sich mit dem vereinbarten Token ausweist, bekommt ein eigenes, weites
  * Kontingent. Das ist kein Nachlass, sondern eine Berichtigung: Der naechtliche
@@ -52,6 +53,7 @@ final class ApiRateLimitSubscriber implements EventSubscriberInterface
         private readonly string $eigenerDienstToken = '',
         #[Target] private readonly ?RateLimiterFactoryInterface $apiWriteTokenLimiter = null,
         #[Target] private readonly ?RateLimiterFactoryInterface $apiTokenFailureLimiter = null,
+        #[Target] private readonly ?RateLimiterFactoryInterface $apiReadLimiter = null,
     ) {
     }
 
@@ -93,6 +95,10 @@ final class ApiRateLimitSubscriber implements EventSubscriberInterface
         }
 
         if (!\in_array($request->getMethod(), self::WRITE_METHODS, true)) {
+            if (!$this->istEigenerDienst($request)) {
+                $this->limitRead($request, ClientNetwork::of($request));
+            }
+
             return;
         }
 
@@ -107,13 +113,13 @@ final class ApiRateLimitSubscriber implements EventSubscriberInterface
 
     public function onAuthenticatedRequest(RequestEvent $event): void
     {
-        if (!$event->isMainRequest() || null === $this->apiWriteTokenLimiter) {
+        if (!$event->isMainRequest()) {
             return;
         }
 
         $request = $event->getRequest();
 
-        if (!str_starts_with($request->getPathInfo(), '/api/') || !\in_array($request->getMethod(), self::WRITE_METHODS, true)) {
+        if (!str_starts_with($request->getPathInfo(), '/api/')) {
             return;
         }
 
@@ -124,9 +130,17 @@ final class ApiRateLimitSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $limit = $this->apiWriteTokenLimiter->create('token-' . $apiToken->getId())->consume();
+        $key = 'token-' . $apiToken->getId();
 
-        if (false === $limit->isAccepted()) {
+        if (!\in_array($request->getMethod(), self::WRITE_METHODS, true)) {
+            $this->limitRead($request, $key);
+
+            return;
+        }
+
+        $limit = $this->apiWriteTokenLimiter?->create($key)->consume();
+
+        if (false === $limit?->isAccepted()) {
             $this->reject($limit, 'API rate limit exceeded.');
         }
     }
@@ -144,6 +158,20 @@ final class ApiRateLimitSubscriber implements EventSubscriberInterface
         }
 
         $this->apiTokenFailureLimiter->create(ClientNetwork::of($request))->consume();
+    }
+
+    private function limitRead(Request $request, string $key): void
+    {
+        // CORS-Preflight liest nichts.
+        if ($request->isMethod('OPTIONS')) {
+            return;
+        }
+
+        $limit = $this->apiReadLimiter?->create($key)->consume();
+
+        if (false === $limit?->isAccepted()) {
+            $this->reject($limit, 'API rate limit exceeded.');
+        }
     }
 
     private function reject(RateLimit $limit, string $message): never

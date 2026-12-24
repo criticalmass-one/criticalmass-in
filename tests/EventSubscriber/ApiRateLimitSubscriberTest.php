@@ -252,4 +252,48 @@ final class ApiRateLimitSubscriberTest extends TestCase
         $this->expectException(TooManyRequestsHttpException::class);
         $subscriber->onKernelRequest($zweite);
     }
+
+    public function testReadRequestsHaveTheirOwnAllowance(): void
+    {
+        $subscriber = new ApiRateLimitSubscriber($this->factory(), $this->factory(), 'geheim', apiReadLimiter: $this->factory());
+
+        // Schreiben leert den Eimer fuers Lesen nicht.
+        $subscriber->onKernelRequest($this->event('POST', '/api/estimate'));
+        $subscriber->onKernelRequest($this->event('GET', '/api/ride'));
+
+        // Ein CORS-Preflight zaehlt nicht.
+        $subscriber->onKernelRequest($this->event('OPTIONS', '/api/ride'));
+
+        $this->expectException(TooManyRequestsHttpException::class);
+        $subscriber->onKernelRequest($this->event('GET', '/api/ride'));
+    }
+
+    public function testOurOwnServiceReadsWithoutLimit(): void
+    {
+        $lesen = $this->factory();
+        $lesen->create(self::CLIENT_IP)->consume();
+
+        $subscriber = new ApiRateLimitSubscriber($this->factory(), $this->factory(), 'geheim', apiReadLimiter: $lesen);
+        $subscriber->onKernelRequest($this->eventMitToken('GET', '/api/ride', 'geheim'));
+        $subscriber->onKernelRequest($this->eventMitToken('GET', '/api/ride', 'geheim'));
+
+        $this->expectException(TooManyRequestsHttpException::class);
+        $subscriber->onKernelRequest($this->eventMitToken('GET', '/api/ride', 'falsch'));
+    }
+
+    public function testUserTokensReadPerToken(): void
+    {
+        $lesen = $this->factory();
+        $lesen->create(self::CLIENT_IP)->consume();
+
+        $subscriber = new ApiRateLimitSubscriber($this->factory(), $this->factory(), 'geheim', $this->factory(), $this->factory(), $lesen);
+
+        $event = $this->eventMitNutzerToken('GET', '/api/ride');
+        $subscriber->onKernelRequest($event);
+        $event->getRequest()->attributes->set(ApiTokenAuthenticator::REQUEST_ATTRIBUTE, $this->apiToken(7));
+        $subscriber->onAuthenticatedRequest($event);
+
+        $this->expectException(TooManyRequestsHttpException::class);
+        $subscriber->onAuthenticatedRequest($event);
+    }
 }
