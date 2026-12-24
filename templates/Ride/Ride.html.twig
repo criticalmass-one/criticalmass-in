@@ -224,6 +224,12 @@
                             </a>
                         {% endif %}
                         {% include('Ride/Includes/_participation.html.twig') with { 'pastRide': pastRide, 'participation': participation, 'inButtonGroup': true } %}
+                        {% if rideUploadEnabled|default(false) %}
+                            <button type="button" class="btn btn-outline-primary btn-sm" data-action="ride-upload#pick" title="Fotos und Tracks hochladen">
+                                <i class="far fa-cloud-upload me-1"></i>
+                                <span class="d-none d-sm-inline">Hochladen</span>
+                            </button>
+                        {% endif %}
                         {% if pastRide %}
                             {% if app.user %}
                                 <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#estimate-modal">

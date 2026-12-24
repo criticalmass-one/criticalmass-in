@@ -292,7 +292,10 @@ class PhotoUploadControllerTest extends AbstractControllerTestCase
         $this->assertResponseIsSuccessful();
         $this->assertCount(0, $crawler->filter('a[href$="/addphoto"]'), 'Kein Link darf auf den toten Mehrfach-Uploader zeigen.');
 
-        if ('/addphoto-legacy' !== $suffix) {
+        // Die Galerie lädt direkt auf der Seite hoch (ride-upload), die Verwaltung verlinkt den Einzel-Uploader.
+        if ('/listphotos' === $suffix) {
+            $this->assertCount(1, $crawler->filter('button[data-action="ride-upload#pick"]'));
+        } elseif ('/addphoto-legacy' !== $suffix) {
             $this->assertGreaterThan(0, $crawler->filter('a[href$="/addphoto-legacy"]')->count());
         }
     }

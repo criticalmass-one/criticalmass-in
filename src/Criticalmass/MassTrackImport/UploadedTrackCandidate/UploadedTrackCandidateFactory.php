@@ -75,7 +75,7 @@ class UploadedTrackCandidateFactory
 
         // Gezeichnete oder ohne Zeit exportierte Strecken tragen Zeiten ab dem 01.01.1970.
         if ($firstPoint->timestamp < self::EARLIEST_RECORDING) {
-            throw new \RuntimeException('Die Datei enthält keine echte Aufzeichnungszeit und lässt sich keiner Tour zuordnen — lade sie direkt bei der Tour hoch.');
+            throw new NoRecordingTimeException('Die Datei enthält keine echte Aufzeichnungszeit und lässt sich keiner Tour zuordnen — lade sie direkt bei der Tour hoch.');
         }
 
         // Eine Aufzeichnung endet nicht in der Zukunft. Ein Ende Jahre voraus

@@ -1,0 +1,25 @@
+{# Ablegefläche, Dateiauswahl und Fortschrittsliste für den Upload zu einer Tour.
+   Gehört in ein Element, das mit ride_upload_attributes() den Controller trägt. #}
+<input type="file" multiple class="visually-hidden" tabindex="-1" aria-hidden="true"
+       accept=".jpg,.jpeg,.png,.webp,.gif,.heic,.heif,.gpx,.fit,.tcx,.gz"
+       data-ride-upload-target="input"
+       data-action="change->ride-upload#picked">
+
+<div class="ride-upload-overlay d-none" data-ride-upload-target="overlay" aria-hidden="true">
+    <div class="ride-upload-overlay__inner">
+        <i class="far fa-cloud-upload fa-3x mb-3"></i>
+        <div class="h4 mb-0">Fotos und Tracks hier ablegen</div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4 d-none" data-ride-upload-target="panel" aria-live="polite">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <h5 class="card-title mb-0">
+            <i class="far fa-cloud-upload text-muted me-2"></i><span data-ride-upload-target="summary"></span>
+        </h5>
+        <button type="button" class="btn btn-outline-secondary btn-sm d-none"
+                data-ride-upload-target="close"
+                data-action="ride-upload#close">Schließen</button>
+    </div>
+    <ul class="list-group list-group-flush" data-ride-upload-target="list"></ul>
+</div>
