@@ -184,6 +184,15 @@ framework:
             limit: 3000
             rate: { interval: '1 minute', amount: 1200 }
 
+        # Kartendaten der Seiten ausserhalb von /api, je Client-Netz und ueber alle
+        # Karten zusammen (MapDataRateLimitSubscriber). Eine Seite laedt sie einmal,
+        # die Uebersichtskarte einmal je Zeitraum; der Eimer fasst auch viele
+        # Leute hinter einer Mobilfunkadresse.
+        map_data:
+            policy: token_bucket
+            limit: 300
+            rate: { interval: '1 minute', amount: 120 }
+
         # Fehlgeschlagene Anmeldungen mit einem Nutzer-Token (falsch oder
         # widerrufen), je Client-Netz. Ist der Eimer leer, wird ein Token gar
         # nicht erst geprueft.
