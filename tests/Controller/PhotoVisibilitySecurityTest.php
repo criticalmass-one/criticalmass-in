@@ -378,6 +378,25 @@ class PhotoVisibilitySecurityTest extends AbstractControllerTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    public function testACommentOnAPhotoIsSaved(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::OWNER);
+        $photo = $this->photo(self::PUBLIC_PHOTO);
+        $text = 'Kommentar ' . uniqid('', true);
+
+        $crawler = $client->request('GET', $this->path($photo, 'caldera_criticalmass_photo_show_ride'));
+        self::assertResponseIsSuccessful();
+        $form = $crawler->filter(sprintf('form[action$="/post/write/photo/%d"]', $photo->getId()))->form();
+        $form['post[text]'] = $text;
+        $client->submit($form);
+
+        self::assertResponseRedirects();
+        $connection = $this->entityManager()->getConnection();
+        self::assertSame($photo->getId(), $connection->fetchOne('SELECT photo_id FROM post WHERE message = :text', ['text' => $text]));
+        $connection->executeStatement('DELETE FROM post WHERE message = :text', ['text' => $text]);
+    }
+
     public function testPhotosOfADisabledCityTakeNoComments(): void
     {
         $client = static::createClient();
