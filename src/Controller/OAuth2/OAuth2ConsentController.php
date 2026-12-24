@@ -2,7 +2,9 @@
 
 namespace App\Controller\OAuth2;
 
+use App\Entity\User;
 use App\OAuth2\AuthorizationConsent;
+use App\OAuth2\TokenSubject;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,7 +24,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class OAuth2ConsentController extends AbstractController
 {
     #[Route('/oauth2/consent', name: 'oauth2_consent', methods: ['POST'], priority: 500)]
-    public function consent(Request $request, AuthorizationConsent $consent): Response
+    public function consent(Request $request, AuthorizationConsent $consent, TokenSubject $tokenSubject): Response
     {
         $requestId = $request->request->getString('request_id');
 
@@ -53,7 +55,9 @@ final class OAuth2ConsentController extends AbstractController
         $query = $pending['query'];
         $clientId = $query['client_id'] ?? null;
 
-        if (null !== $user && is_string($clientId)) {
+        if ($user instanceof User && is_string($clientId)) {
+            // Unter dieser Kennung loest der Token-Request die Freigabe ein.
+            $subject = $tokenSubject->of($user);
             // Gebunden an die code_challenge genau dieser Anfrage.
             $codeChallenge = is_string($query['code_challenge'] ?? null) ? $query['code_challenge'] : null;
             $codeChallengeMethod = is_string($query['code_challenge_method'] ?? null) ? $query['code_challenge_method'] : null;
@@ -67,9 +71,9 @@ final class OAuth2ConsentController extends AbstractController
                 : [];
 
             if ([] !== $writeScopes) {
-                $consent->grantWriteScopes($clientId, $user->getUserIdentifier(), $codeChallenge, $codeChallengeMethod, $writeScopes);
+                $consent->grantWriteScopes($clientId, $subject, $codeChallenge, $codeChallengeMethod, $writeScopes);
             } else {
-                $consent->revokeWriteGrant($clientId, $user->getUserIdentifier(), $codeChallenge, $codeChallengeMethod);
+                $consent->revokeWriteGrant($clientId, $subject, $codeChallenge, $codeChallengeMethod);
             }
         }
 

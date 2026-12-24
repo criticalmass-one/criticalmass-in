@@ -138,6 +138,10 @@ und damit nur mit ausdrücklicher Nutzer-Zustimmung im OAuth-Consent nutzbar.
   (`oauth_app_revoke_<client_id>`). `league:oauth2-server:clear-expired-tokens`
   nicht laufen lassen: Es trennt Refresh-Tokens von ihrem Access-Token, danach
   sind sie keinem Nutzer mehr zuzuordnen und nicht mehr widerrufbar.
+- **Kennung im Token:** `sub` ist `user:<UUID>` (`App\OAuth2\TokenSubject`), nie
+  die Mailadresse. Ältere Tokens mit der Adresse gelten bis zu ihrem Ablauf und
+  bekommen beim Erneuern die neue Kennung. Gibt es das Konto nicht mehr, endet
+  ein Aufruf mit 401 und das Erneuern mit `invalid_grant`.
 - **Aufräumen:** Stattdessen täglich per Cron
   `criticalmass:oauth2:purge-expired-tokens` (`--dry-run` zählt nur). Der Befehl
   löscht abgelaufene und widerrufene Tokens und Codes samt der darin

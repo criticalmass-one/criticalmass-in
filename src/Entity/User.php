@@ -242,7 +242,7 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
 
     /**
      * Kennung des Kontos fuer Symfony Security (Sitzung, Remember-me, Passkey,
-     * OAuth2-Tokens, Login-Drosselung).
+     * Login-Drosselung). In OAuth2-Tokens steht sie nicht, siehe TokenSubject.
      *
      * In der Regel die E-Mail-Adresse. Konten, die per Facebook oder Strava ohne
      * Adresse angelegt wurden, haben keine; Symfony lehnt eine leere Kennung ab
