@@ -27,10 +27,15 @@ final class ApiTokenParameterSubscriber implements EventSubscriberInterface
 
     public function onKernelRequest(RequestEvent $event): void
     {
+        if (!$event->isMainRequest()) {
+            return;
+        }
+
         $request = $event->getRequest();
+        ApiTokenParameter::cleanReferer($request);
 
         // /api selbst ist kein Endpunkt, koennte aber umleiten.
-        if ($event->isMainRequest() && (RequestPath::isApi($request) || '/api' === rawurldecode($request->getPathInfo()))) {
+        if (RequestPath::isApi($request) || '/api' === rawurldecode($request->getPathInfo())) {
             ApiTokenParameter::extractFrom($request);
         }
     }

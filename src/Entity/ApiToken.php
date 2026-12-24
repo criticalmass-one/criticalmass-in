@@ -102,7 +102,7 @@ class ApiToken
      * Ein schneller Hash genuegt: Das Token hat 256 Bit Zufall und laesst sich
      * anders als ein Passwort nicht durchprobieren.
      */
-    public static function hash(string $plainToken): string
+    public static function hash(#[\SensitiveParameter] string $plainToken): string
     {
         return hash('sha256', $plainToken);
     }

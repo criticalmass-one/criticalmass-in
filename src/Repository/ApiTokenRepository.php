@@ -18,7 +18,7 @@ class ApiTokenRepository extends ServiceEntityRepository
         parent::__construct($registry, ApiToken::class);
     }
 
-    public function findOneByPlainToken(string $plainToken): ?ApiToken
+    public function findOneByPlainToken(#[\SensitiveParameter] string $plainToken): ?ApiToken
     {
         return $this->findOneBy(['tokenHash' => ApiToken::hash($plainToken)]);
     }

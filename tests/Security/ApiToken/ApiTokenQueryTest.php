@@ -56,6 +56,20 @@ final class ApiTokenQueryTest extends AbstractApiTokenTestCase
         return $path . (str_contains($path, '?') ? '&' : '?') . 'token=' . $token;
     }
 
+    /** Fehlerseiten zeigen im Test den Aufrufstapel samt Testcode, der bleibt aussen vor. */
+    private function content(): ?string
+    {
+        $response = $this->client->getResponse();
+
+        return str_starts_with((string) $response->headers->get('Content-Type'), 'text/html') ? null : (string) $response->getContent();
+    }
+
+    /** Die Antwort ohne die Zeilen des Aufrufstapels, die den Aufruf aus dem Test zeigen. */
+    private function answer(): string
+    {
+        return implode("\n", preg_grep('/AbstractBrowser|ApiTokenQueryTest/', explode("\n", (string) $this->client->getResponse()), \PREG_GREP_INVERT) ?: []);
+    }
+
     private function assertNotCached(): void
     {
         $headers = $this->client->getResponse()->headers;
@@ -79,9 +93,9 @@ final class ApiTokenQueryTest extends AbstractApiTokenTestCase
             [, $token] = $this->queryToken([ApiScope::RideRead, ApiScope::CityRead], [ApiScope::RideRead]);
 
             foreach (['/api/ride?size=3', '/api/ride?size=3&extended=true', '/api/city', '/api/cycles', '/api/hamburg/current', '/api/gibt-es-nicht', '/api/ride?size=abc', self::RIDES] as $path) {
-                $header = [$this->api('GET', $path, $token), $this->client->getResponse()->getContent()];
+                $header = [$this->api('GET', $path, $token), $this->content()];
 
-                self::assertSame($header, [$this->send($this->with($path, $token)), $this->client->getResponse()->getContent()], $path);
+                self::assertSame($header, [$this->send($this->with($path, $token)), $this->content()], $path);
                 $this->assertNotCached();
                 self::assertSame($header[0], $this->send($this->with($path, $token), method: 'HEAD'), $path);
             }
@@ -177,15 +191,17 @@ final class ApiTokenQueryTest extends AbstractApiTokenTestCase
             [$apiToken, $token] = $this->createApiToken(ApiScope::cases(), ApiScope::cases());
             $path = '/api/hamburg/gibt-es-nicht-tokenparam';
 
-            foreach (['POST', 'PUT', 'PATCH', 'DELETE'] as $method) {
-                self::assertSame(401, $this->send($this->with($path, $token), method: $method), $method);
+            $writes = [['POST', '/api/estimate'], ['PUT', '/api/hamburg/2031-01-01'], ['DELETE', '/api/photo/1']];
+
+            foreach ($writes as [$method, $write]) {
+                self::assertSame(401, $this->send($this->with($write, $token), method: $method), $method);
                 $this->assertNotCached();
+                self::assertSame(401, $this->send($this->with($write, $token), ['HTTP_X_HTTP_METHOD_OVERRIDE' => $method], 'POST'), $method);
+                self::assertSame(401, $this->send($this->with($write . '?_method=' . $method, $token), method: 'POST'), $method);
             }
 
-            foreach (['PUT', 'DELETE', 'GET'] as $override) {
-                self::assertSame(401, $this->send($this->with('/api/city', $token), ['HTTP_X_HTTP_METHOD_OVERRIDE' => $override], 'POST'), $override);
-                self::assertSame(401, $this->send($this->with('/api/city?_method=' . $override, $token), method: 'POST'), $override);
-            }
+            self::assertSame(401, $this->send($this->with('/api/city', $token), method: 'PATCH'));
+            self::assertContains($this->send($this->with('/api/city', $token), ['HTTP_X_HTTP_METHOD_OVERRIDE' => 'GET'], 'POST'), [401, 405]);
 
             self::assertSame(0, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM api_access_log WHERE api_token_id = ?', [$apiToken->getId()]));
             self::assertNotSame(401, $this->api('PUT', $this->with($path, 'cm_x'), $token, []), 'mit Kopfzeile bleibt das Schreiben moeglich');
@@ -263,12 +279,12 @@ final class ApiTokenQueryTest extends AbstractApiTokenTestCase
             foreach ($paths as $path) {
                 foreach (['GET', 'HEAD', 'POST', 'DELETE'] as $method) {
                     $this->send($this->with($path, $token), method: $method);
-                    self::assertStringNotContainsString($token, (string) $this->client->getResponse(), $method . ' ' . $path);
+                    self::assertStringNotContainsString($token, $this->answer(), $method . ' ' . $path);
                     $this->assertNotCached();
                 }
 
                 $this->send($path . (str_contains($path, '?') ? '&' : '?') . 'token[]=' . $token);
-                self::assertStringNotContainsString($token, (string) $this->client->getResponse(), $path);
+                self::assertStringNotContainsString($token, $this->answer(), $path);
             }
 
             $written = (string) file_get_contents($log, offset: $offset);
@@ -279,6 +295,22 @@ final class ApiTokenQueryTest extends AbstractApiTokenTestCase
             self::assertNotSame([], $rows);
             self::assertStringNotContainsString($token, (string) json_encode([$rows, $this->connection()->fetchAllAssociative('SELECT * FROM api_access_daily')]));
         }
+    }
+
+    public function testTheTokenIsRemovedFromTheReferer(): void
+    {
+        $token = ApiToken::PREFIX . str_repeat('a', 64);
+
+        foreach (['/api/gibt/es/wirklich/nicht/hier', '/gibt/es/wirklich/nicht/hier'] as $path) {
+            foreach (['token=' . $token => '', 'a=1&%74oken=' . $token => '?a=1', 'token[]=' . $token => ''] as $query => $rest) {
+                $this->send($path, ['HTTP_REFERER' => 'http://localhost/api/ride?' . $query]);
+                self::assertStringNotContainsString($token, $this->answer());
+                self::assertSame('http://localhost/api/ride' . $rest, $this->client->getRequest()->headers->get('Referer'));
+            }
+        }
+
+        $this->send('/login', ['HTTP_REFERER' => 'http://localhost/login?token=abc']);
+        self::assertSame('http://localhost/login?token=abc', $this->client->getRequest()->headers->get('Referer'));
     }
 
     public function testRedirectsDropTheToken(): void

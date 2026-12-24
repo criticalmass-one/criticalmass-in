@@ -91,8 +91,7 @@ final class ApiTokenDailyLimitTest extends AbstractApiTokenTestCase
             self::assertSame(401, $this->api('GET', '/api/ride?token=' . $token));
         }
 
-        $apiToken->revoke();
-        $this->em()->flush();
+        $this->connection()->executeStatement('UPDATE api_token SET revoked_at = NOW() WHERE id = ?', [$apiToken->getId()]);
         self::assertSame(401, $this->api('GET', '/api/ride', $token));
         self::assertSame($limit, $this->remainingCalls($apiToken));
     }

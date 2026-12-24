@@ -64,6 +64,29 @@ final class ApiTokenParameter
         $request->initialize($query, $request->request->all(), $attributes, $request->cookies->all(), $request->files->all(), $server, $request->getContent());
     }
 
+    /**
+     * Der Router nennt bei 404 den Referer in der Meldung und damit im Log. Er
+     * kann von einem Aufruf mit Token stammen, auch auf Seiten ausserhalb von /api.
+     */
+    public static function cleanReferer(Request $request): void
+    {
+        $referer = explode('?', (string) $request->headers->get('Referer', ''), 2);
+
+        if (!isset($referer[1])) {
+            return;
+        }
+
+        [$query, $values] = self::split($referer[1]);
+
+        if (!array_any($values, static fn (?string $value): bool => null === $value || str_starts_with($value, ApiToken::PREFIX))) {
+            return;
+        }
+
+        $referer = $referer[0] . ('' === $query ? '' : '?' . $query);
+        $request->headers->set('Referer', $referer);
+        $request->server->set('HTTP_REFERER', $referer);
+    }
+
     public static function wasSent(Request $request): bool
     {
         return true === $request->attributes->get(self::SENT);

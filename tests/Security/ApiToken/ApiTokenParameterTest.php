@@ -10,6 +10,7 @@ use Symfony\Component\HttpFoundation\Request;
 
 final class ApiTokenParameterTest extends TestCase
 {
+    /** @param array<string, string> $server */
     private function request(string $query, string $method = 'GET', array $server = []): Request
     {
         parse_str($query, $parameters);
