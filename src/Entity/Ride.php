@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Validator\Constraint\SafeImage;
 use App\Criticalmass\Geo\Coord\Coord;
 use App\Criticalmass\Geo\Coord\CoordInterface;
@@ -91,12 +92,14 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?string $description = null;
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Ignore]
     protected ?string $socialDescription = null;
@@ -248,6 +251,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Ignore]
     private Collection $trackImportCandidates;
 
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['ride-list'])]
     private ?string $disabledReasonMessage = null;
@@ -1009,6 +1013,15 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function isEnabled(): bool
     {
         return $this->enabled;
+    }
+
+    /**
+     * Abgesagte Touren und Touren abgeschalteter Staedte nehmen keine Kommentare an.
+     */
+    #[Ignore]
+    public function isOpenForPosts(): bool
+    {
+        return $this->isEnabled() && (null === $this->city || $this->city->isEnabled());
     }
 
     public function getDisabledReason(): ?RideDisabledReasonEnum

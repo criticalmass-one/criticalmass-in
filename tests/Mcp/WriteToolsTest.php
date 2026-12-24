@@ -2,6 +2,7 @@
 
 namespace Tests\Mcp;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Entity\CityActivity;
 use App\Entity\CityCycle;
 use App\Entity\Ride;
@@ -427,6 +428,21 @@ final class WriteToolsTest extends AbstractMcpTestCase
         self::assertSame('Neuer Treffpunkt', $updated?->getTitle());
     }
 
+    public function testTooLongLocationDescriptionIsRejected(): void
+    {
+        $city = $this->createCity();
+        $this->createLocation($city, 'treffpunkt');
+        $token = $this->obtainAccessToken('location:write');
+        $location = ['title' => 'Rathausmarkt', 'description' => str_repeat('a', TextLength::DESCRIPTION + 1)];
+
+        foreach (['create_location' => [], 'update_location' => ['locationSlug' => 'treffpunkt']] as $tool => $arguments) {
+            $result = $this->callTool($token, $tool, ['citySlug' => $city->getMainSlugString(), 'location' => $location] + $arguments);
+
+            self::assertTrue($result['isError']);
+            self::assertStringContainsString('location.description', $result['text']);
+        }
+    }
+
     public function testDeleteLocationRemovesIt(): void
     {
         $city = $this->createCity();
@@ -663,6 +679,20 @@ final class WriteToolsTest extends AbstractMcpTestCase
         $this->em()->clear();
         $reloaded = $this->em()->getRepository(\App\Entity\Track::class)->find($trackId);
         self::assertTrue($reloaded?->getDeleted());
+    }
+
+    public function testUpdatePhotoRejectsTooLongDescription(): void
+    {
+        $city = $this->createCity();
+        $photo = $this->createPhoto($this->createRide($city, '2026-09-01 19:00:00'), $city);
+
+        $result = $this->callTool($this->obtainAccessToken('photo:write'), 'update_photo', [
+            'photoId' => $photo->getId(),
+            'photo' => ['description' => str_repeat('a', TextLength::DESCRIPTION + 1)],
+        ]);
+
+        self::assertTrue($result['isError']);
+        self::assertStringContainsString('photo.description', $result['text']);
     }
 
     public function testUpdatePhotoChangesDescription(): void

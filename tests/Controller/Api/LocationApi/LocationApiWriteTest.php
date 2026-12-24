@@ -2,6 +2,7 @@
 
 namespace Tests\Controller\Api\LocationApi;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Entity\City;
 use App\Entity\CitySlug;
 use App\Entity\Location;
@@ -101,6 +102,21 @@ class LocationApiWriteTest extends AbstractApiControllerTestCase
         $this->entityManager->clear();
         $updated = $this->entityManager->getRepository(Location::class)->find($locationId);
         $this->assertSame('Geänderter Treffpunkt', $updated?->getTitle());
+    }
+
+    public function testTooLongDescriptionIsRejected(): void
+    {
+        $city = $this->createCity();
+        $this->addLocation($city);
+        $path = '/api/' . $city->getMainSlugString() . '/location';
+        $payload = json_encode(['title' => 'Rathausmarkt', 'description' => str_repeat('a', TextLength::DESCRIPTION + 1)]);
+
+        foreach (['PUT' => $path, 'POST' => $path . '/treffpunkt'] as $method => $url) {
+            $this->client->request($method, $url, [], [], ['CONTENT_TYPE' => 'application/json'], $payload);
+
+            $this->assertResponseStatusCodeSame(400);
+            $this->assertStringContainsString('description', (string) $this->client->getResponse()->getContent());
+        }
     }
 
     public function testDeleteLocation(): void

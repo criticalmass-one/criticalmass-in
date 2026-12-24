@@ -4,6 +4,7 @@ namespace App\Entity;
 
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use App\Criticalmass\TextParser\TextLength;
 use App\Enum\PostKindEnum;
 use Doctrine\ORM\Mapping as ORM;
 use MalteHuebner\DataQueryBundle\Attribute\EntityAttribute as DataQuery;
@@ -83,6 +84,7 @@ class Post
      * Namen kennen auch API und MCP das Feld. Nur im Code heisst es `text`.
      */
     #[Assert\NotBlank]
+    #[Assert\Length(max: TextLength::POST, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(name: 'message', type: 'text', nullable: true)]
     #[Groups(['post-list'])]
     #[SerializedName('message')]

@@ -64,7 +64,10 @@
                 <label class="control-label" for="socialDescription">
                     Social-Beschreibung:
                 </label>
-                {{ form_widget(form.socialDescription, { 'attr' : { 'class': 'form-control', 'rows': 4 } }) }}
+                {{ form_widget(form.socialDescription, { 'attr': form.socialDescription.vars.attr|merge({ 'class': 'form-control', 'rows': 4 }) }) }}
+                {% if form_errors(form.socialDescription) %}
+                    <div class="invalid-feedback d-block">{{ form_errors(form.socialDescription) }}</div>
+                {% endif %}
                 <p class="help-block">
                     Hier kannst du eine kurze Beschreibung eingeben, die in sozialen Netzwerken angezeigt wird. Bedenke, dass dort meistens nur 140 bis 160 Zeichen angezeigt und der Rest des Textes abgeschnitten werden.
                 </p>

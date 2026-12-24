@@ -7,7 +7,9 @@ use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 
 class TextCache implements TextCacheInterface
 {
-    const CACHE_NAMESPACE = 'caldera_criticalmass_textcache';
+    // Die Zahl erhoehen, wenn sich die Ausgabe des Parsers aendert: Der Cache haengt
+    // nur am Rohtext, und cache:clear erreicht ihn nicht.
+    const CACHE_NAMESPACE = 'caldera_criticalmass_textcache_2';
     const DEFAULT_TTL = 604800;
 
     protected AdapterInterface $cache;

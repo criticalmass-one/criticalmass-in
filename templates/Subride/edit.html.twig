@@ -85,7 +85,10 @@
                     <div class="col-md-12">
                         <div class="form-group">
                             <label class="control-label" for="description">Beschreibung:</label>
-                            {{ form_widget(form.description, { 'attr' : { 'class': 'form-control' } }) }}
+                            {{ form_widget(form.description, { 'attr': form.description.vars.attr|merge({ 'class': 'form-control' }) }) }}
+                            {% if form_errors(form.description) %}
+                                <div class="invalid-feedback d-block">{{ form_errors(form.description) }}</div>
+                            {% endif %}
                             <p class="help-block">Hier ist Platz für eine grobe Beschreibung der Mini-Mass. Lege hier
                                 zum
                                 Beispiel eine ungefähre Route fest.</p>

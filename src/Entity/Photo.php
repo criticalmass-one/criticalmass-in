@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Validator\Constraint\SafeImage;
 use App\Criticalmass\Geo\Coord\Coord;
 use App\Criticalmass\Geo\Coord\CoordInterface;
@@ -87,6 +88,7 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
 
 
     #[DataQuery\Sortable]
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['photo-details'])]
     protected ?string $description = null;
@@ -254,6 +256,18 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
     public function isDeleted(): bool
     {
         return $this->deleted;
+    }
+
+    /**
+     * Ausgeblendete Fotos (F13) und Fotos aus abgeschalteten Staedten nehmen keine
+     * Kommentare an. Fotos abgesagter Touren bleiben kommentierbar.
+     */
+    #[Ignore]
+    public function isOpenForPosts(): bool
+    {
+        $city = $this->ride?->getCity() ?? $this->city;
+
+        return $this->isEnabled() && !$this->isDeleted() && (null === $city || $city->isEnabled());
     }
 
     public function setDeleted(bool $deleted): Photo

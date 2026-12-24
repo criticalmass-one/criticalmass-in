@@ -4,11 +4,13 @@ namespace App\Mcp\Tool;
 
 use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
 use App\Mcp\Support\EntityResolver;
+use App\Entity\Photo;
 use App\Entity\User;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * Write-Tool: aktualisiert die Eigenschaften eines Fotos (per ID):
@@ -26,6 +28,7 @@ final class UpdatePhotoTool implements McpToolInterface
         private readonly PhotoVisibilityChanger $visibilityChanger,
         private readonly Security $security,
         private readonly CriticalSerializerInterface $serializer,
+        private readonly ValidatorInterface $validator,
     ) {
     }
 
@@ -69,7 +72,13 @@ final class UpdatePhotoTool implements McpToolInterface
         $data = \is_array($arguments['photo'] ?? null) ? $arguments['photo'] : [];
 
         if (array_key_exists('description', $data)) {
-            $photo->setDescription(null === $data['description'] ? null : (string) $data['description']);
+            $description = null === $data['description'] ? null : (string) $data['description'];
+
+            if (0 < \count($violations = $this->validator->validatePropertyValue(Photo::class, 'description', $description))) {
+                throw new McpToolException(sprintf('photo.description: %s', $violations[0]->getMessage()));
+            }
+
+            $photo->setDescription($description);
         }
 
         if (array_key_exists('enabled', $data)) {

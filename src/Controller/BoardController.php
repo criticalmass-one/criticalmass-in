@@ -6,6 +6,7 @@ use App\Criticalmass\Forum\ForumNotifier;
 use App\Criticalmass\Forum\ContentWithdrawal;
 use App\Criticalmass\Forum\ForumStatistics;
 use App\Criticalmass\Router\ObjectRouterInterface;
+use App\Criticalmass\TextParser\TextLength;
 use App\Entity\Board;
 use App\Repository\BoardRepository;
 use App\Repository\CityRepository;
@@ -402,7 +403,11 @@ class BoardController extends AbstractController
                 'attr' => ['maxlength' => self::MAXIMUM_TITLE_LENGTH],
             ])
             ->add('message', TextareaType::class, [
-                'constraints' => [new Assert\NotBlank(message: 'Bitte schreib etwas.')],
+                'constraints' => [
+                    new Assert\NotBlank(message: 'Bitte schreib etwas.'),
+                    new Assert\Length(max: TextLength::POST, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks']),
+                ],
+                'attr' => ['maxlength' => TextLength::POST],
             ])
             ->getForm();
 

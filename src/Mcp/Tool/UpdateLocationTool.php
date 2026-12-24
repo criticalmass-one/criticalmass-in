@@ -7,6 +7,7 @@ use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * Write-Tool: aktualisiert einen bestehenden Treffpunkt (Location).
@@ -17,6 +18,7 @@ final class UpdateLocationTool implements McpToolInterface
         private readonly EntityResolver $resolver,
         private readonly ManagerRegistry $registry,
         private readonly CriticalSerializerInterface $serializer,
+        private readonly ValidatorInterface $validator,
     ) {
     }
 
@@ -69,7 +71,13 @@ final class UpdateLocationTool implements McpToolInterface
         }
 
         if (array_key_exists('description', $data)) {
-            $location->setDescription(null === $data['description'] ? null : (string) $data['description']);
+            $description = null === $data['description'] ? null : (string) $data['description'];
+
+            if (0 < \count($violations = $this->validator->validatePropertyValue(Location::class, 'description', $description))) {
+                throw new McpToolException(sprintf('location.description: %s', $violations[0]->getMessage()));
+            }
+
+            $location->setDescription($description);
         }
 
         if (array_key_exists('latitude', $data)) {

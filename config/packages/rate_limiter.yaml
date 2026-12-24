@@ -83,12 +83,19 @@ framework:
             limit: 120
             rate: { interval: '1 minute', amount: 60 }
 
-        # Statusbeitraege pro Nutzer. Kommentare sind davon ausgenommen: Wer
-        # mitdiskutiert, schreibt schnell mehrere hintereinander. Forenbeitraege
-        # drosselt forum_post.
+        # Statusbeitraege pro Nutzer. Kommentare drosselt comment_post,
+        # Forenbeitraege forum_post.
         status_post:
             policy: sliding_window
             limit: 5
+            interval: '1 hour'
+
+        # Kommentare zu Touren und Fotos pro Nutzer, auch ueber die API. Grosszuegig:
+        # Wer mitdiskutiert oder eine Galerie durchgeht, schreibt schnell mehrere
+        # hintereinander.
+        comment_post:
+            policy: sliding_window
+            limit: 60
             interval: '1 hour'
 
         # Meldungen pro Nutzer, bei Gaesten pro IP. Wer einen ganzen Thread

@@ -2,6 +2,7 @@
 
 namespace Tests\Security\ApiToken;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Entity\City;
 use App\Entity\CityCycle;
 use App\Entity\Photo;
@@ -185,6 +186,22 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         self::assertSame(0, (int) $this->column('SELECT COUNT(*) FROM post WHERE enabled AND id = ?', $id));
         self::assertSame(1, (int) $this->column('SELECT COUNT(*) FROM post WHERE id = ?', $id), 'zurueckgezogen, nicht geloescht');
         self::assertSame(403, $this->api('POST', sprintf('/api/post/%d', $id), $token, ['enabled' => true]), 'nicht wieder einschaltbar');
+    }
+
+    public function testPostsHaveAMaximumLengthAndNeedAnActiveRide(): void
+    {
+        [$ride] = $this->ride();
+        $path = sprintf('/api/%s/post', $ride->getCity()->getMainSlugString());
+        $token = $this->token(ApiScope::PostWrite);
+        $payload = ['message' => 'Hallo', 'rideIdentifier' => $ride->getSlug()];
+
+        self::assertSame(400, $this->api('PUT', $path, $token, ['message' => str_repeat('a', TextLength::POST + 1)] + $payload));
+        self::assertSame(200, $this->api('PUT', $path, $token, $payload));
+
+        $this->connection()->executeStatement('UPDATE ride SET enabled = false WHERE id = ?', [$ride->getId()]);
+        $this->em()->clear();
+
+        self::assertSame(400, $this->api('PUT', $path, $token, $payload));
     }
 
     public function testOneEstimatePerRide(): void
