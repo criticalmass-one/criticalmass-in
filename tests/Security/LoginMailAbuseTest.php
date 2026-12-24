@@ -210,6 +210,25 @@ final class LoginMailAbuseTest extends AbstractControllerTestCase
         self::assertCount(1, $this->requestLink(self::EXISTING, '10.0.0.2'));
     }
 
+    public function testOneNetworkGetsOnlyALimitedNumberOfLinksForNewAddressesPerDay(): void
+    {
+        $limiter = self::getContainer()->get('limiter.login_email_new_address_network')->create('10.0.0.1');
+
+        while ($limiter->consume()->isAccepted()) {
+        }
+
+        $global = self::getContainer()->get('limiter.login_email_new_address_global')->create('all');
+        $before = $global->consume(0)->getRemainingTokens();
+
+        self::assertSame([], $this->requestLink('neu.' . uniqid() . '@example.org'));
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('.lead', 'E-Mail mit einem Link');
+        self::assertSame($before, $global->consume(0)->getRemainingTokens(), 'Zaehlt nicht fuer die gemeinsame Grenze.');
+
+        self::assertCount(1, $this->requestLink('neu.' . uniqid() . '@example.org', '10.0.0.2'), 'Andere Netze sind nicht betroffen.');
+        self::assertCount(1, $this->requestLink(self::EXISTING), 'Konten auch nicht.');
+    }
+
     public function testDotVariantsOfAGmailAddressShareTheDailyLimit(): void
     {
         $local = 'postfach' . bin2hex(random_bytes(4));

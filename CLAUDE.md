@@ -322,8 +322,8 @@ Symfony vergleicht ihn beim Auffrischen der Sitzung, und er steckt über
 `User::getRememberMeFingerprint()` in der Signatur der Remember-me-Cookies. `OtherDevicesSignOut`
 erneuert ihn (Mailwechsel, Passkey gelöscht, OAuth getrennt, Knopf „Auf allen anderen Geräten
 abmelden“) — danach enden alle anderen Sitzungen und Cookies, das eigene Cookie wird neu ausgestellt, und
-verbundene Apps (OAuth2) verlieren den Zugriff; API-Tokens bleiben. **Abmelden** beendet nur die
-Remember-me-Cookies dieser einen Anmeldung samt ihrer Erneuerungen (`RevocableRememberMeHandler`,
+verbundene Apps (OAuth2) verlieren den Zugriff; API-Tokens bleiben. **Abmelden** und eine
+neue Anmeldung im selben Browser beenden nur die Remember-me-Cookies der einen Anmeldung samt ihrer Erneuerungen (`RevocableRememberMeHandler`,
 `RememberMeFamilies`, Pool `cache.remember_me` in `var/remember_me/<env>` — wie `var/login_link` nicht leeren).
 Alles, was einen dauerhaften Zugang schafft oder die Anmeldewege ändert, verlangt
 `IS_AUTHENTICATED_FULLY` (ein Remember-me-Cookie allein reicht nicht): neue Mailadresse beantragen,
@@ -338,10 +338,12 @@ POST hinterließe kein Sprungziel).
 `BlockedAccountChecker` prüft es bei jeder Anmeldung, in laufenden Sitzungen (`user_checker_on_refresh`), bei
 API-Tokens und MCP; einen Anmeldelink bekommt das Konto nicht. Inhalte bleiben sichtbar. **`enabled` ist keine
 Sperre**, jede Anmeldung schaltet es ein. Konsolenbefehle suchen Konten über den `AccountFinder`: Passen mehrere,
-brechen sie ab und nennen die Kontonummern.
+brechen sie ab und nennen die Kontonummern; `"#123"` meint immer die Kontonummer (ein Benutzername kann aus Ziffern bestehen).
 
-**Grenzen für Anmeldemails:** `login_email_new_address_global` deckelt nur Adressen ohne Konto (500 am Tag, dieselbe
-Antwort, Warnung im Log); bestehende Konten zählen dort nie mit.
+**Grenzen für Anmeldemails:** `login_email_new_address_global` deckelt nur Adressen ohne Konto (500 am Tag, je
+Client-Netz 20, dieselbe Antwort); bestehende Konten zählen dort nie mit. `report_receipt_global` deckelt
+Eingangsbestätigungen an Gäste, `post_report_mail` die Mails an die Admins (danach eine Sammelmail je Stunde). Ist eine
+gemeinsame Grenze erreicht, steht das als `error` im Log: In prod verwirft `fingers_crossed` Anfragen, die nur warnen.
 
 **Anmeldelink:** Der Link aus der Mail öffnet nur eine Bestätigungsseite (GET, `LoginController::check()`);
 angemeldet wird erst per POST mit CSRF-Token `login_link` (`login_link.check_post_only`,

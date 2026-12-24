@@ -48,7 +48,9 @@ class PostReportController extends AbstractController
         #[Target] private readonly RateLimiterFactoryInterface $postReportLimiter,
         #[Target] private readonly RateLimiterFactoryInterface $postReportAttemptLimiter,
         #[Target] private readonly RateLimiterFactoryInterface $reportReceiptLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $reportReceiptGlobalLimiter,
         #[Target] private readonly RateLimiterFactoryInterface $postReportMailLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $postReportMailSummaryLimiter,
         private readonly LoggerInterface $logger,
     ) {
         parent::__construct($managerRegistry);
@@ -132,14 +134,19 @@ class PostReportController extends AbstractController
                 if ($this->postReportMailLimiter->create('all')->consume()->isAccepted()) {
                     $this->mailer->notifyAdmins($report);
                 } else {
-                    $this->logger->warning('Mails ueber neue Meldungen gedrosselt', ['report' => $report->getId()]);
+                    // error: Warnungen allein schreibt prod nicht ins Log (fingers_crossed).
+                    $this->logger->error('Mails ueber neue Meldungen gedrosselt', ['report' => $report->getId()]);
+
+                    // Stellvertretend fuer alle ausgelassenen eine Sammelmail je Stunde.
+                    if ($this->postReportMailSummaryLimiter->create('all')->consume()->isAccepted()) {
+                        $this->mailer->notifyAdminsOfFurtherReports();
+                    }
                 }
             }
 
             // Konten haben eine bestaetigte Adresse; die eines Gastes bekommt nur
             // ein paar Bestaetigungen am Tag, egal wer meldet.
-            if (null === $guestEmail
-                || $this->reportReceiptLimiter->create(EmailNormalizer::limiterKey($guestEmail))->consume()->isAccepted()) {
+            if (null === $guestEmail || $this->mayConfirmToGuest($guestEmail)) {
                 $this->mailer->confirmReceipt($report);
             }
 
@@ -170,6 +177,21 @@ class PostReportController extends AbstractController
             && $photo->isEnabled()
             && !$photo->isDeleted()
             && $this->photoViewAccess->mayView($photo);
+    }
+
+    private function mayConfirmToGuest(string $email): bool
+    {
+        if (!$this->reportReceiptLimiter->create(EmailNormalizer::limiterKey($email))->consume()->isAccepted()) {
+            return false;
+        }
+
+        if (!$this->reportReceiptGlobalLimiter->create('all')->consume()->isAccepted()) {
+            $this->logger->error('Eingangsbestaetigungen an Gaeste gedrosselt');
+
+            return false;
+        }
+
+        return true;
     }
 
     private function reportAccepted(string $postUrl): Response

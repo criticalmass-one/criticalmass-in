@@ -29,17 +29,25 @@ framework:
         # Adresse taugt immer auch zum Aussperren. Bei 40 am Tag kostet das
         # Aussperren am Tag 40 geloeste Captchas statt fuenf je Viertelstunde,
         # und eine Mailbombe endet bei 40 Mails. Wer darueber liegt, bekommt
-        # dieselbe Antwort ohne Mail; das Log bekommt eine Warnung.
+        # dieselbe Antwort ohne Mail; das Log bekommt einen Eintrag.
         login_email_account:
             policy: sliding_window
             limit: 40
             interval: '1 day'
 
+        # Anmeldelinks an Adressen ohne Konto, je Client-Netz. Sonst fuellten schon
+        # wenige Absender die gemeinsame Grenze darunter. Gleiche Antwort ohne Mail.
+        login_email_new_address_network:
+            policy: sliding_window
+            limit: 20
+            interval: '1 day'
+
         # Anmeldelinks an Adressen ohne Konto, alle zusammen. Konten zaehlen hier
         # nie mit, ihre Anmeldung haengt also nicht an dieser Grenze. Mit Absicht
         # weit ueber dem, was an neuen Konten am Tag entsteht; wer darueber liegt,
-        # bekommt dieselbe Antwort ohne Mail, das Log eine Warnung.
-        # Im Notfall zuruecksetzen: Schluessel „all“ im Pool cache.rate_limiter.
+        # bekommt dieselbe Antwort ohne Mail, das Log einen Eintrag.
+        # Im Notfall zuruecksetzen: bin/console cache:pool:delete cache.rate_limiter
+        # mit dem SHA-1 von „login_email_new_address_global-all“ als Schluessel.
         login_email_new_address_global:
             policy: sliding_window
             limit: 500
@@ -130,10 +138,16 @@ framework:
             interval: '15 minutes'
 
         # Mails an die Admins ueber neue Meldungen, alle zusammen. Meldungen darueber
-        # stehen trotzdem in der Moderationsliste, das Log bekommt eine Warnung.
+        # stehen trotzdem in der Moderationsliste, das Log bekommt einen Eintrag und
+        # die Admins hoechstens einmal je Stunde eine Sammelmail.
         post_report_mail:
             policy: sliding_window
             limit: 30
+            interval: '1 hour'
+
+        post_report_mail_summary:
+            policy: sliding_window
+            limit: 1
             interval: '1 hour'
 
         # Eingangsbestaetigungen an die Adresse, die ein Gast angibt -- je
@@ -143,6 +157,13 @@ framework:
         report_receipt:
             policy: sliding_window
             limit: 3
+            interval: '1 day'
+
+        # Dieselben Bestaetigungen, alle Gaeste zusammen. Konten zaehlen nicht mit;
+        # die Meldung geht trotzdem ein, das Log bekommt einen Eintrag.
+        report_receipt_global:
+            policy: sliding_window
+            limit: 200
             interval: '1 day'
 
         # Neue Themen und Antworten im Forum je Nutzer (Sicherheitspruefung F26).

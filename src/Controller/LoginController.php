@@ -50,6 +50,7 @@ class LoginController extends AbstractController
         #[Target] RateLimiterFactoryInterface $loginLimiter,
         #[Target] RateLimiterFactoryInterface $loginEmailLimiter,
         #[Target] RateLimiterFactoryInterface $loginEmailNewAddressLimiter,
+        #[Target] RateLimiterFactoryInterface $loginEmailNewAddressNetworkLimiter,
         #[Target] RateLimiterFactoryInterface $loginEmailNewAddressGlobalLimiter,
         #[Target] RateLimiterFactoryInterface $loginEmailAccountLimiter,
         LoggerInterface $logger,
@@ -115,9 +116,15 @@ class LoginController extends AbstractController
                     return $this->render('security/login_link_sent.html.twig');
                 }
 
+                // Je Netz, damit wenige Absender die gemeinsame Grenze nicht fuellen.
+                if (false === $loginEmailNewAddressNetworkLimiter->create(ClientNetwork::of($request))->consume()->isAccepted()) {
+                    return $this->render('security/login_link_sent.html.twig');
+                }
+
                 // Und eine ueber alle solchen Adressen. Konten sind davon nie betroffen.
                 if (false === $loginEmailNewAddressGlobalLimiter->create('all')->consume()->isAccepted()) {
-                    $logger->warning('Anmeldelinks an Adressen ohne Konto gedrosselt');
+                    // error: Warnungen allein schreibt prod nicht ins Log (fingers_crossed).
+                    $logger->error('Anmeldelinks an Adressen ohne Konto gedrosselt');
 
                     return $this->render('security/login_link_sent.html.twig');
                 }
@@ -132,7 +139,7 @@ class LoginController extends AbstractController
                 // Grosszuegige Tagesgrenze je Konto-Adresse ueber alle IPs: Wer viele
                 // Quelladressen hat, schickt dem Konto sonst so viele Links, wie er
                 // Captchas loest. Gleiche Antwort ohne Mail, damit sie nichts verraet.
-                $logger->warning('Anmeldelinks fuer ein Konto gedrosselt', ['user' => $user->getId()]);
+                $logger->error('Anmeldelinks fuer ein Konto gedrosselt', ['user' => $user->getId()]);
 
                 return $this->render('security/login_link_sent.html.twig');
             }
