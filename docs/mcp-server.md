@@ -34,6 +34,7 @@ Client Registration → Login + Consent → Token → MCP.
 | `track:read` | Tracks lesen |
 | `photo:read` | Fotos lesen |
 | `post:read` | Forenbeiträge lesen |
+| `estimate:read` | Teilnehmerschätzungen lesen |
 | `track:write` | Tracks löschen, auch fremde |
 | `participation:write` | Eigene Teilnahme an Rides melden und ändern |
 | `estimate:write` | Teilnehmerzahlen schätzen und Schätzungen ändern, auch fremde |
@@ -72,6 +73,7 @@ Die Tools spiegeln die REST-API (`/api/*`).
 | `get_photo` | `photo:read` | `GET /api/photo/{id}` |
 | `list_ride_photos` | `photo:read` | `GET /api/{citySlug}/{rideIdentifier}/listPhotos` |
 | `list_posts` | `post:read` | `GET /api/post` |
+| `list_ride_estimates` | `estimate:read` | `GET /api/{citySlug}/{rideIdentifier}/estimates` |
 | `set_participation` | `participation:write` | Teilnahme melden (`yes`/`maybe`/`no`) |
 | `create_ride_estimate` | `estimate:write` | `POST /api/estimate` (je Konto und Ride eine Schätzung) |
 | `set_weather` | `weather:write` | `PUT /api/{citySlug}/{rideIdentifier}/weather` |

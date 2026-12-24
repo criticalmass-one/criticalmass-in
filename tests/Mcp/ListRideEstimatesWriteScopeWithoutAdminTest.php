@@ -8,8 +8,8 @@ namespace Tests\Mcp;
  */
 final class ListRideEstimatesWriteScopeWithoutAdminTest extends ListRideEstimatesPrivacyTest
 {
-    protected function listEstimates(string $scope = 'ride:read'): array
+    protected function listEstimates(string $scope = 'estimate:read'): array
     {
-        return parent::listEstimates('ride:read estimate:write');
+        return parent::listEstimates('estimate:read estimate:write');
     }
 }

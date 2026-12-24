@@ -17,6 +17,7 @@ enum OAuthScope: string
     case TrackRead = 'track:read';
     case PhotoRead = 'photo:read';
     case PostRead = 'post:read';
+    case EstimateRead = 'estimate:read';
     case TrackWrite = 'track:write';
     case ParticipationWrite = 'participation:write';
     case EstimateWrite = 'estimate:write';
@@ -39,6 +40,7 @@ enum OAuthScope: string
             self::TrackRead => 'Tracks lesen',
             self::PhotoRead => 'Fotos lesen',
             self::PostRead => 'Forenbeiträge lesen',
+            self::EstimateRead => 'Teilnehmerschätzungen lesen',
             self::TrackWrite => 'Tracks löschen, auch fremde',
             self::ParticipationWrite => 'Eigene Teilnahme an Rides melden und ändern',
             self::EstimateWrite => 'Teilnehmerzahlen schätzen und Schätzungen ändern, auch fremde',
