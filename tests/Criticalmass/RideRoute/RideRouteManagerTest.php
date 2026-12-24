@@ -15,6 +15,7 @@ use App\Entity\User;
 use App\Repository\RideRouteRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\EntityIdHelper;
 
@@ -57,7 +58,7 @@ class RideRouteManagerTest extends TestCase
         $user = $this->user(1);
         $plannedRoute = $this->plannedRoute($user, $this->line(61));
 
-        $old = (new RideRoute())->setRide($ride)->setPolyline('alt')->setDistance(3.0)->setElevations([1.0, 2.0]);
+        $old = (new RideRoute())->setRide($ride)->setUser($this->user(2))->setPolyline('alt')->setDistance(3.0)->setElevations([1.0, 2.0]);
 
         $repository = $this->createMock(RideRouteRepository::class);
         $repository->expects($this->once())->method('findAllActiveForRide')->with($ride)->willReturn([$old]);
@@ -82,7 +83,7 @@ class RideRouteManagerTest extends TestCase
         $this->assertEqualsWithDelta(time(), $old->getDisabledAt()?->getTimestamp(), 5);
         $this->assertNull($rideRoute->getDisabledAt());
         $this->assertNull($rideRoute->getDisabledBy());
-        $this->assertSame('alt', $old->getPolyline(), 'Der ersetzte Verlauf bleibt vorerst stehen.');
+        $this->assertSame('alt', $old->getPolyline(), 'Der ersetzte Verlauf eines anderen Kontos bleibt vorerst stehen.');
         $this->assertSame([1.0, 2.0], $old->getElevations());
         $this->assertSame(3.0, $old->getDistance());
     }
@@ -170,16 +171,78 @@ class RideRouteManagerTest extends TestCase
         $this->assertSame($points, RideRouteManager::fit($points));
     }
 
-    public function testRemovingClearsTheCourseAndKeepsTheRow(): void
+    public function testReplacingTheOwnRouteClearsItAtOnce(): void
     {
         $ride = new Ride();
-        $author = $this->user(1);
+        $old = (new RideRoute())->setRide($ride)->setUser($this->user(1))->setPolyline('alt')->setElevations([1.0, 2.0])->setDistance(3.0);
+
+        $repository = $this->createMock(RideRouteRepository::class);
+        $repository->method('findAllActiveForRide')->willReturn([$old]);
+        $repository->expects($this->never())->method('findDisabledCoursesOfUser');
+
+        $persisted = [];
+        // Dasselbe Konto als anderes Objekt: Verglichen wird die Nummer.
+        $user = $this->user(1);
+        (new RideRouteManager($this->transactionalEntityManager($ride, $persisted), $repository, $this->createStub(PlannedRouteImporter::class)))
+            ->setFromPlannedRoute($ride, $user, $this->plannedRoute($user, $this->line(61)));
+
+        $this->assertCount(1, $persisted);
+        $this->assertFalse($old->isEnabled());
+        $this->assertSame('', $old->getPolyline());
+        $this->assertNull($old->getElevations());
+        $this->assertSame(3.0, $old->getDistance());
+    }
+
+    /**
+     * Auch ein Verlauf ohne Konto (inzwischen gelöscht) ist niemandes eigener.
+     */
+    #[DataProvider('foreignAuthors')]
+    public function testRemovingAForeignRouteKeepsItsCourseForNow(?int $authorId, bool $admin): void
+    {
+        $ride = new Ride();
         $remover = $this->user(2);
+
+        if ($admin) {
+            $remover->setRoles(['ROLE_ADMIN']);
+        }
+
+        $current = (new RideRoute())->setRide($ride)->setUser(null !== $authorId ? $this->user($authorId) : null)->setPolyline('verlauf')->setElevations([1.0, 2.0]);
+
+        $repository = $this->createMock(RideRouteRepository::class);
+        $repository->method('findAllActiveForRide')->willReturn([$current]);
+        $repository->expects($this->never())->method('findDisabledCoursesOfUser');
+
+        $persisted = [];
+        $manager = new RideRouteManager($this->transactionalEntityManager($ride, $persisted), $repository, $this->createStub(PlannedRouteImporter::class));
+
+        $this->assertTrue($manager->remove($ride, $remover));
+        $this->assertFalse($current->isEnabled());
+        $this->assertSame($remover, $current->getDisabledBy());
+        $this->assertNotNull($current->getDisabledAt());
+        $this->assertSame('verlauf', $current->getPolyline());
+        $this->assertSame([1.0, 2.0], $current->getElevations());
+    }
+
+    /**
+     * @return iterable<string, array{?int, bool}>
+     */
+    public static function foreignAuthors(): iterable
+    {
+        yield 'anderes Konto' => [1, false];
+        yield 'ohne Konto' => [null, false];
+        yield 'Administration' => [1, true];
+    }
+
+    public function testRemovingTheOwnRouteClearsTheCourseAndKeepsTheRow(): void
+    {
+        $ride = new Ride();
+        $author = $remover = $this->user(1);
+        $earlier = (new RideRoute())->setRide($ride)->setUser($author)->setPolyline('frueher')->setEnabled(false);
         $current = (new RideRoute())->setRide($ride)->setUser($author)->setPolyline('verlauf')->setElevations([1.0, 2.0])->setDistance(7.5);
 
         $repository = $this->createStub(RideRouteRepository::class);
         $repository->method('findAllActiveForRide')->willReturnOnConsecutiveCalls([$current], []);
-        $repository->method('findDisabledCoursesOfUser')->willReturn([]);
+        $repository->method('findDisabledCoursesOfUser')->willReturn([$earlier]);
 
         $persisted = [];
         $entityManager = $this->transactionalEntityManager($ride, $persisted, calls: 2);
@@ -190,6 +253,7 @@ class RideRouteManagerTest extends TestCase
         $this->assertFalse($current->isEnabled());
         $this->assertSame('', $current->getPolyline());
         $this->assertNull($current->getElevations());
+        $this->assertSame('', $earlier->getPolyline());
         $this->assertSame($author, $current->getUser());
         $this->assertSame($remover, $current->getDisabledBy());
         $this->assertEqualsWithDelta(time(), $current->getDisabledAt()?->getTimestamp(), 5);

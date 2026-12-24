@@ -530,7 +530,7 @@ class UserDataExporter
         foreach ($this->entityManager->getRepository(RideRoute::class)->findBy(['user' => $user], ['id' => 'ASC']) as $rideRoute) {
             $name = '';
 
-            // Entfernte und laenger ersetzte Verlaeufe sind geleert, nur die Zeile steht noch.
+            // Geleerte Verlaeufe haben keinen Inhalt mehr, nur die Zeile steht noch.
             if ('' !== $rideRoute->getPolyline()) {
                 $name = sprintf('tourverlaeufe/%d.gpx', $rideRoute->getId());
                 $files[$name] = $this->rideRouteGpx->write($rideRoute->getRide(), $rideRoute);

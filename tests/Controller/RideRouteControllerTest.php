@@ -20,6 +20,7 @@ use App\Form\Type\RideRouteType;
 use App\Repository\RideRouteRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
@@ -192,14 +193,31 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $this->assertStringContainsString('2,5 km', str_replace("\u{a0}", ' ', $crawler->filter('#ride-route')->text()));
     }
 
-    public function testRemovingClearsTheRowAndTakesTheRouteOffThePage(): void
+    public function testReplacingTheOwnRouteClearsItAtOnce(): void
+    {
+        $ride = $this->ride();
+        $this->login(self::USER_EMAIL);
+        $this->submitFile($ride, RouteTestFiles::track(61), 'erste.gpx');
+        $this->submitFile($ride, RouteTestFiles::track(31), 'zweite.gpx');
+
+        $routes = $this->routes($ride);
+        $this->assertCount(2, $routes);
+        $this->assertFalse($routes[0]->isEnabled());
+        $this->assertSame('', $routes[0]->getPolyline());
+        $this->assertNull($routes[0]->getElevations());
+        $this->assertNotSame('', $routes[1]->getPolyline());
+    }
+
+    #[DataProvider('removers')]
+    public function testARemovedRouteIsNoLongerPublic(string $removerEmail, bool $admin, bool $cleared): void
     {
         $ride = $this->ride();
         $author = $this->login(self::USER_EMAIL);
         $this->submitFile($ride, RouteTestFiles::track(61), 'runde.gpx');
-        $this->assertNotSame('', $this->routes($ride)[0]->getPolyline());
+        $before = $this->routes($ride)[0];
+        $this->assertNotSame('', $before->getPolyline());
 
-        $remover = $this->login(self::OTHER_EMAIL);
+        $remover = $admin ? $this->grant($removerEmail, 'ROLE_ADMIN') : $this->login($removerEmail);
         $crawler = $this->client->request('GET', $this->path($ride, 'caldera_criticalmass_ride_route'));
         $form = $crawler->filter('#ride-route-remove');
         $this->assertSame($this->path($ride, 'caldera_criticalmass_ride_route_remove'), $form->attr('action'));
@@ -212,8 +230,8 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $routes = $this->routes($ride);
         $this->assertCount(1, $routes, 'Die Zeile bleibt stehen.');
         $this->assertFalse($routes[0]->isEnabled());
-        $this->assertSame('', $routes[0]->getPolyline());
-        $this->assertNull($routes[0]->getElevations());
+        $this->assertSame($cleared ? '' : $before->getPolyline(), $routes[0]->getPolyline());
+        $this->assertEquals($cleared ? null : $before->getElevations(), $routes[0]->getElevations());
         $this->assertSame($author->getId(), $routes[0]->getUser()?->getId());
         $this->assertSame($remover->getId(), $routes[0]->getDisabledBy()?->getId());
         $this->assertEqualsWithDelta(time(), $routes[0]->getDisabledAt()?->getTimestamp(), 120);
@@ -229,6 +247,63 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $crawler = $this->client->request('GET', $this->path($ride, 'caldera_criticalmass_ride_route'));
         $this->assertCount(0, $crawler->filter('#ride-route-current'));
         $this->assertCount(0, $crawler->filter('#ride-route-remove'));
+
+        // Der Verlauf steht je nach Konto noch in der Datenbank, aber in keiner Antwort.
+        $polyline = $before->getPolyline();
+        $date = $ride->getDateTime()->format('Y-m-d');
+        $citySlug = $ride->getCity()->getMainSlugString();
+
+        foreach ([
+            $this->path($ride),
+            $this->path($ride, 'caldera_criticalmass_ride_route'),
+            sprintf('/map/rides/%s/%s', $date, $date),
+            sprintf('/api/%s/%s', $citySlug, $date),
+            sprintf('/api/%s/%s/listTracks', $citySlug, $date),
+        ] as $path) {
+            $this->client->request('GET', $path);
+            $this->assertResponseIsSuccessful($path);
+            $content = (string) $this->client->getResponse()->getContent();
+
+            foreach ([$polyline, htmlspecialchars($polyline), trim((string) json_encode($polyline), '"')] as $needle) {
+                $this->assertStringNotContainsString($needle, $content, $path);
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, bool, bool}>
+     */
+    public static function removers(): iterable
+    {
+        yield 'das eigene Konto leert sofort' => [self::USER_EMAIL, false, true];
+        yield 'ein anderes Konto leert nicht' => [self::OTHER_EMAIL, false, false];
+        yield 'die Administration leert nicht' => [self::OTHER_EMAIL, true, false];
+    }
+
+    /**
+     * Wer einen fremden Verlauf wegnimmt, der den eigenen verdrängt hatte, verliert den eigenen nicht.
+     */
+    public function testRemovingAForeignRouteKeepsTheOwnReplacedCourse(): void
+    {
+        $ride = $this->ride();
+        $this->login(self::USER_EMAIL);
+        $this->submitFile($ride, RouteTestFiles::track(61), 'eigene.gpx');
+        $this->login(self::OTHER_EMAIL);
+        $this->submitFile($ride, RouteTestFiles::track(21), 'fremd.gpx');
+        $before = $this->routes($ride);
+
+        $this->login(self::USER_EMAIL);
+        $this->client->submit($this->client->request('GET', $this->path($ride, 'caldera_criticalmass_ride_route'))->filter('#ride-route-remove')->form());
+        $this->assertResponseRedirects($this->path($ride));
+
+        $routes = $this->routes($ride);
+        $this->assertCount(2, $routes);
+
+        foreach ($routes as $i => $rideRoute) {
+            $this->assertFalse($rideRoute->isEnabled());
+            $this->assertNotSame('', $rideRoute->getPolyline());
+            $this->assertSame($before[$i]->getPolyline(), $rideRoute->getPolyline());
+        }
     }
 
     public function testRemovingAlsoClearsEarlierCoursesOfTheSameAccountOnThisRide(): void
@@ -236,18 +311,19 @@ class RideRouteControllerTest extends AbstractControllerTestCase
         $ride = $this->ride();
         $otherRide = $this->ride('Berlin');
 
-        $this->login(self::OTHER_EMAIL);
-        $this->submitFile($ride, RouteTestFiles::track(21), 'fremd.gpx');
-
+        // Auf beiden Touren wird der erste eigene Verlauf von einem anderen Konto verdrängt.
         $this->login(self::USER_EMAIL);
         $this->submitFile($otherRide, RouteTestFiles::track(21), 'andere.gpx');
-        $this->submitFile($otherRide, RouteTestFiles::track(31), 'andere-neu.gpx');
         $this->submitFile($ride, RouteTestFiles::track(61), 'erste.gpx');
+        $this->login(self::OTHER_EMAIL);
+        $this->submitFile($otherRide, RouteTestFiles::track(31), 'andere-neu.gpx');
+        $this->submitFile($ride, RouteTestFiles::track(21), 'fremd.gpx');
+        $this->login(self::USER_EMAIL);
         $this->submitFile($ride, RouteTestFiles::track(31), 'zweite.gpx');
 
         $before = $this->routes($ride);
         $this->assertCount(3, $before);
-        $this->assertNotSame('', $before[1]->getPolyline());
+        $this->assertNotSame('', $before[0]->getPolyline());
 
         $form = $this->client->request('GET', $this->path($ride, 'caldera_criticalmass_ride_route'))->filter('#ride-route-remove')->form();
         $this->client->submit($form);
@@ -255,10 +331,11 @@ class RideRouteControllerTest extends AbstractControllerTestCase
 
         $routes = $this->routes($ride);
         $this->assertCount(3, $routes);
-        $this->assertSame($before[0]->getPolyline(), $routes[0]->getPolyline(), 'Der ersetzte Verlauf eines anderen Kontos bleibt vorerst stehen.');
-        $this->assertSame('', $routes[1]->getPolyline());
-        $this->assertNull($routes[1]->getElevations());
-        $this->assertEquals($before[1]->getDisabledAt(), $routes[1]->getDisabledAt());
+        $this->assertSame('', $routes[0]->getPolyline());
+        $this->assertNull($routes[0]->getElevations());
+        $this->assertEquals($before[0]->getDisabledAt(), $routes[0]->getDisabledAt());
+        $this->assertNotSame('', $routes[1]->getPolyline(), 'Der ersetzte Verlauf eines anderen Kontos bleibt vorerst stehen.');
+        $this->assertSame($before[1]->getPolyline(), $routes[1]->getPolyline());
         $this->assertSame('', $routes[2]->getPolyline());
 
         foreach ($this->routes($otherRide) as $rideRoute) {
@@ -607,9 +684,10 @@ class RideRouteControllerTest extends AbstractControllerTestCase
     public function testCoursesDisabledLongAgoAreClearedButTheRowsStay(): void
     {
         $ride = $this->ride();
-        $this->login(self::USER_EMAIL);
 
-        foreach (['alt.gpx', 'frueher.gpx', 'neulich.gpx', 'aktiv.gpx'] as $name) {
+        // Abwechselnd, denn den eigenen Verlauf leert schon das Ersetzen.
+        foreach (['alt.gpx', 'frueher.gpx', 'neulich.gpx', 'aktiv.gpx'] as $i => $name) {
+            $this->login(0 === $i % 2 ? self::USER_EMAIL : self::OTHER_EMAIL);
             $this->submitFile($ride, RouteTestFiles::track(31), $name);
             $this->assertResponseRedirects($this->path($ride));
         }

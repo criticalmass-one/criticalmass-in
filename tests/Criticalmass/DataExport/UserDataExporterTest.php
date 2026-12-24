@@ -172,6 +172,23 @@ class UserDataExporterTest extends KernelTestCase
         self::assertSame([], preg_grep('#^tourverlaeufe/#', array_keys($entries)));
     }
 
+    public function testARouteRemovedByAnotherAccountIsOnlyInTheExportOfItsAuthor(): void
+    {
+        $author = $this->createAccount('eigen');
+        $remover = $this->createAccount('fremd');
+        $rideRoute = $this->entityManager->getRepository(RideRoute::class)->findOneBy(['user' => $author]);
+        self::assertInstanceOf(RideRoute::class, $rideRoute);
+        $rideRoute->disable($remover);
+        $this->entityManager->flush();
+        $file = sprintf('tourverlaeufe/%d.gpx', $rideRoute->getId());
+
+        self::assertArrayHasKey($file, $this->export($author));
+
+        $entries = $this->export($remover);
+        self::assertArrayNotHasKey($file, $entries);
+        self::assertStringNotContainsString($file, $entries['tourverlaeufe.csv']);
+    }
+
     private function createAccount(string $marker): User
     {
         $user = (new User())->setUsername($marker . '-konto')->setEmail($marker . '-export@example.org')->setEnabled(true);
