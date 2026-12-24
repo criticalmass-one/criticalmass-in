@@ -2,6 +2,7 @@
 
 namespace App\Controller\Ride;
 
+use App\Criticalmass\Captcha\CaptchaInterface;
 use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Event\RideEstimate\RideEstimateCreatedEvent;
@@ -18,6 +19,7 @@ use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -72,6 +74,9 @@ class RideEstimateController extends AbstractController
         ObjectRouterInterface $objectRouter,
         #[Target] RateLimiterFactoryInterface $rideEstimateGuestLimiter,
         #[Target] RateLimiterFactoryInterface $rideEstimateGuestRideLimiter,
+        #[Target] RateLimiterFactoryInterface $rideEstimateGuestRideTotalLimiter,
+        #[Target] RateLimiterFactoryInterface $rideEstimateGuestAttemptLimiter,
+        CaptchaInterface $captcha,
         ?UserInterface $user = null
     ): Response {
         [$rideEstimate, $isUpdate] = $this->findOrCreateEstimate($rideEstimateRepository, $ride, $this->getUser());
@@ -88,14 +93,32 @@ class RideEstimateController extends AbstractController
             if (!$this->getUser() instanceof User) {
                 $ip = ClientNetwork::of($request);
                 $hourly = $rideEstimateGuestLimiter->create('ip-' . $ip);
+                $rideTotal = $rideEstimateGuestRideTotalLimiter->create(sprintf('ride-%d', $ride->getId()));
 
-                // Erst nachsehen, ob der Stundeneimer noch etwas hergibt, und nur dann
-                // die Marke der Tour verbrauchen — sonst kostete eine abgelehnte Abgabe
-                // die Tagesmarke, ohne dass etwas gespeichert wurde.
+                // Erst nachsehen, ob Stundeneimer und Gesamtgrenze der Tour noch etwas
+                // hergeben, und nur dann die Marke der Tour verbrauchen — sonst kostete
+                // eine abgelehnte Abgabe die Tagesmarke, ohne dass etwas gespeichert wurde.
                 if ($hourly->consume(0)->getRemainingTokens() < 1) {
                     $this->addFlash('danger', 'Von hier aus wurden in der letzten Stunde schon viele Schätzungen abgegeben. Bitte versuche es später noch einmal.');
 
                     return $this->redirect($objectRouter->generate($ride));
+                }
+
+                if ($rideTotal->consume(0)->getRemainingTokens() < 1) {
+                    return $this->rejectFullRide($objectRouter->generate($ride));
+                }
+
+                // Vor dem Captcha: Jede Pruefung fragt den Captcha-Server.
+                if (!$rideEstimateGuestAttemptLimiter->create($ip)->consume()->isAccepted()) {
+                    $this->addFlash('danger', 'Zu viele Versuche. Bitte versuche es später noch einmal.');
+
+                    return $this->renderAnonymousForm($estimateForm, $ride, Response::HTTP_TOO_MANY_REQUESTS);
+                }
+
+                if (!$captcha->checkCaptcha($request)) {
+                    $this->addFlash('danger', 'Die Prüfung, ob du ein Mensch bist, hat nicht geklappt. Bitte versuche es noch einmal.');
+
+                    return $this->renderAnonymousForm($estimateForm, $ride);
                 }
 
                 if (!$rideEstimateGuestRideLimiter->create(sprintf('ip-%s-ride-%d', $ip, $ride->getId()))->consume()->isAccepted()) {
@@ -104,7 +127,12 @@ class RideEstimateController extends AbstractController
                     return $this->redirect($objectRouter->generate($ride));
                 }
 
+                if (!$rideTotal->consume()->isAccepted()) {
+                    return $this->rejectFullRide($objectRouter->generate($ride));
+                }
+
                 $hourly->consume();
+                $rideEstimate->setSource(RideEstimate::SOURCE_GUEST);
             }
 
             $manager = $this->managerRegistry->getManager();
@@ -116,10 +144,22 @@ class RideEstimateController extends AbstractController
             return $this->redirect($objectRouter->generate($ride));
         }
 
+        return $this->renderAnonymousForm($estimateForm, $ride);
+    }
+
+    private function renderAnonymousForm(FormInterface $estimateForm, Ride $ride, int $status = Response::HTTP_OK): Response
+    {
         return $this->render('RideEstimate/anonymous.html.twig', [
             'estimateForm' => $estimateForm->createView(),
             'ride' => $ride,
-        ]);
+        ], new Response(status: $status));
+    }
+
+    private function rejectFullRide(string $rideUrl): Response
+    {
+        $this->addFlash('danger', 'Für diese Tour wurden heute schon viele Schätzungen ohne Anmeldung abgegeben. Bitte melde dich an oder versuche es morgen noch einmal.');
+
+        return $this->redirect($rideUrl);
     }
 
     #[IsGranted('edit', 'rideEstimate')]

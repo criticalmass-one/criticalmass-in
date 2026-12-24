@@ -82,6 +82,12 @@ class ParticipationController extends AbstractController
             throw new BadRequestHttpException('Unbekannter Teilnahmestatus.');
         }
 
+        if (false === $participation->getRide()?->isEnabled() && 'no' !== $status) {
+            $this->addFlash('danger', 'Für diese Tour kannst du nicht zusagen.');
+
+            return $this->redirectToRoute('criticalmass_user_participation_list');
+        }
+
         $participation
             ->setGoingYes($status === 'yes')
             ->setGoingMaybe($status === 'maybe')

@@ -103,7 +103,10 @@ class TrackEventSubscriber implements EventSubscriberInterface
 
         $this->registry->getManager()->flush();
 
-        $this->participationManager->participate($track->getRide(), 'yes');
+        // Wie auf der Tourseite: keine Zusage zu abgeschalteten Touren.
+        if ($track->getRide()->isEnabled()) {
+            $this->participationManager->participate($track->getRide(), 'yes');
+        }
     }
 
     public function onTrackTrimmed(TrackTrimmedEvent $trackTrimmedEvent): void

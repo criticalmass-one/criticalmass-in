@@ -5,6 +5,7 @@ namespace App\Entity;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Table(name: 'participation')]
+#[ORM\UniqueConstraint(name: 'participation_user_ride_unique', columns: ['user_id', 'ride_id'], options: ['where' => '(duplicate = false)'])]
 #[ORM\Entity(repositoryClass: 'App\Repository\ParticipationRepository')]
 class Participation
 {
@@ -32,6 +33,13 @@ class Participation
 
     #[ORM\Column(type: 'boolean', nullable: true)]
     protected ?bool $goingNo = true;
+
+    /**
+     * Mehrfachzeilen desselben Kontos zu derselben Tour aus der Zeit vor dem
+     * Unique-Index. Sie bleiben erhalten, zaehlen aber nirgends mit.
+     */
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    protected bool $duplicate = false;
 
     public function __construct()
     {
@@ -87,6 +95,18 @@ class Participation
     public function setGoingNo(bool $goingNo): Participation
     {
         $this->goingNo = $goingNo;
+
+        return $this;
+    }
+
+    public function isDuplicate(): bool
+    {
+        return $this->duplicate;
+    }
+
+    public function setDuplicate(bool $duplicate): Participation
+    {
+        $this->duplicate = $duplicate;
 
         return $this;
     }

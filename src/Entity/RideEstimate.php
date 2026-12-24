@@ -21,6 +21,12 @@ class RideEstimate
      */
     public const int MAX_ESTIMATED_PARTICIPANTS = 30000;
 
+    /** Quelle einer Schaetzung, die ohne Konto auf der Webseite abgegeben wurde. */
+    public const string SOURCE_GUEST = 'guest';
+
+    /** Gewicht einer Gast-Schaetzung im Mittelwert; alle anderen zaehlen 1. */
+    private const float GUEST_WEIGHT = 0.5;
+
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
     #[ORM\GeneratedValue(strategy: 'AUTO')]
@@ -216,6 +222,12 @@ class RideEstimate
         $this->createdAt = $createdAt;
 
         return $this;
+    }
+
+    #[Ignore]
+    public function getWeight(): float
+    {
+        return self::SOURCE_GUEST === $this->source && null === $this->user ? self::GUEST_WEIGHT : 1.0;
     }
 
     public function getSource(): ?string
