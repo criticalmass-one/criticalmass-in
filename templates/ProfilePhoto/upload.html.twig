@@ -25,6 +25,16 @@
             <div class="col-md-6 col-md-offset-3 text-center">
                 {% if app.user.imageName %}
                     <img class="img-responsive img-thumbnail" src="{{ vich_uploader_asset(app.user, 'imageFile')|imagine_filter('user_profile_photo_medium') }}"/>
+
+                    {{ form_start(removeForm, { attr: {
+                        class: 'mt-2',
+                        id: 'profile-photo-remove',
+                        'data-controller': 'confirm-submit',
+                        'data-confirm-submit-message-value': 'Profilfoto entfernen?',
+                        'data-action': 'submit->confirm-submit#confirm',
+                    } }) }}
+                        {{ form_widget(removeForm.remove) }}
+                    {{ form_end(removeForm) }}
                 {% else %}
                     <div class="rounded-circle bg-secondary bg-opacity-25 d-inline-flex align-items-center justify-content-center" style="width: 128px; height: 128px;">
                         <i class="far fa-user fa-3x text-secondary"></i>
