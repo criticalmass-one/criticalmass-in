@@ -96,10 +96,6 @@ final class TokenSubjectTest extends AbstractOAuth2FlowTestCase
 
         self::assertSame(401, $this->health($accessToken));
 
-        if (TokenSubject::isSubject($identifier)) {
-            return;
-        }
-
         $this->client->request('POST', '/token', ['grant_type' => 'refresh_token', 'client_id' => $clientId, 'refresh_token' => $refreshToken]);
         self::assertSame(400, $this->client->getResponse()->getStatusCode());
         self::assertSame('invalid_grant', json_decode((string) $this->client->getResponse()->getContent(), true)['error']);

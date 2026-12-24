@@ -26,8 +26,9 @@ final readonly class SubjectAccessTokenRepository implements AccessTokenReposito
 
     public function getNewToken(ClientEntityInterface $clientEntity, array $scopes, ?string $userIdentifier = null): AccessTokenEntityInterface
     {
-        if (null !== $userIdentifier && '' !== $userIdentifier && !TokenSubject::isSubject($userIdentifier)) {
-            // Ohne Konto bleibt der App nur, sich neu zu verbinden.
+        if (null !== $userIdentifier && '' !== $userIdentifier) {
+            // Ohne Konto bleibt der App nur, sich neu zu verbinden. Ein neues Token
+            // endete sonst bei jedem Aufruf mit 401 und liesse sich endlos erneuern.
             $user = $this->tokenSubject->find($userIdentifier) ?? throw OAuthServerException::invalidGrant();
             $userIdentifier = $this->tokenSubject->of($user);
         }
