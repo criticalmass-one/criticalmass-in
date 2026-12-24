@@ -4,6 +4,7 @@ namespace App\Security\Session;
 
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
+use League\Bundle\OAuth2ServerBundle\Service\CredentialsRevokerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Http\RememberMe\RememberMeHandlerInterface;
 
@@ -16,6 +17,10 @@ use Symfony\Component\Security\Http\RememberMe\RememberMeHandlerInterface;
  * naechsten Aufruf, weil Symfony den Stempel als Passwort vergleicht. Die
  * eigene Sitzung haelt das Konto-Objekt mit dem neuen Stempel und bleibt; ein
  * eigenes Remember-me-Cookie wird neu ausgestellt.
+ *
+ * Verbundene Apps (OAuth2, etwa MCP-Connectoren) verlieren ebenfalls den Zugriff
+ * und muessen neu verbunden werden. API-Tokens bleiben, sie werden einzeln
+ * freigegeben und widerrufen.
  */
 final class OtherDevicesSignOut
 {
@@ -24,6 +29,7 @@ final class OtherDevicesSignOut
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly RememberMeHandlerInterface $rememberMeHandler,
+        private readonly CredentialsRevokerInterface $credentialsRevoker,
     ) {
     }
 
@@ -31,6 +37,7 @@ final class OtherDevicesSignOut
     {
         $user->renewSecurityStamp();
         $this->entityManager->flush();
+        $this->credentialsRevoker->revokeCredentialsForUser($user);
 
         if ($request->hasSession()) {
             $request->getSession()->migrate(true);

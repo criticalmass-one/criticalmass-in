@@ -2,14 +2,16 @@
 
 namespace App\Command\Photo;
 
+use App\Criticalmass\Profile\AccountFinder;
+use App\Criticalmass\Profile\AccountLookupException;
 use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Entity\Track;
-use App\Entity\User;
 use App\Criticalmass\Image\PhotoUploader\PhotoUploader;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -21,7 +23,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 )]
 class ImportImagesCommand extends Command
 {
-    public function __construct(protected ManagerRegistry $registry, protected PhotoUploader $photoUploader)
+    public function __construct(protected ManagerRegistry $registry, protected PhotoUploader $photoUploader, private readonly AccountFinder $accountFinder)
     {
         parent::__construct();
     }
@@ -42,7 +44,7 @@ class ImportImagesCommand extends Command
             ->addArgument(
                 'username',
                 InputArgument::REQUIRED,
-                'Name of the user'
+                'Id or username of the user'
             )
             ->addArgument(
                 'path',
@@ -54,7 +56,15 @@ class ImportImagesCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $ride = $this->getRide($input->getArgument('citySlug'), $input->getArgument('rideIdentifier'));
-        $user = $this->registry->getRepository(User::class)->findOneByUsername($input->getArgument('username'));
+
+        try {
+            $user = $this->accountFinder->byIdOrUsername((string) $input->getArgument('username'));
+        } catch (AccountLookupException $exception) {
+            $output->writeln(sprintf('<error>%s</error>', OutputFormatter::escape($exception->getMessage())));
+
+            return Command::FAILURE;
+        }
+
         $track = $this->registry->getRepository(Track::class)->findByUserAndRide($ride, $user);
 
         $this->photoUploader

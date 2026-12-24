@@ -368,12 +368,19 @@
                             </div>
                             <div class="card-body d-flex flex-column">
                                 <div class="mt-auto text-center">
-                                    <form method="post" action="{{ path('criticalmass_user_sign_out_other_devices') }}">
-                                        <input type="hidden" name="_token" value="{{ csrf_token('sign_out_other_devices') }}">
-                                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                                    {% if is_granted('IS_AUTHENTICATED_FULLY') %}
+                                        <form method="post" action="{{ path('criticalmass_user_sign_out_other_devices') }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('sign_out_other_devices') }}">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                                <i class="far fa-sign-out me-1"></i>Auf allen anderen Geräten abmelden
+                                            </button>
+                                        </form>
+                                    {% else %}
+                                        {# Verlangt eine frische Anmeldung, der Weg fuehrt ueber /login und zurueck. #}
+                                        <a class="btn btn-outline-danger btn-sm" href="{{ path('criticalmass_user_reauthenticate', {target: 'profile'}) }}">
                                             <i class="far fa-sign-out me-1"></i>Auf allen anderen Geräten abmelden
-                                        </button>
-                                    </form>
+                                        </a>
+                                    {% endif %}
                                 </div>
                             </div>
                         </div>

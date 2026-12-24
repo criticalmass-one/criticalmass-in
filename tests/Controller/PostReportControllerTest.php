@@ -62,6 +62,10 @@ class PostReportControllerTest extends AbstractControllerTestCase
     {
         static::getContainer()->get('limiter.post_report')->create($key)->reset();
 
+        foreach (['post_report_mail', 'post_report_mail_summary', 'report_receipt_global'] as $name) {
+            static::getContainer()->get('limiter.'.$name)->create('all')->reset();
+        }
+
         // Bei Gaesten zaehlt vor dem Captcha ein zweiter Begrenzer, ohne Praefix.
         if (str_starts_with($key, 'ip-')) {
             static::getContainer()->get('limiter.post_report_attempt')->create(substr($key, 3))->reset();
@@ -582,6 +586,51 @@ class PostReportControllerTest extends AbstractControllerTestCase
         $this->submitReport($client, $post, 'PRIVACY', '', 'dritte.' . uniqid() . '@example.org');
         self::assertCount(3, $this->reportsFor($post));
         self::assertCount(1, $this->mailsTo('admin@criticalmass.in'));
+    }
+
+    public function testAdminsGetOneSummaryWhenTooManyReportsComeIn(): void
+    {
+        $client = static::createClient();
+        $this->stubCaptcha($client, true);
+        $this->resetLimiter('ip-127.0.0.1');
+        static::getContainer()->get('limiter.post_report_mail')->create('all')->consume(30);
+
+        $this->markMails();
+        $first = $this->createPost();
+        $this->submitReport($client, $first, 'SPAM', '', 'erste.' . uniqid() . '@example.org');
+        $second = $this->createPost();
+        $this->submitReport($client, $second, 'SPAM', '', 'zweite.' . uniqid() . '@example.org');
+
+        $mails = $this->mailsTo('admin@criticalmass.in');
+        self::assertCount(1, $mails);
+        self::assertSame('Weitere Meldungen in der Moderation', $mails[0]->getSubject());
+        self::assertCount(1, $this->reportsFor($first));
+        self::assertCount(1, $this->reportsFor($second));
+
+        $this->resetLimiter('ip-127.0.0.1');
+    }
+
+    public function testTheCapAcrossAllGuestReceiptsKeepsReportsAndAccounts(): void
+    {
+        $client = static::createClient();
+        $this->stubCaptcha($client, true);
+        $this->resetLimiter('ip-127.0.0.1');
+        $this->resetLimiter('user-' . $this->getUser(self::REPORTER)->getId());
+        static::getContainer()->get('limiter.report_receipt_global')->create('all')->consume(200);
+        $guest = 'gesamt.' . uniqid() . '@example.org';
+        $post = $this->createPost();
+
+        $this->markMails();
+        $this->submitReport($client, $post, 'SPAM', '', $guest);
+        self::assertResponseRedirects();
+        self::assertCount(1, $this->reportsFor($post));
+        self::assertSame([], $this->mailsTo($guest));
+
+        $this->loginAs($client, self::REPORTER);
+        $this->submitReport($client, $this->createPost(), 'SPAM');
+        self::assertCount(1, $this->mailsTo(self::REPORTER));
+
+        $this->resetLimiter('ip-127.0.0.1');
     }
 
     public function testTheGuestReceiptNamesThePostByNumberAndReason(): void

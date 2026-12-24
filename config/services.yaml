@@ -326,6 +326,15 @@ services:
             $defaultLifetime: 600
             $directory: '%kernel.project_dir%/var/login_link/%kernel.environment%'
 
+    # Durch Abmelden beendete Remember-me-Cookies (RememberMeFamilies). Aus demselben
+    # Grund nicht unter var/cache; die Eintraege leben so lange wie die Cookies.
+    cache.remember_me:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments:
+            $namespace: ''
+            $defaultLifetime: 31536000
+            $directory: '%kernel.project_dir%/var/remember_me/%kernel.environment%'
+
     # Gescheiterte Bildfassungen merken, parallele Erstaufrufe sperren (Fund G2).
     App\Criticalmass\Imagine\Rendition\GuardedFilterService:
         decorates: liip_imagine.service.filter

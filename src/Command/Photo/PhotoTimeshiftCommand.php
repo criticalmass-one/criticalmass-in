@@ -2,14 +2,16 @@
 
 namespace App\Command\Photo;
 
+use App\Criticalmass\Profile\AccountFinder;
+use App\Criticalmass\Profile\AccountLookupException;
 use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Entity\Track;
-use App\Entity\User;
 use App\Event\Photo\PhotoUpdatedEvent;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputArgument;
@@ -23,7 +25,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 )]
 class PhotoTimeshiftCommand extends Command
 {
-    public function __construct(protected ManagerRegistry $registry, protected EventDispatcherInterface $eventDispatcher)
+    public function __construct(protected ManagerRegistry $registry, protected EventDispatcherInterface $eventDispatcher, private readonly AccountFinder $accountFinder)
     {
         parent::__construct();
     }
@@ -44,7 +46,7 @@ class PhotoTimeshiftCommand extends Command
             ->addArgument(
                 'username',
                 InputArgument::REQUIRED,
-                'Id of the user'
+                'Id or username of the user'
             )
             ->addArgument(
                 'dateInterval',
@@ -67,8 +69,13 @@ class PhotoTimeshiftCommand extends Command
         /** @var Ride $ride */
         $ride = $this->getRide($input->getArgument('citySlug'), $input->getArgument('rideIdentifier'));
 
-        /** @var User $user */
-        $user = $this->registry->getRepository(User::class)->findOneByUsername($input->getArgument('username'));
+        try {
+            $user = $this->accountFinder->byIdOrUsername((string) $input->getArgument('username'));
+        } catch (AccountLookupException $exception) {
+            $output->writeln(sprintf('<error>%s</error>', OutputFormatter::escape($exception->getMessage())));
+
+            return Command::FAILURE;
+        }
 
         /** @var Track $track */
         $photos = $this->registry->getRepository(Photo::class)->findPhotosByUserAndRide($user, $ride);

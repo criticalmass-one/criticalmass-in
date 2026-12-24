@@ -121,6 +121,21 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
     }
 
     /**
+     * Alle Konten mit dieser Adresse in irgendeiner Schreibweise.
+     *
+     * @return list<User>
+     */
+    public function findAllByEmail(string $email): array
+    {
+        return $this->createQueryBuilder('u')
+            ->where('LOWER(u.email) = :email')
+            ->setParameter('email', mb_strtolower(trim($email)))
+            ->orderBy('u.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
      * Alle Konten mit der Rolle ROLE_ADMIN.
      *
      * Die Rollen liegen als JSON in einer Spalte, die DQL nicht durchsuchen kann;
