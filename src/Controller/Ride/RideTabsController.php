@@ -105,11 +105,15 @@ class RideTabsController extends AbstractController
     ): Response {
         // Wetter, Treffpunkt und Schaetzformular liest DetailsTab.html.twig nicht; RideController
         // laedt sie fuer Ride.html.twig bereits selbst.
-        $disableForm = $this
-            ->createForm(RideDisableType::class, $ride, [
-                'action' => $objectRouter->generate($ride, 'caldera_criticalmass_ride_disable'),
-            ])
-            ->createView();
+        // Das Formular zum Absagen sehen nur Angemeldete; sein CSRF-Token startete sonst bei jedem Gast
+        // eine Sitzung (siehe Schaetzformular in RideController).
+        $disableForm = $this->getUser()
+            ? $this
+                ->createForm(RideDisableType::class, $ride, [
+                    'action' => $objectRouter->generate($ride, 'caldera_criticalmass_ride_disable'),
+                ])
+                ->createView()
+            : null;
 
         return $this->render('RideTabs/DetailsTab.html.twig', [
             'ride' => $ride,
