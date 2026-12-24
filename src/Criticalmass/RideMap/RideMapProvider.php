@@ -112,6 +112,42 @@ class RideMapProvider
     }
 
     /**
+     * Beliebige Touren, nur mit dem, was ein Marker samt Popup zeigt.
+     *
+     * @param iterable<Ride> $rides
+     *
+     * @return list<array{title: string|null, date: string, time: string, location: string|null, latitude: float, longitude: float, url: string|null}>
+     */
+    public function markers(iterable $rides): array
+    {
+        $eintraege = [];
+
+        foreach ($rides as $tour) {
+            $stadt = $tour->getCity();
+            $zeitpunkt = $tour->getDateTime();
+            $ort = null === $stadt ? null : $this->koordinate($tour, $stadt);
+
+            if (null === $stadt || null === $zeitpunkt || null === $ort) {
+                continue;
+            }
+
+            $ortszeit = \DateTimeImmutable::createFromInterface($zeitpunkt)->setTimezone($this->zeitzone($stadt));
+
+            $eintraege[] = [
+                'title' => $tour->getTitle(),
+                'date' => $ortszeit->format('d.m.Y'),
+                'time' => $ortszeit->format('H:i'),
+                'location' => $tour->getLocation(),
+                'latitude' => $ort[0],
+                'longitude' => $ort[1],
+                'url' => $this->adresse($tour),
+            ];
+        }
+
+        return $eintraege;
+    }
+
+    /**
      * Alles, wonach sich eine Tour finden lassen soll, in einem Stueck: Stadt,
      * Titel, Treffpunkt, Beschreibung und Tourart. Die Liste zeigt davon nur
      * einen Teil; durchsucht wird das Ganze.

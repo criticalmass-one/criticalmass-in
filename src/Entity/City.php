@@ -48,7 +48,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
     #[ORM\GeneratedValue(strategy: 'AUTO')]
-    #[Groups(['ride-list', 'ride-details'])]
+    #[Groups(['ride-list', 'ride-details', Ride::PUBLIC_EXTENDED_LIST_GROUP])]
     #[DataQuery\Sortable]
     protected ?int $id = null;
 
@@ -77,7 +77,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
     #[Assert\NotBlank]
     #[ORM\Column(type: 'string', length: 50, nullable: true)]
     #[SerializedName('name')]
-    #[Groups(['ride-list', 'ride-details', 'api-write'])]
+    #[Groups(['ride-list', 'ride-details', 'api-write', Ride::PUBLIC_EXTENDED_LIST_GROUP])]
     protected ?string $city = null;
 
     #[DataQuery\Sortable]
@@ -204,7 +204,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
         new Assert\Callback([self::class, 'validateTimezoneIsLoadable']),
     ])]
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
-    #[Groups(['ride-list', 'api-write'])]
+    #[Groups(['ride-list', 'api-write', Ride::PUBLIC_EXTENDED_LIST_GROUP])]
     protected string $timezone = 'Europe/Berlin';
 
     #[ORM\Column(type: 'integer', nullable: true)]

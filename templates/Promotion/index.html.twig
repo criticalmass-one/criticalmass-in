@@ -12,8 +12,8 @@
                         id="promotion-map"
                         data-controller="map--query-map"
                         data-map--query-map-popup-template-id-value="ride-popup"
-                        data-map--query-map-api-type-value="ride"
-                        data-map--query-map-api-query-value="{{ path('caldera_criticalmass_rest_ride_list') ~ '?' ~ promotion.query }}&amp;extended=true"
+                        data-map--query-map-marker-type-value="ride"
+                        data-map--query-map-data-url-value="{{ path('caldera_criticalmass_promotion_map_data', { promotionSlug: promotion.slug }) }}"
                         style="height: 350px;"
                     ></div>
                 </div>
@@ -88,15 +88,15 @@
     <h3 class="popup__title">{{title}}</h3>
 
     <div class="popup__meta">
-      <div><strong>Datum:</strong> {{formatDateLocal this}}</div>
-      <div><strong>Uhrzeit:</strong> {{formatTimeLocal this}}</div>
+      <div><strong>Datum:</strong> {{date}}</div>
+      <div><strong>Uhrzeit:</strong> {{time}}</div>
       {{#if location}}
         <div><strong>Treffpunkt:</strong> {{location}}</div>
       {{/if}}
     </div>
 
     <div class="popup__actions" style="margin-top: .5rem;">
-      <a class="btn btn-primary" href="{{rideUrl this}}">zur Tour</a>
+      <a class="btn btn-primary" href="{{url}}">zur Tour</a>
     </div>
   </div>
 </template>

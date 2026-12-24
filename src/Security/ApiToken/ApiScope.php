@@ -8,6 +8,9 @@ namespace App\Security\ApiToken;
  */
 enum ApiScope: string
 {
+    case RideRead = 'ride:read';
+    case CityRead = 'city:read';
+    case CycleRead = 'cycle:read';
     case TrackRead = 'track:read';
     case PhotoRead = 'photo:read';
     case PostRead = 'post:read';
@@ -26,6 +29,9 @@ enum ApiScope: string
     public function label(): string
     {
         return match ($this) {
+            self::RideRead => 'Touren (mit Fotopositionen und Social-Media-Profilen), Mini-Masses und Wetter lesen',
+            self::CityRead => 'Städte (mit Social-Media-Profilen) und Treffpunkte lesen',
+            self::CycleRead => 'Tourzyklen lesen',
             self::TrackRead => 'Tracks lesen',
             self::PhotoRead => 'Fotos lesen',
             self::PostRead => 'Beiträge lesen',

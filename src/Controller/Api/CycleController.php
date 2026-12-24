@@ -23,7 +23,7 @@ class CycleController extends BaseController
      * Returns a list of city cycles.
      */
     #[Route(path: '/api/cycles', name: 'caldera_criticalmass_rest_cycles_list', methods: ['GET'], priority: 200)]
-    #[ApiAccess]
+    #[ApiAccess(ApiScope::CycleRead)]
     #[OA\Tag(name: 'Cycles')]
     #[OA\Parameter(name: 'citySlug', in: 'query', description: 'Provide a city slug', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'regionSlug', in: 'query', description: 'Provide a region slug', schema: new OA\Schema(type: 'string'))]
@@ -60,7 +60,7 @@ class CycleController extends BaseController
      * Retrieve a list of cycles assigned to a city.
      */
     #[Route(path: '/api/{citySlug}/cycles', name: 'caldera_criticalmass_rest_cycles_citylist', methods: ['GET'], priority: 190)]
-    #[ApiAccess]
+    #[ApiAccess(ApiScope::CycleRead)]
     #[OA\Tag(name: 'Cycles')]
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]

@@ -134,6 +134,37 @@ class CityRepository extends ServiceEntityRepository
     }
 
     /**
+     * Nur was eine Staedtekarte zeichnet; mit Region alle Staedte darunter, bis
+     * vier Ebenen hoch. 0/0 ist in diesem Bestand ein leeres Feld, kein Ort.
+     *
+     * @return list<array{title: ?string, latitude: float, longitude: float, slug: string}>
+     */
+    public function findForMap(?Region $region = null): array
+    {
+        $builder = $this->createQueryBuilder('c')
+            ->select('c.title', 'c.latitude', 'c.longitude', 's.slug')
+            ->join('c.mainSlug', 's')
+            ->where('c.enabled = true')
+            ->andWhere('c.latitude IS NOT NULL')
+            ->andWhere('c.longitude IS NOT NULL')
+            ->andWhere('c.latitude <> 0 OR c.longitude <> 0')
+            ->orderBy('c.city', 'ASC')
+            ->addOrderBy('c.id', 'ASC');
+
+        if (null !== $region) {
+            $builder
+                ->leftJoin('c.region', 'r1')
+                ->leftJoin('r1.parent', 'r2')
+                ->leftJoin('r2.parent', 'r3')
+                ->leftJoin('r3.parent', 'r4')
+                ->andWhere('r1 = :region OR r2 = :region OR r3 = :region OR r4 = :region')
+                ->setParameter('region', $region);
+        }
+
+        return $builder->getQuery()->getArrayResult();
+    }
+
+    /**
      * Initialisiert City::$slugs fuer alle uebergebenen Staedte mit einer Abfrage,
      * statt beim Serialisieren eine Abfrage je Stadt auszuloesen.
      *

@@ -122,7 +122,8 @@ security:
         # immer ueber `main`. Der Schutz haengt an den access_control-Regeln.
 
     access_control:
-        # API: Lesen bleibt oeffentlich (Apps, Partnerdienste). Schreiben nur
+        # API: Lesen prueft der ApiAccessSubscriber (API_SCOPES_ENFORCED). Hier bleibt
+        # es PUBLIC_ACCESS, damit die freie Umkreisabfrage durchkommt. Schreiben nur
         # als eigener Dienst (Firewall api_service) oder mit einem API-Token, dem
         # das Recht freigegeben ist (Firewall api_token, ApiAccessSubscriber).
         # Eine Anmeldung im Browser genuegt nicht. Die erste passende Regel gewinnt.

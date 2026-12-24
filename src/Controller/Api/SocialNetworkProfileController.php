@@ -4,7 +4,9 @@ namespace App\Controller\Api;
 
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Criticalmass\Util\PageNumber;
+use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Security\ApiToken\ApiAccess;
+use App\Security\ApiToken\ApiGrant;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiTokenAuthenticator;
 use App\Security\ServiceToken\ServiceToken;
@@ -37,14 +39,14 @@ class SocialNetworkProfileController extends BaseController
     #[OA\Parameter(name: 'autoFetch', in: 'query', description: 'Filter by auto-fetch setting', schema: new OA\Schema(type: 'boolean'))]
     #[OA\Parameter(name: 'entities', in: 'query', description: 'Comma-separated list of entity class names to filter by', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'page', in: 'query', description: 'Page number (0-based)', schema: new OA\Schema(type: 'integer', default: 0))]
-    #[OA\Parameter(name: 'size', in: 'query', description: 'Number of items per page (max 1000)', schema: new OA\Schema(type: 'integer', default: 100))]
+    #[OA\Parameter(name: 'size', in: 'query', description: 'Number of items per page (at most 1000, with a token granting the scope 10000)', schema: new OA\Schema(type: 'integer', default: 100))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function listSocialNetworkProfilesAction(Request $request, ServiceToken $serviceToken, ?City $city = null): JsonResponse
     {
         $networkIdentifier = $request->query->get('networkIdentifier');
         $autoFetch = (bool)$request->query->get('autoFetch');
         $page = min(PageNumber::MAX, max(0, $request->query->getInt('page', 0)));
-        $size = min(1000, max(1, $request->query->getInt('size', 100)));
+        $size = min(ApiGrant::isGranted($request) ? ListParameterConverter::MAX_SIZE_GRANTED : 1000, max(1, $request->query->getInt('size', 100)));
 
         if ($entities = $request->query->get('entities')) {
             $entityClassNames = explode(',', $entities);
