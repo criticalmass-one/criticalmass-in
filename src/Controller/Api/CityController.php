@@ -140,6 +140,12 @@ class CityController extends BaseController
 
         /** @var City $city */
         $city = $this->deserializeRequest($request, City::class);
+        $payload = json_decode($request->getContent(), true);
+
+        // The entity defaults to Europe/Berlin, so a missing timezone has to be detected here.
+        if (!\is_array($payload) || !isset($payload['timezone'])) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['timezone' => 'The timezone of the city is required, e.g. America/New_York.']);
+        }
 
         if (!$city->getTitle()) {
             $city->setTitle(sprintf('Critical Mass %s', $city->getCity()));
@@ -148,8 +154,7 @@ class CityController extends BaseController
         $city->setCreatedAt(new \DateTime());
 
         if (null !== $user = $this->apiTokenUser()) {
-            $payload = json_decode($request->getContent(), true);
-            $regionSlug = \is_array($payload) && \is_string($payload['region'] ?? null) ? $payload['region'] : '';
+            $regionSlug = \is_string($payload['region'] ?? null) ? $payload['region'] : '';
             $region = $newCityCheck->findRegion($regionSlug);
 
             if (null === $region) {

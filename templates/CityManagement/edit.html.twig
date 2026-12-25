@@ -86,6 +86,18 @@
                 <div class="row">
                     <div class="col-md-12">
                         <div class="mb-3">
+                            {{ form_label(form.timezone, 'Zeitzone:', { 'label_attr': { 'class': 'form-label' } }) }}
+                            {{ form_widget(form.timezone, { 'attr' : { 'class': 'form-control'} }) }}
+                            {% if form_errors(form.timezone) %}
+                                <div class="invalid-feedback d-block">{{ form_errors(form.timezone) }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-12">
+                        <div class="mb-3">
                             <label class="form-label" for="">Titel:</label>
                             {{ form_widget(form.title, { 'attr' : { 'class': 'form-control'} }) }}
                             <div class="form-text">Gib hier den Titel der Stadt ein, beispielsweise „Critical Mass
