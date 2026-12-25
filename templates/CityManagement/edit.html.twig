@@ -1,7 +1,7 @@
 {% extends 'Template/StandardTemplate.html.twig' %}
 {% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
 
-{% if city != null %}
+{% if city.id %}
     {% set title = 'Stadt editieren' %}
 {% else %}
     {% set title = 'Neue Stadt hinzufügen' %}

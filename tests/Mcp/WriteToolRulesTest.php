@@ -132,7 +132,7 @@ final class WriteToolRulesTest extends TestCase
         $this->createCityTool($taken, $regionFound, $this->untouchedManager())->call([
             'citySlug' => 'neue-stadt',
             'region' => 'hamburg',
-            'city' => ['city' => 'Hamburg'],
+            'city' => ['city' => 'Hamburg', 'timezone' => 'Europe/Berlin'],
         ]);
     }
 
@@ -141,7 +141,7 @@ final class WriteToolRulesTest extends TestCase
         $this->expectException(McpToolException::class);
         $this->expectExceptionMessage('Validierung fehlgeschlagen');
 
-        $this->createCityTool([], true, $this->untouchedManager())->call(['citySlug' => 'neue-stadt', 'region' => 'hamburg', 'city' => []]);
+        $this->createCityTool([], true, $this->untouchedManager())->call(['citySlug' => 'neue-stadt', 'region' => 'hamburg', 'city' => ['timezone' => 'Europe/Berlin']]);
     }
 
     public function testNewCityCarriesRegionAndAccount(): void
@@ -156,7 +156,7 @@ final class WriteToolRulesTest extends TestCase
         $this->createCityTool([], true, $manager, $user)->call([
             'citySlug' => 'neue-stadt',
             'region' => 'hamburg',
-            'city' => ['city' => 'Hamburg'],
+            'city' => ['city' => 'Hamburg', 'timezone' => 'Europe/Berlin'],
         ]);
 
         self::assertInstanceOf(City::class, $city);
