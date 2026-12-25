@@ -124,4 +124,14 @@ class CityApiWriteTest extends AbstractApiControllerTestCase
             $this->assertArrayHasKey('timezone', $this->getJsonResponse()['errors'], $method);
         }
     }
+
+    public function testNewCityNeedsATimezone(): void
+    {
+        $this->client->request('PUT', '/api/ohnezeitzone-test', [], [], [
+            'CONTENT_TYPE' => 'application/json',
+        ], json_encode(['city' => 'Ohnezeitzone', 'title' => 'Critical Mass Ohnezeitzone']));
+
+        $this->assertEquals(400, $this->client->getResponse()->getStatusCode());
+        $this->assertArrayHasKey('timezone', $this->getJsonResponse()['errors']);
+    }
 }

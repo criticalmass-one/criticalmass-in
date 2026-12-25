@@ -40,7 +40,7 @@ final class WriteToolsTest extends AbstractMcpTestCase
         $result = $this->callTool($token, 'create_city', [
             'citySlug' => $this->uniqueSlug(),
             'region' => 'bayern',
-            'city' => ['city' => $name],
+            'city' => ['city' => $name, 'timezone' => 'Europe/Berlin'],
         ]);
 
         self::assertFalse($result['isError'], $result['text']);
@@ -60,7 +60,7 @@ final class WriteToolsTest extends AbstractMcpTestCase
         $result = $this->callTool($token, 'create_city', [
             'citySlug' => $this->uniqueSlug(),
             'region' => 'bayern',
-            'city' => ['city' => $name],
+            'city' => ['city' => $name, 'timezone' => 'Europe/Berlin'],
         ]);
 
         self::assertTrue($result['isError']);
@@ -946,6 +946,21 @@ final class WriteToolsTest extends AbstractMcpTestCase
             self::assertTrue($result['isError'], $tool);
             self::assertStringContainsString('latitude', $result['text'], $tool);
         }
+    }
+
+    public function testCreateCityNeedsATimezone(): void
+    {
+        $name = 'Ohnezeitzone' . substr(md5(uniqid('', true)), 0, 8);
+
+        $result = $this->callTool($this->obtainAccessToken('city:write'), 'create_city', [
+            'citySlug' => $this->uniqueSlug(),
+            'region' => 'bayern',
+            'city' => ['city' => $name],
+        ]);
+
+        self::assertTrue($result['isError']);
+        self::assertStringContainsString('timezone', $result['text']);
+        self::assertCount(0, $this->em()->getRepository(\App\Entity\City::class)->findBy(['city' => $name]));
     }
 
     public function testCityToolsRejectAnUnknownTimezone(): void

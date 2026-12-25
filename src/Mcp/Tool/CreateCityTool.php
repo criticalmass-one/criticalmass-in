@@ -46,7 +46,7 @@ final class CreateCityTool extends AbstractWriteTool
                 'region' => ['type' => 'string', 'description' => 'Slug der Region, in der die Stadt liegt, z. B. bayern.'],
                 'city' => [
                     'type' => 'object',
-                    'description' => 'Stadt-Felder (api-write), z. B. city, title, description, latitude, longitude.',
+                    'description' => 'Stadt-Felder (api-write), z. B. city, title, description, latitude, longitude. timezone ist Pflicht, z. B. America/New_York.',
                 ],
             ],
             'required' => ['citySlug', 'region', 'city'],
@@ -74,8 +74,13 @@ final class CreateCityTool extends AbstractWriteTool
             throw new McpToolException('region muss der Slug einer vorhandenen Region sein.');
         }
 
+        // Die Entity traegt Europe/Berlin als Vorgabe, eine fehlende Angabe faellt spaeter nicht mehr auf.
+        if (!\is_array($arguments['city'] ?? null) || !isset($arguments['city']['timezone'])) {
+            throw new McpToolException('city.timezone ist erforderlich, z. B. America/New_York.');
+        }
+
         /** @var City $city */
-        $city = $this->deserialize(\is_array($arguments['city'] ?? null) ? $arguments['city'] : [], City::class);
+        $city = $this->deserialize($arguments['city'], City::class);
 
         if (!$city->getTitle()) {
             $city->setTitle(sprintf('Critical Mass %s', $city->getCity()));

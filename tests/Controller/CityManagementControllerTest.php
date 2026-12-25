@@ -172,4 +172,45 @@ class CityManagementControllerTest extends AbstractControllerTestCase
         $this->assertNotNull($city);
         $this->assertEquals('Radfahren in Hamburg', $city->getPunchLine());
     }
+
+    public function testEditCityShowsAndChangesTheTimezone(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $em = static::getContainer()->get('doctrine')->getManager();
+
+        try {
+            $form = $client->request('GET', '/hamburg/edit')->selectButton('Speichern')->form();
+            $this->assertSame('Europe/Berlin', $form['city[timezone]']->getValue());
+
+            $form['city[timezone]'] = 'America/New_York';
+            $client->submit($form);
+            $this->assertResponseRedirects();
+
+            $em->clear();
+            $this->assertSame('America/New_York', $em->getRepository(City::class)->findOneBy(['city' => 'Hamburg'])->getTimezone());
+        } finally {
+            $em->clear();
+            $em->getRepository(City::class)->findOneBy(['city' => 'Hamburg'])->setTimezone('Europe/Berlin');
+            $em->flush();
+        }
+    }
+
+    public function testNewCityHasNoPreselectedTimezoneAndNeedsOne(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $form = $client->request('GET', '/world/europe/germany/bayern/addcity')->selectButton('Speichern')->form();
+        $this->assertSame('', $form['city[timezone]']->getValue());
+
+        $form['city[city]'] = 'Ohne Zeitzone';
+        $form['city[title]'] = 'Critical Mass Ohne Zeitzone';
+        $client->submit($form);
+
+        $this->assertLessThan(500, $client->getResponse()->getStatusCode());
+        $this->assertStringContainsString('Bitte wähle die Zeitzone der Stadt aus.', (string) $client->getResponse()->getContent());
+        $this->assertNull(static::getContainer()->get('doctrine')->getRepository(City::class)->findOneBy(['city' => 'Ohne Zeitzone']));
+    }
 }

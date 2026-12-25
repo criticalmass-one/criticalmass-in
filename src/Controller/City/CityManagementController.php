@@ -121,7 +121,7 @@ class CityManagementController extends AbstractController
         }
 
         $response = $this->render('CityManagement/edit.html.twig', [
-            'city' => null,
+            'city' => $city,
             'form' => $form->createView(),
             'country' => $region->getParent()->getName(),
             'state' => $region->getName(),

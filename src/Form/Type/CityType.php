@@ -3,6 +3,7 @@
 namespace App\Form\Type;
 
 use App\Criticalmass\TextParser\TextLength;
+use App\Entity\City;
 use App\Entity\Region;
 use App\Repository\RegionRepository;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
@@ -12,7 +13,9 @@ use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
+use Symfony\Component\Form\Extension\Core\Type\TimezoneType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Validator\Constraints\NotBlank;
 use Vich\UploaderBundle\Form\Type\VichFileType;
 
 class CityType extends AbstractType
@@ -60,6 +63,20 @@ class CityType extends AbstractType
                         return $builder;
                     },
                     'group_by' => 'parent'
+                ]
+            )
+            ->add('timezone',
+                TimezoneType::class, [
+                    'placeholder' => 'Bitte auswählen',
+                    'constraints' => [new NotBlank(message: 'Bitte wähle die Zeitzone der Stadt aus.')],
+                    // Eine neue Stadt traegt schon Europe/Berlin als Vorgabe. Vorausgewaehlt
+                    // wuerde das bei Staedten anderswo unbemerkt gespeichert.
+                    'getter' => static fn (City $city): ?string => null === $city->getId() ? null : $city->getTimezone(),
+                    'setter' => static function (City $city, ?string $timezone): void {
+                        if (null !== $timezone) {
+                            $city->setTimezone($timezone);
+                        }
+                    },
                 ]
             )
             ->add('punchLine',
