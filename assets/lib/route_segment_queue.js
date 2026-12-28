@@ -163,7 +163,8 @@ export class SegmentQueue {
                 stuck++;
             } else {
                 waiting++;
-                states.set(segment.id, PHASE_WORKING === this.phase ? SEGMENT_WORKING : (PHASE_IDLE === this.phase ? SEGMENT_OPEN : SEGMENT_FAILED));
+                // Nach abgelaufener Sitzung fragt niemand mehr: Der Abschnitt ist offen, nicht ausgefallen.
+                states.set(segment.id, PHASE_WORKING === this.phase ? SEGMENT_WORKING : (PHASE_FAILED === this.phase ? SEGMENT_FAILED : SEGMENT_OPEN));
             }
         }
 
