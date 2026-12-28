@@ -46,8 +46,12 @@ class GdprPageTest extends AbstractControllerTestCase
 
         $page = $crawler->filter('.col-md-8')->text();
 
-        foreach (['Photon', 'Nominatim', 'BRouter', 'criticalmass.route.draft.', 'criticalmass.route.heatmap', 'criticalmass.route.profile'] as $term) {
+        foreach (['Photon', 'photon.komoot.io', 'Nominatim', 'maps.jetzt', 'BRouter', 'criticalmass.route.draft.', 'criticalmass.route.heatmap', 'criticalmass.route.profile'] as $term) {
             $this->assertStringContainsString($term, $page);
         }
+
+        // Die Punkte gehen schon beim Zeichnen an den Server: Der Entwurf im Browser ist keine Zusage über die Route.
+        $this->assertStringNotContainsString('verlässt deinen Browser erst', $page);
+        $this->assertStringContainsString('Schon während du zeichnest', $page);
     }
 }
