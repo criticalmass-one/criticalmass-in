@@ -194,7 +194,7 @@ class PlannedRouteEditorTest extends TestCase
 
         $data = (new PlannedRouteEditor())->formData($route);
 
-        $this->assertSame('Aus der Datei', $data['title']);
+        $this->assertArrayNotHasKey('title', $data);
         $this->assertSame($route->getPolyline(), $data['polyline']);
         $this->assertSame([
             ['lat' => 53.25, 'lon' => 10.41, 'i' => 0, 'mode' => 'imported'],
@@ -214,7 +214,7 @@ class PlannedRouteEditorTest extends TestCase
         $editor = new PlannedRouteEditor();
 
         // Ohne Angabe fängt der Editor mit dem Standardprofil an.
-        $this->assertSame(['title' => '', 'polyline' => '', 'waypoints' => '[]', 'elevations' => '', 'profile' => 'trekking'], $editor->formData(new PlannedRoute()));
+        $this->assertSame(['polyline' => '', 'waypoints' => '[]', 'elevations' => '', 'profile' => 'trekking'], $editor->formData(new PlannedRoute()));
 
         $waypoints = [
             ['lat' => 53.25, 'lon' => 10.41, 'i' => 0, 'mode' => 'straight'],

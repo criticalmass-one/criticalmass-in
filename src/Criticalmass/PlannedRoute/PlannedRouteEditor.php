@@ -47,7 +47,7 @@ class PlannedRouteEditor
      * Das Profil ist das, mit dem die Route gerechnet wurde; ohne Angabe (und bei einem Namen,
      * den es nicht mehr gibt) der Standard.
      *
-     * @return array{title: string, polyline: string, waypoints: string, elevations: string, profile: string}
+     * @return array{polyline: string, waypoints: string, elevations: string, profile: string}
      */
     public function formData(PlannedRoute $route): array
     {
@@ -55,7 +55,6 @@ class PlannedRouteEditor
         $elevations = $route->getElevations();
 
         return [
-            'title' => $route->getTitle(),
             'polyline' => $route->getPolyline(),
             'waypoints' => json_encode($waypoints, \JSON_THROW_ON_ERROR),
             'elevations' => null !== $elevations ? json_encode($elevations, \JSON_THROW_ON_ERROR) : '',

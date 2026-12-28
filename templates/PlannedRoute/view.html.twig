@@ -15,6 +15,24 @@
 {% endblock %}
 
 {% block content %}
+    {# Eben im Editor angelegt oder ein abgelehnter Titel: Das Titelfeld steht dann oben. #}
+    {% set titleOnTop = fresh or not titleForm.vars.valid %}
+
+    {% set titleCard %}
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                {{ form_start(titleForm, { attr: { id: 'planned-route-title' } }) }}
+                    {% if titleOnTop %}
+                        {{ form_row(titleForm.title, { attr: { autofocus: 'autofocus', placeholder: route.title } }) }}
+                    {% else %}
+                        {{ form_row(titleForm.title) }}
+                    {% endif %}
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Umbenennen</button>
+                {{ form_end(titleForm) }}
+            </div>
+        </div>
+    {% endset %}
+
     <div class="container main-container" id="planned-route-view">
         <div class="row">
             <div class="col-md-12">
@@ -36,6 +54,8 @@
                 </div>
             </div>
         </div>
+
+        {% if titleOnTop %}{{ titleCard }}{% endif %}
 
         <div class="row mb-4">
             <div class="col-md-12">
@@ -79,13 +99,6 @@
             </div>
         </div>
 
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body">
-                {{ form_start(titleForm, { attr: { id: 'planned-route-title' } }) }}
-                    {{ form_row(titleForm.title) }}
-                    <button type="submit" class="btn btn-outline-primary btn-sm">Umbenennen</button>
-                {{ form_end(titleForm) }}
-            </div>
-        </div>
+        {% if not titleOnTop %}{{ titleCard }}{% endif %}
     </div>
 {% endblock %}

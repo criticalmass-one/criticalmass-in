@@ -12,11 +12,10 @@ use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Der Routeneditor: Titel sichtbar (das Feld und seine Regeln kommen aus dem
- * PlannedRouteTitleType, damit Umbenennen und Editor dieselben Titel annehmen), der Verlauf
- * in versteckten Feldern, die der Editor im Browser füllt. Ob die versteckten Felder
- * zusammen eine Route ergeben, prüft der PlannedRouteEditor; hier stehen nur die
- * Größengrenzen.
+ * Der Routeneditor: der Verlauf in versteckten Feldern, die der Editor im Browser füllt.
+ * Ob die versteckten Felder zusammen eine Route ergeben, prüft der PlannedRouteEditor;
+ * hier stehen nur die Größengrenzen. Einen Titel hat das Formular nicht: Eine neue Route
+ * bekommt ihn vom Controller, geändert wird er auf der Ansicht (PlannedRouteTitleType).
  *
  * Ohne data_class: Ein abgelehnter Stand soll nicht schon in der Route stehen. `search`
  * ist das Feld der Ortssuche und wird nie gelesen. `profile` ist das Profil, mit dem der
@@ -24,11 +23,6 @@ use Symfony\Component\Validator\Constraints as Assert;
  */
 class PlannedRouteType extends AbstractType
 {
-    public function getParent(): string
-    {
-        return PlannedRouteTitleType::class;
-    }
-
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder

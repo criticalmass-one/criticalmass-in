@@ -27,11 +27,8 @@
         } }) }}
             <div class="route-editor__row">
                 <a class="btn btn-outline-secondary btn-sm" href="{{ back }}" title="Zurück" aria-label="Zurück"><i class="far fa-arrow-left" aria-hidden="true"></i></a>
-                {{ form_label(form.title, null, { label_attr: { class: 'visually-hidden' } }) }}
-                {{ form_widget(form.title, { attr: { class: 'form-control-sm', placeholder: 'Titel' } }) }}
-                <button type="submit" class="btn btn-primary btn-sm" data-{{ c }}-target="save">Speichern</button>
+                <button type="submit" class="btn btn-primary btn-sm ms-auto" data-{{ c }}-target="save">Speichern</button>
             </div>
-            {{ form_errors(form.title) }}
             {{ form_errors(form) }}
 
             <div class="route-editor__row"

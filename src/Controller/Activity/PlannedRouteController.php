@@ -52,6 +52,9 @@ class PlannedRouteController extends AbstractController
     /** Unter diesem Namen merkt sich die Sitzung je Route, welcher Entwurf mit dem Speichern erledigt ist. */
     private const string SAVED_DRAFT = 'planned_route_saved_draft_';
 
+    /** Unter diesem Namen merkt sich die Sitzung je Route, dass sie eben im Editor entstanden ist und noch ihren automatischen Titel trägt. */
+    private const string FRESH = 'planned_route_fresh_';
+
     public function __construct(ManagerRegistry $managerRegistry, private readonly ActivityRepository $activityRepository)
     {
         parent::__construct($managerRegistry);
@@ -144,7 +147,10 @@ class PlannedRouteController extends AbstractController
         // Der Browser räumt ihn weg, sobald er diese Antwort zeichnet — nicht vorher.
         $savedDraft = $request->hasSession() ? $request->getSession()->remove(self::SAVED_DRAFT . $id) : null;
 
-        return $this->view($plannedRoute, $this->titleForm($plannedRoute), $formFactory, is_string($savedDraft) ? $savedDraft : '');
+        // Einmal nach dem Anlegen: Das Titelfeld steht leer oben, der automatische Titel ist nur Platzhalter.
+        $fresh = $request->hasSession() && true === $request->getSession()->remove(self::FRESH . $id);
+
+        return $this->view($plannedRoute, $this->titleForm($plannedRoute, $fresh ? '' : null), $formFactory, is_string($savedDraft) ? $savedDraft : '', $fresh);
     }
 
     #[Route('/aktivitaeten/routen/{id}/gpx', name: 'caldera_planned_route_gpx', requirements: ['id' => self::ID], methods: ['GET'], priority: 260)]
@@ -243,6 +249,8 @@ class PlannedRouteController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
+                $isNew = null === $plannedRoute->getId();
+
                 $editor->apply(
                     $plannedRoute,
                     (string) $form->get('polyline')->getData(),
@@ -250,7 +258,11 @@ class PlannedRouteController extends AbstractController
                     (string) $form->get('elevations')->getData(),
                     (string) $form->get('profile')->getData(),
                 );
-                $plannedRoute->setTitle((string) $form->get('title')->getData());
+
+                // Der Editor hat kein Titelfeld: Eine neue Route bekommt ihren Titel hier, eine vorhandene behält ihn.
+                if ($isNew) {
+                    $plannedRoute->setTitle(PlannedRoute::defaultTitle($plannedRoute->getCreatedAt()));
+                }
 
                 $manager = $this->managerRegistry->getManager();
                 $manager->persist($plannedRoute);
@@ -258,6 +270,10 @@ class PlannedRouteController extends AbstractController
 
                 if ($request->hasSession()) {
                     $request->getSession()->set(self::SAVED_DRAFT . $plannedRoute->getId(), $draftKey);
+
+                    if ($isNew) {
+                        $request->getSession()->set(self::FRESH . $plannedRoute->getId(), true);
+                    }
                 }
 
                 return $this->keepPrivate($this->redirectToRoute('caldera_planned_route_view', ['id' => $plannedRoute->getId()]));
@@ -282,7 +298,7 @@ class PlannedRouteController extends AbstractController
         return $this->keepPrivate($response);
     }
 
-    private function view(PlannedRoute $plannedRoute, FormInterface $titleForm, FormFactoryInterface $formFactory, string $savedDraft = ''): Response
+    private function view(PlannedRoute $plannedRoute, FormInterface $titleForm, FormFactoryInterface $formFactory, string $savedDraft = '', bool $fresh = false): Response
     {
         return $this->keepPrivate($this->render('PlannedRoute/view.html.twig', [
             'route' => $plannedRoute,
@@ -290,6 +306,7 @@ class PlannedRouteController extends AbstractController
             'deleteForm' => $this->deleteForm($formFactory, $plannedRoute)->createView(),
             'heatUrls' => $this->heatUrls($plannedRoute->getUser()),
             'savedDraft' => $savedDraft,
+            'fresh' => $fresh,
             'profile' => RoutingProfile::tryFrom((string) $plannedRoute->getProfile()),
             // Das Höhenprofil: dieselbe Form wie die Messreihen einer Aufzeichnung.
             'series' => RouteGeometry::profileSeries(RouteGeometry::decode($plannedRoute->getPolyline(), $plannedRoute->getElevations())),
@@ -340,9 +357,10 @@ class PlannedRouteController extends AbstractController
         return $plannedRoute;
     }
 
-    private function titleForm(PlannedRoute $plannedRoute): FormInterface
+    /** `$value` belegt das Feld anders vor als mit dem gespeicherten Titel. */
+    private function titleForm(PlannedRoute $plannedRoute, ?string $value = null): FormInterface
     {
-        return $this->createForm(PlannedRouteTitleType::class, ['title' => $plannedRoute->getTitle()], [
+        return $this->createForm(PlannedRouteTitleType::class, ['title' => $value ?? $plannedRoute->getTitle()], [
             'action' => $this->generateUrl('caldera_planned_route_rename', ['id' => $plannedRoute->getId()]),
         ]);
     }

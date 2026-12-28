@@ -19,7 +19,9 @@ use App\Entity\Activity;
 use App\Entity\PlannedRoute;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\Group;
 use Psr\Log\NullLogger;
+use Symfony\Bridge\PhpUnit\ClockMock;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
@@ -51,6 +53,8 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
 
     protected function tearDown(): void
     {
+        ClockMock::withClockMock(false);
+
         $manager = $this->manager();
         $manager->clear();
         $repository = $manager->getRepository(PlannedRoute::class);
@@ -157,7 +161,9 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertCount(1, $editor->filter('[data-map--route-editor-target="map"]'));
 
         $form = $crawler->selectButton('Speichern')->form();
-        $this->assertSame('', $form['planned_route[title]']->getValue());
+        // Der Titel kommt erst nach dem Speichern, auf der Ansicht.
+        $this->assertFalse($form->has('planned_route[title]'));
+        $this->assertCount(0, $editor->filter('input[type="text"]'));
         $this->assertSame('', $form['planned_route[polyline]']->getValue());
         $this->assertSame('[]', $form['planned_route[waypoints]']->getValue());
         $this->assertSame('', $form['planned_route[elevations]']->getValue());
@@ -187,7 +193,6 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $points = $this->points(5);
 
         $form = $client->request('GET', '/aktivitaeten/routen/neu')->selectButton('Speichern')->form();
-        $form['planned_route[title]'] = '  Runde über den Deich  ';
         $form['planned_route[polyline]'] = RouteGeometry::encodePolyline($points);
         // Die Lage der Stützpunkte nimmt der Server aus dem Verlauf, nicht aus dieser Liste.
         $form['planned_route[waypoints]'] = (string) json_encode([
@@ -202,7 +207,7 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $route = $this->created($client);
 
         $this->assertSame((int) $owner->getId(), (int) $route->getUser()->getId());
-        $this->assertSame('Runde über den Deich', $route->getTitle());
+        $this->assertMatchesRegularExpression('/^Route vom \d{2}\.\d{2}\.\d{4}$/', $route->getTitle());
         $this->assertSame(PlannedRoute::SOURCE_EDITOR, $route->getSource());
         // Ein Abschnitt folgt Wegen, also gehört das Profil zur Route.
         $this->assertSame('gravel', $route->getProfile());
@@ -220,11 +225,11 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertResponseIsSuccessful();
         $this->assertPrivate($client);
         $this->assertStringContainsString('Route bearbeiten', $crawler->filter('title')->text());
-        $this->assertStringNotContainsString('Deich', $crawler->filter('head')->html(), 'Der Name einer privaten Route gehört nicht in den Seitentitel.');
+        $this->assertStringNotContainsString('Route vom', $crawler->filter('head')->html(), 'Der Name einer privaten Route gehört nicht in den Seitentitel.');
         $this->assertStringStartsWith($owner->getId() . '-' . $route->getId() . '-', (string) $this->editor($crawler)->attr('data-map--route-editor-draft-key-value'));
 
         $form = $crawler->selectButton('Speichern')->form();
-        $this->assertSame('Runde über den Deich', $form['planned_route[title]']->getValue());
+        $this->assertFalse($form->has('planned_route[title]'));
         $this->assertSame($route->getPolyline(), $form['planned_route[polyline]']->getValue());
         $this->assertEquals($route->getWaypoints(), json_decode($form['planned_route[waypoints]']->getValue(), true));
         $this->assertEquals([20, 30, 40, 50, 60], json_decode($form['planned_route[elevations]']->getValue(), true));
@@ -247,7 +252,6 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
 
         // Fünf Punkte nach Norden, je 111 m und zehn Meter höher, der letzte Abschnitt entlang von Wegen.
         $form = $client->request('GET', '/aktivitaeten/routen/neu')->selectButton('Speichern')->form();
-        $form['planned_route[title]'] = 'Über den Berg';
         $form['planned_route[polyline]'] = RouteGeometry::encodePolyline($this->points(5));
         $form['planned_route[waypoints]'] = '[{"i": 0, "mode": "straight"}, {"i": 4, "mode": "routed"}]';
         $form['planned_route[elevations]'] = '[20, 30, 40, 50, 60]';
@@ -272,7 +276,6 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
 
         // Eine Route ohne Höhen und ohne gerechnete Abschnitte zeigt weder Kurve noch Profil.
         $form = $client->request('GET', '/aktivitaeten/routen/neu')->selectButton('Speichern')->form();
-        $form['planned_route[title]'] = 'Flach gezeichnet';
         $form['planned_route[polyline]'] = RouteGeometry::encodePolyline($this->points(3));
         $form['planned_route[waypoints]'] = '[{"i": 0, "mode": "straight"}, {"i": 2, "mode": "straight"}]';
         $form['planned_route[profile]'] = 'mtb';
@@ -310,7 +313,6 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertCount(61, json_decode($form['planned_route[elevations]']->getValue(), true));
         $this->assertNull($this->reload($route)?->getWaypoints(), 'Das Öffnen allein ändert nichts.');
 
-        $form['planned_route[title]'] = 'Aus der Datei, bearbeitet';
         $client->submit($form);
 
         $this->assertResponseRedirects('/aktivitaeten/routen/' . $id);
@@ -318,7 +320,7 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
 
         $saved = $this->reload($route);
         $this->assertNotNull($saved);
-        $this->assertSame('Aus der Datei, bearbeitet', $saved->getTitle());
+        $this->assertSame('Aus der Datei', $saved->getTitle(), 'Den Titel ändert das Bearbeiten nicht.');
         $this->assertSame($polyline, $saved->getPolyline());
         $this->assertSame(self::SOURCE, $saved->getSource(), 'Woher eine Route stammt, ändert das Bearbeiten nicht.');
         $this->assertCount(2, (array) $saved->getWaypoints());
@@ -337,22 +339,19 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $marks = '[{"i": 0, "mode": "straight"}, {"i": 2, "mode": "straight"}]';
 
         $cases = [
-            'kein Verlauf' => ['Runde', '', '[]', PlannedRouteEditor::MESSAGE_TOO_SHORT],
-            'kein Titel' => ['   ', $line, $marks, 'Bitte gib einen Titel an.'],
-            'Verlauf mit fremden Zeichen' => ['Runde', $line . ' <script>', $marks, PlannedRouteEditor::MESSAGE_INVALID],
-            'Stützpunkte passen nicht zum Verlauf' => ['Runde', $line, '[{"i": 0, "mode": "straight"}, {"i": 7, "mode": "straight"}]', PlannedRouteEditor::MESSAGE_INVALID],
-            'unbekannte Art' => ['Runde', $line, '[{"i": 0, "mode": "straight"}, {"i": 2, "mode": "geflogen"}]', PlannedRouteEditor::MESSAGE_INVALID],
+            'kein Verlauf' => ['', '[]', PlannedRouteEditor::MESSAGE_TOO_SHORT],
+            'Verlauf mit fremden Zeichen' => [$line . ' <script>', $marks, PlannedRouteEditor::MESSAGE_INVALID],
+            'Stützpunkte passen nicht zum Verlauf' => [$line, '[{"i": 0, "mode": "straight"}, {"i": 7, "mode": "straight"}]', PlannedRouteEditor::MESSAGE_INVALID],
+            'unbekannte Art' => [$line, '[{"i": 0, "mode": "straight"}, {"i": 2, "mode": "geflogen"}]', PlannedRouteEditor::MESSAGE_INVALID],
             'zu viele Stützpunkte' => [
-                'Runde',
                 RouteGeometry::encodePolyline($this->points(252)),
                 (string) json_encode(array_map(static fn (int $i): array => ['i' => $i, 'mode' => 'straight'], range(0, 251))),
                 PlannedRouteEditor::MESSAGE_TOO_MANY_WAYPOINTS,
             ],
         ];
 
-        foreach ($cases as $name => [$title, $submittedLine, $submittedMarks, $message]) {
+        foreach ($cases as $name => [$submittedLine, $submittedMarks, $message]) {
             $form = $client->request('GET', '/aktivitaeten/routen/' . $id . '/bearbeiten')->selectButton('Speichern')->form();
-            $form['planned_route[title]'] = $title;
             $form['planned_route[polyline]'] = $submittedLine;
             $form['planned_route[waypoints]'] = $submittedMarks;
             $form['planned_route[elevations]'] = '';
@@ -374,7 +373,6 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         // Ein Profil, das nicht in der Liste steht, kommt nicht am Formular vorbei.
         foreach (['car-vario', '../trekking', 'custom_1400767688382'] as $profile) {
             $form = $client->request('GET', '/aktivitaeten/routen/' . $id . '/bearbeiten')->selectButton('Speichern')->form();
-            $form['planned_route[title]'] = 'Mit dem Auto';
             $form['planned_route[polyline]'] = $line;
             $form['planned_route[waypoints]'] = '[{"i": 0, "mode": "straight"}, {"i": 2, "mode": "routed"}]';
             $form['planned_route[elevations]'] = '';
@@ -392,19 +390,130 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         }
 
         $client->request('POST', '/aktivitaeten/routen/' . $id . '/bearbeiten', [
-            'planned_route' => ['title' => 'Untergeschoben', 'polyline' => $line, 'waypoints' => $marks, 'elevations' => '', '_token' => 'falsch'],
+            'planned_route' => ['polyline' => $line, 'waypoints' => $marks, 'elevations' => '', '_token' => 'falsch'],
         ]);
         $this->assertResponseStatusCodeSame(422);
+        $this->assertSame($polyline, $this->reload($route)?->getPolyline());
+
+        // Ein altes Formular mit Titelfeld wird abgelehnt und ändert nichts.
+        $form = $client->request('GET', '/aktivitaeten/routen/' . $id . '/bearbeiten')->selectButton('Speichern')->form();
+        $values = $form->getPhpValues();
+        $values['planned_route']['title'] = 'Untergeschoben';
+        $values['planned_route']['polyline'] = $line;
+        $values['planned_route']['waypoints'] = $marks;
+        $client->request('POST', '/aktivitaeten/routen/' . $id . '/bearbeiten', $values);
+        $this->assertResponseStatusCodeSame(422);
         $this->assertSame('Feierabendrunde', $this->reload($route)?->getTitle());
+        $this->assertSame($polyline, $this->reload($route)?->getPolyline());
 
         // Ohne Verlauf entsteht auch keine neue Route.
         $before = $this->manager()->getRepository(PlannedRoute::class)->count(['user' => $owner]);
         $form = $client->request('GET', '/aktivitaeten/routen/neu')->selectButton('Speichern')->form();
-        $form['planned_route[title]'] = 'Leer';
         $client->submit($form);
         $this->assertResponseStatusCodeSame(422);
         $this->manager()->clear();
         $this->assertSame($before, $this->manager()->getRepository(PlannedRoute::class)->count(['user' => $owner]));
+    }
+
+    #[Group('time-sensitive')]
+    public function testANewRouteIsNamedAfterItsDayAndTheViewAsksForATitleOnce(): void
+    {
+        $client = static::createClient();
+        $this->grant($client, self::OWNER_EMAIL);
+
+        // 23:30 UTC am 30.06. ist in Berlin schon der 01.07. Das time() der Entity stellt tests/bootstrap.php um.
+        ClockMock::withClockMock((new \DateTimeImmutable('2026-06-30 23:30:00', new \DateTimeZone('UTC')))->getTimestamp());
+
+        $form = $client->request('GET', '/aktivitaeten/routen/neu')->selectButton('Speichern')->form();
+        $form['planned_route[polyline]'] = RouteGeometry::encodePolyline($this->points(3));
+        $form['planned_route[waypoints]'] = '[{"i": 0, "mode": "straight"}, {"i": 2, "mode": "straight"}]';
+        $client->submit($form);
+        ClockMock::withClockMock(false);
+
+        $route = $this->created($client);
+        $id = (int) $route->getId();
+        $this->assertSame('Route vom 01.07.2026', $route->getTitle());
+
+        // Die erste Ansicht: leeres Feld mit Fokus, der automatische Titel nur als Platzhalter, die Karte davor.
+        $crawler = $client->followRedirect();
+        $this->assertResponseIsSuccessful();
+        $this->assertPrivate($client);
+        $this->assertSame('Route vom 01.07.2026', $crawler->filter('h1')->text());
+        $field = $crawler->filter('#planned-route-title input[type="text"]');
+        $this->assertCount(1, $field);
+        $this->assertSame('', (string) $field->attr('value'));
+        $this->assertNotNull($field->attr('autofocus'));
+        $this->assertSame('Route vom 01.07.2026', $field->attr('placeholder'));
+        $this->assertTrue($this->titleComesBeforeTheMap($client));
+
+        // Der zweite Aufruf ist die gewöhnliche Ansicht.
+        $crawler = $client->request('GET', '/aktivitaeten/routen/' . $id);
+        $field = $crawler->filter('#planned-route-title input[type="text"]');
+        $this->assertSame('Route vom 01.07.2026', $field->attr('value'));
+        $this->assertNull($field->attr('autofocus'));
+        $this->assertNull($field->attr('placeholder'));
+        $this->assertFalse($this->titleComesBeforeTheMap($client));
+
+        // Bearbeiten erhält den Titel, und danach fragt die Ansicht nicht noch einmal.
+        $this->reload($route)?->setTitle('Runde über den Deich');
+        $this->manager()->flush();
+        $form = $client->request('GET', '/aktivitaeten/routen/' . $id . '/bearbeiten')->selectButton('Speichern')->form();
+        $form['planned_route[polyline]'] = RouteGeometry::encodePolyline($this->points(4));
+        $form['planned_route[waypoints]'] = '[{"i": 0, "mode": "straight"}, {"i": 3, "mode": "straight"}]';
+        $client->submit($form);
+        $this->assertResponseRedirects('/aktivitaeten/routen/' . $id);
+
+        $saved = $this->reload($route);
+        $this->assertSame('Runde über den Deich', $saved?->getTitle());
+        $this->assertSame(RouteGeometry::encodePolyline($this->points(4)), $saved?->getPolyline());
+
+        $crawler = $client->followRedirect();
+        $field = $crawler->filter('#planned-route-title input[type="text"]');
+        $this->assertSame('Runde über den Deich', $field->attr('value'));
+        $this->assertNull($field->attr('autofocus'));
+        $this->assertFalse($this->titleComesBeforeTheMap($client));
+    }
+
+    public function testARefusedTitleIsShownAboveTheMap(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $route = $this->route($owner, 'Feierabendrunde');
+
+        $form = $client->request('GET', '/aktivitaeten/routen/' . $route->getId())->filter('#planned-route-title')->form();
+        $this->assertFalse($this->titleComesBeforeTheMap($client));
+        $form['planned_route_title[title]'] = '';
+        $crawler = $client->submit($form);
+
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertPrivate($client);
+        $this->assertTrue($this->titleComesBeforeTheMap($client));
+        $this->assertStringContainsString('Bitte gib einen Titel an.', $crawler->filter('#planned-route-title')->text());
+        $field = $crawler->filter('#planned-route-title input[type="text"]');
+        $this->assertNotNull($field->attr('autofocus'));
+        $this->assertSame('Feierabendrunde', $field->attr('placeholder'));
+        $this->assertSame('Feierabendrunde', $this->reload($route)?->getTitle());
+    }
+
+    public function testTheDefaultTitleCountsTheDayInBerlin(): void
+    {
+        $this->assertSame('Route vom 31.12.2026', PlannedRoute::defaultTitle(new \DateTimeImmutable('2026-12-31 22:59:59', new \DateTimeZone('UTC'))));
+        $this->assertSame('Route vom 01.01.2027', PlannedRoute::defaultTitle(new \DateTime('2026-12-31 23:00:00', new \DateTimeZone('UTC'))));
+        $this->assertSame('Route vom 30.06.2026', PlannedRoute::defaultTitle(new \DateTimeImmutable('2026-07-01 03:00:00', new \DateTimeZone('Asia/Tokyo'))));
+    }
+
+    /** Steht das Titelformular in der Antwort vor der Landkarte? Genau eines von beidem gibt es je Seite. */
+    private function titleComesBeforeTheMap(KernelBrowser $client): bool
+    {
+        $content = (string) $client->getResponse()->getContent();
+        $title = strpos($content, 'id="planned-route-title"');
+        $map = strpos($content, 'data-controller="map--planned-route-map"');
+
+        $this->assertNotFalse($title);
+        $this->assertNotFalse($map);
+        $this->assertSame(1, substr_count($content, 'id="planned-route-title"'));
+
+        return $title < $map;
     }
 
     public function testTheDraftIsOnlyClearedOnceTheRouteIsSaved(): void
@@ -422,7 +531,7 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $existingKey = (string) $this->editor($crawler)->attr('data-map--route-editor-draft-key-value');
         $this->assertStringStartsWith($owner->getId() . '-' . $existingId . '-', $existingKey);
         $form = $crawler->selectButton('Speichern')->form();
-        $form['planned_route[title]'] = '';
+        $form['planned_route[polyline]'] = '';
         $crawler = $client->submit($form);
         $this->assertResponseStatusCodeSame(422);
         $this->assertSame($existingKey, $this->editor($crawler)->attr('data-map--route-editor-draft-key-value'), 'Nach einer Absage gilt derselbe Entwurf weiter.');
@@ -430,7 +539,6 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
 
         // Eine neue Route: Erst die Ansicht nach dem Speichern nennt den erledigten Entwurf, und nur einmal.
         $form = $client->request('GET', '/aktivitaeten/routen/neu')->selectButton('Speichern')->form();
-        $form['planned_route[title]'] = 'Neu gezeichnet';
         $form['planned_route[polyline]'] = $line;
         $form['planned_route[waypoints]'] = $marks;
         $client->submit($form);
@@ -463,7 +571,6 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertTrue($limiter->consume(20)->isAccepted());
 
         $form = $client->request('GET', '/aktivitaeten/routen/' . $route->getId() . '/bearbeiten')->selectButton('Speichern')->form();
-        $form['planned_route[title]'] = 'Zu schnell';
         $form['planned_route[polyline]'] = $line;
         $form['planned_route[waypoints]'] = '[{"i": 0, "mode": "straight"}, {"i": 2, "mode": "straight"}]';
         $form['planned_route[elevations]'] = '';
@@ -476,7 +583,6 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertStringContainsString('Zu viele Änderungen', $this->editor($crawler)->text());
 
         $form = $crawler->selectButton('Speichern')->form();
-        $this->assertSame('Zu schnell', $form['planned_route[title]']->getValue());
         $this->assertSame($line, $form['planned_route[polyline]']->getValue());
 
         $unchanged = $this->reload($route);
@@ -488,7 +594,9 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $limiter->reset();
         $client->submit($form);
         $this->assertResponseRedirects('/aktivitaeten/routen/' . $route->getId());
-        $this->assertSame('Zu schnell', $this->reload($route)?->getTitle());
+        $saved = $this->reload($route);
+        $this->assertSame($line, $saved?->getPolyline());
+        $this->assertSame('Feierabendrunde', $saved?->getTitle());
     }
 
     public function testForeignAndUnknownRoutesAreNotFound(): void
@@ -503,7 +611,7 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
             $this->assertResponseStatusCodeSame(404);
 
             $client->request('POST', '/aktivitaeten/routen/' . $id . '/bearbeiten', [
-                'planned_route' => ['title' => 'Gekapert', 'polyline' => RouteGeometry::encodePolyline($this->points(3)), 'waypoints' => '[{"i": 0, "mode": "straight"}, {"i": 2, "mode": "straight"}]'],
+                'planned_route' => ['polyline' => RouteGeometry::encodePolyline($this->points(3)), 'waypoints' => '[{"i": 0, "mode": "straight"}, {"i": 2, "mode": "straight"}]'],
             ]);
             $this->assertResponseStatusCodeSame(404);
         }

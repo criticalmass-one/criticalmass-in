@@ -121,6 +121,17 @@ class PlannedRoute
     }
 
     /**
+     * Der Titel einer Route, die im Editor entsteht: Dort gibt es kein Titelfeld. Der Tag
+     * zählt in Berliner Zeit, wie in der Liste der Routen.
+     */
+    public static function defaultTitle(\DateTimeInterface $at): string
+    {
+        $day = \DateTimeImmutable::createFromInterface($at)->setTimezone(new \DateTimeZone('Europe/Berlin'));
+
+        return 'Route vom ' . $day->format('d.m.Y');
+    }
+
+    /**
      * Titel kommen aus Formularen, aus `<name>` einer Datei oder aus einem Dateinamen:
      * ohne Steuerzeichen (PostgreSQL nimmt kein NUL), gültiges UTF-8, höchstens eine Zeile.
      */
