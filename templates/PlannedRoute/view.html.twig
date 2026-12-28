@@ -66,6 +66,7 @@
                             style="height: 400px;"
                             data-controller="map--planned-route-map"
                             data-map--planned-route-map-polyline-value="{{ route.polyline }}"
+                            data-map--planned-route-map-waypoints-value="{{ (route.waypoints ?? [])|map(mark => {i: mark.i ?? null, mode: mark.mode ?? null, pending: mark.pending ?? false})|json_encode }}"
                             data-map--planned-route-map-heat-urls-value="{{ heatUrls|json_encode }}"
                             data-map--planned-route-map-saved-draft-value="{{ savedDraft }}"
                     ></div>
