@@ -23,11 +23,14 @@ const CLICK_PAUSE_AFTER_DRAG_MILLISECONDS = 350;
 
 const ELEVATION_CHART_HEIGHT = 96;
 
-// Der Routeneditor: Stuetzpunkte setzen, ziehen, einfuegen und loeschen, je
-// Abschnitt „gerade“ oder „Wege folgen“. Was die Route ist, steht in
-// lib/route_model.js; hier wird nur gezeichnet und bedient. Gespeichert wird
-// ueber das Formular: Bei jeder Aenderung schreibt der Editor den Stand in
-// dessen versteckte Felder.
+// Der Routeneditor: Stuetzpunkte setzen, ziehen, einfuegen und loeschen. Was
+// die Route ist, steht in lib/route_model.js; hier wird nur gezeichnet und
+// bedient. Gespeichert wird ueber das Formular: Bei jeder Aenderung schreibt der
+// Editor den Stand in dessen versteckte Felder.
+//
+// Neue Abschnitte folgen Wegen, sobald es den Routing-Dienst gibt; ohne ihn
+// entstehen Geraden. Zu waehlen ist das nicht. Geraden aus aelteren Routen
+// bleiben, bis ein Stuetzpunkt daneben versetzt oder geloescht wird.
 //
 // Abschnitte, die Wegen folgen sollen, holt lib/route_segment_queue.js vom
 // Server. Solange einer nicht gerechnet ist, liegt er gerade und gestrichelt.
@@ -44,7 +47,7 @@ const ELEVATION_CHART_HEIGHT = 96;
 // lazy-controller-loader erkennt genau diesen einzeiligen Kommentar.
 /* stimulusFetch: 'lazy' */
 export default class extends BaseMapController {
-    static targets = ['map', 'panel', 'polyline', 'waypoints', 'elevations', 'profile', 'distance', 'ascent', 'chart', 'undo', 'redo', 'reverse', 'home', 'clear', 'save', 'mode'];
+    static targets = ['map', 'panel', 'polyline', 'waypoints', 'elevations', 'profile', 'distance', 'ascent', 'chart', 'undo', 'redo', 'reverse', 'home', 'clear', 'save'];
     static values = {
         ...BaseMapController.values,
         segmentUrl: String,
@@ -113,7 +116,6 @@ export default class extends BaseMapController {
         document.addEventListener('keydown', this.onKeyDown);
         window.addEventListener('beforeunload', this.onBeforeUnload);
 
-        this.updateModeButtons();
         this.render();
         this.fitToRoute();
 
@@ -229,12 +231,6 @@ export default class extends BaseMapController {
     // folgen, werden damit neu geholt; bis dahin behalten sie ihren Verlauf.
     changeProfile() {
         this.change(() => this.model.setProfile(this.profileTarget.value));
-    }
-
-    // Die Art, in der neue Abschnitte entstehen.
-    setMode(event) {
-        this.defaultMode = MODE_ROUTED === event.params.mode ? MODE_ROUTED : MODE_STRAIGHT;
-        this.updateModeButtons();
     }
 
     onKeyDown(event) {
@@ -376,27 +372,10 @@ export default class extends BaseMapController {
         return marker;
     }
 
-    // Loeschen und die Art des Abschnitts, der an diesem Punkt ankommt.
+    // Am Stuetzpunkt gibt es nur das Loeschen.
     openPopup(index) {
         const content = document.createElement('div');
         content.className = 'route-editor__popup';
-
-        const segment = this.model.segments[index - 1];
-
-        if (segment) {
-            const group = document.createElement('div');
-            group.className = 'btn-group btn-group-sm';
-            group.setAttribute('role', 'group');
-
-            for (const [mode, label] of [[MODE_STRAIGHT, 'Gerade'], [MODE_ROUTED, 'Wege folgen']]) {
-                const button = this.popupButton(label, segment.mode === mode ? 'btn-primary' : 'btn-outline-primary');
-                button.setAttribute('aria-pressed', segment.mode === mode ? 'true' : 'false');
-                button.addEventListener('click', () => this.change(() => this.model.setMode(index - 1, mode)));
-                group.appendChild(button);
-            }
-
-            content.appendChild(group);
-        }
 
         const remove = this.popupButton('Löschen', 'btn-outline-danger btn-sm');
         remove.addEventListener('click', () => this.change(() => this.model.remove(index, this.defaultMode)));
@@ -497,16 +476,6 @@ export default class extends BaseMapController {
 
     hideProfileMarker() {
         this.profileMarker?.remove();
-    }
-
-    updateModeButtons() {
-        this.modeTargets.forEach((button) => {
-            const active = button.getAttribute('data-map--route-editor-mode-param') === this.defaultMode;
-
-            button.classList.toggle('btn-primary', active);
-            button.classList.toggle('btn-outline-primary', !active);
-            button.setAttribute('aria-pressed', active ? 'true' : 'false');
-        });
     }
 
     fitToRoute() {

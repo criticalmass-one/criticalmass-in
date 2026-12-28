@@ -183,7 +183,9 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertStringContainsString('d-none', (string) $profile->ancestors()->first()->attr('class'));
         $this->assertNotNull($editor->filter('[data-map--route-editor-target="chart"]')->attr('hidden'));
 
-        $this->assertCount(2, $editor->filter('[data-map--route-editor-target="mode"]'));
+        // Ob ein Abschnitt Wegen folgt, steht nicht zur Wahl.
+        $this->assertCount(0, $editor->filter('[data-map--route-editor-target="mode"]'));
+        $this->assertCount(0, $editor->filter('[data-action*="setMode"]'));
     }
 
     public function testADrawnRouteIsSavedWithNumbersFromTheServer(): void

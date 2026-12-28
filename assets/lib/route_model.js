@@ -276,8 +276,10 @@ export class RouteModel {
 
     /**
      * Versetzt einen Stuetzpunkt. Die beiden Abschnitte daneben werden neu
-     * gebildet: in ihrer Art, importierte in `mode` — ihr alter Verlauf passt
-     * nicht mehr zum neuen Ort.
+     * gebildet: Was Wegen folgt, folgt weiter Wegen. Gerade und importierte
+     * Abschnitte entstehen in `mode` — der Art, in der der Editor neue Abschnitte
+     * anlegt. Mit Routing-Dienst wird so aus einer angefassten Geraden ein
+     * Abschnitt auf Wegen, ohne ihn bleibt sie gerade.
      */
     move(index, place, mode) {
         const waypoint = placed(place);
@@ -294,7 +296,7 @@ export class RouteModel {
 
         for (const k of [index - 1, index]) {
             if (k >= 0 && k < segments.length) {
-                segments[k] = straight(waypoints[k], waypoints[k + 1], MODE_IMPORTED === segments[k].mode ? mode : segments[k].mode);
+                segments[k] = straight(waypoints[k], waypoints[k + 1], MODE_ROUTED === segments[k].mode ? MODE_ROUTED : mode);
             }
         }
 
@@ -358,7 +360,7 @@ export class RouteModel {
 
     /**
      * Entfernt einen Stuetzpunkt. Aus den zwei Abschnitten daneben wird einer:
-     * in ihrer gemeinsamen Art, sonst (und bei importierten) in `mode`.
+     * Folgen beide Wegen, tut er es auch; sonst entsteht er in `mode`.
      */
     remove(index, mode) {
         if (!this.waypoints[index]) {
@@ -377,7 +379,7 @@ export class RouteModel {
             segments.pop();
         } else {
             const [before, after] = [segments[index - 1], segments[index]];
-            const merged = before.mode === after.mode && MODE_IMPORTED !== before.mode ? before.mode : mode;
+            const merged = before.mode === after.mode && MODE_ROUTED === before.mode ? MODE_ROUTED : mode;
 
             segments.splice(index - 1, 2, straight(waypoints[index - 1], waypoints[index + 1], merged));
         }
@@ -405,23 +407,6 @@ export class RouteModel {
         this.profile = profile;
         // Neue Nummern: Eine Antwort, die noch fuer das alte Profil unterwegs ist, passt nicht mehr.
         this.segments = this.segments.map((segment) => (MODE_ROUTED === segment.mode ? makeSegment(MODE_ROUTED, segment.points, true) : segment));
-
-        return true;
-    }
-
-    /** Stellt einen Abschnitt auf „gerade“ oder „Wege folgen“ um. */
-    setMode(segmentIndex, mode) {
-        const segment = this.segments[segmentIndex];
-
-        if (!segment || segment.mode === mode || ![MODE_ROUTED, MODE_STRAIGHT].includes(mode)) {
-            return false;
-        }
-
-        this.record();
-
-        const segments = this.segments.slice();
-        segments[segmentIndex] = straight(this.waypoints[segmentIndex], this.waypoints[segmentIndex + 1], mode);
-        this.segments = segments;
 
         return true;
     }

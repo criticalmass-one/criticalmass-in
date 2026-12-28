@@ -60,13 +60,6 @@
                 </span>
             </div>
 
-            <div class="route-editor__row">
-                <div class="btn-group btn-group-sm w-100" role="group">
-                    <button type="button" class="btn btn-outline-primary" data-{{ c }}-target="mode" data-action="{{ c }}#setMode" data-{{ c }}-mode-param="straight">Gerade</button>
-                    <button type="button" class="btn btn-outline-primary" data-{{ c }}-target="mode" data-action="{{ c }}#setMode" data-{{ c }}-mode-param="routed">Wege folgen</button>
-                </div>
-            </div>
-
             {# Ohne Routing-Dienst gibt es nichts zu wählen; das Feld reist trotzdem mit. #}
             <div class="route-editor__row{{ routing ? '' : ' d-none' }}">
                 {{ form_label(form.profile, null, { label_attr: { class: 'visually-hidden' } }) }}
