@@ -82,7 +82,8 @@ const defaultTimer = {
  * Ereignis. Deshalb: Verworfen ist erst, wenn nach dem Zurueck-Pfeil genau eine
  * Rueckfrage kam (asking) und danach die Seite geht (leave). Jede Bedienung der
  * Seite dazwischen (keep), eine weitere Aenderung (schedule) oder eine zweite
- * Rueckfrage heisst: geblieben. Ein Browser, der gar nicht nachfragt, verwirft nie.
+ * Rueckfrage heisst: geblieben. Ein Browser, der gar nicht nachfragt, verwirft nie —
+ * ebenso wenig ein beforeunload ohne Rueckfrage (asking(false)).
  */
 export class DraftKeeper {
     /**
@@ -144,15 +145,20 @@ export class DraftKeeper {
         this.asked = false;
     }
 
-    /** beforeunload: Der Browser fragt nach (oder liesse ohne Aenderungen gleich gehen). */
-    asking() {
-        if (this.discarding && !this.asked) {
+    /**
+     * beforeunload. `prompts` sagt, ob der Browser dabei wirklich nachfragt: Ohne
+     * ungespeicherte Aenderung laesst er gleich gehen, und ohne Rueckfrage wird nie verworfen.
+     *
+     * @param {boolean} [prompts]
+     */
+    asking(prompts = true) {
+        if (prompts && this.discarding && !this.asked) {
             this.asked = true;
 
             return;
         }
 
-        // Eine zweite Rueckfrage: Die erste wurde abgelehnt, jetzt geht es auf anderem Weg hinaus.
+        // Keine Rueckfrage, oder eine zweite: Die erste wurde abgelehnt, jetzt geht es auf anderem Weg hinaus.
         this.keep();
         this.settle();
     }

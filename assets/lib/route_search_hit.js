@@ -27,6 +27,27 @@ export function searchHit(detail) {
     return { place: [latitude, longitude], box: toBox(detail.boundingbox) };
 }
 
+/**
+ * Der Ausschnitt, den die Karte fuer einen Treffer zeigt: seine Grenzen oder, ohne
+ * Grenzen, der Ort selbst. Beides wird eingepasst (fitBounds mit dem Rand neben dem
+ * Bedienfeld), nie nur zentriert — die Mitte der Karte kann unter dem Bedienfeld
+ * liegen, und der Treffer ist ein Punkt zum Anklicken.
+ *
+ * @param {{place: [number, number], box: [[number, number], [number, number]]|null}} hit
+ * @param {number} zoom die Zoomstufe der Karte; fuer einen Ort ohne Grenzen wird nie herausgezoomt
+ * @returns {{bounds: [[number, number], [number, number]], maxZoom: number}}
+ */
+export function hitFrame(hit, zoom) {
+    if (hit.box) {
+        return { bounds: hit.box, maxZoom: BOX_MAX_ZOOM };
+    }
+
+    return { bounds: [hit.place, hit.place], maxZoom: Math.max(Number.isFinite(zoom) ? zoom : 0, PLACE_MIN_ZOOM) };
+}
+
+const BOX_MAX_ZOOM = 16;
+const PLACE_MIN_ZOOM = 15;
+
 // Nominatim nennt die Grenzen als [Sued, Nord, West, Ost].
 function toBox(boundingbox) {
     if (!Array.isArray(boundingbox) || 4 !== boundingbox.length) {

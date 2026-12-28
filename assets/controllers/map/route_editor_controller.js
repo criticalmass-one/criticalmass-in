@@ -8,7 +8,7 @@ import { DraftKeeper, readDraft, removeForeignDrafts } from '../../lib/route_dra
 import { MODE_ROUTED, MODE_STRAIGHT, PREFERENCE_HILLY, PREFERENCE_SHORTEST, RouteModel } from '../../lib/route_model';
 import { segmentLook } from '../../lib/route_look';
 import { routeProfile } from '../../lib/route_profile';
-import { searchHit } from '../../lib/route_search_hit';
+import { hitFrame, searchHit } from '../../lib/route_search_hit';
 import { ACTION_RELOAD, ACTION_RETRY, BUSY_TEXT, routingNotice, saveButton } from '../../lib/route_routing_notice';
 import { PHASE_EXPIRED, SegmentQueue } from '../../lib/route_segment_queue';
 import { segmentRequester } from '../../lib/route_segment_request';
@@ -90,6 +90,7 @@ export default class extends BaseMapController {
         heatUrls: Array,
         draftKey: String,
         fallbackBounds: Array,
+        unsaved: Boolean,
     };
 
     get mapElement() {
@@ -123,6 +124,9 @@ export default class extends BaseMapController {
         this.model = RouteModel.fromSaved(this.readFields());
         removeForeignDrafts(this.draftKeyValue);
         this.drafts = new DraftKeeper({ key: this.draftKeyValue, state: () => this.model.toSaved(), delay: DRAFT_DELAY_MILLISECONDS });
+        // Das Formular kam abgelehnt zurueck (Drossel, Fehler): Die Felder tragen den abgeschickten
+        // Stand, gespeichert ist er nicht. Der Entwurf gleicht ihm dann, restoreDraft() saehe nichts.
+        this.dirty = this.unsavedValue && this.model.waypoints.length > 0;
         this.restoreDraft();
 
         this.queue = new SegmentQueue({
@@ -437,11 +441,11 @@ export default class extends BaseMapController {
 
         this.touched = true;
 
-        if (hit.box) {
-            this.map.fitBounds(hit.box, { ...this.padding(), maxZoom: 16 });
-        } else {
-            this.map.setView(hit.place, Math.max(this.map.getZoom(), 15));
-        }
+        // Auch ein Ort ohne Grenzen wird eingepasst, nicht zentriert: Die Kartenmitte kann
+        // unter dem Bedienfeld liegen, und der Treffer soll sich anklicken lassen.
+        const frame = hitFrame(hit, this.map.getZoom());
+
+        this.map.fitBounds(frame.bounds, { ...this.padding(), maxZoom: frame.maxZoom });
 
         this.showCandidate(hit.place);
     }
@@ -960,10 +964,12 @@ export default class extends BaseMapController {
     }
 
     onBeforeUnload(event) {
-        // Nur dieses Ereignis sagt, dass der Browser nachfragt.
-        this.drafts.asking();
+        const prompts = this.dirty && !this.submitting && !this.leaving;
 
-        if (this.dirty && !this.submitting && !this.leaving) {
+        // Nur dieses Ereignis sagt, dass der Browser nachfragt — und nur mit ungespeichertem Stand tut er es.
+        this.drafts.asking(prompts);
+
+        if (prompts) {
             event.preventDefault();
             event.returnValue = '';
         }

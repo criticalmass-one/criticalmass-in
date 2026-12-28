@@ -292,6 +292,7 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertPrivate($client);
         $this->assertStringContainsString(PlannedRouteEditor::MESSAGE_TOO_SHORT, $this->editor($crawler)->text());
         $this->assertNotNull($this->editor($crawler)->attr('data-map--route-editor-fallback-bounds-value'));
+        $this->assertSame('true', $this->editor($crawler)->attr('data-map--route-editor-unsaved-value'));
     }
 
     public function testADrawnRouteIsSavedWithNumbersFromTheServer(): void
@@ -826,6 +827,10 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
 
         $form = $crawler->selectButton('Speichern')->form();
         $this->assertSame($line, $form['planned_route[polyline]']->getValue());
+        // Der Editor erfährt, dass dieser Stand nicht gespeichert ist: Sonst fragte der Browser
+        // beim Verlassen nicht nach.
+        $this->assertSame('true', $this->editor($crawler)->attr('data-map--route-editor-unsaved-value'));
+        $this->assertSame('false', $this->editor($client->request('GET', '/aktivitaeten/routen/' . $route->getId() . '/bearbeiten'))->attr('data-map--route-editor-unsaved-value'));
 
         $unchanged = $this->reload($route);
         $this->assertNotNull($unchanged);

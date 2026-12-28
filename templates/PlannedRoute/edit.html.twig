@@ -18,6 +18,7 @@
          data-{{ c }}-routing-value="{{ routing ? 'true' : 'false' }}"
          data-{{ c }}-heat-urls-value="{{ heatUrls|json_encode }}"
          data-{{ c }}-draft-key-value="{{ draftKey }}"
+         data-{{ c }}-unsaved-value="{{ form.vars.submitted ? 'true' : 'false' }}"
          {% if fallbackBounds %}data-{{ c }}-fallback-bounds-value="{{ fallbackBounds|json_encode }}"{% endif %}
          data-{{ c }}-zoom-value="6">
         <div class="route-editor__map" data-{{ c }}-target="map"></div>

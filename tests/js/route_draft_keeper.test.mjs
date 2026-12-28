@@ -189,6 +189,42 @@ test('a browser that never asks does not discard', () => {
     assert.equal(stored(), 'a');
 });
 
+test('leaving without a question from the browser does not discard', () => {
+    // Nothing unsaved in the eyes of the page: beforeunload fires, but nobody is asked.
+    change('a');
+    clock.advance(DELAY);
+
+    keeper.keep();
+    keeper.discard();
+    keeper.asking(false);
+    keeper.leave();
+
+    assert.equal(stored(), 'a');
+});
+
+test('leaving without a question still writes a pending change', () => {
+    change('a');
+
+    keeper.discard();
+    keeper.asking(false);
+    keeper.leave();
+
+    assert.equal(stored(), 'a');
+});
+
+test('after an unasked leaving, a later confirmed question discards', () => {
+    change('a');
+    clock.advance(DELAY);
+
+    keeper.discard();
+    keeper.asking(false);
+    keeper.discard();
+    keeper.asking(true);
+    keeper.leave();
+
+    assert.equal(stored(), null);
+});
+
 test('a refused question followed by leaving through the browser keeps the draft', () => {
     change('a');
 

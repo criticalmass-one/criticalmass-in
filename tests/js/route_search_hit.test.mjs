@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { searchHit } from '../../assets/lib/route_search_hit.js';
+import { hitFrame, searchHit } from '../../assets/lib/route_search_hit.js';
 
 test('Breite und Laenge kommen als Text oder als Zahl', () => {
     assert.deepEqual(searchHit({ lat: '53.2482', lon: '10.4201' }), { place: [53.2482, 10.4201], box: null });
@@ -53,4 +53,21 @@ test('unvollstaendige Grenzen fallen weg, der Ort bleibt', () => {
     for (const boundingbox of [undefined, null, [], ['53.2', '53.3', '10.35'], ['53.2', '53.3', '10.35', 'Osten'], ['53.2', '53.3', '10.35', ''], [53.2, 53.3, 10.35, NaN], '53.2,53.3,10.35,10.5', [53.2, 53.3, 10.35, 10.5, 1]]) {
         assert.deepEqual(searchHit({ lat: '53.25', lon: '10.41', boundingbox }), { place: [53.25, 10.41], box: null });
     }
+});
+
+test('ein Treffer mit Grenzen zeigt die Grenzen, hoechstens Zoom 16', () => {
+    const hit = searchHit({ lat: '53.25', lon: '10.41', boundingbox: ['53.20', '53.30', '10.35', '10.50'] });
+
+    assert.deepEqual(hitFrame(hit, 6), { bounds: [[53.2, 10.35], [53.3, 10.5]], maxZoom: 16 });
+    assert.deepEqual(hitFrame(hit, 18), { bounds: [[53.2, 10.35], [53.3, 10.5]], maxZoom: 16 });
+});
+
+test('ein Treffer ohne Grenzen wird als Ort eingepasst, nicht zentriert', () => {
+    const hit = searchHit({ lat: '53.2482', lon: '10.4201' });
+
+    // Mindestens Zoom 15; wer naeher dran ist, bleibt dort.
+    assert.deepEqual(hitFrame(hit, 6), { bounds: [[53.2482, 10.4201], [53.2482, 10.4201]], maxZoom: 15 });
+    assert.deepEqual(hitFrame(hit, 15), { bounds: [[53.2482, 10.4201], [53.2482, 10.4201]], maxZoom: 15 });
+    assert.deepEqual(hitFrame(hit, 17.5), { bounds: [[53.2482, 10.4201], [53.2482, 10.4201]], maxZoom: 17.5 });
+    assert.equal(hitFrame(hit, undefined).maxZoom, 15);
 });
