@@ -3,6 +3,7 @@
 namespace App\Controller\Activity;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\PlaceSuggest\PlaceSuggesterInterface;
 use App\Criticalmass\PlannedRoute\PlannedRouteEditException;
 use App\Criticalmass\PlannedRoute\PlannedRouteEditor;
 use App\Criticalmass\PlannedRoute\PlannedRouteGpxWriter;
@@ -56,7 +57,11 @@ class PlannedRouteController extends AbstractController
     /** Unter diesem Namen merkt sich die Sitzung je Route, dass sie eben im Editor entstanden ist und noch ihren automatischen Titel trägt. */
     private const string FRESH = 'planned_route_fresh_';
 
-    public function __construct(ManagerRegistry $managerRegistry, private readonly ActivityRepository $activityRepository)
+    public function __construct(
+        ManagerRegistry $managerRegistry,
+        private readonly ActivityRepository $activityRepository,
+        private readonly PlaceSuggesterInterface $placeSuggester,
+    )
     {
         parent::__construct($managerRegistry);
     }
@@ -290,6 +295,8 @@ class PlannedRouteController extends AbstractController
             'heatUrls' => $this->heatUrls($plannedRoute->getUser()),
             'draftKey' => $draftKey,
             'routing' => $router->isAvailable(),
+            // Ohne Dienst für Ortsvorschläge sucht das Feld nur auf Enter und Knopf.
+            'placeSuggest' => $this->placeSuggester->isAvailable(),
         ]);
 
         if (null !== $retryAfter) {

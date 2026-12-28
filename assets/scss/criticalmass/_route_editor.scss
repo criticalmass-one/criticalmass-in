@@ -64,6 +64,60 @@ $route-editor-line: #14171a;
     }
 }
 
+// Die Ortssuche: das Feld mit dem Knopf, darunter klappt die Liste der Vorschläge auf.
+.route-editor__search {
+    min-width: 0;
+}
+
+// Vorschläge beim Tippen (place_suggest_controller.js). Die Liste steht im Kasten unter
+// dem Feld und schiebt den Rest nach unten; sie ist nie breiter als der Kasten. Kein
+// eigenes `display`: Geschlossen ist sie über `hidden` ausgeblendet.
+.place-suggest {
+    margin: .35rem 0 0;
+    padding: 0;
+    // Fünf Einträge passen ohne Rollen; auf niedrigen Fenstern rollt die Liste.
+    max-height: min(19rem, 45vh);
+    overflow-y: auto;
+    list-style: none;
+    border: 1px solid rgba(#000, .15);
+    border-radius: .375rem;
+    background: #fff;
+}
+
+.place-suggest__option {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: .3rem .55rem;
+    font-size: .875rem;
+    line-height: 1.25;
+    cursor: pointer;
+
+    & + & {
+        border-top: 1px solid rgba(#000, .08);
+    }
+
+    &--active {
+        background: rgba(#0d6efd, .12);
+    }
+}
+
+.place-suggest__label,
+.place-suggest__detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.place-suggest__label {
+    font-weight: 600;
+}
+
+.place-suggest__detail {
+    font-size: .78rem;
+    color: #5c636a;
+}
+
 .route-editor__tools {
     // Mit Anstieg und Abstieg passen die Zahlen nicht mehr neben die Knöpfe: Sie rutschen dann als
     // Ganzes in die nächste Zeile, die Knöpfe bleiben links beisammen.
@@ -155,5 +209,15 @@ $route-editor-line: #14171a;
         width: auto;
         gap: .35rem;
         padding: .5rem .6rem;
+    }
+
+    // Auf dem Telefon liegt der Kasten über der halben Karte; die Liste bleibt flacher,
+    // und die Einträge sind hoch genug für den Finger.
+    .place-suggest {
+        max-height: min(13rem, 35vh);
+    }
+
+    .place-suggest__option {
+        padding: .45rem .55rem;
     }
 }

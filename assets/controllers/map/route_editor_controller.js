@@ -107,6 +107,7 @@ export default class extends BaseMapController {
         this.onMapClick = this.onMapClick.bind(this);
         this.onPreClick = this.onPreClick.bind(this);
         this.onGeocodingResult = this.onGeocodingResult.bind(this);
+        this.onPlaceSuggestContext = this.onPlaceSuggestContext.bind(this);
         this.onKeyDown = this.onKeyDown.bind(this);
         this.onBeforeUnload = this.onBeforeUnload.bind(this);
         this.onTouch = () => {
@@ -124,6 +125,7 @@ export default class extends BaseMapController {
         this.mapTarget.addEventListener('pointerdown', this.onTouch, { passive: true });
         this.mapTarget.addEventListener('wheel', this.onTouch, { passive: true });
         document.addEventListener('geocoding-result', this.onGeocodingResult);
+        document.addEventListener('place-suggest-context', this.onPlaceSuggestContext);
         document.addEventListener('keydown', this.onKeyDown);
         window.addEventListener('beforeunload', this.onBeforeUnload);
 
@@ -171,6 +173,7 @@ export default class extends BaseMapController {
         this.mapTarget.removeEventListener('pointerdown', this.onTouch);
         this.mapTarget.removeEventListener('wheel', this.onTouch);
         document.removeEventListener('geocoding-result', this.onGeocodingResult);
+        document.removeEventListener('place-suggest-context', this.onPlaceSuggestContext);
         document.removeEventListener('keydown', this.onKeyDown);
         window.removeEventListener('beforeunload', this.onBeforeUnload);
 
@@ -286,6 +289,18 @@ export default class extends BaseMapController {
         } else {
             this.map.setView([lat, lng], Math.max(this.map.getZoom(), 15));
         }
+    }
+
+    // Die Ortsvorschlaege (place_suggest_controller.js) fragen vor jeder Anfrage, wohin die
+    // Karte gerade sieht: Treffer in der Naehe stehen dann vorn.
+    onPlaceSuggestContext(event) {
+        if (!this.map || !event.detail) {
+            return;
+        }
+
+        const center = this.map.getCenter();
+        event.detail.lat = center.lat;
+        event.detail.lon = center.lng;
     }
 
     // ---------- Zeichnen ----------
