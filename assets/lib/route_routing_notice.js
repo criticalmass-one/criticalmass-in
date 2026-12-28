@@ -24,3 +24,20 @@ export function routingNotice({ phase, none }) {
 
     return { busy: PHASE_WORKING === phase, text: none > 0 ? 'Kein Weg gefunden' : '', action: null };
 }
+
+export const SAVE_LABEL = 'Speichern';
+// Steht am Knopf, wenn das Speichern wegen offener Abschnitte angehalten hat.
+export const SAVE_ANYWAY_LABEL = 'Trotzdem speichern';
+
+/**
+ * Der Knopf zum Speichern. „Angehalten“ gilt nur, solange noch Abschnitte offen sind:
+ * Rechnet die Warteschlange danach fertig, speichert der naechste Druck ganz gewoehnlich.
+ *
+ * @param {{held: boolean, open: number}} state `held`: das Speichern hat angehalten; `open`: offene Abschnitte
+ * @returns {{held: boolean, label: string}}
+ */
+export function saveButton({ held, open }) {
+    const still = Boolean(held) && open > 0;
+
+    return { held: still, label: still ? SAVE_ANYWAY_LABEL : SAVE_LABEL };
+}

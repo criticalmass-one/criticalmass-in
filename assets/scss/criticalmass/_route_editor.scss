@@ -138,26 +138,32 @@ $route-editor-line: #14171a;
     }
 }
 
-// Das Laufzeichen steht vor den Zahlen und nimmt ohne Rechnung keinen Platz ein.
+// Das Laufzeichen steht in der obersten Zeile vor „Speichern“ und schiebt den Knopf nach
+// rechts. Dort ist immer Platz: Neben den Zahlen brächte es die Zeile zum Umbrechen, und
+// alles darunter spränge, sobald gerechnet wird.
 .route-editor__busy {
     display: flex;
     align-items: center;
     margin-left: auto;
     color: #5c636a;
-
-    + .route-editor__numbers {
-        margin-left: 0;
-    }
 }
 
-// Die Meldung zum Routing; ausgeblendet über `hidden`, wie ihre Knöpfe.
+// Die Meldung zum Routing; ausgeblendet über `hidden`, wie ihre Knöpfe. Text und Knopf
+// brechen nie in sich um: Reicht die Breite nicht für beide, rutscht der Knopf als Ganzes
+// in die nächste Zeile.
 .route-editor__status {
+    flex-wrap: wrap;
     padding: .3rem .5rem;
     font-size: .875rem;
     font-weight: 600;
     color: #b02a37;
     background: rgba(#dc3545, .1);
     border-radius: .375rem;
+    white-space: nowrap;
+
+    .btn {
+        white-space: nowrap;
+    }
 }
 
 // Ein Abschnitt, der gerade gerechnet wird: Die Striche laufen.

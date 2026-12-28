@@ -7,17 +7,14 @@ import { LocateControl } from '../../lib/map_locate_control';
 import { readDraft, removeForeignDrafts, writeDraft } from '../../lib/route_draft';
 import { MODE_ROUTED, MODE_STRAIGHT, PREFERENCE_HILLY, PREFERENCE_SHORTEST, RouteModel } from '../../lib/route_model';
 import { routeProfile } from '../../lib/route_profile';
-import { ACTION_RELOAD, ACTION_RETRY, BUSY_TEXT, routingNotice } from '../../lib/route_routing_notice';
+import { ACTION_RELOAD, ACTION_RETRY, BUSY_TEXT, routingNotice, saveButton } from '../../lib/route_routing_notice';
 import { PHASE_EXPIRED, SEGMENT_FAILED, SEGMENT_NO_ROUTE, SEGMENT_WORKING, SegmentQueue } from '../../lib/route_segment_queue';
+import { segmentRequester } from '../../lib/route_segment_request';
 import { ROUTE_CASING, ROUTE_COLOR, ROUTE_WARNING, placeProfileMarker } from '../../lib/route_style';
 
 // So lange wartet das Speichern hoechstens auf Abschnitte, die noch gerechnet werden:
 // etwas laenger als die Frist eines Aufrufs (REQUEST_TIMEOUT_MILLISECONDS).
 const SAVE_WAIT_MILLISECONDS = 20000;
-
-const SAVE_LABEL = 'Speichern';
-// Steht am Knopf, wenn das Speichern wegen offener Abschnitte angehalten hat.
-const SAVE_ANYWAY_LABEL = 'Trotzdem speichern';
 
 const DRAFT_DELAY_MILLISECONDS = 400;
 
@@ -50,7 +47,8 @@ const PROFILE_STORAGE_KEY = 'criticalmass.route.profile';
 // kurze Meldung (lib/route_routing_notice.js), bei einem Ausfall mit „Erneut
 // versuchen“. Speichern wartet auf laufende Rechnungen; bleibt danach etwas
 // offen, haelt es einmal an (der Stand ist dann zu sehen) und speichert erst
-// beim zweiten Druck, die offenen Abschnitte als solche markiert.
+// beim zweiten Druck, die offenen Abschnitte als solche markiert. Wird inzwischen
+// doch alles gerechnet, ist der Knopf wieder der gewoehnliche.
 // Gerechnet wird mit dem Profil und der Streckenfuehrung aus den beiden
 // Auswahlen; ein Wechsel holt alle Abschnitte neu, die Wegen folgen. Bei der
 // kuerzesten Strecke wirkt das Profil nicht, seine Auswahl ist dann gesperrt.
@@ -113,7 +111,12 @@ export default class extends BaseMapController {
         this.queue = new SegmentQueue({
             pending: () => this.model.pending(),
             resolve: (id, points) => this.resolveSegment(id, points),
-            request: (batch) => this.requestSegments(batch),
+            request: segmentRequester({
+                fetch: (url, options) => fetch(url, options),
+                url: this.segmentUrlValue,
+                csrf: this.csrfValue,
+                decode: (polyline) => polylineEncoded.decode(polyline),
+            }),
             profile: () => this.model.profile,
             preference: () => this.model.preference,
             // „Viele Hoehenmeter“: Der Server nimmt dann nur einen Abschnitt je Aufruf an.
@@ -522,7 +525,12 @@ export default class extends BaseMapController {
         this.homeTarget.disabled = count < 2 || this.model.isClosed() || !this.model.canAppend();
         this.clearTarget.disabled = 0 === count;
         this.saveTarget.disabled = count < 2 || this.submitting;
-        setText(this.saveTarget, this.saveHeld ? SAVE_ANYWAY_LABEL : SAVE_LABEL);
+
+        // Rechnet die Warteschlange nach dem Anhalten doch noch alles fertig, ist nichts mehr „trotzdem“.
+        const save = saveButton({ held: this.saveHeld, open: this.model.pending().length });
+
+        this.saveHeld = save.held;
+        setText(this.saveTarget, save.label);
 
         const kilometers = this.model.distance() / 1000;
         this.distanceTarget.textContent = `${kilometers.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}\u00a0km`;
@@ -773,45 +781,6 @@ export default class extends BaseMapController {
         }
 
         return found;
-    }
-
-    async requestSegments(batch, signal) {
-        const response = await fetch(this.segmentUrlValue, {
-            method: 'POST',
-            headers: {
-                Accept: 'application/json',
-                'Content-Type': 'application/json',
-                'X-CSRF-Token': this.csrfValue,
-            },
-            credentials: 'same-origin',
-            body: JSON.stringify(batch),
-            signal,
-        });
-
-        // Ohne Anmeldung leitet der Server auf die Anmeldeseite um; fetch folgt und bekaeme deren HTML.
-        if (response.redirected) {
-            return { status: 401 };
-        }
-
-        if (200 !== response.status) {
-            return { status: response.status, retryAfter: parseInt(response.headers.get('Retry-After') || '', 10) };
-        }
-
-        const data = await response.json();
-
-        return {
-            status: 200,
-            segments: (Array.isArray(data.segments) ? data.segments : []).map((segment) => {
-                if (!segment || 'string' !== typeof segment.polyline) {
-                    return null;
-                }
-
-                const coordinates = polylineEncoded.decode(segment.polyline);
-                const heights = Array.isArray(segment.elevations) && segment.elevations.length === coordinates.length ? segment.elevations : null;
-
-                return coordinates.map(([lat, lng], i) => [lat, lng, heights && Number.isFinite(heights[i]) ? heights[i] : null]);
-            }),
-        };
     }
 }
 

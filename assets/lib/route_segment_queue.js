@@ -21,6 +21,9 @@ import { DEFAULT_PREFERENCE, DEFAULT_PROFILE, PREFERENCE_SHORTEST, meters } from
 //   retry() loesen dann genau einen neuen Versuch aus, bis wieder einer gelingt.
 // - 401/403 heisst: Sitzung oder Token sind abgelaufen (PHASE_EXPIRED). Auf dieser
 //   Seite wird nicht mehr gefragt; es hilft nur neu laden.
+// - Faellt der Dienst nur fuer einzelne Abschnitte eines Aufrufs aus (Antwort 200
+//   mit UNANSWERED an ihrer Stelle), gilt fuer sie dasselbe wie fuer einen
+//   gescheiterten Aufruf; die uebrigen sind gerechnet.
 // - Ein Abschnitt, fuer den der Dienst keinen Weg findet (Antwort 200 mit null),
 //   bleibt offen und wird erst mit retry() wieder versucht. Gemerkt wird das je
 //   Strecke, Profil und Streckenfuehrung, nicht je Abschnitt: Nach einem
@@ -52,6 +55,9 @@ export const SEGMENT_NO_ROUTE = 'none';
 /** Offen, ohne dass gefragt wird (Warteschlange angehalten). */
 export const SEGMENT_OPEN = 'open';
 
+/** Steht in der Antwort an der Stelle eines Abschnitts, fuer den der Dienst ausgefallen ist. */
+export const UNANSWERED = false;
+
 const MAX_WAIT_SECONDS = 120;
 const RETRY_DELAYS = [1500, 4000];
 const CACHE_ENTRIES = 500;
@@ -61,7 +67,7 @@ export class SegmentQueue {
      * @param {object} options
      * @param {() => Array<{id: number, from: number[], to: number[]}>} options.pending offene Abschnitte
      * @param {(id: number, points: Array<number[]>) => boolean} options.resolve traegt einen gerechneten Verlauf ein; false, wenn es den Abschnitt nicht mehr gibt
-     * @param {(batch: {profile: string, preference: string, segments: Array<{from: number[], to: number[]}>}, signal?: AbortSignal) => Promise<{status: number, retryAfter?: number, segments?: Array<Array<number[]>|null>}>} options.request
+     * @param {(batch: {profile: string, preference: string, segments: Array<{from: number[], to: number[]}>}, signal?: AbortSignal) => Promise<{status: number, retryAfter?: number, segments?: Array<Array<number[]>|null|false>}>} options.request je Abschnitt der Verlauf, null (kein Weg) oder UNANSWERED
      * @param {(milliseconds: number) => Promise<void>} [options.wait]
      * @param {string|(() => string)} [options.profile] das Profil oder woher es kommt; gefragt wird vor jedem Aufruf
      * @param {string|(() => string)} [options.preference] die Streckenfuehrung oder woher sie kommt; gefragt wird vor jedem Aufruf
@@ -257,12 +263,18 @@ export class SegmentQueue {
                 return;
             }
 
-            attempts = 0;
-            this.degraded = false;
+            let unanswered = 0;
 
             batch.forEach((segment, index) => {
                 const points = answer.segments[index];
                 const key = this.key(segment, profile, preference);
+
+                // Ausgefallen, nicht „kein Weg“: bleibt offen und wird wieder gefragt.
+                if (UNANSWERED === points) {
+                    unanswered++;
+
+                    return;
+                }
 
                 if (!Array.isArray(points) || points.length < 2) {
                     this.noRoute.add(key);
@@ -280,6 +292,23 @@ export class SegmentQueue {
             });
 
             this.notify();
+
+            // Ein Teilausfall zaehlt wie ein gescheiterter Aufruf: zwei Versuche mit Abstand, dann Schluss.
+            if (unanswered) {
+                if (!this.degraded && attempts < RETRY_DELAYS.length) {
+                    await this.wait(RETRY_DELAYS[attempts++]);
+
+                    continue;
+                }
+
+                this.degraded = true;
+                this.setPhase(PHASE_FAILED);
+
+                return;
+            }
+
+            attempts = 0;
+            this.degraded = false;
         }
     }
 
