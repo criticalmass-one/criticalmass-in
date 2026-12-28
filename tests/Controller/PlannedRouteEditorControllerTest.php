@@ -171,7 +171,7 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertSame('trekking', $form['planned_route[profile]']->getValue());
         $this->assertSame('balanced', $form['planned_route[preference]']->getValue());
 
-        foreach (['undo', 'redo', 'reverse', 'home', 'clear', 'save', 'distance', 'ascent', 'chart', 'profile', 'preference', 'polyline', 'waypoints', 'elevations', 'panel'] as $target) {
+        foreach (['undo', 'redo', 'reverse', 'home', 'clear', 'save', 'distance', 'ascent', 'descent', 'chart', 'profileToggle', 'profile', 'preference', 'polyline', 'waypoints', 'elevations', 'panel'] as $target) {
             $this->assertCount(1, $editor->filter(sprintf('[data-map--route-editor-target="%s"]', $target)), $target);
         }
 
@@ -197,6 +197,18 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertSame('Streckenführung', $editor->filter(sprintf('label[for="%s"]', $preference->attr('id')))->text());
         $this->assertStringContainsString('visually-hidden', (string) $editor->filter(sprintf('label[for="%s"]', $preference->attr('id')))->attr('class'));
         $this->assertNotNull($editor->filter('[data-map--route-editor-target="chart"]')->attr('hidden'));
+
+        // Das Höhenprofil hat einen Knopf ohne Text; ohne Höhen ist er gesperrt.
+        $toggle = $editor->filter('button[data-map--route-editor-target="profileToggle"]');
+        $this->assertSame('button', $toggle->attr('type'));
+        $this->assertNotNull($toggle->attr('disabled'));
+        $this->assertSame('false', $toggle->attr('aria-pressed'));
+        $this->assertSame('Höhenprofil', $toggle->attr('aria-label'));
+        $this->assertSame('Höhenprofil', $toggle->attr('title'));
+        $this->assertSame('', trim($toggle->text()));
+        $this->assertStringContainsString('#toggleProfile', (string) $toggle->attr('data-action'));
+        $this->assertSame('', $editor->filter('[data-map--route-editor-target="ascent"]')->text());
+        $this->assertSame('', $editor->filter('[data-map--route-editor-target="descent"]')->text());
 
         // Ob ein Abschnitt Wegen folgt, steht nicht zur Wahl.
         $this->assertCount(0, $editor->filter('[data-map--route-editor-target="mode"]'));

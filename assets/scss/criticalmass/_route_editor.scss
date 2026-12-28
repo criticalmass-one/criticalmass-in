@@ -65,7 +65,7 @@ $route-editor-line: #14171a;
 }
 
 .route-editor__tools {
-    // Mit dem Anstieg passen die Zahlen nicht mehr neben die Knöpfe: Sie rutschen dann als
+    // Mit Anstieg und Abstieg passen die Zahlen nicht mehr neben die Knöpfe: Sie rutschen dann als
     // Ganzes in die nächste Zeile, die Knöpfe bleiben links beisammen.
     flex-wrap: wrap;
 }
@@ -78,14 +78,15 @@ $route-editor-line: #14171a;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 
-    // Der Anstieg steht nur da, wenn die Route Höhen kennt.
+    // Anstieg und Abstieg stehen nur da, wenn die Route Höhen kennt.
     > span:empty {
         display: none;
     }
 }
 
 // Das Höhenprofil unter den Werkzeugen. Kein eigenes `display`: Der Controller
-// blendet das Feld über `hidden` aus, solange die Route keine Höhen hat.
+// blendet das Feld über `hidden` aus, solange die Route keine Höhen hat oder der
+// Knopf in der Werkzeugzeile es ausschaltet — auch auf dem Telefon.
 .route-editor__profile {
     min-width: 0;
 }
@@ -154,10 +155,5 @@ $route-editor-line: #14171a;
         width: auto;
         gap: .35rem;
         padding: .5rem .6rem;
-    }
-
-    // Auf dem Telefon bleibt die Fläche der Karte; der Anstieg steht als Zahl im Feld.
-    .route-editor__profile {
-        display: none;
     }
 }

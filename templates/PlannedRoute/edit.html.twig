@@ -54,9 +54,11 @@
                     <button type="button" class="btn btn-outline-secondary" data-{{ c }}-target="home" data-action="{{ c }}#backToStart" title="Zurück zum Start" aria-label="Zurück zum Start" disabled><i class="far fa-flag-checkered" aria-hidden="true"></i></button>
                     <button type="button" class="btn btn-outline-secondary" data-{{ c }}-target="clear" data-action="{{ c }}#clear" title="Leeren" aria-label="Leeren" disabled><i class="far fa-trash-alt" aria-hidden="true"></i></button>
                 </div>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-{{ c }}-target="profileToggle" data-action="{{ c }}#toggleProfile" title="Höhenprofil" aria-label="Höhenprofil" aria-pressed="false" disabled><i class="far fa-mountain" aria-hidden="true"></i></button>
                 <span class="route-editor__numbers" aria-live="polite">
                     <span data-{{ c }}-target="distance"></span>
                     <span data-{{ c }}-target="ascent" title="Anstieg"></span>
+                    <span data-{{ c }}-target="descent" title="Abstieg"></span>
                 </span>
             </div>
 

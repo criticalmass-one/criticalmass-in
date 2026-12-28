@@ -21,7 +21,11 @@ const DOUBLE_CLICK_PIXELS = 8;
 // Nach dem Loslassen eines Markers kann noch ein Klick nachkommen.
 const CLICK_PAUSE_AFTER_DRAG_MILLISECONDS = 350;
 
+// Die Hoehe der Kurve in Pixeln; auf dem Telefon flacher, damit die Karte Flaeche behaelt.
 const ELEVATION_CHART_HEIGHT = 96;
+const ELEVATION_CHART_HEIGHT_NARROW = 72;
+const WIDE_SCREEN = '(min-width: 576px)';
+const PROFILE_STORAGE_KEY = 'criticalmass.route.profile';
 
 // Der Routeneditor: Stuetzpunkte setzen, ziehen, einfuegen und loeschen. Was
 // die Route ist, steht in lib/route_model.js; hier wird nur gezeichnet und
@@ -38,9 +42,11 @@ const ELEVATION_CHART_HEIGHT = 96;
 // Auswahlen; ein Wechsel holt alle Abschnitte neu, die Wegen folgen. Bei der
 // kuerzesten Strecke wirkt das Profil nicht, seine Auswahl ist dann gesperrt.
 //
-// Kommen mit den Abschnitten Hoehen, zeigt das Bedienfeld den Anstieg und das
-// Hoehenprofil (lib/route_profile.js, lib/series_chart.js); die Karte zeigt die
-// Stelle unter dem Zeiger. Chart.js wird erst dann nachgeladen.
+// Kommen mit den Abschnitten Hoehen, zeigt das Bedienfeld Anstieg und Abstieg
+// und das Hoehenprofil (lib/route_profile.js, lib/series_chart.js); die Karte
+// zeigt die Stelle unter dem Zeiger. Die Kurve laesst sich mit einem Knopf aus-
+// und einblenden, der Browser merkt sich das; auf dem Telefon ist sie zunaechst
+// aus. Chart.js wird erst geladen, wenn sie zu sehen ist.
 //
 // Unter der Route liegt die eigene Heatmap (lib/activity_heat_underlay.js).
 //
@@ -48,7 +54,7 @@ const ELEVATION_CHART_HEIGHT = 96;
 // lazy-controller-loader erkennt genau diesen einzeiligen Kommentar.
 /* stimulusFetch: 'lazy' */
 export default class extends BaseMapController {
-    static targets = ['map', 'panel', 'polyline', 'waypoints', 'elevations', 'profile', 'preference', 'distance', 'ascent', 'chart', 'undo', 'redo', 'reverse', 'home', 'clear', 'save'];
+    static targets = ['map', 'panel', 'polyline', 'waypoints', 'elevations', 'profile', 'preference', 'distance', 'ascent', 'descent', 'chart', 'profileToggle', 'undo', 'redo', 'reverse', 'home', 'clear', 'save'];
     static values = {
         ...BaseMapController.values,
         segmentUrl: String,
@@ -82,6 +88,7 @@ export default class extends BaseMapController {
         this.preview = L.polyline([], { color: ROUTE_COLOR, weight: 2, dashArray: '4 6', interactive: false }).addTo(this.map);
         // Die Stelle der Route, auf die der Zeiger im Hoehenprofil zeigt; entsteht mit dem ersten Zeigen.
         this.profileMarker = null;
+        this.profileShown = readProfileSwitch();
 
         this.model = RouteModel.fromSaved(this.readFields());
         removeForeignDrafts(this.draftKeyValue);
@@ -425,18 +432,33 @@ export default class extends BaseMapController {
     // gerade gezeichnete haben keine.
     updateProfile() {
         const profile = routeProfile(this.model);
+        const shown = Boolean(profile.series) && this.profileShown;
 
-        this.ascentTarget.textContent = null !== profile.ascent && profile.series
-            ? `↑\u00a0${Math.round(profile.ascent).toLocaleString('de-DE')}\u00a0m`
-            : '';
+        // Die Zahlen haengen nicht am Schalter.
+        this.ascentTarget.textContent = profile.series ? climbText('↑', profile.ascent) : '';
+        this.descentTarget.textContent = profile.series ? climbText('↓', profile.descent) : '';
 
         this.profileSeries = profile.series;
-        this.chartTarget.hidden = !profile.series;
+        this.profileToggleTarget.disabled = !profile.series;
+        this.profileToggleTarget.setAttribute('aria-pressed', shown ? 'true' : 'false');
+        this.profileToggleTarget.classList.toggle('active', shown);
+        this.chartTarget.hidden = !shown;
         this.hideProfileMarker();
 
-        // Auf dem Telefon blendet das Stylesheet die Kurve aus; dann wird Chart.js gar nicht erst geholt.
-        if (profile.series && 'none' !== getComputedStyle(this.chartTarget).display) {
+        // Ausgeblendet wird Chart.js gar nicht erst geholt.
+        if (shown) {
             this.drawProfile();
+        }
+    }
+
+    toggleProfile() {
+        this.profileShown = !this.profileShown;
+        writeProfileSwitch(this.profileShown);
+        this.updateProfile();
+
+        // Die Kurve war ohne Flaeche, solange das Feld ausgeblendet war.
+        if (this.profileShown) {
+            this.chart?.resize();
         }
     }
 
@@ -452,8 +474,8 @@ export default class extends BaseMapController {
             return;
         }
 
-        // Inzwischen kann die Seite verlassen oder die Route ohne Hoehen sein.
-        if (!this.map || !this.profileSeries) {
+        // Inzwischen kann die Seite verlassen, die Route ohne Hoehen oder die Kurve ausgeblendet sein.
+        if (!this.map || !this.profileSeries || !this.profileShown) {
             return;
         }
 
@@ -466,7 +488,7 @@ export default class extends BaseMapController {
         }
 
         this.chart = charts.createSeriesChart(this.chartTarget, charts.ELEVATION_ROW, distance, elevation, {
-            height: ELEVATION_CHART_HEIGHT,
+            height: wideScreen() ? ELEVATION_CHART_HEIGHT : ELEVATION_CHART_HEIGHT_NARROW,
             title: false,
             onHover: (kilometers, index) => this.showProfileMarker(index),
             onLeave: () => this.hideProfileMarker(),
@@ -682,5 +704,35 @@ function parseJson(text) {
         return JSON.parse(text);
     } catch (error) {
         return null;
+    }
+}
+
+function climbText(arrow, meters) {
+    return null === meters ? '' : `${arrow}\u00a0${Math.round(meters).toLocaleString('de-DE')}\u00a0m`;
+}
+
+function wideScreen() {
+    return window.matchMedia(WIDE_SCREEN).matches;
+}
+
+// Der Speicher kann fehlen oder gesperrt sein (privates Fenster): dann gilt die Vorgabe —
+// an, wo neben dem Bedienfeld Platz fuer die Karte bleibt, auf dem Telefon aus.
+function readProfileSwitch() {
+    let stored = null;
+
+    try {
+        stored = window.localStorage.getItem(PROFILE_STORAGE_KEY);
+    } catch (error) {
+        // Dann gilt die Vorgabe.
+    }
+
+    return null === stored ? wideScreen() : '0' !== stored;
+}
+
+function writeProfileSwitch(shown) {
+    try {
+        window.localStorage.setItem(PROFILE_STORAGE_KEY, shown ? '1' : '0');
+    } catch (error) {
+        // Dann eben nur fuer diese Seite.
     }
 }
