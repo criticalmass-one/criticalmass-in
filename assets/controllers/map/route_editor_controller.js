@@ -9,7 +9,7 @@ import { MODE_ROUTED, MODE_STRAIGHT, PREFERENCE_HILLY, PREFERENCE_SHORTEST, Rout
 import { segmentLook } from '../../lib/route_look';
 import { routeProfile } from '../../lib/route_profile';
 import { hitFrame, searchHit } from '../../lib/route_search_hit';
-import { ACTION_RELOAD, ACTION_RETRY, BUSY_TEXT, routingNotice, saveButton } from '../../lib/route_routing_notice';
+import { ACTION_RELOAD, ACTION_RETRY, BUSY_TEXT, SAVE_HOLD, SAVE_STAY, routingNotice, saveButton, saveOutcome } from '../../lib/route_routing_notice';
 import { PHASE_EXPIRED, SegmentQueue } from '../../lib/route_segment_queue';
 import { segmentRequester } from '../../lib/route_segment_request';
 import { ROUTE_CASING, ROUTE_COLOR, placeProfileMarker } from '../../lib/route_style';
@@ -304,6 +304,8 @@ export default class extends BaseMapController {
 
         this.dirty = true;
         this.saveHeld = false;
+        // Waehrend das Speichern auf offene Abschnitte wartet: Dieser Stand wird nicht abgeschickt.
+        this.changedWhileSaving = true;
         this.map.closePopup();
         // Wer die Route aendert, hat sich fuer oder gegen den Suchtreffer entschieden.
         this.clearCandidate();
@@ -922,6 +924,7 @@ export default class extends BaseMapController {
         // laufende Rechnungen warten. Das Laufzeichen zeigt es.
         event.preventDefault();
         this.submitting = true;
+        this.changedWhileSaving = false;
         this.kick(true);
         this.render();
 
@@ -937,10 +940,17 @@ export default class extends BaseMapController {
         }
 
         // Bleibt etwas offen, wird nicht still gespeichert: Meldung und Linien zeigen
-        // es, und erst der naechste Druck auf den Knopf speichert.
-        if (this.model.pending().length) {
+        // es, und erst der naechste Druck auf den Knopf speichert. Wer waehrend des
+        // Wartens weitergezeichnet (oder geleert) hat, speichert mit dem naechsten Druck.
+        const outcome = saveOutcome({
+            points: this.model.waypoints.length,
+            open: this.model.pending().length,
+            changed: this.changedWhileSaving,
+        });
+
+        if (SAVE_HOLD === outcome || SAVE_STAY === outcome) {
             this.submitting = false;
-            this.saveHeld = true;
+            this.saveHeld = SAVE_HOLD === outcome;
             this.render();
 
             return;
