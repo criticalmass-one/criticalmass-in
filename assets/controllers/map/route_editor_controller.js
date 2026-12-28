@@ -9,6 +9,7 @@ import { MODE_ROUTED, MODE_STRAIGHT, PREFERENCE_HILLY, PREFERENCE_SHORTEST, Rout
 import { segmentLook } from '../../lib/route_look';
 import { routeProfile } from '../../lib/route_profile';
 import { hitFrame, searchHit } from '../../lib/route_search_hit';
+import { coveredByPanel } from '../../lib/route_panel';
 import { ACTION_RELOAD, ACTION_RETRY, BUSY_TEXT, SAVE_HOLD, SAVE_STAY, routingNotice, saveButton, saveOutcome } from '../../lib/route_routing_notice';
 import { PHASE_EXPIRED, SegmentQueue } from '../../lib/route_segment_queue';
 import { segmentRequester } from '../../lib/route_segment_request';
@@ -19,6 +20,9 @@ import { ROUTE_CASING, ROUTE_COLOR, placeProfileMarker } from '../../lib/route_s
 const SAVE_WAIT_MILLISECONDS = 20000;
 
 const DRAFT_DELAY_MILLISECONDS = 400;
+
+// Rand unten rechts beim Einpassen: Dort stehen die Knoepfe der Karte.
+const FIT_PADDING_BOTTOM_RIGHT = [60, 40];
 
 // Ein Doppelklick sind zwei Klicks an fast derselben Stelle; der zweite setzt keinen Punkt.
 const DOUBLE_CLICK_MILLISECONDS = 400;
@@ -212,6 +216,18 @@ export default class extends BaseMapController {
         this.kick();
         this.render();
 
+        // Waechst das Bedienfeld nach dem Einpassen (Meldung, Hoehenprofil), verdeckt es auf
+        // schmalen Schirmen die Route: Dann wird noch einmal eingepasst.
+        this.free = this.freeArea();
+        this.map.on('resize', () => {
+            this.free = this.freeArea();
+        });
+
+        if ('undefined' !== typeof ResizeObserver) {
+            this.panelObserver = new ResizeObserver(() => this.onPanelResize());
+            this.panelObserver.observe(this.panelTarget);
+        }
+
         this.heat = new ActivityHeatUnderlay(this.map, this.heatUrlsValue, {
             // Unten rechts wie die Zoom-Knoepfe: Oben liegt auf dem Telefon das Bedienfeld darueber.
             position: 'bottomright',
@@ -252,6 +268,11 @@ export default class extends BaseMapController {
     }
 
     disconnect() {
+        if (this.panelObserver) {
+            this.panelObserver.disconnect();
+            this.panelObserver = null;
+        }
+
         if (this.drafts) {
             this.drafts.stop();
         }
@@ -879,8 +900,55 @@ export default class extends BaseMapController {
     padding() {
         return {
             paddingTopLeft: freePadding(this.panelTarget, this.element, 30),
-            paddingBottomRight: [60, 40],
+            paddingBottomRight: FIT_PADDING_BOTTOM_RIGHT,
         };
+    }
+
+    // Der freie Teil der Karte in Pixeln, wie padding() ihn laesst. Die Liste der Ortsvorschlaege
+    // zaehlt nicht mit: Sie klappt nur kurz auf, und danach passte der Ausschnitt nicht mehr.
+    freeArea() {
+        const panel = this.panelTarget;
+        const list = panel.querySelector('.place-suggest');
+        const [left, top] = freePadding({
+            offsetLeft: panel.offsetLeft,
+            offsetTop: panel.offsetTop,
+            offsetWidth: panel.offsetWidth,
+            offsetHeight: panel.offsetHeight - (list ? list.offsetHeight : 0),
+        }, this.element, 30);
+
+        return {
+            left,
+            top,
+            right: this.element.clientWidth - FIT_PADDING_BOTTOM_RIGHT[0],
+            bottom: this.element.clientHeight - FIT_PADDING_BOTTOM_RIGHT[1],
+        };
+    }
+
+    // Das Bedienfeld hat seine Groesse geaendert. Lag die Route ganz im freien Teil und jetzt
+    // nicht mehr, wird neu eingepasst — nie naeher heran als bisher. Wer selbst herangezoomt
+    // hat, behaelt seinen Ausschnitt.
+    onPanelResize() {
+        if (!this.map) {
+            return;
+        }
+
+        const before = this.free;
+        const after = this.freeArea();
+        this.free = after;
+
+        const bounds = this.routeBounds();
+
+        if (!bounds || !before || this.dragging) {
+            return;
+        }
+
+        const northWest = this.map.latLngToContainerPoint(bounds.getNorthWest());
+        const southEast = this.map.latLngToContainerPoint(bounds.getSouthEast());
+        const box = { left: northWest.x, top: northWest.y, right: southEast.x, bottom: southEast.y };
+
+        if (coveredByPanel(box, before, after)) {
+            this.map.fitBounds(bounds, { ...this.padding(), maxZoom: Math.min(ROUTE_MAX_ZOOM, this.map.getZoom()) });
+        }
     }
 
     // ---------- Formular ----------
