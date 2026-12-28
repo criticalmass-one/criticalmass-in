@@ -78,6 +78,7 @@ jobs:
           # `driver: imagick`): Nur damit laeuft die Resolve-Route der
           # Bildfassungen mit dem echten Treiber (LiipResolveBackupAccessTest).
           extensions: intl, pdo_pgsql, imagick
+          coverage: none
 
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
