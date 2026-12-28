@@ -12,6 +12,7 @@ use App\Criticalmass\PlannedRoute\RouteGeometry;
 use App\Criticalmass\PlannedRoute\RoutePoint;
 use App\Criticalmass\PlannedRoute\Routing\BRouterClient;
 use App\Criticalmass\PlannedRoute\Routing\RoutedSegment;
+use App\Criticalmass\PlannedRoute\Routing\RoutingPreference;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRequest;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRouterInterface;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRoutingException;
@@ -767,6 +768,8 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertResponseIsSuccessful();
         $this->assertPrivate($client);
         $this->assertSame(['fastbike'], $router->profiles);
+        // Ohne Angabe gilt die gewöhnliche Streckenführung.
+        $this->assertSame([RoutingPreference::Balanced], $router->preferences);
 
         $segments = json_decode((string) $client->getResponse()->getContent(), true)['segments'];
         $this->assertCount(3, $segments);
@@ -795,6 +798,50 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
 
         $this->segment($client, self::SEGMENT_BODY, $token);
         $this->assertResponseIsSuccessful();
+
+        // Die Streckenführung reist neben dem Profil bis zum Dienst.
+        $limiter->reset();
+        $router->profiles = $router->preferences = [];
+        $segment = ['from' => [53.25, 10.41], 'to' => [53.26, 10.42]];
+
+        foreach (['balanced', 'shortest', 'comfortable', 'flat', 'hilly'] as $preference) {
+            $this->segment($client, (string) json_encode(['profile' => 'gravel', 'preference' => $preference, 'segments' => [$segment]]), $token);
+            $this->assertResponseIsSuccessful($preference);
+        }
+
+        $this->assertSame(RoutingPreference::cases(), $router->preferences);
+        $this->assertSame(array_fill(0, 5, 'gravel'), $router->profiles);
+
+        // Vier gewöhnliche Abschnitte und einer mit vier Kandidaten: acht Marken. (Der Eimer
+        // füllt sich um eine Marke je Sekunde, deshalb etwas Luft.)
+        $this->assertTrue($limiter->consume(112)->isAccepted());
+        $this->assertFalse($limiter->consume(3)->isAccepted());
+
+        // „Viele Höhenmeter“ kostet vier Marken je Abschnitt, weil der Dienst viermal rechnet.
+        $limiter->reset();
+        $this->assertTrue($limiter->consume(119)->isAccepted());
+        $this->segment($client, (string) json_encode(['profile' => 'gravel', 'preference' => 'hilly', 'segments' => [$segment]]), $token);
+        $this->assertResponseStatusCodeSame(429);
+        $this->assertCount(5, $router->preferences, 'Ohne Kontingent wird der Dienst nicht gefragt.');
+        // Für einen gewöhnlichen Abschnitt reicht der Rest.
+        $this->segment($client, (string) json_encode(['profile' => 'gravel', 'preference' => 'flat', 'segments' => [$segment]]), $token);
+        $this->assertResponseIsSuccessful();
+
+        // Eine unbekannte Streckenführung und zwei Abschnitte mit „Viele Höhenmeter“ sind unbrauchbar.
+        $limiter->reset();
+
+        foreach ([
+            ['profile' => 'gravel', 'preference' => 'scenic', 'segments' => [$segment]],
+            ['profile' => 'gravel', 'preference' => 7, 'segments' => [$segment]],
+            ['profile' => 'gravel', 'preference' => 'hilly', 'segments' => [$segment, $segment]],
+        ] as $body) {
+            $this->segment($client, (string) json_encode($body), $token);
+            $this->assertResponseStatusCodeSame(400);
+            $this->assertSame('{}', $client->getResponse()->getContent());
+        }
+
+        $this->assertCount(6, $router->preferences);
+        $this->assertTrue($limiter->consume(120)->isAccepted(), 'Eine abgelehnte Anfrage verbraucht kein Kontingent.');
 
         // Fällt der Dienst als Ganzes aus, ist das dieselbe Antwort wie ohne Dienst.
         $limiter->reset();
@@ -932,6 +979,30 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertSame('{}', $client->getResponse()->getContent());
         $this->assertCount(3, $urls);
 
+        // Die Streckenführung steht als Parameter des Profils in der Adresse, mit wörtlichem Doppelpunkt.
+        $answers->enqueue($line([[10.41, 53.25], [10.42, 53.26]]));
+        $this->segment($client, '{"profile": "mtb", "preference": "flat", "segments": [{"from": [53.25, 10.41], "to": [53.26, 10.42]}]}', $token);
+        $this->assertResponseIsSuccessful();
+        $this->assertStringEndsWith('&profile=mtb&alternativeidx=0&format=geojson&profile:uphillcost=200&profile:downhillcost=200', $urls[3]);
+        $this->assertStringNotContainsStringIgnoringCase('%3A', $urls[3]);
+
+        // „Viele Höhenmeter“ fragt vier Kandidaten und gibt den mit dem größten Anstieg zurück.
+        foreach ([[10, 20, 10], [10, 80, 10], [10, 40, 10], [10, 60, 10]] as $alternative => [$from, $top, $to]) {
+            $answers->enqueue($line([[10.41, 53.25, $from], [10.415 + $alternative / 10000, 53.255, $top], [10.42, 53.26, $to]]));
+        }
+
+        $this->segment($client, '{"profile": "trekking", "preference": "hilly", "segments": [{"from": [53.25, 10.41], "to": [53.26, 10.42]}]}', $token);
+        $this->assertResponseIsSuccessful();
+        $segments = json_decode((string) $client->getResponse()->getContent(), true)['segments'];
+        $this->assertEquals([10, 80, 10], $segments[0]['elevations']);
+        $this->assertSame([53.255, 10.4151], RouteGeometry::decodeCoordinates($segments[0]['polyline'])[1]);
+        $this->assertSame(['0', '1', '2', '3'], array_map(static function (string $url): string {
+            parse_str((string) parse_url($url, \PHP_URL_QUERY), $query);
+
+            return $query['alternativeidx'];
+        }, array_slice($urls, 4)));
+        $urls = array_slice($urls, 0, 3);
+
         // Unbrauchbares in der Antwort ebenso.
         $answers->enqueue(new MockResponse('{"features": [{"geometry": {"type": "LineString", "coordinates": [[0, 0], [10.42, 53.26]]}}]}'));
         $this->segment($client, self::SEGMENT_BODY, $token);
@@ -1066,6 +1137,8 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $router = new class implements SegmentRouterInterface {
             /** @var list<string> */
             public array $profiles = [];
+            /** @var list<RoutingPreference> */
+            public array $preferences = [];
             public bool $broken = false;
             public ?\Closure $during = null;
 
@@ -1074,13 +1147,14 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
                 return true;
             }
 
-            public function route(string $profile, array $segments): array
+            public function route(string $profile, array $segments, RoutingPreference $preference = RoutingPreference::DEFAULT): array
             {
                 if ($this->broken) {
                     throw new SegmentRoutingException('Der Dienst antwortet nicht.');
                 }
 
                 $this->profiles[] = $profile;
+                $this->preferences[] = $preference;
 
                 if (null !== $this->during) {
                     ($this->during)();

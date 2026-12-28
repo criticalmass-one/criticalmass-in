@@ -36,6 +36,10 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * antwortet. Auf 429 wartet der Editor und holt nach; auf 503 bleiben die Abschnitte
  * offen, und nach drei Ausfällen in Folge fragt die Seite nicht mehr.
  *
+ * Die Streckenführung (`preference`) reist neben dem Profil mit. „Viele Höhenmeter“ rechnet
+ * je Abschnitt vier Kandidaten: Ein Aufruf nimmt dann nur einen Abschnitt und zählt im
+ * Kontingent vierfach.
+ *
  * Je Konto rechnet nur ein Aufruf zugleich. Der Routing-Dienst hat so viele Threads, wie
  * ein Aufruf Abschnitte zugleich schickt (`BRouterClient::PARALLEL`), und bricht bei mehr
  * Verbindungen die älteste Rechnung ab. Zwei Fenster des Editors oder ein Neuladen,
@@ -95,13 +99,14 @@ class PlannedRouteSegmentController extends AbstractController
 
         if ($this->acquire($lock)) {
             try {
-                // Gezählt wird je Abschnitt, nicht je Aufruf — und erst mit der Sperre: Wer
-                // nur auf den vorigen Aufruf wartet, verbraucht kein Kontingent.
-                $limit = $routeSegmentLimiter->create('user-' . $user->getId())->consume(count($batch->segments));
+                // Gezählt wird je Rechnung am Dienst, nicht je Aufruf — ein Abschnitt mit
+                // Alternativen sind mehrere — und erst mit der Sperre: Wer nur auf den vorigen
+                // Aufruf wartet, verbraucht kein Kontingent.
+                $limit = $routeSegmentLimiter->create('user-' . $user->getId())->consume(count($batch->segments) * $batch->preference->alternatives());
 
                 if ($limit->isAccepted()) {
                     try {
-                        $routed = $router->route($batch->profile, $batch->segments);
+                        $routed = $router->route($batch->profile, $batch->segments, $batch->preference);
                     } catch (SegmentRoutingException) {
                         // Bleibt null: 503.
                     }

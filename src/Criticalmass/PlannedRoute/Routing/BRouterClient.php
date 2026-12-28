@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\PlannedRoute\Routing;
 
+use App\Criticalmass\PlannedRoute\RouteGeometry;
 use App\Criticalmass\PlannedRoute\RoutePoint;
 use App\Entity\PlannedRoute;
 use Psr\Log\LoggerInterface;
@@ -21,6 +22,15 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * `[Länge, Breite, Höhe]` — die Höhe fehlt, wo der Dienst keine kennt. Findet er keinen
  * Weg (kein Weg in der Nähe, Insel, Rechenzeit `maxRunningTime` überschritten), antwortet
  * er mit 400 und einem Satz als Text, bei einem inneren Fehler mit 500 ohne Inhalt.
+ *
+ * Die Streckenführung (`RoutingPreference`) ändert daran drei Dinge, alle aus der festen
+ * Tabelle des Enums: `profile` wird bei der kürzesten Strecke `shortest`; Variablen des
+ * Profils hängen als `&profile:<name>=<wert>` hinter `format` — mit wörtlichem Doppelpunkt,
+ * `profile%3A…` überliest der Dienst still und liefert die Standardroute; und bei „Viele
+ * Höhenmeter“ wird jeder Abschnitt mit `alternativeidx` 0 bis 3 gefragt. Aus diesen
+ * Kandidaten wählt `climbiest()`: Alternative 0 ist die Basis und Pflicht, von den übrigen
+ * gewinnt der größte Anstieg, sofern er über dem der Basis liegt und der Weg höchstens
+ * `MAX_DETOUR_FACTOR`-mal so lang ist. „Ausgewogen“ fragt Byte für Byte wie zuvor.
  *
  * Mit 400 meldet er aber **jede** Ausnahme seiner Rechnung (`RoutingEngine.logException()`),
  * auch die, die nichts mit dem Weg zu tun haben: eine vom Dienst abgebrochene Rechnung,
@@ -63,6 +73,12 @@ final readonly class BRouterClient implements SegmentRouterInterface
      * hier schon niemand mehr zuhört.
      */
     public const float DEADLINE_SECONDS = 12.0;
+
+    /**
+     * „Viele Höhenmeter“: So viel länger als die gewöhnliche Route darf ein Kandidat mit
+     * mehr Anstieg höchstens sein.
+     */
+    public const float MAX_DETOUR_FACTOR = 1.5;
 
     public const string MESSAGE_UNAVAILABLE = 'Kein Routing-Dienst.';
     public const string MESSAGE_FAILED = 'Der Routing-Dienst hat nicht geantwortet.';
@@ -109,46 +125,69 @@ final readonly class BRouterClient implements SegmentRouterInterface
         return '' !== trim($this->routingUrl);
     }
 
-    public function route(string $profile, array $segments): array
+    public function route(string $profile, array $segments, RoutingPreference $preference = RoutingPreference::DEFAULT): array
     {
-        if (!$this->isAvailable() || null === RoutingProfile::tryFrom($profile)) {
+        $routingProfile = RoutingProfile::tryFrom($profile);
+
+        if (!$this->isAvailable() || null === $routingProfile) {
             throw new SegmentRoutingException(self::MESSAGE_UNAVAILABLE);
         }
 
         $started = \hrtime(true);
         $endpoint = rtrim(trim($this->routingUrl), '/') . self::PATH;
 
-        $routed = array_fill(0, count($segments), null);
-        // Abschnitte, zu denen es eine Auskunft gibt: ein Weg oder „kein Weg“.
-        $answered = 0;
-        /** @var list<string> $failures Fehlerklassen, nie Meldungen */
-        $failures = [];
+        // Alles, was neben den Punkten in der Adresse steht, kommt aus dem Enum.
+        $brouterProfile = $preference->brouterProfile($routingProfile);
+        $parameters = [];
 
-        foreach (array_chunk($segments, max(1, $this->parallel), true) as $chunk) {
+        foreach ($preference->parameters($routingProfile) as $name => $value) {
+            $parameters['profile:' . $name] = $value;
+        }
+
+        // Abschnitte, zu denen es ohne Anfrage eine Auskunft gibt: kein Weg.
+        $answered = 0;
+        /** @var list<array{int, int}> $jobs Abschnitt und `alternativeidx`, eine Anfrage je Eintrag */
+        $jobs = [];
+
+        foreach ($segments as $index => $segment) {
+            if (!$segment->isRoutable()) {
+                ++$answered;
+
+                continue;
+            }
+
+            for ($alternative = 0; $alternative < $preference->alternatives(); ++$alternative) {
+                $jobs[] = [$index, $alternative];
+            }
+        }
+
+        /** @var array<int, array<int, list<RoutePoint>>> $candidates Verläufe je Abschnitt und Alternative */
+        $candidates = [];
+        /** @var array<int, true> $noWay Abschnitte, deren Basis „kein Weg“ meldet */
+        $noWay = [];
+        /** @var array<int, array<int, string>> $failed Fehlerklassen je Abschnitt und Alternative, nie Meldungen */
+        $failed = [];
+
+        foreach (array_chunk($jobs, max(1, $this->parallel)) as $chunk) {
             $remaining = $this->deadlineSeconds - (\hrtime(true) - $started) / 1e9;
             $responses = [];
 
             // Erst alle Anfragen eines Schubs losschicken, dann lesen: So laufen sie zugleich.
-            foreach ($chunk as $index => $segment) {
-                if (!$segment->isRoutable()) {
-                    ++$answered;
-
-                    continue;
-                }
-
+            foreach ($chunk as $job => [$index, $alternative]) {
                 if ($remaining < self::MIN_SECONDS) {
-                    $failures[] = 'deadline';
+                    $failed[$index][$alternative] = 'deadline';
 
                     continue;
                 }
 
                 try {
-                    $responses[$index] = $this->client->request('GET', $endpoint, [
+                    $responses[$job] = $this->client->request('GET', $endpoint, [
                         'query' => [
-                            'lonlats' => self::lonLats($segment),
-                            'profile' => $profile,
-                            'alternativeidx' => 0,
+                            'lonlats' => self::lonLats($segments[$index]),
+                            'profile' => $brouterProfile,
+                            'alternativeidx' => $alternative,
                             'format' => 'geojson',
+                            ...$parameters,
                         ],
                         'timeout' => $remaining,
                         'max_duration' => $remaining,
@@ -165,11 +204,13 @@ final readonly class BRouterClient implements SegmentRouterInterface
                         },
                     ]);
                 } catch (\Throwable $exception) {
-                    $failures[] = $exception::class;
+                    $failed[$index][$alternative] = $exception::class;
                 }
             }
 
-            foreach ($responses as $index => $response) {
+            foreach ($responses as $job => $response) {
+                [$index, $alternative] = $chunk[$job];
+
                 try {
                     $status = $response->getStatusCode();
 
@@ -177,11 +218,11 @@ final readonly class BRouterClient implements SegmentRouterInterface
                         $refusal = $this->refusal($response);
                         $response->cancel();
 
-                        if (null === $refusal) {
-                            // Kein Weg für diesen Abschnitt.
-                            ++$answered;
-                        } else {
-                            $failures[] = $refusal;
+                        if (null !== $refusal) {
+                            $failed[$index][$alternative] = $refusal;
+                        } elseif (0 === $alternative) {
+                            // Kein Weg für diesen Abschnitt. Eine Alternative ohne Weg fehlt nur.
+                            $noWay[$index] = true;
                         }
 
                         continue;
@@ -190,43 +231,107 @@ final readonly class BRouterClient implements SegmentRouterInterface
                     $points = 200 === $status ? self::points($response->getContent(false)) : null;
 
                     if (null === $points) {
-                        $failures[] = 200 === $status ? 'response' : 'status-' . $status;
+                        $failed[$index][$alternative] = 200 === $status ? 'response' : 'status-' . $status;
                         $response->cancel();
 
                         continue;
                     }
 
-                    $routed[$index] = new RoutedSegment($points);
-                    ++$answered;
+                    $candidates[$index][$alternative] = $points;
                 } catch (\Throwable $exception) {
-                    $failures[] = $exception::class;
+                    $failed[$index][$alternative] = $exception::class;
                     self::discard($response);
                 }
             }
         }
 
-        if ([] === $failures) {
-            return $routed;
+        // Ausgewählt wird erst jetzt: Welche Alternative gewinnt, hängt an der Basis.
+        $routed = array_fill(0, count($segments), null);
+        /** @var list<string> $failures Abschnitte ohne Auskunft */
+        $failures = [];
+        /** @var list<string> $spare ausgefallene Alternativen von Abschnitten, die trotzdem einen Weg haben */
+        $spare = [];
+
+        foreach ($segments as $index => $segment) {
+            if (isset($candidates[$index][0])) {
+                $routed[$index] = new RoutedSegment(self::climbiest($candidates[$index]));
+                ++$answered;
+                array_push($spare, ...array_values($failed[$index] ?? []));
+            } elseif (isset($noWay[$index])) {
+                ++$answered;
+            } elseif (isset($failed[$index][0])) {
+                // Ohne Basis zählt kein Kandidat: Der Längendeckel hätte keinen Bezug.
+                $failures[] = $failed[$index][0];
+            }
         }
 
         // Nur Klassen, Kennwörter und Zahlen: Die Meldungen der Ausnahmen nennen die Adresse
         // mit den Koordinaten, die Absagen des Dienstes seine Dateien.
-        $context = [
-            'errors' => array_values(array_unique($failures)),
-            'failed' => count($failures),
+        $context = static fn (array $errors): array => [
+            'errors' => array_values(array_unique($errors)),
+            'failed' => count($errors),
             'segments' => count($segments),
             'duration_ms' => (int) round((\hrtime(true) - $started) / 1e6),
         ];
 
+        if ([] === $failures) {
+            if ([] !== $spare) {
+                $this->logger->warning('Routing-Dienst: Alternativen nicht gerechnet.', $context($spare));
+            }
+
+            return $routed;
+        }
+
         if (0 === $answered) {
-            $this->logger->error('Routing-Dienst antwortet nicht.', $context);
+            $this->logger->error('Routing-Dienst antwortet nicht.', $context($failures));
 
             throw new SegmentRoutingException(self::MESSAGE_FAILED);
         }
 
-        $this->logger->warning('Routing-Dienst: Abschnitte nicht gerechnet.', $context);
+        $this->logger->warning('Routing-Dienst: Abschnitte nicht gerechnet.', $context($failures));
 
         return $routed;
+    }
+
+    /**
+     * Wählt unter den Kandidaten eines Abschnitts den mit dem größten Anstieg. Alternative 0
+     * ist die Basis und bleibt, solange keine andere strikt mehr Anstieg hat; bei Gleichstand
+     * gewinnt der kleinere Index. Wer mehr als `MAX_DETOUR_FACTOR`-mal so lang ist wie die
+     * Basis, scheidet aus. Ohne Höhen zählt der Anstieg als 0.
+     *
+     * Länge und Anstieg rechnet `RouteGeometry` wie beim Speichern — nicht BRouters
+     * `filtered ascend`, sonst entschiede hier ein anderes Maß, als die Route später zeigt.
+     *
+     * @param array<int, list<RoutePoint>> $candidates Verläufe je `alternativeidx`, 0 ist vorhanden
+     *
+     * @return list<RoutePoint>
+     */
+    private static function climbiest(array $candidates): array
+    {
+        $best = $candidates[0];
+
+        if (1 === count($candidates)) {
+            return $best;
+        }
+
+        $bestGain = RouteGeometry::elevationGain($best) ?? 0.0;
+        $maxKm = RouteGeometry::distanceKm($best) * self::MAX_DETOUR_FACTOR;
+        ksort($candidates);
+
+        foreach ($candidates as $alternative => $points) {
+            if (0 === $alternative || RouteGeometry::distanceKm($points) > $maxKm) {
+                continue;
+            }
+
+            $gain = RouteGeometry::elevationGain($points) ?? 0.0;
+
+            if ($gain > $bestGain) {
+                $best = $points;
+                $bestGain = $gain;
+            }
+        }
+
+        return $best;
     }
 
     /**

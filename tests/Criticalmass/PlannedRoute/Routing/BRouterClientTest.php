@@ -5,6 +5,7 @@ namespace Tests\Criticalmass\PlannedRoute\Routing;
 use App\Criticalmass\PlannedRoute\RoutePoint;
 use App\Criticalmass\PlannedRoute\Routing\BRouterClient;
 use App\Criticalmass\PlannedRoute\Routing\RoutedSegment;
+use App\Criticalmass\PlannedRoute\Routing\RoutingPreference;
 use App\Criticalmass\PlannedRoute\Routing\RoutingProfile;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRequest;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRoutingException;
@@ -472,6 +473,350 @@ class BRouterClientTest extends TestCase
         $this->failure($http, [$this->segment()]);
 
         $this->assertLoggedWithoutPlaces('error', 1, 1);
+    }
+
+    public function testParametersOfAPreferenceTravelWithALiteralColon(): void
+    {
+        $urls = [];
+        $http = $this->recording($urls);
+
+        $this->client($http)->route('trekking', [$this->segment()], RoutingPreference::Flat);
+
+        $this->assertCount(1, $urls);
+        // BRouter dekodiert den Schlüssel nicht: `profile%3Auphillcost` überliest er still.
+        $this->assertStringContainsString('&profile:uphillcost=200&', $urls[0]);
+        $this->assertStringContainsString('&profile:downhillcutoff=0.5', $urls[0]);
+        $this->assertStringNotContainsStringIgnoringCase('%3A', $urls[0]);
+        $this->assertSame([], $this->logs);
+    }
+
+    public function testTheBalancedRequestIsWhatItAlwaysWas(): void
+    {
+        $urls = [];
+        $http = $this->recording($urls);
+
+        $this->client($http)->route('gravel', [$this->segment()]);
+        $this->client($http)->route('gravel', [$this->segment()], RoutingPreference::Balanced);
+
+        $this->assertSame(self::URL . '/brouter?' . self::QUERY_HEAD . '&profile=gravel&alternativeidx=0&format=geojson', $urls[0]);
+        $this->assertSame($urls[0], $urls[1]);
+    }
+
+    /**
+     * Was hinter `lonlats` in der Adresse steht, je Streckenführung und Radprofil.
+     *
+     * @return iterable<string, array{RoutingPreference, string, string}>
+     */
+    public static function queries(): iterable
+    {
+        $costs = '&profile:uphillcost=200&profile:downhillcost=200&profile:uphillcutoff=0.5&profile:downhillcutoff=0.5';
+
+        $table = [
+            'balanced' => ['trekking' => '', 'fastbike' => '', 'fastbike-verylowtraffic' => '', 'gravel' => '', 'mtb' => ''],
+            'shortest' => ['trekking' => '', 'fastbike' => '', 'fastbike-verylowtraffic' => '', 'gravel' => '', 'mtb' => ''],
+            'comfortable' => [
+                'trekking' => '&profile:avoid_unsafe=1&profile:consider_traffic=1&profile:consider_noise=1',
+                'fastbike' => '&profile:consider_traffic=1&profile:consider_noise=1',
+                'fastbike-verylowtraffic' => '&profile:consider_noise=1',
+                'gravel' => '&profile:prefer_cycle_routes=1&profile:consider_traffic_estimate=1&profile:avoid_noise=1',
+                'mtb' => '&profile:avoid_unsafe=1&profile:cycleroutes_pref=1',
+            ],
+            'flat' => [
+                'trekking' => $costs,
+                'fastbike' => $costs,
+                'fastbike-verylowtraffic' => $costs,
+                'gravel' => '&profile:consider_elevation=1',
+                'mtb' => '&profile:uphillcost=200&profile:downhillcost=200',
+            ],
+        ];
+
+        foreach ($table as $preference => $profiles) {
+            foreach ($profiles as $profile => $parameters) {
+                yield $preference . ' / ' . $profile => [
+                    RoutingPreference::from($preference),
+                    $profile,
+                    '&profile=' . ('shortest' === $preference ? 'shortest' : $profile) . '&alternativeidx=0&format=geojson' . $parameters,
+                ];
+            }
+        }
+    }
+
+    #[DataProvider('queries')]
+    public function testEveryPreferenceAsksExactlyWhatTheTableSays(RoutingPreference $preference, string $profile, string $tail): void
+    {
+        $urls = [];
+        $http = $this->recording($urls);
+
+        $this->client($http)->route($profile, [$this->segment()], $preference);
+
+        $this->assertSame([self::URL . '/brouter?' . self::QUERY_HEAD . $tail], $urls);
+        // `shortest` ist kein Radprofil und steht nur bei der kürzesten Strecke in der Adresse.
+        $this->assertSame(RoutingPreference::Shortest === $preference, str_contains($urls[0], 'shortest'));
+    }
+
+    public function testAnUnknownProfileNeverLeavesWhateverThePreference(): void
+    {
+        $http = new MockHttpClient();
+
+        foreach (RoutingPreference::cases() as $preference) {
+            foreach (['shortest', 'car-vario', ''] as $profile) {
+                try {
+                    $this->client($http)->route($profile, [$this->segment()], $preference);
+                    $this->fail('Dieses Profil gibt es nicht: ' . $profile);
+                } catch (SegmentRoutingException) {
+                }
+            }
+        }
+
+        $this->assertSame(0, $http->getRequestsCount());
+    }
+
+    public function testManyMetersOfClimbAskFourAlternativesPerSegmentAndNeverMoreAtOnce(): void
+    {
+        $events = [];
+        $http = new MockHttpClient(function (string $method, string $url) use (&$events): MockResponse {
+            parse_str((string) parse_url($url, \PHP_URL_QUERY), $query);
+            $name = $query['lonlats'] . ' #' . $query['alternativeidx'];
+            $events[] = 'gefragt ' . $name;
+            $this->assertSame('trekking', $query['profile']);
+            $this->assertSame(['lonlats', 'profile', 'alternativeidx', 'format'], array_keys($query));
+            $body = (string) json_encode(['features' => [['geometry' => ['type' => 'LineString', 'coordinates' => [[10.41, 53.25, 10], [10.42, 53.26, 10]]]]]]);
+
+            return new MockResponse((static function () use (&$events, $name, $body): \Generator {
+                $events[] = 'gelesen ' . $name;
+
+                yield $body;
+            })());
+        });
+
+        $second = new SegmentRequest(new RoutePoint(53.26, 10.42), new RoutePoint(53.27, 10.43));
+        $routed = $this->client($http)->route('trekking', [$this->segment(), $second], RoutingPreference::Hilly);
+
+        $a = '10.410000,53.250000|10.420000,53.260000';
+        $b = '10.420000,53.260000|10.430000,53.270000';
+        $asked = array_values(array_filter($events, static fn (string $event): bool => str_starts_with($event, 'gefragt')));
+
+        $this->assertSame([
+            "gefragt $a #0", "gefragt $a #1", "gefragt $a #2", "gefragt $a #3",
+            "gefragt $b #0", "gefragt $b #1", "gefragt $b #2", "gefragt $b #3",
+        ], $asked);
+        // Erst die vier des ersten Abschnitts, dann lesen, dann der nächste Schub.
+        $this->assertSame(array_slice($asked, 0, 4), array_slice($events, 0, 4));
+        $this->assertStringStartsWith('gelesen', $events[4]);
+        $this->assertSame(array_search("gefragt $b #0", $events, true), array_search("gelesen $a #3", $events, true) + 1);
+
+        $this->assertCount(2, $routed);
+        $this->assertInstanceOf(RoutedSegment::class, $routed[0]);
+        $this->assertInstanceOf(RoutedSegment::class, $routed[1]);
+        $this->assertSame([], $this->logs);
+    }
+
+    /**
+     * Kandidaten je `alternativeidx` und die Alternative, die gewinnen soll. Ein Kandidat ist
+     * eine Liste von Höhen (der Weg führt gerade zum Ziel) oder `[Höhen, true]` für einen Weg
+     * mit großem Umweg.
+     *
+     * @return iterable<string, array{array<int, mixed>, int}>
+     */
+    public static function climbs(): iterable
+    {
+        yield 'der größte Anstieg gewinnt' => [[[10, 20, 10], [10, 40, 10], [10, 90, 10], [10, 60, 10]], 2];
+        yield 'die Basis bleibt, wenn keine mehr Anstieg hat' => [[[10, 60, 10], [10, 40, 10], [10, 60, 10], [10, 20, 10]], 0];
+        yield 'bei Gleichstand der kleinere Index' => [[[10, 20, 10], [10, 70, 10], [10, 70, 10], [10, 70, 10]], 1];
+        yield 'zu lang scheidet aus' => [[[10, 20, 10], [10, 40, 10], [[10, 500, 10], true], [10, 30, 10]], 1];
+        yield 'nur zu lange Kandidaten: die Basis' => [[[10, 20, 10], [[10, 400, 10], true], [[10, 500, 10], true], [[10, 300, 10], true]], 0];
+        yield 'ohne Höhen zählt der Anstieg als null' => [[[null, null, null], [null, null, null], [10, 50, 10], [null, null, null]], 2];
+        yield 'gar keine Höhen: die Basis' => [[[null, null, null], [null, null, null], [null, null, null], [null, null, null]], 0];
+        yield 'eine Alternative ohne Weg fehlt nur' => [[[10, 20, 10], 400, [10, 50, 10], 400], 2];
+        yield 'eine Alternative mit innerem Fehler fehlt nur' => [[[10, 20, 10], [10, 80, 10], 500, [10, 50, 10]], 1];
+    }
+
+    /**
+     * @param array<int, mixed> $candidates
+     */
+    #[DataProvider('climbs')]
+    public function testManyMetersOfClimbTakeTheCandidateWithTheMostAscent(array $candidates, int $winner): void
+    {
+        $routed = $this->client($this->alternatives($candidates))->route('trekking', [$this->segment()], RoutingPreference::Hilly);
+
+        $this->assertCount(1, $routed);
+        $this->assertInstanceOf(RoutedSegment::class, $routed[0]);
+        // Die Länge des mittleren Punkts verrät, welche Alternative es ist.
+        $this->assertSame(self::alternativeLongitude($winner, is_array($candidates[$winner]) && true === ($candidates[$winner][1] ?? null)), $routed[0]->points[1]->longitude);
+
+        if (in_array(500, $candidates, true)) {
+            // Eine ausgefallene Alternative ist kein Ausfall des Abschnitts, nur eine Warnung.
+            $this->assertLoggedWithoutPlaces('warning', 1, 1);
+            $this->assertSame(['status-500'], $this->logs[0]['context']['errors']);
+            $this->assertStringContainsString('Alternativen', $this->logs[0]['message']);
+        } else {
+            $this->assertSame([], $this->logs);
+        }
+    }
+
+    public function testTheDetourLimitIsOneAndAHalfTimesTheBase(): void
+    {
+        $this->assertSame(1.5, BRouterClient::MAX_DETOUR_FACTOR);
+    }
+
+    public function testManyMetersOfClimbWithoutAWayForTheBaseIsNoWay(): void
+    {
+        // Die Basis meldet „kein Weg“; was die Alternativen sagen, zählt dann nicht.
+        $http = $this->alternatives([400, [10, 90, 10], [10, 50, 10], 500]);
+
+        $this->assertSame([null], $this->client($http)->route('trekking', [$this->segment()], RoutingPreference::Hilly));
+        $this->assertSame(4, $http->getRequestsCount());
+        $this->assertSame([], $this->logs);
+    }
+
+    public function testManyMetersOfClimbWithoutABaseCountAsAFailedService(): void
+    {
+        // Ohne Basis hat der Längendeckel keinen Bezug: Die Kandidaten werden nicht verwendet.
+        $http = $this->alternatives([500, [10, 90, 10], [10, 50, 10], 500]);
+
+        try {
+            $this->client($http)->route('trekking', [$this->segment()], RoutingPreference::Hilly);
+            $this->fail('Ohne Basis gilt der Abschnitt als ausgefallen.');
+        } catch (SegmentRoutingException $exception) {
+            $this->assertSame(BRouterClient::MESSAGE_FAILED, $exception->getMessage());
+            $this->assertNull($exception->getPrevious());
+        }
+
+        // Gezählt wird der Abschnitt, nicht jede seiner Anfragen.
+        $this->assertLoggedWithoutPlaces('error', 1, 1);
+        $this->assertSame(['status-500'], $this->logs[0]['context']['errors']);
+    }
+
+    public function testAFailedBaseOfOneSegmentDoesNotCostTheOthers(): void
+    {
+        $number = 0;
+        $http = new MockHttpClient(function (string $method, string $url) use (&$number): MockResponse {
+            parse_str((string) parse_url($url, \PHP_URL_QUERY), $query);
+            $alternative = (int) $query['alternativeidx'];
+
+            // Erster Abschnitt: Die Basis fällt aus. Zweiter: alles da, Alternative 3 steigt am meisten.
+            if ($number++ < 4) {
+                return 0 === $alternative ? new MockResponse('', ['http_code' => 500]) : self::climb($alternative, [10, 90, 10]);
+            }
+
+            return self::climb($alternative, [10, 20 + 10 * $alternative, 10]);
+        });
+
+        $routed = $this->client($http)->route('trekking', [$this->segment(), $this->segment()], RoutingPreference::Hilly);
+
+        $this->assertNull($routed[0]);
+        $this->assertInstanceOf(RoutedSegment::class, $routed[1]);
+        $this->assertSame(self::alternativeLongitude(3, false), $routed[1]->points[1]->longitude);
+        $this->assertLoggedWithoutPlaces('warning', 1, 2);
+        $this->assertSame('Routing-Dienst: Abschnitte nicht gerechnet.', $this->logs[0]['message']);
+    }
+
+    public function testFailedAlternativesSayNothingAboutPlaces(): void
+    {
+        $http = new MockHttpClient(static function (string $method, string $url): MockResponse {
+            parse_str((string) parse_url($url, \PHP_URL_QUERY), $query);
+            $alternative = (int) $query['alternativeidx'];
+
+            return match ($alternative) {
+                0 => self::climb(0, [10, 20, 10]),
+                1 => new MockResponse('', ['error' => 'Could not resolve host for ' . $url]),
+                2 => new MockResponse("datafile E10_N50.rd5 not found\n", ['http_code' => 400]),
+                default => new MockResponse('{"features": []}'),
+            };
+        });
+
+        $routed = $this->client($http)->route('trekking', [$this->segment()], RoutingPreference::Hilly);
+
+        // Das Ergebnis ist die Basis, als wäre nichts gewesen.
+        $this->assertInstanceOf(RoutedSegment::class, $routed[0]);
+        $this->assertSame(self::alternativeLongitude(0, false), $routed[0]->points[1]->longitude);
+        $this->assertLoggedWithoutPlaces('warning', 3, 1);
+        $this->assertContains('service-data', $this->logs[0]['context']['errors']);
+        $this->assertContains('response', $this->logs[0]['context']['errors']);
+        $this->assertStringNotContainsString('rd5', (string) json_encode($this->logs));
+    }
+
+    public function testOnceTheDeadlineHasPassedNoAlternativeIsAskedEither(): void
+    {
+        $http = new MockHttpClient(self::climb(0, [10, 20, 10]));
+
+        try {
+            (new BRouterClient($http, $this->logger(), self::URL, 0.0))->route('trekking', [$this->segment()], RoutingPreference::Hilly);
+            $this->fail('Nach der Frist rechnet niemand.');
+        } catch (SegmentRoutingException) {
+        }
+
+        $this->assertSame(0, $http->getRequestsCount());
+        $this->assertLoggedWithoutPlaces('error', 1, 1);
+        $this->assertSame(['deadline'], $this->logs[0]['context']['errors']);
+    }
+
+    /**
+     * Die Punkte der Anfrage, wie sie in der Adresse stehen: Länge vor Breite, Komma und Strich
+     * kodiert. In Werten dekodiert BRouter das, in Schlüsseln nicht.
+     */
+    private const string QUERY_HEAD = 'lonlats=10.410000%2C53.250000%7C10.420000%2C53.260000';
+
+    /**
+     * Ein Dienst, der immer denselben Weg kennt und sich die Adressen merkt.
+     *
+     * @param list<string> $urls
+     */
+    private function recording(array &$urls): MockHttpClient
+    {
+        return new MockHttpClient(function (string $method, string $url) use (&$urls): MockResponse {
+            $urls[] = $url;
+
+            return $this->geoJson([[10.41, 53.25, 10], [10.42, 53.26, 11]]);
+        });
+    }
+
+    /**
+     * Ein Dienst, der je `alternativeidx` anders antwortet: mit einem Weg (Höhen, siehe
+     * `climbs()`), mit 400 („kein Weg“) oder mit einem anderen Status.
+     *
+     * @param array<int, mixed> $candidates
+     */
+    private function alternatives(array $candidates): MockHttpClient
+    {
+        return new MockHttpClient(static function (string $method, string $url) use ($candidates): MockResponse {
+            parse_str((string) parse_url($url, \PHP_URL_QUERY), $query);
+            $alternative = (int) $query['alternativeidx'];
+            $candidate = $candidates[$alternative];
+
+            if (400 === $candidate) {
+                return new MockResponse("no track found at pass=0\n", ['http_code' => 400]);
+            }
+
+            if (is_int($candidate)) {
+                return new MockResponse('', ['http_code' => $candidate]);
+            }
+
+            return true === ($candidate[1] ?? null) ? self::climb($alternative, $candidate[0], true) : self::climb($alternative, $candidate);
+        });
+    }
+
+    /**
+     * Ein Weg von Anfang bis Ende des Abschnitts über einen Punkt in der Mitte, an dessen Länge
+     * die Alternative zu erkennen ist. Mit Umweg liegt die Mitte rund 1,3 km abseits: Der Weg
+     * ist dann gut doppelt so lang wie der gerade (1,3 km).
+     *
+     * @param array{float|int|null, float|int|null, float|int|null} $elevations
+     */
+    private static function climb(int $alternative, array $elevations, bool $detour = false): MockResponse
+    {
+        $point = static fn (float $longitude, float $latitude, float|int|null $elevation): array => null === $elevation ? [$longitude, $latitude] : [$longitude, $latitude, $elevation];
+
+        return self::lineString([
+            $point(10.41, 53.25, $elevations[0]),
+            $point(self::alternativeLongitude($alternative, $detour), $detour ? 53.265 : 53.255, $elevations[1]),
+            $point(10.42, 53.26, $elevations[2]),
+        ]);
+    }
+
+    private static function alternativeLongitude(int $alternative, bool $detour): float
+    {
+        return round(($detour ? 10.40 : 10.415) + $alternative / 10000, 5);
     }
 
     /**
