@@ -479,10 +479,10 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertResponseStatusCodeSame(422);
         $this->assertSame($polyline, $this->reload($route)?->getPolyline());
 
-        // Ein altes Formular mit Titelfeld wird abgelehnt und ändert nichts.
+        // Ein anderes unbekanntes Feld wird abgelehnt und ändert nichts.
         $form = $client->request('GET', '/aktivitaeten/routen/' . $id . '/bearbeiten')->selectButton('Speichern')->form();
         $values = $form->getPhpValues();
-        $values['planned_route']['title'] = 'Untergeschoben';
+        $values['planned_route']['distance'] = '1';
         $values['planned_route']['polyline'] = $line;
         $values['planned_route']['waypoints'] = $marks;
         $client->request('POST', '/aktivitaeten/routen/' . $id . '/bearbeiten', $values);
@@ -556,6 +556,41 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertSame('Runde über den Deich', $field->attr('value'));
         $this->assertNull($field->attr('autofocus'));
         $this->assertFalse($this->titleComesBeforeTheMap($client));
+    }
+
+    public function testAnEditorFromBeforeTheTitleMovedStillSaves(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $route = $this->route($owner, 'Feierabendrunde');
+        $id = (int) $route->getId();
+        $line = RouteGeometry::encodePolyline($this->points(4));
+        $marks = '[{"i": 0, "mode": "straight"}, {"i": 3, "mode": "straight"}]';
+
+        // Das alte Formular schickt sein Titelfeld mit: Gespeichert wird der Verlauf, der Titel bleibt.
+        $form = $client->request('GET', '/aktivitaeten/routen/' . $id . '/bearbeiten')->selectButton('Speichern')->form();
+        $values = $form->getPhpValues();
+        $values['planned_route']['title'] = 'Untergeschoben';
+        $values['planned_route']['polyline'] = $line;
+        $values['planned_route']['waypoints'] = $marks;
+        $values['planned_route']['elevations'] = '';
+        $client->request('POST', '/aktivitaeten/routen/' . $id . '/bearbeiten', $values);
+        $this->assertResponseRedirects('/aktivitaeten/routen/' . $id);
+
+        $saved = $this->reload($route);
+        $this->assertSame('Feierabendrunde', $saved?->getTitle());
+        $this->assertSame($line, $saved?->getPolyline());
+
+        // Auch eine neue Route entsteht, mit dem Titel vom Server.
+        $form = $client->request('GET', '/aktivitaeten/routen/neu')->selectButton('Speichern')->form();
+        $values = $form->getPhpValues();
+        $values['planned_route']['title'] = 'Untergeschoben';
+        $values['planned_route']['polyline'] = $line;
+        $values['planned_route']['waypoints'] = $marks;
+        $values['planned_route']['elevations'] = '';
+        $client->request('POST', '/aktivitaeten/routen/neu', $values);
+
+        $this->assertStringStartsWith('Route vom ', (string) $this->created($client)->getTitle());
     }
 
     public function testARefusedTitleIsShownAboveTheMap(): void

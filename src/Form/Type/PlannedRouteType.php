@@ -10,6 +10,8 @@ use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\SearchType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormEvent;
+use Symfony\Component\Form\FormEvents;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -22,9 +24,15 @@ use Symfony\Component\Validator\Constraints as Assert;
  * ist das Feld der Ortssuche und wird nie gelesen. `profile` ist das Profil, mit dem der
  * Routing-Dienst rechnet — nur Namen aus der Liste, fehlt das Feld, gilt der Standard.
  * Für `preference`, die Streckenführung, gilt dasselbe.
+ *
+ * Bis Ende 2026 hatte das Formular ein Titelfeld. Ein Editor, der seitdem offen ist,
+ * schickt es noch mit; es wird vor dem Prüfen verworfen, sonst scheiterte das Speichern
+ * an dem zusätzlichen Feld. Jedes andere unbekannte Feld lehnt das Formular weiter ab.
  */
 class PlannedRouteType extends AbstractType
 {
+    private const string LEGACY_TITLE_FIELD = 'title';
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder
@@ -65,5 +73,14 @@ class PlannedRouteType extends AbstractType
                     new Assert\Length(max: PlannedRouteEditor::MAX_ELEVATIONS_LENGTH, maxMessage: PlannedRouteEditor::MESSAGE_INVALID),
                 ],
             ]);
+
+        $builder->addEventListener(FormEvents::PRE_SUBMIT, static function (FormEvent $event): void {
+            $data = $event->getData();
+
+            if (is_array($data) && array_key_exists(self::LEGACY_TITLE_FIELD, $data)) {
+                unset($data[self::LEGACY_TITLE_FIELD]);
+                $event->setData($data);
+            }
+        });
     }
 }
