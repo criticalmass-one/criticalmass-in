@@ -130,6 +130,15 @@ framework:
             limit: 120
             rate: { interval: '1 minute', amount: 60 }
 
+        # Ortsvorschlaege im Suchfeld des Routeneditors, pro Nutzer und je Anfrage.
+        # Jede geht an einen fremden Dienst mit eigener Fair-Use-Grenze. Wer tippt,
+        # fragt hoechstens alle 250 ms und selten oefter als einmal je Sekunde; ist
+        # der Eimer leer, bleibt die Liste zu, und Enter sucht wie zuvor.
+        place_suggest:
+            policy: token_bucket
+            limit: 60
+            rate: { interval: '1 minute', amount: 60 }
+
         # Statusbeitraege pro Nutzer. Kommentare drosselt comment_post,
         # Forenbeitraege forum_post.
         status_post:
