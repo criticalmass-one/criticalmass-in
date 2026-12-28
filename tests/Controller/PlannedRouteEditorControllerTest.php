@@ -232,6 +232,12 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         // Ob ein Abschnitt Wegen folgt, steht nicht zur Wahl.
         $this->assertCount(0, $editor->filter('[data-map--route-editor-target="mode"]'));
         $this->assertCount(0, $editor->filter('[data-action*="setMode"]'));
+
+        // Der Zurück-Pfeil bleibt ein gewöhnlicher Link; der Editor merkt sich nur, dass danach nichts bleiben soll.
+        $back = $editor->filter('a[aria-label="Zurück"]');
+        $this->assertCount(1, $back);
+        $this->assertSame('/aktivitaeten/routen', $back->attr('href'));
+        $this->assertSame('click->map--route-editor#discard', $back->attr('data-action'));
     }
 
     public function testADrawnRouteIsSavedWithNumbersFromTheServer(): void

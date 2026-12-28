@@ -27,7 +27,7 @@
             'data-action': 'submit->' ~ c ~ '#submit',
         } }) }}
             <div class="route-editor__row">
-                <a class="btn btn-outline-secondary btn-sm" href="{{ back }}" title="Zurück" aria-label="Zurück"><i class="far fa-arrow-left" aria-hidden="true"></i></a>
+                <a class="btn btn-outline-secondary btn-sm" href="{{ back }}" title="Zurück" aria-label="Zurück" data-action="click->{{ c }}#discard"><i class="far fa-arrow-left" aria-hidden="true"></i></a>
                 {# Läuft, solange Abschnitte gerechnet werden. Hier, weil in dieser Zeile immer Platz ist: Neben den Zahlen verschöbe es das Feld. #}
                 <span class="route-editor__busy" role="status">
                     <span class="spinner-border spinner-border-sm" data-{{ c }}-target="busy" aria-hidden="true" hidden></span>

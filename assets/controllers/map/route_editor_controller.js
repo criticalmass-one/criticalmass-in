@@ -4,7 +4,7 @@ import polylineEncoded from 'polyline-encoded';
 import { ActivityHeatUnderlay } from '../../lib/activity_heat_underlay';
 import { freePadding } from '../../lib/map_helpers';
 import { LocateControl } from '../../lib/map_locate_control';
-import { readDraft, removeForeignDrafts, writeDraft } from '../../lib/route_draft';
+import { DraftKeeper, readDraft, removeForeignDrafts } from '../../lib/route_draft';
 import { MODE_ROUTED, MODE_STRAIGHT, PREFERENCE_HILLY, PREFERENCE_SHORTEST, RouteModel } from '../../lib/route_model';
 import { routeProfile } from '../../lib/route_profile';
 import { ACTION_RELOAD, ACTION_RETRY, BUSY_TEXT, routingNotice, saveButton } from '../../lib/route_routing_notice';
@@ -106,6 +106,7 @@ export default class extends BaseMapController {
 
         this.model = RouteModel.fromSaved(this.readFields());
         removeForeignDrafts(this.draftKeyValue);
+        this.drafts = new DraftKeeper({ key: this.draftKeyValue, state: () => this.model.toSaved(), delay: DRAFT_DELAY_MILLISECONDS });
         this.restoreDraft();
 
         this.queue = new SegmentQueue({
@@ -130,6 +131,15 @@ export default class extends BaseMapController {
         this.onPlaceSuggestContext = this.onPlaceSuggestContext.bind(this);
         this.onKeyDown = this.onKeyDown.bind(this);
         this.onBeforeUnload = this.onBeforeUnload.bind(this);
+        this.onPageHide = () => this.drafts.leave();
+        this.onPageShow = this.onPageShow.bind(this);
+        this.onVisibilityChange = () => {
+            if ('hidden' === document.visibilityState) {
+                this.drafts.hide();
+            }
+        };
+        // Wer die Seite nach dem Zurueck-Pfeil noch bedient, ist geblieben.
+        this.onStay = () => this.drafts.keep();
         this.onTouch = () => {
             this.touched = true;
         };
@@ -147,7 +157,13 @@ export default class extends BaseMapController {
         document.addEventListener('geocoding-result', this.onGeocodingResult);
         document.addEventListener('place-suggest-context', this.onPlaceSuggestContext);
         document.addEventListener('keydown', this.onKeyDown);
+        // In der Fangphase: vor dem Klick auf den Zurueck-Pfeil, der danach verwirft.
+        document.addEventListener('pointerdown', this.onStay, { capture: true, passive: true });
+        document.addEventListener('keydown', this.onStay, { capture: true, passive: true });
+        document.addEventListener('visibilitychange', this.onVisibilityChange);
         window.addEventListener('beforeunload', this.onBeforeUnload);
+        window.addEventListener('pagehide', this.onPageHide);
+        window.addEventListener('pageshow', this.onPageShow);
 
         this.fitToRoute();
 
@@ -177,7 +193,9 @@ export default class extends BaseMapController {
     }
 
     disconnect() {
-        clearTimeout(this.draftTimer);
+        if (this.drafts) {
+            this.drafts.stop();
+        }
 
         if (this.queue) {
             this.queue.stop();
@@ -203,7 +221,12 @@ export default class extends BaseMapController {
         document.removeEventListener('geocoding-result', this.onGeocodingResult);
         document.removeEventListener('place-suggest-context', this.onPlaceSuggestContext);
         document.removeEventListener('keydown', this.onKeyDown);
+        document.removeEventListener('pointerdown', this.onStay, { capture: true });
+        document.removeEventListener('keydown', this.onStay, { capture: true });
+        document.removeEventListener('visibilitychange', this.onVisibilityChange);
         window.removeEventListener('beforeunload', this.onBeforeUnload);
+        window.removeEventListener('pagehide', this.onPageHide);
+        window.removeEventListener('pageshow', this.onPageShow);
 
         super.disconnect();
     }
@@ -222,7 +245,7 @@ export default class extends BaseMapController {
         this.map.closePopup();
         this.kick();
         this.render();
-        this.saveDraft();
+        this.drafts.schedule();
     }
 
     // Stoesst die Warteschlange an. Was sie dabei sofort meldet, zeichnet der Aufrufer selbst.
@@ -250,7 +273,8 @@ export default class extends BaseMapController {
 
         if (this.resolved) {
             this.resolved = false;
-            this.saveDraft();
+            // Kein schedule(): Ein Abschnitt, der von selbst ankommt, hebt kein Verwerfen auf.
+            this.drafts.record();
         }
     }
 
@@ -263,7 +287,8 @@ export default class extends BaseMapController {
 
     // Nach abgelaufener Sitzung. Der Stand liegt als Entwurf im Browser und ist nach dem Anmelden wieder da.
     reload() {
-        this.flushDraft();
+        this.drafts.keep();
+        this.drafts.flush();
         this.leaving = true;
         window.location.reload();
     }
@@ -724,10 +749,14 @@ export default class extends BaseMapController {
         this.submitting = true;
         this.queue.stop();
         this.writeFields();
-        this.flushDraft();
+        this.drafts.keep();
+        this.drafts.flush();
     }
 
     onBeforeUnload(event) {
+        // Nur dieses Ereignis sagt, dass der Browser nachfragt.
+        this.drafts.asking();
+
         if (this.dirty && !this.submitting && !this.leaving) {
             event.preventDefault();
             event.returnValue = '';
@@ -737,14 +766,42 @@ export default class extends BaseMapController {
     // ---------- Entwurf ----------
     // Der ungespeicherte Stand im Browser, siehe lib/route_draft.js.
 
-    saveDraft() {
-        clearTimeout(this.draftTimer);
-        this.draftTimer = setTimeout(() => this.flushDraft(), DRAFT_DELAY_MILLISECONDS);
+    // Geschrieben und verworfen wird ueber den DraftKeeper (this.drafts).
+
+    // Der Zurueck-Pfeil. Der Link fuehrt wie jeder andere hinaus, die Rueckfrage stellt der
+    // Browser (onBeforeUnload); hier wird nur gemerkt, dass danach nichts bleiben soll.
+    discard(event) {
+        // Ein Klick, der einen neuen Tab oeffnet, verlaesst den Editor nicht; und waehrend des
+        // Speicherns fragt der Browser nicht nach, dann wird auch nichts verworfen.
+        if (this.submitting || 0 !== event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+            return;
+        }
+
+        this.drafts.discard();
     }
 
-    flushDraft() {
-        clearTimeout(this.draftTimer);
-        writeDraft(this.draftKeyValue, this.model.toSaved());
+    // Die Seite kommt aus dem Verlaufsspeicher des Browsers zurueck.
+    onPageShow(event) {
+        if (!event.persisted) {
+            return;
+        }
+
+        // Nach dem Speichern: Die Ansicht hat den Entwurf geloescht, und was hier steht, ist
+        // abgeschickt. Neu geladen zeigt die Seite den gespeicherten Stand.
+        if (this.submitting) {
+            this.leaving = true;
+            window.location.reload();
+
+            return;
+        }
+
+        // Was zu sehen ist, steht wieder im Entwurf — auch nach einem bestaetigten Verwerfen.
+        this.drafts.keep();
+        this.leaving = false;
+
+        if (this.dirty) {
+            this.drafts.flush();
+        }
     }
 
     // Als ein Schritt ueber dem gespeicherten Stand: „Rueckgaengig“ fuehrt dorthin zurueck.
