@@ -3,11 +3,16 @@ import L from 'leaflet';
 import polylineEncoded from 'polyline-encoded';
 import { ActivityHeatUnderlay } from '../../lib/activity_heat_underlay';
 import { removeDraft } from '../../lib/route_draft';
+import { segmentLook } from '../../lib/route_look';
 import { cumulativeKilometers, placeAt } from '../../lib/route_profile';
-import { ROUTE_CASING, ROUTE_COLOR, placeProfileMarker } from '../../lib/route_style';
+import { routeRuns } from '../../lib/route_runs';
+import { SEGMENT_OPEN } from '../../lib/route_segment_queue';
+import { ROUTE_CASING, placeProfileMarker } from '../../lib/route_style';
 
 // Die Ansicht einer geplanten Route: der Verlauf mit Anfang und Ende, darunter
-// die eigene Heatmap (lib/activity_heat_underlay.js).
+// die eigene Heatmap (lib/activity_heat_underlay.js). Abschnitte, die Wegen folgen
+// sollten, aber nicht gerechnet sind (lib/route_runs.js), sind gestrichelt wie im
+// Editor — eine Gerade ist dort kein Weg.
 //
 // Hat die Route Hoehen, steht unter der Karte ihr Hoehenprofil
 // (track_analysis_controller.js). Dessen Ereignisse `track-analysis:hover` und
@@ -27,6 +32,7 @@ export default class extends BaseMapController {
     static values = {
         ...BaseMapController.values,
         polyline: String,
+        waypoints: Array,
         heatUrls: Array,
         savedDraft: String,
     };
@@ -46,7 +52,18 @@ export default class extends BaseMapController {
 
         if (latLngs.length) {
             const casing = L.polyline(latLngs, { color: ROUTE_CASING, weight: 8, opacity: 0.9, interactive: false }).addTo(this.map);
-            L.polyline(latLngs, { color: ROUTE_COLOR, weight: 4, interactive: false }).addTo(this.map);
+
+            for (const run of routeRuns(latLngs.length, this.waypointsValue)) {
+                const look = segmentLook(run.open ? SEGMENT_OPEN : null);
+
+                L.polyline(latLngs.slice(run.from, run.to + 1), {
+                    color: look.color,
+                    weight: 4,
+                    dashArray: look.dashArray,
+                    lineCap: look.lineCap,
+                    interactive: false,
+                }).addTo(this.map);
+            }
 
             for (const [latLng, color] of [[latLngs[latLngs.length - 1], '#dc3545'], [latLngs[0], '#198754']]) {
                 L.circleMarker(latLng, { radius: 7, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1, interactive: false }).addTo(this.map);

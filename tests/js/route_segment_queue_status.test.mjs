@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 const ROOT = new URL('../../assets/lib/', import.meta.url).href;
 const Q = await import(ROOT + 'route_segment_queue.js');
-const { SegmentQueue, PHASE_IDLE, PHASE_WORKING, PHASE_FAILED, PHASE_EXPIRED, SEGMENT_WORKING, SEGMENT_FAILED, SEGMENT_NO_ROUTE } = Q;
+const { SegmentQueue, PHASE_IDLE, PHASE_WORKING, PHASE_FAILED, PHASE_EXPIRED, SEGMENT_WORKING, SEGMENT_FAILED, SEGMENT_NO_ROUTE, SEGMENT_OPEN } = Q;
 const { RouteModel, MODE_ROUTED } = await import(ROOT + 'route_model.js');
 
 const course = (from, to) => [[from[0], from[1], 10], [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2 + 0.001, 12], [to[0], to[1], 14]];
@@ -175,7 +175,8 @@ for (const status of [403, 401]) {
         await queue.kick();
         assert.equal(state.calls, 1);
         assert.equal(queue.status().phase, PHASE_EXPIRED);
-        assert.deepEqual([...queue.status().states.values()], [SEGMENT_FAILED]);
+        // Offen, nicht ausgefallen: Der Dienst hat nicht versagt, es fragt nur niemand mehr.
+        assert.deepEqual([...queue.status().states.values()], [SEGMENT_OPEN]);
 
         await queue.kick();
         await queue.retry();

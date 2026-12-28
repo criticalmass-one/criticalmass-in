@@ -369,3 +369,26 @@ test('nothing throws when the storage refuses every call', () => {
         keeper.leave();
     });
 });
+
+test('segments that arrive by themselves write nothing as long as nobody changed the route', () => {
+    // Eine gespeicherte Route mit offenen Abschnitten wird geoeffnet, die Abschnitte kommen nach.
+    route.polyline = 'routed';
+    keeper.record();
+    clock.advance(DELAY);
+    keeper.hide();
+    keeper.asking(false);
+    keeper.leave();
+
+    assert.equal(stored(), null);
+    assert.equal(storage.writes, 0);
+});
+
+test('an unsaved state from the start is written when segments arrive', () => {
+    // Uebernommener Entwurf oder abgelehntes Formular: ungespeichert, ohne Aenderung in dieser Sitzung.
+    keeper.touch();
+    route.polyline = 'routed';
+    keeper.record();
+    clock.advance(DELAY);
+
+    assert.equal(stored(), 'routed');
+});

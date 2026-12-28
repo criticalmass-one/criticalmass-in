@@ -611,8 +611,10 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $values['planned_route']['waypoints'] = $marks;
         $client->request('POST', '/aktivitaeten/routen/' . $id . '/bearbeiten', $values);
         $this->assertResponseStatusCodeSame(422);
-        $this->assertSame('Feierabendrunde', $this->reload($route)?->getTitle());
-        $this->assertSame($polyline, $this->reload($route)?->getPolyline());
+        $saved = $this->reload($route);
+        $this->assertInstanceOf(PlannedRoute::class, $saved);
+        $this->assertSame('Feierabendrunde', $saved->getTitle());
+        $this->assertSame($polyline, $saved->getPolyline());
 
         // Ohne Verlauf entsteht auch keine neue Route.
         $before = $this->manager()->getRepository(PlannedRoute::class)->count(['user' => $owner]);
@@ -672,8 +674,9 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertResponseRedirects('/aktivitaeten/routen/' . $id);
 
         $saved = $this->reload($route);
-        $this->assertSame('Runde über den Deich', $saved?->getTitle());
-        $this->assertSame(RouteGeometry::encodePolyline($this->points(4)), $saved?->getPolyline());
+        $this->assertInstanceOf(PlannedRoute::class, $saved);
+        $this->assertSame('Runde über den Deich', $saved->getTitle());
+        $this->assertSame(RouteGeometry::encodePolyline($this->points(4)), $saved->getPolyline());
 
         $crawler = $client->followRedirect();
         $field = $crawler->filter('#planned-route-title input[type="text"]');
@@ -702,8 +705,9 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertResponseRedirects('/aktivitaeten/routen/' . $id);
 
         $saved = $this->reload($route);
-        $this->assertSame('Feierabendrunde', $saved?->getTitle());
-        $this->assertSame($line, $saved?->getPolyline());
+        $this->assertInstanceOf(PlannedRoute::class, $saved);
+        $this->assertSame('Feierabendrunde', $saved->getTitle());
+        $this->assertSame($line, $saved->getPolyline());
 
         // Auch eine neue Route entsteht, mit dem Titel vom Server.
         $form = $client->request('GET', '/aktivitaeten/routen/neu')->selectButton('Speichern')->form();
@@ -842,8 +846,9 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $client->submit($form);
         $this->assertResponseRedirects('/aktivitaeten/routen/' . $route->getId());
         $saved = $this->reload($route);
-        $this->assertSame($line, $saved?->getPolyline());
-        $this->assertSame('Feierabendrunde', $saved?->getTitle());
+        $this->assertInstanceOf(PlannedRoute::class, $saved);
+        $this->assertSame($line, $saved->getPolyline());
+        $this->assertSame('Feierabendrunde', $saved->getTitle());
     }
 
     public function testForeignAndUnknownRoutesAreNotFound(): void

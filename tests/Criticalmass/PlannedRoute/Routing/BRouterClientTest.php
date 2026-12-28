@@ -563,7 +563,7 @@ class BRouterClientTest extends TestCase
 
     public function testElevationsOutsideTheEarthAreDropped(): void
     {
-        $http = new MockHttpClient($this->geoJson([[10.41, 53.25, 12000], [10.415, 53.255, -700.5], [10.42, 53.26, 'hoch'], [10.43, 53.27, 300]]));
+        $http = new MockHttpClient($this->geoJson([[10.41, 53.25, 12000], [10.413, 53.253, -700.5], [10.417, 53.257, 'hoch'], [10.42, 53.26, 300]]));
 
         $routed = $this->client($http)->route('trekking', [$this->segment()]);
 
@@ -676,7 +676,7 @@ class BRouterClientTest extends TestCase
         $this->assertSame(0, $http->getRequestsCount());
     }
 
-    public function testManyMetersOfClimbAskFourAlternativesPerSegmentAndNeverMoreAtOnce(): void
+    public function testManyMetersOfClimbAskTheBaseFirstAndThenThreeAlternativesNeverMoreAtOnce(): void
     {
         $events = [];
         $http = new MockHttpClient(function (string $method, string $url) use (&$events): MockResponse {
@@ -685,7 +685,8 @@ class BRouterClientTest extends TestCase
             $events[] = 'gefragt ' . $name;
             $this->assertSame('trekking', $query['profile']);
             $this->assertSame(['lonlats', 'profile', 'alternativeidx', 'format'], array_keys($query));
-            $body = (string) json_encode(['features' => [['geometry' => ['type' => 'LineString', 'coordinates' => [[10.41, 53.25, 10], [10.42, 53.26, 10]]]]]]);
+            [$from, $to] = array_map(static fn (string $place): array => array_map(floatval(...), explode(',', $place)), explode('|', $query['lonlats']));
+            $body = (string) json_encode(['features' => [['geometry' => ['type' => 'LineString', 'coordinates' => [[...$from, 10], [...$to, 10]]]]]]);
 
             return new MockResponse((static function () use (&$events, $name, $body): \Generator {
                 $events[] = 'gelesen ' . $name;
@@ -701,18 +702,81 @@ class BRouterClientTest extends TestCase
         $b = '10.420000,53.260000|10.430000,53.270000';
         $asked = array_values(array_filter($events, static fn (string $event): bool => str_starts_with($event, 'gefragt')));
 
+        // Erst die Basis jedes Abschnitts, dann die Alternativen in Schüben zu höchstens vier.
         $this->assertSame([
-            "gefragt $a #0", "gefragt $a #1", "gefragt $a #2", "gefragt $a #3",
-            "gefragt $b #0", "gefragt $b #1", "gefragt $b #2", "gefragt $b #3",
+            "gefragt $a #0", "gefragt $b #0",
+            "gefragt $a #1", "gefragt $a #2", "gefragt $a #3", "gefragt $b #1",
+            "gefragt $b #2", "gefragt $b #3",
         ], $asked);
-        // Erst die vier des ersten Abschnitts, dann lesen, dann der nächste Schub.
-        $this->assertSame(array_slice($asked, 0, 4), array_slice($events, 0, 4));
-        $this->assertStringStartsWith('gelesen', $events[4]);
-        $this->assertSame(array_search("gefragt $b #0", $events, true), array_search("gelesen $a #3", $events, true) + 1);
+        $this->assertSame(array_slice($asked, 0, 2), array_slice($events, 0, 2));
+        $this->assertSame(["gelesen $a #0", "gelesen $b #0"], array_slice($events, 2, 2));
+        // Keine Alternative geht hinaus, bevor die Basis gelesen ist, und der nächste Schub erst nach dem Lesen.
+        $this->assertSame(array_slice($asked, 2, 4), array_slice($events, 4, 4));
+        $this->assertSame(array_search("gefragt $b #2", $events, true), array_search("gelesen $b #1", $events, true) + 1);
 
         $this->assertCount(2, $routed);
         $this->assertInstanceOf(RoutedSegment::class, $routed[0]);
         $this->assertInstanceOf(RoutedSegment::class, $routed[1]);
+        $this->assertSame([], $this->logs);
+    }
+
+    public function testAnAlternativeThatWouldNotFinishInTimeIsNotAsked(): void
+    {
+        $asked = [];
+        // Die Basis braucht eine halbe Sekunde von zweieinhalb: Alternative 1 (geschätzt das
+        // Dreifache der Basis) passt in den Rest, Alternative 2 und 3 nicht mehr.
+        $http = new MockHttpClient(static function (string $method, string $url) use (&$asked): MockResponse {
+            parse_str((string) parse_url($url, \PHP_URL_QUERY), $query);
+            $alternative = (int) $query['alternativeidx'];
+            $asked[] = $alternative;
+
+            if (0 === $alternative) {
+                usleep(500_000);
+            }
+
+            return self::climb($alternative, [10, 20 + 10 * $alternative, 10]);
+        });
+
+        $started = microtime(true);
+        $routed = (new BRouterClient($http, $this->logger(), self::URL, 2.5))->route('trekking', [$this->segment()], RoutingPreference::Hilly);
+
+        $this->assertSame([0, 1], $asked);
+        $this->assertLessThan(2.0, microtime(true) - $started);
+        $this->assertInstanceOf(RoutedSegment::class, $routed[0]);
+        $this->assertSame(self::alternativeLongitude(1, false), $routed[0]->points[1]->longitude);
+        // Was nicht gefragt wurde, steht als Warnung da, ohne Orte.
+        $this->assertLoggedWithoutPlaces('warning', 2, 1);
+        $this->assertSame('Routing-Dienst: Alternativen nicht gerechnet.', $this->logs[0]['message']);
+        $this->assertSame(['deadline'], $this->logs[0]['context']['errors']);
+    }
+
+    public function testAWayThatDoesNotArriveAtThePlaceIsNoWay(): void
+    {
+        // Der Dienst zieht den Zielpunkt über einen Kilometer weit aufs Wegenetz und antwortet mit 200.
+        $far = $this->geoJson([[10.41, 53.25, 10], [10.415, 53.255, 11], [10.43, 53.27, 12]]);
+        $this->assertSame([null], $this->client(new MockHttpClient($far))->route('trekking', [$this->segment()]));
+
+        $farStart = $this->geoJson([[10.40, 53.24, 10], [10.415, 53.255, 11], [10.42, 53.26, 12]]);
+        $this->assertSame([null], $this->client(new MockHttpClient($farStart))->route('trekking', [$this->segment()]));
+
+        // Ein paar hundert Meter sind das gewöhnliche Einrasten.
+        $near = $this->geoJson([[10.412, 53.251, 10], [10.415, 53.255, 11], [10.418, 53.259, 12]]);
+        $routed = $this->client(new MockHttpClient($near))->route('trekking', [$this->segment()]);
+        $this->assertInstanceOf(RoutedSegment::class, $routed[0]);
+        $this->assertSame([], $this->logs);
+    }
+
+    public function testAWayThatDoesNotArriveGetsNeitherAlternativesNorASecondAttempt(): void
+    {
+        $far = static fn (): MockResponse => self::lineString([[10.41, 53.25, 10], [10.43, 53.27, 12]]);
+
+        $http = new MockHttpClient($far);
+        $this->assertSame([null], $this->client($http)->route('trekking', [$this->segment()], RoutingPreference::Hilly));
+        $this->assertSame(1, $http->getRequestsCount());
+
+        $http = new MockHttpClient($far);
+        $this->assertSame([null], $this->client($http)->route('mtb', [$this->segment()]));
+        $this->assertSame(1, $http->getRequestsCount());
         $this->assertSame([], $this->logs);
     }
 
@@ -770,7 +834,8 @@ class BRouterClientTest extends TestCase
         $http = $this->alternatives([400, [10, 90, 10], [10, 50, 10], 500]);
 
         $this->assertSame([null], $this->client($http)->route('trekking', [$this->segment()], RoutingPreference::Hilly));
-        $this->assertSame(4, $http->getRequestsCount());
+        // Ohne Weg für die Basis wird keine Alternative gefragt.
+        $this->assertSame(1, $http->getRequestsCount());
         $this->assertSame([], $this->logs);
     }
 
@@ -799,9 +864,10 @@ class BRouterClientTest extends TestCase
             parse_str((string) parse_url($url, \PHP_URL_QUERY), $query);
             $alternative = (int) $query['alternativeidx'];
 
-            // Erster Abschnitt: Die Basis fällt aus. Zweiter: alles da, Alternative 3 steigt am meisten.
-            if ($number++ < 4) {
-                return 0 === $alternative ? new MockResponse('', ['http_code' => 500]) : self::climb($alternative, [10, 90, 10]);
+            // Erster Abschnitt: Die Basis fällt aus, Alternativen bekommt er dann keine.
+            // Zweiter: alles da, Alternative 3 steigt am meisten.
+            if (0 === $number++) {
+                return new MockResponse('', ['http_code' => 500]);
             }
 
             return self::climb($alternative, [10, 20 + 10 * $alternative, 10]);
@@ -813,6 +879,7 @@ class BRouterClientTest extends TestCase
         $this->assertInstanceOf(RoutedSegment::class, $routed[1]);
         $this->assertFalse($routed[1]->failed);
         $this->assertSame(self::alternativeLongitude(3, false), $routed[1]->points[1]->longitude);
+        $this->assertSame(5, $number);
         $this->assertLoggedWithoutPlaces('warning', 1, 2);
         $this->assertSame('Routing-Dienst: Abschnitte nicht gerechnet.', $this->logs[0]['message']);
     }
@@ -1069,42 +1136,49 @@ class BRouterClientTest extends TestCase
     public function testManyMetersOfClimbRepeatOnlyTheBase(): void
     {
         $urls = [];
-        $http = $this->sequence($urls, [self::noWay(), self::noWay(), self::noWay(), self::noWay(), self::climb(0, [10, 20, 10])]);
+        // Die Basis ohne Weg, dann der zweite Versuch mit Treppen. Alternativen fragt niemand:
+        // ohne Treppen gäbe es keine Basis für sie, und mit Treppen gilt das Ergebnis allein.
+        $http = $this->sequence($urls, [self::noWay(), self::climb(0, [10, 20, 10])]);
 
         $routed = $this->client($http)->route('mtb', [$this->segment()], RoutingPreference::Hilly);
 
-        $this->assertCount(5, $urls);
-
-        foreach (array_slice($urls, 0, 4) as $alternative => $url) {
-            $this->assertStringContainsString('&alternativeidx=' . $alternative . '&', $url);
-            $this->assertStringNotContainsString('allow_steps', $url);
-        }
-
-        $this->assertSame($urls[0] . '&profile:allow_steps=1', $urls[4]);
+        $this->assertCount(2, $urls);
+        $this->assertStringContainsString('&alternativeidx=0&', $urls[0]);
+        $this->assertStringNotContainsString('allow_steps', $urls[0]);
+        $this->assertSame($urls[0] . '&profile:allow_steps=1', $urls[1]);
         $this->assertInstanceOf(RoutedSegment::class, $routed[0]);
         $this->assertSame(self::alternativeLongitude(0, false), $routed[0]->points[1]->longitude);
         $this->assertSame([], $this->logs);
     }
 
-    public function testAlternativesOfTheFirstAttemptDoNotCompeteWithABaseWithSteps(): void
+    public function testAlternativesOfOtherSegmentsAreAskedWithoutSteps(): void
     {
         $urls = [];
-        // Erster Schub: Basis ohne Weg, eine Alternative mit viel Anstieg, eine ausgefallene, eine
-        // ohne Weg. Zweiter Versuch: ein flacher Weg. Am mittleren Punkt ist zu erkennen, wer gewinnt.
+        // Zwei Abschnitte: der erste ohne Weg (zweiter Versuch mit Treppen), der zweite mit Basis
+        // und drei Alternativen. Die Treppen gelten nur für den zweiten Versuch.
         $http = $this->sequence($urls, [
             self::noWay(),
-            self::climb(1, [10, 90, 10]),
-            new MockResponse('', ['http_code' => 500]),
-            self::noWay(),
+            self::climb(0, [10, 20, 10]),
             self::climb(0, [10, 10, 10]),
+            self::climb(1, [10, 90, 10]),
+            self::climb(2, [10, 30, 10]),
+            self::climb(3, [10, 40, 10]),
         ]);
 
-        $routed = $this->client($http)->route('mtb', [$this->segment()], RoutingPreference::Hilly);
+        $routed = $this->client($http)->route('mtb', [$this->segment(), $this->segment()], RoutingPreference::Hilly);
 
-        $this->assertCount(5, $urls);
+        $this->assertCount(6, $urls);
+        $this->assertStringEndsWith('&alternativeidx=0&format=geojson&profile:allow_steps=1', $urls[2]);
+
+        foreach ([0, 1, 3, 4, 5] as $number) {
+            $this->assertStringNotContainsString('allow_steps', $urls[$number]);
+        }
+
+        // Der Abschnitt mit Treppen ist seine Basis; der andere wählt nach Anstieg.
         $this->assertInstanceOf(RoutedSegment::class, $routed[0]);
         $this->assertSame(self::alternativeLongitude(0, false), $routed[0]->points[1]->longitude);
-        // Auch die ausgefallene Alternative des ersten Durchgangs zählt für diesen Abschnitt nicht mehr.
+        $this->assertInstanceOf(RoutedSegment::class, $routed[1]);
+        $this->assertSame(self::alternativeLongitude(1, false), $routed[1]->points[1]->longitude);
         $this->assertSame([], $this->logs);
     }
 

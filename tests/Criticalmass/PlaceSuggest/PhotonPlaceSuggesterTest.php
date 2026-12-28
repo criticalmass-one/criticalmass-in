@@ -12,6 +12,9 @@ use PHPUnit\Framework\TestCase;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\AbstractLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\Cache\PruneableInterface;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpClient\Exception\TimeoutException;
 use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -240,6 +243,82 @@ class PhotonPlaceSuggesterTest extends TestCase
         // Der Schlüssel hängt am Geheimnis der Anwendung: Ohne es lässt er sich nicht nachrechnen.
         $this->assertNotContains('place.' . hash('sha256', "goslar\n"), $keys);
         $this->assertContains('place.' . hash_hmac('sha256', "goslar\n", self::SECRET), $keys);
+    }
+
+    public function testTheHitsAreNotReadableInTheCacheFile(): void
+    {
+        $directory = sys_get_temp_dir() . '/place-suggest-test-' . bin2hex(random_bytes(6));
+        $cache = new FilesystemAdapter('', 0, $directory);
+
+        try {
+            $calls = 0;
+            $http = new MockHttpClient(function () use (&$calls): MockResponse {
+                ++$calls;
+
+                return $this->fixture('photon-goslar.json');
+            });
+            $suggester = $this->suggester($http, self::URL, $cache);
+
+            $first = $suggester->suggest($this->query('Goslar', 51.9061, 10.4291));
+            $second = $suggester->suggest($this->query('Goslar', 51.9061, 10.4291));
+
+            $this->assertSame(1, $calls);
+            $this->assertEquals($first, $second);
+
+            $files = array_filter(
+                iterator_to_array(new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS)), false),
+                static fn (\SplFileInfo $file): bool => $file->isFile(),
+            );
+            $this->assertCount(1, $files);
+
+            foreach ($files as $file) {
+                $content = (string) file_get_contents($file->getPathname());
+
+                // Weder der Suchbegriff noch ein Treffer: Namen, Adresszeile, Koordinaten.
+                foreach (['Goslar', 'goslar', 'Lindenplan', 'Hildesheimer', 'Deutschland', '51.9', '10.4', 'label', 'lat'] as $needle) {
+                    $this->assertStringNotContainsString($needle, $content);
+                }
+            }
+
+            // Mit einem anderen Geheimnis lässt sich der Eintrag nicht öffnen, selbst unter demselben Namen.
+            $own = $cache->getItem('place.' . hash_hmac('sha256', "goslar\n51.91,10.43", self::SECRET));
+            $this->assertTrue($own->isHit());
+            $this->assertIsString($own->get());
+            $item = $cache->getItem('place.' . hash_hmac('sha256', "goslar\n51.91,10.43", 'anders'));
+            $item->set($own->get());
+            $cache->save($item);
+            $other = new PhotonPlaceSuggester($http, $this->logger(), $cache, self::URL, 'anders');
+            $other->suggest($this->query('Goslar', 51.9061, 10.4291));
+            $this->assertSame(2, $calls);
+        } finally {
+            $cache->clear();
+            (new Filesystem())->remove($directory);
+        }
+    }
+
+    public function testEveryNewEntryClearsAwayWhatHasExpired(): void
+    {
+        $cache = new class extends ArrayAdapter implements PruneableInterface {
+            public int $pruned = 0;
+
+            public function prune(): bool
+            {
+                ++$this->pruned;
+
+                return true;
+            }
+        };
+        $suggester = $this->suggester(new MockHttpClient(fn (): MockResponse => $this->fixture('photon-goslar.json')), self::URL, $cache);
+
+        $seen = [];
+
+        // Die zweite Anfrage kommt aus dem Zwischenspeicher und räumt nicht.
+        foreach ([$this->query('Goslar'), $this->query('Goslar'), $this->query('Goslar', 52.5, 13.4)] as $query) {
+            $suggester->suggest($query);
+            $seen[] = $cache->pruned;
+        }
+
+        $this->assertSame([1, 1, 2], $seen);
     }
 
     public function testAnEntryFromAnotherVersionIsAskedAgain(): void

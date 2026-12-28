@@ -36,8 +36,13 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  *   setzt ihn als Text ein.
  * - **Kurzes Gedächtnis.** Dieselbe Anfrage (Text ohne Groß-/Kleinschreibung, gerundete
  *   Mitte) wird zehn Minuten lang nicht noch einmal gestellt. Der Schlüssel ist ein HMAC,
- *   der Suchbegriff steht nirgends; im Eintrag stehen die Treffer. Fehler werden nicht
- *   gemerkt.
+ *   der Suchbegriff steht nirgends. Die Treffer verraten, wonach gesucht wurde, und stehen
+ *   deshalb verschlüsselt im Eintrag (`seal()`): Der Schlüssel dazu entsteht aus der Anfrage
+ *   selbst und wird nicht gespeichert. Wer die Datei oder eine Sicherung davon liest, sieht
+ *   ohne Suchtext und Geheimnis der Anwendung nichts — auch nicht in einem Eintrag, der
+ *   abgelaufen noch liegt. Abgelaufenes räumt jede neue Anfrage weg; nach der letzten Suche
+ *   eines Tages bleibt es bis zur nächsten oder bis `cache:pool:prune` liegen. Fehler werden
+ *   nicht gemerkt.
  * - **Mehr fragen, als gezeigt wird.** Photon führt Bahnhöfe und Plätze oft mehrfach;
  *   gleiche Einträge fallen zusammen, und es bleiben trotzdem bis zu fünf.
  */
@@ -62,8 +67,10 @@ final readonly class PhotonPlaceSuggester implements PlaceSuggesterInterface
 
     private const string CACHE_PREFIX = 'place.';
 
-    /** Im Mittel nach so vielen neuen Einträgen räumt der Zwischenspeicher Abgelaufenes weg. */
-    private const int PRUNE_EVERY = 50;
+    /** Verfahren, mit dem die Treffer im Zwischenspeicher verschlüsselt sind. */
+    private const string CIPHER = 'aes-256-gcm';
+    private const int NONCE_BYTES = 12;
+    private const int TAG_BYTES = 16;
 
     public function __construct(
         #[Autowire(service: 'app.routing_http_client')]
@@ -90,7 +97,7 @@ final readonly class PhotonPlaceSuggester implements PlaceSuggesterInterface
         }
 
         $item = $this->cache->getItem(self::CACHE_PREFIX . hash_hmac('sha256', $query->signature(), $this->secret));
-        $remembered = $item->isHit() ? self::remembered($item->get()) : null;
+        $remembered = $item->isHit() ? self::remembered($this->open($item->get(), $query)) : null;
 
         if (null !== $remembered) {
             return $remembered;
@@ -98,16 +105,78 @@ final readonly class PhotonPlaceSuggester implements PlaceSuggesterInterface
 
         $places = $this->ask($query);
 
-        $item->set(array_map(static fn (PlaceSuggestion $place): array => $place->toArray(), $places));
-        $item->expiresAfter(self::CACHE_SECONDS);
-        $this->cache->save($item);
+        $sealed = $this->seal(array_map(static fn (PlaceSuggestion $place): array => $place->toArray(), $places), $query);
 
-        // Abgelaufene Einträge blieben im Dateisystem sonst liegen, mit den Treffern darin.
-        if ($this->cache instanceof PruneableInterface && 1 === random_int(1, self::PRUNE_EVERY)) {
+        // Ohne Verschlüsselung wird nichts gemerkt.
+        if (null !== $sealed) {
+            $item->set($sealed);
+            $item->expiresAfter(self::CACHE_SECONDS);
+            $this->cache->save($item);
+        }
+
+        // Abgelaufene Einträge blieben im Dateisystem sonst liegen. Jede neue Anfrage räumt
+        // sie weg: Der Pool hält nur, was in zehn Minuten gesucht wurde, der Durchgang ist kurz.
+        if ($this->cache instanceof PruneableInterface) {
             $this->cache->prune();
         }
 
         return $places;
+    }
+
+    /**
+     * Verschlüsselt die Treffer für den Zwischenspeicher; null, wenn es nicht geht.
+     *
+     * @param list<array<string, mixed>> $rows
+     */
+    private function seal(array $rows, PlaceQuery $query): ?string
+    {
+        try {
+            $nonce = random_bytes(self::NONCE_BYTES);
+            $tag = '';
+            $cipher = openssl_encrypt(json_encode($rows, \JSON_THROW_ON_ERROR), self::CIPHER, $this->sealKey($query), \OPENSSL_RAW_DATA, $nonce, $tag, '', self::TAG_BYTES);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return false === $cipher || self::TAG_BYTES !== strlen($tag) ? null : base64_encode($nonce . $tag . $cipher);
+    }
+
+    /**
+     * Liest einen Eintrag des Zwischenspeichers; null bei allem, was sich mit dem Schlüssel
+     * dieser Anfrage nicht öffnen lässt (auch Einträge aus der Zeit ohne Verschlüsselung).
+     */
+    private function open(mixed $sealed, PlaceQuery $query): mixed
+    {
+        $raw = is_string($sealed) ? base64_decode($sealed, true) : false;
+
+        if (false === $raw || strlen($raw) <= self::NONCE_BYTES + self::TAG_BYTES) {
+            return null;
+        }
+
+        try {
+            $plain = openssl_decrypt(
+                substr($raw, self::NONCE_BYTES + self::TAG_BYTES),
+                self::CIPHER,
+                $this->sealKey($query),
+                \OPENSSL_RAW_DATA,
+                substr($raw, 0, self::NONCE_BYTES),
+                substr($raw, self::NONCE_BYTES, self::TAG_BYTES),
+            );
+
+            return false === $plain ? null : json_decode($plain, true, 8, \JSON_THROW_ON_ERROR);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Der Schlüssel zu den Treffern einer Anfrage: aus Suchtext, gerundeter Mitte und dem
+     * Geheimnis der Anwendung, mit anderem Vorsatz als der Name des Eintrags. Gespeichert
+     * wird er nirgends.
+     */
+    private function sealKey(PlaceQuery $query): string
+    {
+        return hash_hmac('sha256', "seal\0" . $query->signature(), $this->secret, true);
     }
 
     /**

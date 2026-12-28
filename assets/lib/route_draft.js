@@ -95,6 +95,8 @@ export class DraftKeeper {
      */
     constructor({ key, state, delay = 400, timer = defaultTimer }) {
         this.key = key;
+        // Die Person hat etwas geaendert (oder der Stand war schon beim Oeffnen ungespeichert).
+        this.touched = false;
         this.state = state;
         this.delay = delay;
         this.timer = timer;
@@ -109,12 +111,27 @@ export class DraftKeeper {
 
     /** Nach einer Aenderung durch die Person: schreibt nach `delay`; wer weiterzeichnet, verwirft nicht. */
     schedule() {
+        this.touched = true;
         this.keep();
         this.record();
     }
 
-    /** Wie schedule(), aber ohne Aussage ueber das Verwerfen: fuer Aenderungen, die von selbst ankommen. */
+    /** Der Stand ist schon ungespeichert, ohne dass hier etwas geaendert wurde (uebernommener Entwurf, abgelehntes Formular). */
+    touch() {
+        this.touched = true;
+    }
+
+    /**
+     * Wie schedule(), aber ohne Aussage ueber das Verwerfen: fuer Aenderungen, die von selbst
+     * ankommen. Solange niemand etwas geaendert hat, wird dabei nichts geschrieben — sonst
+     * gaelte eine nur geoeffnete Route, deren offene Abschnitte nachgerechnet wurden, beim
+     * naechsten Laden als ungespeichert.
+     */
     record() {
+        if (!this.touched) {
+            return;
+        }
+
         this.cancel();
         this.pending = true;
         this.timerId = this.timer.set(() => this.flush(), this.delay);
