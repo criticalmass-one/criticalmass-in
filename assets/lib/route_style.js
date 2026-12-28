@@ -1,12 +1,8 @@
 import L from 'leaflet';
 
-// So sieht eine geplante Route auf der Karte aus, im Editor wie in der Ansicht:
-// dunkel mit hellem Rand. Die Farben der Heatmap darunter (Blau ueber Rot bis
-// Gelb) kommen darin nicht vor, die Route bleibt also ueber jeder Stelle lesbar.
-export const ROUTE_COLOR = '#14171a';
-export const ROUTE_CASING = '#ffffff';
-// Abschnitte, die der Routing-Dienst nicht gerechnet hat (Ausfall, kein Weg).
-export const ROUTE_WARNING = '#dc3545';
+// Die Farben der Route stehen in route_look.js (ohne Leaflet, fuer die Tests);
+// Karten-Code liest sie von hier.
+export { ROUTE_CASING, ROUTE_COLOR, ROUTE_WARNING } from './route_look.js';
 
 /**
  * Zeigt auf der Karte die Stelle der Route, auf die der Zeiger im Hoehenprofil

@@ -166,14 +166,15 @@ $route-editor-line: #14171a;
     }
 }
 
-// Ein Abschnitt, der gerade gerechnet wird: Die Striche laufen.
+// Ein Abschnitt, der gerade gerechnet wird: Die Striche laufen — je Durchgang um
+// eine Periode des Musters (DASH in lib/route_look.js).
 .route-editor__line--working {
-    animation: route-editor-working .7s linear infinite;
+    animation: route-editor-working .8s linear infinite;
 }
 
 @keyframes route-editor-working {
     to {
-        stroke-dashoffset: -12;
+        stroke-dashoffset: -16;
     }
 }
 

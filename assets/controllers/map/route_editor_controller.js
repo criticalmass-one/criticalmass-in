@@ -6,11 +6,12 @@ import { freePadding } from '../../lib/map_helpers';
 import { LocateControl } from '../../lib/map_locate_control';
 import { DraftKeeper, readDraft, removeForeignDrafts } from '../../lib/route_draft';
 import { MODE_ROUTED, MODE_STRAIGHT, PREFERENCE_HILLY, PREFERENCE_SHORTEST, RouteModel } from '../../lib/route_model';
+import { segmentLook } from '../../lib/route_look';
 import { routeProfile } from '../../lib/route_profile';
 import { ACTION_RELOAD, ACTION_RETRY, BUSY_TEXT, routingNotice, saveButton } from '../../lib/route_routing_notice';
-import { PHASE_EXPIRED, SEGMENT_FAILED, SEGMENT_NO_ROUTE, SEGMENT_WORKING, SegmentQueue } from '../../lib/route_segment_queue';
+import { PHASE_EXPIRED, SegmentQueue } from '../../lib/route_segment_queue';
 import { segmentRequester } from '../../lib/route_segment_request';
-import { ROUTE_CASING, ROUTE_COLOR, ROUTE_WARNING, placeProfileMarker } from '../../lib/route_style';
+import { ROUTE_CASING, ROUTE_COLOR, placeProfileMarker } from '../../lib/route_style';
 
 // So lange wartet das Speichern hoechstens auf Abschnitte, die noch gerechnet werden:
 // etwas laenger als die Frist eines Aufrufs (REQUEST_TIMEOUT_MILLISECONDS).
@@ -43,7 +44,7 @@ const PROFILE_STORAGE_KEY = 'criticalmass.route.profile';
 // Abschnitte, die Wegen folgen sollen, holt lib/route_segment_queue.js vom
 // Server. Solange einer nicht gerechnet ist, liegt er gerade und gestrichelt —
 // bewegt, solange gerechnet wird, in Warnfarbe, wenn der Dienst nicht antwortet
-// oder keinen Weg kennt. Das Bedienfeld zeigt dazu ein Laufzeichen bzw. eine
+// oder keinen Weg kennt (lib/route_look.js). Das Bedienfeld zeigt dazu ein Laufzeichen bzw. eine
 // kurze Meldung (lib/route_routing_notice.js), bei einem Ausfall mit „Erneut
 // versuchen“. Speichern wartet auf laufende Rechnungen; bleibt danach etwas
 // offen, haelt es einmal an (der Stand ist dann zu sehen) und speichert erst
@@ -422,7 +423,7 @@ export default class extends BaseMapController {
             const style = { interactive: false, lineJoin: 'round' };
 
             L.polyline(segment.points, { ...style, color: ROUTE_CASING, weight: 9, opacity: look.casing }).addTo(this.lines);
-            L.polyline(segment.points, { ...style, color: look.color, weight: 5, opacity: 1, dashArray: look.dashArray, className: look.className }).addTo(this.lines);
+            L.polyline(segment.points, { ...style, color: look.color, weight: 5, opacity: 1, dashArray: look.dashArray, lineCap: look.lineCap, className: look.className }).addTo(this.lines);
 
             // Unsichtbar und breit: Auf dem Telefon trifft kein Finger eine fuenf Pixel breite Linie.
             L.polyline(segment.points, { color: '#000', weight: 28, opacity: 0, bubblingMouseEvents: false })
@@ -845,27 +846,6 @@ export default class extends BaseMapController {
 
         return found;
     }
-}
-
-// Wie ein Abschnitt aussieht: gerechnet (null) oder offen mit dem Zustand aus der Warteschlange.
-function segmentLook(state) {
-    if (null === state) {
-        return { color: ROUTE_COLOR, casing: 0.9, dashArray: null, className: '' };
-    }
-
-    if (SEGMENT_WORKING === state) {
-        return { color: ROUTE_COLOR, casing: 0, dashArray: '2 10', className: 'route-editor__line--working' };
-    }
-
-    if (SEGMENT_FAILED === state) {
-        return { color: ROUTE_WARNING, casing: 0, dashArray: '2 10', className: '' };
-    }
-
-    if (SEGMENT_NO_ROUTE === state) {
-        return { color: ROUTE_WARNING, casing: 0.9, dashArray: null, className: '' };
-    }
-
-    return { color: ROUTE_COLOR, casing: 0, dashArray: '1 11', className: '' };
 }
 
 function setText(element, text) {
