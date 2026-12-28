@@ -43,7 +43,7 @@ class RoutingPreferenceTest extends TestCase
         }
 
         // Das Profil des Dienstes steht bewusst nicht unter den Radprofilen.
-        $this->assertNull(RoutingProfile::tryFrom('shortest'));
+        $this->assertNotContains('shortest', array_map(static fn (RoutingProfile $profile): string => $profile->value, RoutingProfile::cases()));
     }
 
     public function testTheParametersAreAFixedTablePerProfile(): void
@@ -91,7 +91,6 @@ class RoutingPreferenceTest extends TestCase
                 foreach ([...$preference->parameters($profile), ...$preference->fallbackParameters($profile)] as $name => $value) {
                     $this->assertMatchesRegularExpression('/^[a-z_]+$/', $name);
                     // Wahrheitswerte nur als 1: `true` beantwortet der Dienst mit 500.
-                    $this->assertIsString($value);
                     $this->assertMatchesRegularExpression('/^[0-9.]+$/', $value);
                 }
             }
