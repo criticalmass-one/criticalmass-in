@@ -13,6 +13,9 @@ import { ROUTE_CASING, ROUTE_COLOR, placeProfileMarker } from '../../lib/route_s
 // (track_analysis_controller.js). Dessen Ereignisse `track-analysis:hover` und
 // `track-analysis:leave` setzen hier einen Punkt an die Stelle unter dem Zeiger.
 //
+// Die Karte steht mitten in der Seite: Das Mausrad bewegt die Seite, bis jemand
+// die Karte mit der Maus anfasst; danach zoomt es, bis die Seite verlassen wird.
+//
 // Kommt die Seite nach dem Speichern aus dem Editor, nennt sie dessen Entwurf
 // (`savedDraft`): Erst jetzt steht fest, dass die Route gespeichert ist, und der
 // Entwurf kann weg.
@@ -34,6 +37,10 @@ export default class extends BaseMapController {
         }
 
         super.connect();
+
+        // Das Mausrad soll die Seite bewegen, bis jemand die Karte anfasst.
+        this.map.scrollWheelZoom.disable();
+        this.map.once('mousedown', () => this.map?.scrollWheelZoom.enable());
 
         const latLngs = polylineEncoded.decode(this.polylineValue);
 
