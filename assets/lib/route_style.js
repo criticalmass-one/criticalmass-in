@@ -5,6 +5,8 @@ import L from 'leaflet';
 // Gelb) kommen darin nicht vor, die Route bleibt also ueber jeder Stelle lesbar.
 export const ROUTE_COLOR = '#14171a';
 export const ROUTE_CASING = '#ffffff';
+// Abschnitte, die der Routing-Dienst nicht gerechnet hat (Ausfall, kein Weg).
+export const ROUTE_WARNING = '#dc3545';
 
 /**
  * Zeigt auf der Karte die Stelle der Route, auf die der Zeiger im Hoehenprofil

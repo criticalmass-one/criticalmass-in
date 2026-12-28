@@ -138,6 +138,45 @@ $route-editor-line: #14171a;
     }
 }
 
+// Das Laufzeichen steht vor den Zahlen und nimmt ohne Rechnung keinen Platz ein.
+.route-editor__busy {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    color: #5c636a;
+
+    + .route-editor__numbers {
+        margin-left: 0;
+    }
+}
+
+// Die Meldung zum Routing; ausgeblendet über `hidden`, wie ihre Knöpfe.
+.route-editor__status {
+    padding: .3rem .5rem;
+    font-size: .875rem;
+    font-weight: 600;
+    color: #b02a37;
+    background: rgba(#dc3545, .1);
+    border-radius: .375rem;
+}
+
+// Ein Abschnitt, der gerade gerechnet wird: Die Striche laufen.
+.route-editor__line--working {
+    animation: route-editor-working .7s linear infinite;
+}
+
+@keyframes route-editor-working {
+    to {
+        stroke-dashoffset: -12;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .route-editor__line--working {
+        animation: none;
+    }
+}
+
 // Das Höhenprofil unter den Werkzeugen. Kein eigenes `display`: Der Controller
 // blendet das Feld über `hidden` aus, solange die Route keine Höhen hat oder der
 // Knopf in der Werkzeugzeile es ausschaltet — auch auf dem Telefon.

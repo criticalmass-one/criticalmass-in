@@ -6,11 +6,17 @@ import { freePadding } from '../../lib/map_helpers';
 import { readDraft, removeForeignDrafts, writeDraft } from '../../lib/route_draft';
 import { MODE_ROUTED, MODE_STRAIGHT, PREFERENCE_HILLY, PREFERENCE_SHORTEST, RouteModel } from '../../lib/route_model';
 import { routeProfile } from '../../lib/route_profile';
-import { SegmentQueue } from '../../lib/route_segment_queue';
-import { ROUTE_CASING, ROUTE_COLOR, placeProfileMarker } from '../../lib/route_style';
+import { ACTION_RELOAD, ACTION_RETRY, BUSY_TEXT, routingNotice } from '../../lib/route_routing_notice';
+import { PHASE_EXPIRED, SEGMENT_FAILED, SEGMENT_NO_ROUTE, SEGMENT_WORKING, SegmentQueue } from '../../lib/route_segment_queue';
+import { ROUTE_CASING, ROUTE_COLOR, ROUTE_WARNING, placeProfileMarker } from '../../lib/route_style';
 
-// So lange wartet das Speichern hoechstens auf Abschnitte, die noch gerechnet werden.
-const SAVE_WAIT_MILLISECONDS = 4000;
+// So lange wartet das Speichern hoechstens auf Abschnitte, die noch gerechnet werden:
+// etwas laenger als die Frist eines Aufrufs (REQUEST_TIMEOUT_MILLISECONDS).
+const SAVE_WAIT_MILLISECONDS = 20000;
+
+const SAVE_LABEL = 'Speichern';
+// Steht am Knopf, wenn das Speichern wegen offener Abschnitte angehalten hat.
+const SAVE_ANYWAY_LABEL = 'Trotzdem speichern';
 
 const DRAFT_DELAY_MILLISECONDS = 400;
 
@@ -37,7 +43,13 @@ const PROFILE_STORAGE_KEY = 'criticalmass.route.profile';
 // bleiben, bis ein Stuetzpunkt daneben versetzt oder geloescht wird.
 //
 // Abschnitte, die Wegen folgen sollen, holt lib/route_segment_queue.js vom
-// Server. Solange einer nicht gerechnet ist, liegt er gerade und gestrichelt.
+// Server. Solange einer nicht gerechnet ist, liegt er gerade und gestrichelt —
+// bewegt, solange gerechnet wird, in Warnfarbe, wenn der Dienst nicht antwortet
+// oder keinen Weg kennt. Das Bedienfeld zeigt dazu ein Laufzeichen bzw. eine
+// kurze Meldung (lib/route_routing_notice.js), bei einem Ausfall mit „Erneut
+// versuchen“. Speichern wartet auf laufende Rechnungen; bleibt danach etwas
+// offen, haelt es einmal an (der Stand ist dann zu sehen) und speichert erst
+// beim zweiten Druck, die offenen Abschnitte als solche markiert.
 // Gerechnet wird mit dem Profil und der Streckenfuehrung aus den beiden
 // Auswahlen; ein Wechsel holt alle Abschnitte neu, die Wegen folgen. Bei der
 // kuerzesten Strecke wirkt das Profil nicht, seine Auswahl ist dann gesperrt.
@@ -54,7 +66,7 @@ const PROFILE_STORAGE_KEY = 'criticalmass.route.profile';
 // lazy-controller-loader erkennt genau diesen einzeiligen Kommentar.
 /* stimulusFetch: 'lazy' */
 export default class extends BaseMapController {
-    static targets = ['map', 'panel', 'polyline', 'waypoints', 'elevations', 'profile', 'preference', 'distance', 'ascent', 'descent', 'chart', 'profileToggle', 'undo', 'redo', 'reverse', 'home', 'clear', 'save'];
+    static targets = ['map', 'panel', 'polyline', 'waypoints', 'elevations', 'profile', 'preference', 'distance', 'ascent', 'descent', 'chart', 'profileToggle', 'undo', 'redo', 'reverse', 'home', 'clear', 'save', 'busy', 'busyText', 'status', 'statusText', 'retry', 'reload'];
     static values = {
         ...BaseMapController.values,
         segmentUrl: String,
@@ -80,7 +92,9 @@ export default class extends BaseMapController {
         this.dragging = false;
         this.submitting = false;
         this.touched = false;
-        this.abort = new AbortController();
+        // Das Speichern hat wegen offener Abschnitte angehalten; der naechste Druck speichert.
+        this.saveHeld = false;
+        this.leaving = false;
 
         this.lines = L.layerGroup().addTo(this.map);
         this.hits = L.layerGroup().addTo(this.map);
@@ -102,6 +116,7 @@ export default class extends BaseMapController {
             preference: () => this.model.preference,
             // „Viele Hoehenmeter“: Der Server nimmt dann nur einen Abschnitt je Aufruf an.
             batchSize: (preference) => (PREFERENCE_HILLY === preference ? 1 : 8),
+            onChange: () => this.onQueueChange(),
         });
 
         this.onMapClick = this.onMapClick.bind(this);
@@ -129,13 +144,11 @@ export default class extends BaseMapController {
         document.addEventListener('keydown', this.onKeyDown);
         window.addEventListener('beforeunload', this.onBeforeUnload);
 
-        this.render();
         this.fitToRoute();
 
         // Beim Oeffnen: Was noch nicht gerechnet ist, wird noch einmal versucht.
-        if (this.routingValue) {
-            this.queue.kick();
-        }
+        this.kick();
+        this.render();
 
         this.heat = new ActivityHeatUnderlay(this.map, this.heatUrlsValue, {
             // Unten rechts wie die Zoom-Knoepfe: Oben liegt auf dem Telefon das Bedienfeld darueber.
@@ -154,10 +167,6 @@ export default class extends BaseMapController {
 
         if (this.queue) {
             this.queue.stop();
-        }
-
-        if (this.abort) {
-            this.abort.abort();
         }
 
         if (this.heat) {
@@ -190,10 +199,54 @@ export default class extends BaseMapController {
         }
 
         this.dirty = true;
+        this.saveHeld = false;
         this.map.closePopup();
+        this.kick();
         this.render();
         this.saveDraft();
-        this.queue.kick();
+    }
+
+    // Stoesst die Warteschlange an. Was sie dabei sofort meldet, zeichnet der Aufrufer selbst.
+    kick(again = false) {
+        if (!this.routingValue) {
+            return Promise.resolve();
+        }
+
+        this.quiet = true;
+
+        try {
+            return again ? this.queue.retry() : this.queue.kick();
+        } finally {
+            this.quiet = false;
+        }
+    }
+
+    // Die Warteschlange meldet: Abschnitte gerechnet, oder ihr Zustand ist ein anderer.
+    onQueueChange() {
+        if (this.quiet || !this.map) {
+            return;
+        }
+
+        this.render();
+
+        if (this.resolved) {
+            this.resolved = false;
+            this.saveDraft();
+        }
+    }
+
+    // „Erneut versuchen“: fragt alle offenen Abschnitte noch einmal an.
+    retry() {
+        this.saveHeld = false;
+        this.kick(true);
+        this.render();
+    }
+
+    // Nach abgelaufener Sitzung. Der Stand liegt als Entwurf im Browser und ist nach dem Anmelden wieder da.
+    reload() {
+        this.flushDraft();
+        this.leaving = true;
+        window.location.reload();
     }
 
     // Der Klick, der ein offenes Popup schliesst, setzt keinen Punkt. Leaflet
@@ -318,11 +371,14 @@ export default class extends BaseMapController {
         this.hits.clearLayers();
         this.markers.clearLayers();
 
-        this.model.segments.forEach((segment, index) => {
-            const style = { interactive: false, lineJoin: 'round', dashArray: segment.pending ? '1 11' : null };
+        const routing = this.queue.status();
 
-            L.polyline(segment.points, { ...style, color: ROUTE_CASING, weight: 9, opacity: segment.pending ? 0 : 0.9 }).addTo(this.lines);
-            L.polyline(segment.points, { ...style, color: ROUTE_COLOR, weight: 5, opacity: 1 }).addTo(this.lines);
+        this.model.segments.forEach((segment, index) => {
+            const look = segmentLook(segment.pending ? (routing.states.get(segment.id) || '') : null);
+            const style = { interactive: false, lineJoin: 'round' };
+
+            L.polyline(segment.points, { ...style, color: ROUTE_CASING, weight: 9, opacity: look.casing }).addTo(this.lines);
+            L.polyline(segment.points, { ...style, color: look.color, weight: 5, opacity: 1, dashArray: look.dashArray, className: look.className }).addTo(this.lines);
 
             // Unsichtbar und breit: Auf dem Telefon trifft kein Finger eine fuenf Pixel breite Linie.
             L.polyline(segment.points, { color: '#000', weight: 28, opacity: 0, bubblingMouseEvents: false })
@@ -344,7 +400,21 @@ export default class extends BaseMapController {
 
         this.writeFields();
         this.updateToolbar();
+        this.updateRouting(routing);
         this.updateProfile();
+    }
+
+    // Laufzeichen und Meldung im Bedienfeld.
+    updateRouting(status) {
+        const notice = routingNotice(status);
+
+        this.busyTarget.hidden = !notice.busy;
+        // Nur bei Wechsel schreiben: Vorleseprogramme sagen jede Aenderung der Zeile an.
+        setText(this.busyTextTarget, notice.busy ? BUSY_TEXT : '');
+        setText(this.statusTextTarget, notice.text);
+        this.statusTarget.hidden = '' === notice.text;
+        this.retryTarget.hidden = ACTION_RETRY !== notice.action;
+        this.reloadTarget.hidden = ACTION_RELOAD !== notice.action;
     }
 
     createWaypointMarker(waypoint, index, kind) {
@@ -436,6 +506,7 @@ export default class extends BaseMapController {
         this.homeTarget.disabled = count < 2 || this.model.isClosed() || !this.model.canAppend();
         this.clearTarget.disabled = 0 === count;
         this.saveTarget.disabled = count < 2 || this.submitting;
+        setText(this.saveTarget, this.saveHeld ? SAVE_ANYWAY_LABEL : SAVE_LABEL);
 
         const kilometers = this.model.distance() / 1000;
         this.distanceTarget.textContent = `${kilometers.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}\u00a0km`;
@@ -580,26 +651,39 @@ export default class extends BaseMapController {
             return;
         }
 
-        // Vor dem Speichern noch einmal versuchen, was nicht gerechnet ist — aber
-        // nicht lange: Gespeichert wird auch mit offenen Abschnitten.
-        if (this.queue.unavailable || !this.model.pending().length) {
+        // Nichts offen, kein Dienst, die Sitzung ist abgelaufen (dann fragt niemand mehr),
+        // oder das Speichern hat schon einmal angehalten und der Stand war zu sehen.
+        if (!this.model.pending().length || !this.routingValue || this.saveHeld || PHASE_EXPIRED === this.queue.status().phase) {
             this.finishSubmit();
 
             return;
         }
 
+        // Vor dem Speichern noch einmal versuchen, was nicht gerechnet ist, und auf
+        // laufende Rechnungen warten. Das Laufzeichen zeigt es.
         event.preventDefault();
         this.submitting = true;
-        this.updateToolbar();
+        this.kick(true);
+        this.render();
 
         await Promise.race([
-            this.queue.retry(),
+            this.queue.kick(),
             new Promise((resolve) => {
                 setTimeout(resolve, SAVE_WAIT_MILLISECONDS);
             }),
         ]);
 
         if (!this.map) {
+            return;
+        }
+
+        // Bleibt etwas offen, wird nicht still gespeichert: Meldung und Linien zeigen
+        // es, und erst der naechste Druck auf den Knopf speichert.
+        if (this.model.pending().length) {
+            this.submitting = false;
+            this.saveHeld = true;
+            this.render();
+
             return;
         }
 
@@ -620,7 +704,7 @@ export default class extends BaseMapController {
     }
 
     onBeforeUnload(event) {
-        if (this.dirty && !this.submitting) {
+        if (this.dirty && !this.submitting && !this.leaving) {
             event.preventDefault();
             event.returnValue = '';
         }
@@ -667,15 +751,15 @@ export default class extends BaseMapController {
     resolveSegment(id, points) {
         const found = this.model.resolve(id, points);
 
-        if (found && this.map) {
-            this.render();
-            this.saveDraft();
+        // Gezeichnet wird, wenn die Warteschlange den Stapel meldet (onQueueChange).
+        if (found) {
+            this.resolved = true;
         }
 
         return found;
     }
 
-    async requestSegments(batch) {
+    async requestSegments(batch, signal) {
         const response = await fetch(this.segmentUrlValue, {
             method: 'POST',
             headers: {
@@ -685,8 +769,13 @@ export default class extends BaseMapController {
             },
             credentials: 'same-origin',
             body: JSON.stringify(batch),
-            signal: this.abort.signal,
+            signal,
         });
+
+        // Ohne Anmeldung leitet der Server auf die Anmeldeseite um; fetch folgt und bekaeme deren HTML.
+        if (response.redirected) {
+            return { status: 401 };
+        }
 
         if (200 !== response.status) {
             return { status: response.status, retryAfter: parseInt(response.headers.get('Retry-After') || '', 10) };
@@ -707,6 +796,33 @@ export default class extends BaseMapController {
                 return coordinates.map(([lat, lng], i) => [lat, lng, heights && Number.isFinite(heights[i]) ? heights[i] : null]);
             }),
         };
+    }
+}
+
+// Wie ein Abschnitt aussieht: gerechnet (null) oder offen mit dem Zustand aus der Warteschlange.
+function segmentLook(state) {
+    if (null === state) {
+        return { color: ROUTE_COLOR, casing: 0.9, dashArray: null, className: '' };
+    }
+
+    if (SEGMENT_WORKING === state) {
+        return { color: ROUTE_COLOR, casing: 0, dashArray: '2 10', className: 'route-editor__line--working' };
+    }
+
+    if (SEGMENT_FAILED === state) {
+        return { color: ROUTE_WARNING, casing: 0, dashArray: '2 10', className: '' };
+    }
+
+    if (SEGMENT_NO_ROUTE === state) {
+        return { color: ROUTE_WARNING, casing: 0.9, dashArray: null, className: '' };
+    }
+
+    return { color: ROUTE_COLOR, casing: 0, dashArray: '1 11', className: '' };
+}
+
+function setText(element, text) {
+    if (element.textContent !== text) {
+        element.textContent = text;
     }
 }
 

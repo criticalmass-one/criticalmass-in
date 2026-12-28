@@ -73,11 +73,24 @@
                     <button type="button" class="btn btn-outline-secondary" data-{{ c }}-target="clear" data-action="{{ c }}#clear" title="Leeren" aria-label="Leeren" disabled><i class="far fa-trash-alt" aria-hidden="true"></i></button>
                 </div>
                 <button type="button" class="btn btn-outline-secondary btn-sm" data-{{ c }}-target="profileToggle" data-action="{{ c }}#toggleProfile" title="Höhenprofil" aria-label="Höhenprofil" aria-pressed="false" disabled><i class="far fa-mountain" aria-hidden="true"></i></button>
+                {# Läuft, solange Abschnitte gerechnet werden. #}
+                <span class="route-editor__busy" role="status">
+                    <span class="spinner-border spinner-border-sm" data-{{ c }}-target="busy" aria-hidden="true" hidden></span>
+                    <span class="visually-hidden" data-{{ c }}-target="busyText"></span>
+                </span>
                 <span class="route-editor__numbers" aria-live="polite">
                     <span data-{{ c }}-target="distance"></span>
                     <span data-{{ c }}-target="ascent" title="Anstieg"></span>
                     <span data-{{ c }}-target="descent" title="Abstieg"></span>
                 </span>
+            </div>
+
+            {# Stand des Routings: Ausfall, abgelaufene Sitzung, kein Weg. Füllt der Controller. #}
+            <div class="route-editor__row route-editor__status" data-{{ c }}-target="status" role="alert" hidden>
+                <i class="far fa-exclamation-triangle" aria-hidden="true"></i>
+                <span data-{{ c }}-target="statusText"></span>
+                <button type="button" class="btn btn-outline-danger btn-sm ms-auto" data-{{ c }}-target="retry" data-action="{{ c }}#retry" hidden>Erneut versuchen</button>
+                <button type="button" class="btn btn-outline-danger btn-sm ms-auto" data-{{ c }}-target="reload" data-action="{{ c }}#reload" hidden>Neu laden</button>
             </div>
 
             {# Ohne Routing-Dienst gibt es nichts zu wählen; das Feld reist trotzdem mit. #}

@@ -171,8 +171,27 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertSame('trekking', $form['planned_route[profile]']->getValue());
         $this->assertSame('balanced', $form['planned_route[preference]']->getValue());
 
-        foreach (['undo', 'redo', 'reverse', 'home', 'clear', 'save', 'distance', 'ascent', 'descent', 'chart', 'profileToggle', 'profile', 'preference', 'polyline', 'waypoints', 'elevations', 'panel'] as $target) {
+        foreach (['undo', 'redo', 'reverse', 'home', 'clear', 'save', 'distance', 'ascent', 'descent', 'chart', 'profileToggle', 'profile', 'preference', 'polyline', 'waypoints', 'elevations', 'panel', 'busy', 'busyText', 'status', 'statusText', 'retry', 'reload'] as $target) {
             $this->assertCount(1, $editor->filter(sprintf('[data-map--route-editor-target="%s"]', $target)), $target);
+        }
+
+        // Die Rückmeldung zum Routing ist da, aber leer und ausgeblendet, bis der Editor sie füllt.
+        $busy = $editor->filter('[data-map--route-editor-target="busy"]');
+        $this->assertNotNull($busy->attr('hidden'));
+        $this->assertSame('status', $busy->ancestors()->first()->attr('role'));
+        $this->assertSame('', $editor->filter('[data-map--route-editor-target="busyText"]')->text());
+        $this->assertStringContainsString('visually-hidden', (string) $editor->filter('[data-map--route-editor-target="busyText"]')->attr('class'));
+        $status = $editor->filter('[data-map--route-editor-target="status"]');
+        $this->assertNotNull($status->attr('hidden'));
+        $this->assertSame('alert', $status->attr('role'));
+        $this->assertSame('', $editor->filter('[data-map--route-editor-target="statusText"]')->text());
+
+        foreach (['retry' => 'Erneut versuchen', 'reload' => 'Neu laden'] as $target => $label) {
+            $button = $editor->filter(sprintf('button[data-map--route-editor-target="%s"]', $target));
+            $this->assertSame('button', $button->attr('type'));
+            $this->assertNotNull($button->attr('hidden'));
+            $this->assertSame($label, $button->text());
+            $this->assertStringContainsString('#' . $target, (string) $button->attr('data-action'));
         }
 
         // Zur Wahl stehen nur Profile, die der Dienst mitbringt und die fürs Rad gedacht sind.
