@@ -234,8 +234,11 @@ class BRouterClientTest extends TestCase
 
         $routed = $this->client($http)->route('trekking', [$this->segment(), $this->segment(), $this->segment()]);
 
-        $this->assertNull($routed[0]);
-        $this->assertInstanceOf(RoutedSegment::class, $routed[1]);
+        // Der Ausfall ist als solcher zu erkennen, damit der Editor noch einmal fragen kann.
+        $this->assertTrue($routed[0]?->failed);
+        $this->assertSame([], $routed[0]->points);
+        $this->assertFalse($routed[1]?->failed);
+        $this->assertNotSame([], $routed[1]->points);
         $this->assertNull($routed[2]);
         // Nur der abgebrochene Abschnitt ist ein Ausfall; die Insel ist eine Auskunft.
         $this->assertLoggedWithoutPlaces('warning', 1, 3);
@@ -339,7 +342,10 @@ class BRouterClientTest extends TestCase
         $routed = $this->client($http)->route('trekking', [$this->segment(), $this->segment(), $this->segment(), $this->segment()]);
 
         $this->assertInstanceOf(RoutedSegment::class, $routed[0]);
-        $this->assertSame([null, null, null], array_slice($routed, 1));
+        // Kaputte Antwort und Verbindungsfehler sind Ausfälle, die leere Absage heißt „kein Weg“.
+        $this->assertTrue($routed[1]?->failed);
+        $this->assertNull($routed[2]);
+        $this->assertTrue($routed[3]?->failed);
         $this->assertLoggedWithoutPlaces('warning', 2, 4);
     }
 
@@ -704,8 +710,9 @@ class BRouterClientTest extends TestCase
 
         $routed = $this->client($http)->route('trekking', [$this->segment(), $this->segment()], RoutingPreference::Hilly);
 
-        $this->assertNull($routed[0]);
+        $this->assertTrue($routed[0]?->failed);
         $this->assertInstanceOf(RoutedSegment::class, $routed[1]);
+        $this->assertFalse($routed[1]->failed);
         $this->assertSame(self::alternativeLongitude(3, false), $routed[1]->points[1]->longitude);
         $this->assertLoggedWithoutPlaces('warning', 1, 2);
         $this->assertSame('Routing-Dienst: Abschnitte nicht gerechnet.', $this->logs[0]['message']);

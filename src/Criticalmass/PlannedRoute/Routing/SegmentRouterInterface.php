@@ -14,7 +14,8 @@ interface SegmentRouterInterface
 
     /**
      * Ein Ergebnis je Abschnitt, in derselben Reihenfolge; null, wo der Dienst keinen Weg
-     * gefunden hat. `$preference` ist die Streckenführung; als Enum, damit kein Text aus
+     * gefunden hat, und `RoutedSegment::unanswered()`, wo er nur für diesen Abschnitt
+     * ausgefallen ist. `$preference` ist die Streckenführung; als Enum, damit kein Text aus
      * einer Anfrage bis zum Dienst reicht.
      *
      * @param list<SegmentRequest> $segments

@@ -262,6 +262,8 @@ final readonly class BRouterClient implements SegmentRouterInterface
             } elseif (isset($failed[$index][0])) {
                 // Ohne Basis zählt kein Kandidat: Der Längendeckel hätte keinen Bezug.
                 $failures[] = $failed[$index][0];
+                // Kein „kein Weg“: Der Editor darf es noch einmal versuchen.
+                $routed[$index] = RoutedSegment::unanswered();
             }
         }
 

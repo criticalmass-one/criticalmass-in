@@ -987,6 +987,41 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertNull((new \ReflectionProperty($http, 'logger'))->getValue($http));
     }
 
+    public function testASegmentTheServiceFailedForIsToldApartFromOneWithoutAWay(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        static::getContainer()->get('limiter.route_segment')->create('user-' . $owner->getId())->reset();
+
+        // Der Reihe nach: innerer Fehler, ein Weg, kein Weg.
+        $http = new MockHttpClient([
+            new MockResponse('', ['http_code' => 500]),
+            new MockResponse((string) json_encode([
+                'type' => 'FeatureCollection',
+                'features' => [['type' => 'Feature', 'geometry' => ['type' => 'LineString', 'coordinates' => [[10.42, 53.26, 12], [10.43, 53.27, 14]]]]],
+            ])),
+            new MockResponse("target island detected for section 0\n", ['http_code' => 400]),
+        ]);
+        static::getContainer()->set(SegmentRouterInterface::class, new BRouterClient($http, new NullLogger(), 'http://127.0.0.1:17777'));
+
+        $this->segment($client, (string) json_encode([
+            'profile' => 'trekking',
+            'segments' => [
+                ['from' => [53.25, 10.41], 'to' => [53.26, 10.42]],
+                ['from' => [53.26, 10.42], 'to' => [53.27, 10.43]],
+                ['from' => [53.27, 10.43], 'to' => [53.28, 10.44]],
+            ],
+        ]), $this->segmentToken($client));
+
+        $this->assertResponseIsSuccessful();
+        $segments = json_decode((string) $client->getResponse()->getContent(), true)['segments'];
+        // Ausgefallen: Der Editor versucht es noch einmal. Ohne Weg: null, und er lässt es.
+        $this->assertSame(['failed' => true], $segments[0]);
+        $this->assertArrayHasKey('polyline', $segments[1]);
+        $this->assertNull($segments[2]);
+    }
+
     public function testBehindTheEndpointBRouterAnswersAreTurnedIntoSegments(): void
     {
         $client = static::createClient();
