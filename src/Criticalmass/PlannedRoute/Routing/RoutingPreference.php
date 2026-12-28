@@ -111,7 +111,8 @@ enum RoutingPreference: string
     }
 
     /**
-     * So viele Kandidaten rechnet der Dienst je Abschnitt (`alternativeidx` ab 0). Mehr als
+     * So viele Kandidaten rechnet der Dienst je Abschnitt höchstens (`alternativeidx` ab 0;
+     * der Client lässt aus, was nicht in die Frist passt). Mehr als
      * vier kennt BRouter nicht.
      */
     public function alternatives(): int

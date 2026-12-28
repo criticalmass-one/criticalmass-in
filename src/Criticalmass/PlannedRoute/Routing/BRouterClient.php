@@ -33,6 +33,20 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * gewinnt der größte Anstieg, sofern er über dem der Basis liegt und der Weg höchstens
  * `MAX_DETOUR_FACTOR`-mal so lang ist. „Ausgewogen“ fragt Byte für Byte wie zuvor.
  *
+ * Die Alternativen kommen **nach** der Basis, nicht mit ihr. Für `alternativeidx=n` rechnet
+ * der Dienst alle Wege von 0 bis n hintereinander, und seine eigene Grenze (`maxRunningTime`)
+ * gilt je Weg, nicht für die Anfrage: Auf einem langen Bergabschnitt antwortete Alternative 3
+ * erst nach 14 s (nachgemessen), also nach der Frist hier, und rechnete weiter, als niemand
+ * mehr zuhörte. Deshalb misst der Client die Basis und fragt eine Alternative nur, wenn ihre
+ * geschätzte Rechenzeit (n × `ALTERNATIVE_COST` × Basis) in den Rest der Frist passt.
+ * Ohne Weg oder ohne Antwort für die Basis wird keine Alternative gefragt.
+ *
+ * **Ein Weg, der nicht am Ort ankommt, ist keiner.** Der Dienst zieht jeden Punkt auf den
+ * nächsten Weg, den er findet — bei einem Punkt im Wasser auch über Kilometer, und antwortet
+ * mit 200. Liegt Anfang oder Ende der Antwort weiter als `MAX_SNAP_METERS` vom gefragten
+ * Punkt, gilt der Abschnitt als „kein Weg“ (`reaches()`); sonst hinge der Editor eine
+ * kilometerlange Gerade an.
+ *
  * Ein zweiter Versuch folgt, wo `RoutingPreference::fallbackParameters()` Variablen nennt
  * (heute nur `mtb`: `mtb.brf` verbietet Treppen, mit `allow_steps=1` findet es an manchen
  * Stellen erst einen Weg). Gefragt wird nur nach echtem „kein Weg“ der Basis — nie nach
@@ -85,10 +99,28 @@ final readonly class BRouterClient implements SegmentRouterInterface
 
     /**
      * Frist für einen ganzen Aufruf in Sekunden. Sie liegt über der Rechenzeit, die der
-     * Dienst sich selbst gibt (`maxRunningTime=10`): Sonst rechnete er weiter, nachdem
-     * hier schon niemand mehr zuhört.
+     * Dienst sich für einen Weg gibt (`maxRunningTime=10`): So kommt seine eigene Absage an,
+     * bevor hier niemand mehr zuhört. Für Alternativen gilt das nicht — der Dienst rechnet
+     * für sie mehrere Wege hintereinander —, deshalb werden sie nur gefragt, wenn sie in die
+     * Frist passen (`ALTERNATIVE_COST`).
      */
     public const float DEADLINE_SECONDS = 12.0;
+
+    /**
+     * Geschätzte Rechenzeit von `alternativeidx=n` als Vielfaches der Basis: n-mal dieser Wert.
+     * Gemessen am echten Dienst (45 km Luftlinie in den Alpen): `mtb` Basis 3,2 s, Alternative
+     * 1 bis 3 nach 6,8 s, 10,4 s und 14,4 s; `trekking` Basis 2,3 s, Alternative 1 und 2 nach
+     * 6,8 s und 13,5 s — je Alternative also das 2,1- bis 3-Fache der Basis. Gerechnet wird mit
+     * dem oberen Ende: Lieber fehlt ein Kandidat, als dass eine Rechnung die Frist überläuft.
+     */
+    public const float ALTERNATIVE_COST = 3.0;
+
+    /**
+     * So weit darf die Antwort des Dienstes von einem gefragten Punkt entfernt beginnen
+     * oder enden. Darüber ist der Punkt nicht am Wegenetz (Wasser, Sperrgebiet) und der
+     * Abschnitt ohne Weg.
+     */
+    public const float MAX_SNAP_METERS = 500.0;
 
     /**
      * „Viele Höhenmeter“: So viel länger als die gewöhnliche Route darf ein Kandidat mit
@@ -168,7 +200,7 @@ final readonly class BRouterClient implements SegmentRouterInterface
 
         // Abschnitte, zu denen es ohne Anfrage eine Auskunft gibt: kein Weg.
         $answered = 0;
-        /** @var list<array{int, int}> $jobs Abschnitt und `alternativeidx`, eine Anfrage je Eintrag */
+        /** @var list<array{int, int, float}> $jobs Abschnitt, `alternativeidx` und nötige Sekunden, eine Anfrage je Eintrag */
         $jobs = [];
 
         foreach ($segments as $index => $segment) {
@@ -178,9 +210,8 @@ final readonly class BRouterClient implements SegmentRouterInterface
                 continue;
             }
 
-            for ($alternative = 0; $alternative < $preference->alternatives(); ++$alternative) {
-                $jobs[] = [$index, $alternative];
-            }
+            // Zuerst nur die Basis; Alternativen folgen, wenn feststeht, wie lange sie braucht.
+            $jobs[] = [$index, 0, 0.0];
         }
 
         /** @var array<int, array<int, list<RoutePoint>>> $candidates Verläufe je Abschnitt und Alternative */
@@ -189,8 +220,25 @@ final readonly class BRouterClient implements SegmentRouterInterface
         $noWay = [];
         /** @var array<int, array<int, string>> $failed Fehlerklassen je Abschnitt und Alternative, nie Meldungen */
         $failed = [];
+        /** @var array<int, float> $took Sekunden, nach denen die Basis eines Abschnitts da war */
+        $took = [];
 
-        $this->ask($endpoint, $segments, $jobs, $brouterProfile, $parameters, $started, $candidates, $noWay, $failed);
+        $this->ask($endpoint, $segments, $jobs, $brouterProfile, $parameters, $started, $candidates, $noWay, $failed, $took);
+
+        // „Viele Höhenmeter“: die Alternativen der Abschnitte, deren Basis ein Weg ist, der auch
+        // ankommt. Vor dem zweiten Versuch gemerkt — dessen Ergebnis gilt allein.
+        /** @var list<array{int, int, float}> $alternatives */
+        $alternatives = [];
+
+        foreach ($candidates as $index => $found) {
+            if (!isset($found[0], $took[$index]) || !self::reaches($segments[$index], $found[0])) {
+                continue;
+            }
+
+            for ($alternative = 1; $alternative < $preference->alternatives(); ++$alternative) {
+                $alternatives[] = [$index, $alternative, $alternative * self::ALTERNATIVE_COST * $took[$index]];
+            }
+        }
 
         // Zweiter Versuch, wo das Profil mit anderen Variablen einen Weg finden kann (`mtb` mit
         // Treppen) — nur nach echtem „kein Weg“ der Basis, als eigene Schübe nach allen ersten
@@ -198,21 +246,22 @@ final readonly class BRouterClient implements SegmentRouterInterface
         $fallback = $preference->fallbackParameters($routingProfile);
 
         if ([] !== $fallback && [] !== $noWay) {
-            $again = array_map(static fn (int $index): array => [$index, 0], array_keys($noWay));
+            $again = array_map(static fn (int $index): array => [$index, 0, 0.0], array_keys($noWay));
 
-            // Was der zweite Versuch sagt, gilt allein: Die alte Auskunft „kein Weg“ fällt weg, ebenso
-            // Kandidaten und Fehler der Alternativen aus dem ersten Durchgang (ohne Treppen gerechnet).
-            foreach (array_keys($noWay) as $index) {
-                unset($candidates[$index], $failed[$index]);
-            }
-
+            // Was der zweite Versuch sagt, gilt allein: Die alte Auskunft „kein Weg“ fällt weg.
+            // Alternativen bekommt so ein Abschnitt nicht — sie wären ohne Treppen gerechnet.
             $noWay = [];
+            $steps = $parameters;
 
             foreach ($fallback as $name => $value) {
-                $parameters['profile:' . $name] = $value;
+                $steps['profile:' . $name] = $value;
             }
 
-            $this->ask($endpoint, $segments, $again, $brouterProfile, $parameters, $started, $candidates, $noWay, $failed);
+            $this->ask($endpoint, $segments, $again, $brouterProfile, $steps, $started, $candidates, $noWay, $failed, $took);
+        }
+
+        if ([] !== $alternatives) {
+            $this->ask($endpoint, $segments, $alternatives, $brouterProfile, $parameters, $started, $candidates, $noWay, $failed, $took);
         }
 
         // Ausgewählt wird erst jetzt: Welche Alternative gewinnt, hängt an der Basis.
@@ -224,8 +273,14 @@ final readonly class BRouterClient implements SegmentRouterInterface
 
         foreach ($segments as $index => $segment) {
             if (isset($candidates[$index][0])) {
-                $routed[$index] = new RoutedSegment(self::climbiest($candidates[$index]));
                 ++$answered;
+
+                // Der Dienst hat einen Weg, aber nicht hier: kein Weg für diesen Abschnitt.
+                if (!self::reaches($segment, $candidates[$index][0])) {
+                    continue;
+                }
+
+                $routed[$index] = new RoutedSegment(self::climbiest($candidates[$index]));
                 array_push($spare, ...array_values($failed[$index] ?? []));
             } elseif (isset($noWay[$index])) {
                 ++$answered;
@@ -282,25 +337,30 @@ final readonly class BRouterClient implements SegmentRouterInterface
      * eine Alternative ohne Weg hat keinen.
      *
      * @param list<SegmentRequest>                     $segments
-     * @param list<array{int, int}>                    $jobs       Abschnitt und `alternativeidx`
+     * @param list<array{int, int, float}>             $jobs       Abschnitt, `alternativeidx` und die Sekunden, die von der Frist
+     *                                                             mindestens übrig sein müssen (sonst `deadline`, ohne Anfrage)
      * @param array<string, string>                    $parameters fertige `profile:…`-Schlüssel, in dieser Reihenfolge hinter `format`
      * @param array<int, array<int, list<RoutePoint>>> $candidates
      * @param array<int, true>                         $noWay
      * @param array<int, array<int, string>>           $failed
+     * @param array<int, float>                        $took       Sekunden seit Beginn des Schubs, nach denen die Basis gelesen war
      *
      * @param-out array<int, array<int, list<RoutePoint>>> $candidates
      * @param-out array<int, true>                         $noWay
      * @param-out array<int, array<int, string>>           $failed
+     * @param-out array<int, float>                        $took
      */
-    private function ask(string $endpoint, array $segments, array $jobs, string $brouterProfile, array $parameters, int|float $started, array &$candidates, array &$noWay, array &$failed): void
+    private function ask(string $endpoint, array $segments, array $jobs, string $brouterProfile, array $parameters, int|float $started, array &$candidates, array &$noWay, array &$failed, array &$took): void
     {
         foreach (array_chunk($jobs, max(1, $this->parallel)) as $chunk) {
-            $remaining = $this->deadlineSeconds - (\hrtime(true) - $started) / 1e9;
+            $sent = \hrtime(true);
+            $remaining = $this->deadlineSeconds - ($sent - $started) / 1e9;
             $responses = [];
 
             // Erst alle Anfragen eines Schubs losschicken, dann lesen: So laufen sie zugleich.
-            foreach ($chunk as $job => [$index, $alternative]) {
-                if ($remaining < self::MIN_SECONDS) {
+            foreach ($chunk as $job => [$index, $alternative, $needed]) {
+                // Was absehbar nicht fertig wird, geht nicht hinaus: Der Dienst rechnete es zu Ende.
+                if ($remaining < max(self::MIN_SECONDS, $needed)) {
                     $failed[$index][$alternative] = 'deadline';
 
                     continue;
@@ -364,6 +424,10 @@ final readonly class BRouterClient implements SegmentRouterInterface
                     }
 
                     $candidates[$index][$alternative] = $points;
+
+                    if (0 === $alternative) {
+                        $took[$index] = (\hrtime(true) - $sent) / 1e9;
+                    }
                 } catch (\Throwable $exception) {
                     $failed[$index][$alternative] = $exception::class;
                     self::discard($response);
@@ -411,6 +475,18 @@ final readonly class BRouterClient implements SegmentRouterInterface
         }
 
         return $best;
+    }
+
+    /**
+     * Ob der Weg dort beginnt und endet, wo gefragt wurde — bis auf das Stück, um das der
+     * Dienst einen Punkt aufs Wegenetz zieht.
+     *
+     * @param list<RoutePoint> $points
+     */
+    private static function reaches(SegmentRequest $segment, array $points): bool
+    {
+        return RouteGeometry::meters($segment->from, $points[0]) <= self::MAX_SNAP_METERS
+            && RouteGeometry::meters($segment->to, $points[count($points) - 1]) <= self::MAX_SNAP_METERS;
     }
 
     /**
