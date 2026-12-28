@@ -1022,6 +1022,49 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertNull($segments[2]);
     }
 
+    public function testASegmentThatRanOutOfTimeIsMarkedAsSuch(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        static::getContainer()->get('limiter.route_segment')->create('user-' . $owner->getId())->reset();
+
+        // Der Reihe nach: erst ein Aufruf mit zwei Abschnitten, dann einer mit einem.
+        $timeout = static fn (): MockResponse => new MockResponse("operation timeout after 10 seconds\n", ['http_code' => 400]);
+        $http = new MockHttpClient([
+            $timeout(),
+            new MockResponse((string) json_encode([
+                'type' => 'FeatureCollection',
+                'features' => [['type' => 'Feature', 'geometry' => ['type' => 'LineString', 'coordinates' => [[10.42, 53.26, 12], [10.43, 53.27, 14]]]]],
+            ])),
+            $timeout(),
+        ]);
+        static::getContainer()->set(SegmentRouterInterface::class, new BRouterClient($http, new NullLogger(), 'http://127.0.0.1:17777'));
+        $token = $this->segmentToken($client);
+
+        $this->segment($client, (string) json_encode([
+            'profile' => 'trekking',
+            'segments' => [
+                ['from' => [53.25, 10.41], 'to' => [53.26, 10.42]],
+                ['from' => [53.26, 10.42], 'to' => [53.27, 10.43]],
+            ],
+        ]), $token);
+
+        $this->assertResponseIsSuccessful();
+        $segments = json_decode((string) $client->getResponse()->getContent(), true)['segments'];
+        // Vom Dienst abgebrochen: Der Editor fragt dafür nicht von selbst erneut.
+        $this->assertSame(['failed' => true, 'timeout' => true], $segments[0]);
+        $this->assertArrayHasKey('polyline', $segments[1]);
+
+        // Auch wenn es dem einzigen Abschnitt so geht, hat der Dienst geantwortet: kein 503.
+        $this->segment($client, self::SEGMENT_BODY, $token);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertPrivate($client);
+        $this->assertSame(['segments' => [['failed' => true, 'timeout' => true]]], json_decode((string) $client->getResponse()->getContent(), true));
+        $this->assertSame(3, $http->getRequestsCount());
+    }
+
     public function testBehindTheEndpointBRouterAnswersAreTurnedIntoSegments(): void
     {
         $client = static::createClient();

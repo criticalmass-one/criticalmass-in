@@ -1,4 +1,4 @@
-import { UNANSWERED } from './route_segment_queue.js';
+import { OUT_OF_TIME, UNANSWERED } from './route_segment_queue.js';
 
 // Der Aufruf des Abschnitts-Endpunkts (PlannedRouteSegmentController) fuer die
 // Warteschlange in route_segment_queue.js. Ohne Dokument: `fetch` und das Lesen
@@ -11,7 +11,7 @@ import { UNANSWERED } from './route_segment_queue.js';
  * @param {string} options.url
  * @param {string} options.csrf
  * @param {(polyline: string) => Array<number[]>} options.decode
- * @returns {(batch: object, signal?: AbortSignal) => Promise<{status: number, retryAfter?: number, segments?: Array<Array<number[]>|null|false>}>}
+ * @returns {(batch: object, signal?: AbortSignal) => Promise<{status: number, retryAfter?: number, segments?: Array<Array<number[]>|null|false|'out-of-time'>}>}
  */
 export function segmentRequester({ fetch, url, csrf, decode }) {
     // Das Signal der Warteschlange muss bis zu fetch reichen: Sonst liefe ein Aufruf nach
@@ -43,9 +43,10 @@ export function segmentRequester({ fetch, url, csrf, decode }) {
         return {
             status: 200,
             segments: (Array.isArray(data.segments) ? data.segments : []).map((segment) => {
-                // Der Dienst ist nur fuer diesen Abschnitt ausgefallen.
+                // Der Dienst ist nur fuer diesen Abschnitt ausgefallen — oder hat die Rechnung
+                // nach seiner eigenen Frist abgebrochen.
                 if (segment && true === segment.failed) {
-                    return UNANSWERED;
+                    return true === segment.timeout ? OUT_OF_TIME : UNANSWERED;
                 }
 
                 if (!segment || 'string' !== typeof segment.polyline) {

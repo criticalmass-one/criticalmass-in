@@ -177,7 +177,6 @@ class BRouterClientTest extends TestCase
         yield 'Insel am Anfang' => ['start island detected for section 0'];
         yield 'Insel am Ende' => ['target island detected for section 0'];
         yield 'nichts gefunden' => ['no track found at pass=0'];
-        yield 'Rechenzeit überschritten' => ['operation timeout after 10 seconds'];
         yield 'ohne Text' => [''];
     }
 
@@ -243,6 +242,106 @@ class BRouterClientTest extends TestCase
         // Nur der abgebrochene Abschnitt ist ein Ausfall; die Insel ist eine Auskunft.
         $this->assertLoggedWithoutPlaces('warning', 1, 3);
         $this->assertSame(['service-killed'], $this->logs[0]['context']['errors']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function runningTimeLimits(): iterable
+    {
+        yield 'wie der Dienst es schreibt' => ['operation timeout after 10 seconds'];
+        yield 'anders geschrieben' => ['Operation Timeout After 10 Seconds'];
+    }
+
+    #[DataProvider('runningTimeLimits')]
+    public function testARunningTimeLimitIsAnOutageButTheServiceCountsAsReachable(string $text): void
+    {
+        $http = new MockHttpClient(static fn (): MockResponse => new MockResponse($text . "\n", ['http_code' => 400]));
+
+        // Keine Ausnahme: Der Dienst hat geantwortet, nur nicht mit einem Weg.
+        $routed = $this->client($http)->route('trekking', [$this->segment(), $this->segment()]);
+
+        $this->assertCount(2, $routed);
+
+        foreach ($routed as $segment) {
+            $this->assertInstanceOf(RoutedSegment::class, $segment);
+            $this->assertTrue($segment->failed);
+            $this->assertTrue($segment->timedOut);
+            $this->assertSame([], $segment->points);
+        }
+
+        $this->assertSame(2, $http->getRequestsCount());
+        // Auf `error`, damit es dort ankommt, wo Warnungen verworfen werden.
+        $this->assertLoggedWithoutPlaces('error', 2, 2);
+        $this->assertSame(['service-timeout'], $this->logs[0]['context']['errors']);
+        $this->assertSame('Routing-Dienst: Abschnitte nicht gerechnet.', $this->logs[0]['message']);
+
+        $logged = (string) json_encode($this->logs, \JSON_THROW_ON_ERROR);
+
+        foreach (['seconds', 'operation'] as $word) {
+            $this->assertStringNotContainsStringIgnoringCase($word, $logged);
+        }
+    }
+
+    public function testARunningTimeLimitForOneSegmentDoesNotCostTheOthers(): void
+    {
+        $http = new MockHttpClient([
+            new MockResponse("operation timeout after 10 seconds\n", ['http_code' => 400]),
+            $this->geoJson([[10.41, 53.25, 10], [10.42, 53.26, 11]]),
+            new MockResponse("target island detected for section 0\n", ['http_code' => 400]),
+        ]);
+
+        $routed = $this->client($http)->route('trekking', [$this->segment(), $this->segment(), $this->segment()]);
+
+        $this->assertTrue($routed[0]?->timedOut);
+        $this->assertTrue($routed[0]->failed);
+        $this->assertFalse($routed[1]?->failed);
+        $this->assertFalse($routed[1]->timedOut);
+        $this->assertNotSame([], $routed[1]->points);
+        $this->assertNull($routed[2]);
+        $this->assertLoggedWithoutPlaces('error', 1, 3);
+        $this->assertSame(['service-timeout'], $this->logs[0]['context']['errors']);
+    }
+
+    public function testARunningTimeLimitIsToldApartFromOtherOutages(): void
+    {
+        $http = new MockHttpClient([
+            new MockResponse("operation killed by thread-priority-watchdog after 2 seconds\n", ['http_code' => 400]),
+            new MockResponse("operation timeout after 10 seconds\n", ['http_code' => 400]),
+            $this->geoJson([[10.41, 53.25, 10], [10.42, 53.26, 11]]),
+        ]);
+
+        $routed = $this->client($http)->route('trekking', [$this->segment(), $this->segment(), $this->segment()]);
+
+        $this->assertTrue($routed[0]?->failed);
+        $this->assertFalse($routed[0]->timedOut);
+        $this->assertTrue($routed[1]?->timedOut);
+        $this->assertFalse($routed[2]?->failed);
+        // Ein Eintrag für beide, auf der höheren Stufe.
+        $this->assertLoggedWithoutPlaces('error', 2, 3);
+        $this->assertSame(['service-killed', 'service-timeout'], $this->logs[0]['context']['errors']);
+    }
+
+    public function testARunningTimeLimitForAnAlternativeIsOnlyAMissingAlternative(): void
+    {
+        $http = new MockHttpClient(static function (string $method, string $url): MockResponse {
+            parse_str((string) parse_url($url, \PHP_URL_QUERY), $query);
+            $alternative = (int) $query['alternativeidx'];
+
+            return 2 === $alternative
+                ? new MockResponse("operation timeout after 10 seconds\n", ['http_code' => 400])
+                : self::climb($alternative, [10, 20, 10]);
+        });
+
+        $routed = $this->client($http)->route('trekking', [$this->segment()], RoutingPreference::Hilly);
+
+        $this->assertInstanceOf(RoutedSegment::class, $routed[0]);
+        $this->assertFalse($routed[0]->failed);
+        $this->assertFalse($routed[0]->timedOut);
+        $this->assertNotSame([], $routed[0]->points);
+        $this->assertLoggedWithoutPlaces('warning', 1, 1);
+        $this->assertSame(['service-timeout'], $this->logs[0]['context']['errors']);
+        $this->assertStringContainsString('Alternativen', $this->logs[0]['message']);
     }
 
     public function testOnlyTheBeginningOfARefusalCounts(): void

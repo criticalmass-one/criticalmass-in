@@ -30,7 +30,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * Ausnahme hier eine Koordinate.
  *
  * Antworten: 200 mit einem Eintrag je Abschnitt (null, wo kein Weg gefunden wurde;
- * `{"failed": true}`, wo der Dienst nur für diesen Abschnitt ausgefallen ist),
+ * `{"failed": true}`, wo der Dienst nur für diesen Abschnitt ausgefallen ist;
+ * `{"failed": true, "timeout": true}`, wo er die Rechnung nach seiner eigenen Frist
+ * abgebrochen hat — dafür fragt der Editor nicht von selbst erneut),
  * 400 bei unbrauchbarer Anfrage, 403 ohne gültiges Token oder wenn die Sitzung während
  * des Rechnens endete, 429 mit `Retry-After`, wenn das Kontingent leer ist oder für das
  * Konto schon gerechnet wird, 503 ohne Routing-Dienst oder wenn er für keinen Abschnitt
@@ -151,7 +153,7 @@ class PlannedRouteSegmentController extends AbstractController
         return $this->answer(Response::HTTP_OK, ['segments' => array_map(static function (?RoutedSegment $segment): ?array {
             // Ausgefallen ist nicht „kein Weg“: Der Editor fragt dafür noch einmal.
             if (null !== $segment && $segment->failed) {
-                return ['failed' => true];
+                return $segment->timedOut ? ['failed' => true, 'timeout' => true] : ['failed' => true];
             }
 
             return null !== $segment && count($segment->points) > 1 ? [

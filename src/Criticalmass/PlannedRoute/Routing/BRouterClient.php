@@ -6,6 +6,7 @@ use App\Criticalmass\PlannedRoute\RouteGeometry;
 use App\Criticalmass\PlannedRoute\RoutePoint;
 use App\Entity\PlannedRoute;
 use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -20,7 +21,7 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * &profile=<Name>&alternativeidx=0&format=geojson`. Die Antwort ist eine
  * FeatureCollection, der Verlauf steht in `features[0].geometry.coordinates` als
  * `[Länge, Breite, Höhe]` — die Höhe fehlt, wo der Dienst keine kennt. Findet er keinen
- * Weg (kein Weg in der Nähe, Insel, Rechenzeit `maxRunningTime` überschritten), antwortet
+ * Weg (kein Weg in der Nähe, Insel), antwortet
  * er mit 400 und einem Satz als Text, bei einem inneren Fehler mit 500 ohne Inhalt.
  *
  * Die Streckenführung (`RoutingPreference`) ändert daran drei Dinge, alle aus der festen
@@ -37,6 +38,12 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * vollen Speicher, fehlende oder unlesbare Kartendateien. Die erkennt `refusal()` am
  * Anfang des Textes und führt sie als Ausfall — sonst sähe ein Dienst mit kaputten Karten
  * aus wie eine Gegend ohne Wege.
+ *
+ * Eine davon ist kein Ausfall des Dienstes: die überschrittene Rechenzeit (`maxRunningTime`,
+ * „timeout after“). Der Dienst hat geantwortet, nur nicht mit einem Weg. Der Abschnitt kommt
+ * als `RoutedSegment::timedOut()` zurück und zählt als beantwortet — auch wenn es allen
+ * Abschnitten eines Aufrufs so geht, gibt es keine Ausnahme. Sonst fragte der Editor von
+ * selbst erneut, und eine aussichtslose Rechnung liefe dreimal.
  *
  * Drei Dinge sind hier Absicht:
  *
@@ -94,15 +101,21 @@ final readonly class BRouterClient implements SegmentRouterInterface
     /** So viel vom Text einer Absage (400) wird gelesen; die Sätze des Dienstes sind kürzer. */
     private const int REFUSAL_HEAD_BYTES = 200;
 
+    /** Kennwort der abgelaufenen Rechenzeit des Dienstes, im Log und in der Auswahl. */
+    private const string TIMEOUT = 'service-timeout';
+
     /**
      * Absagen, die kein „kein Weg“ sind, und das Kennwort, unter dem sie im Log stehen.
      * Die Texte stammen aus BRouter 1.7.11: `RoutingEngine.java` (Abbruch durch den Dienst,
      * wenn mehr Verbindungen als Threads offen sind; Speichergrenze), `NodesCache.java`
      * und `PhysicalFile.java` (Kartendatei fehlt, ist unlesbar oder passt nicht zur
      * `lookups.dat`). „…-position not mapped in existing datafile“ gehört nicht dazu: Das
-     * ist die gewöhnliche Auskunft, dass am Ort kein Weg liegt.
+     * ist die gewöhnliche Auskunft, dass am Ort kein Weg liegt. „<operation> timeout after
+     * <n> seconds“ (`RoutingEngine.java`) ist die abgelaufene Rechenzeit des Dienstes; die
+     * Absage des Watchdogs („killed by thread-priority-watchdog after“) trifft das Muster nicht.
      */
     private const array OPERATIONAL_REFUSALS = [
+        '/timeout after/' => self::TIMEOUT,
         '/thread-priority-watchdog/' => 'service-killed',
         '/memory limit/' => 'service-memory',
         '/lookup version/' => 'service-data',
@@ -259,6 +272,11 @@ final readonly class BRouterClient implements SegmentRouterInterface
                 array_push($spare, ...array_values($failed[$index] ?? []));
             } elseif (isset($noWay[$index])) {
                 ++$answered;
+            } elseif (self::TIMEOUT === ($failed[$index][0] ?? null)) {
+                // Der Dienst hat geantwortet, nur nicht mit einem Weg: kein Ausfall des Ganzen.
+                $failures[] = self::TIMEOUT;
+                $routed[$index] = RoutedSegment::timedOut();
+                ++$answered;
             } elseif (isset($failed[$index][0])) {
                 // Ohne Basis zählt kein Kandidat: Der Längendeckel hätte keinen Bezug.
                 $failures[] = $failed[$index][0];
@@ -290,7 +308,12 @@ final readonly class BRouterClient implements SegmentRouterInterface
             throw new SegmentRoutingException(self::MESSAGE_FAILED);
         }
 
-        $this->logger->warning('Routing-Dienst: Abschnitte nicht gerechnet.', $context($failures));
+        // Die abgelaufene Rechenzeit soll auch dort im Log ankommen, wo Warnungen verworfen werden.
+        $this->logger->log(
+            in_array(self::TIMEOUT, $failures, true) ? LogLevel::ERROR : LogLevel::WARNING,
+            'Routing-Dienst: Abschnitte nicht gerechnet.',
+            $context($failures),
+        );
 
         return $routed;
     }
