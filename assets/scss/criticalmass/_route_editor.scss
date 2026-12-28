@@ -242,6 +242,38 @@ $route-editor-line: #14171a;
     }
 }
 
+// Der Knopf „Mein Standort“ (lib/map_locate_control.js).
+.map-locate {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    color: #333 !important;
+
+    &--busy {
+        color: #1c7ed6 !important;
+
+        i {
+            animation: map-locate-busy 1s ease-in-out infinite alternate;
+        }
+    }
+
+    &--failed {
+        color: #dc3545 !important;
+    }
+}
+
+@keyframes map-locate-busy {
+    to {
+        opacity: .25;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .map-locate--busy i {
+        animation: none;
+    }
+}
+
 @media (max-width: 575px) {
     .route-editor__panel {
         right: .75rem;

@@ -3,6 +3,7 @@ import L from 'leaflet';
 import polylineEncoded from 'polyline-encoded';
 import { ActivityHeatUnderlay } from '../../lib/activity_heat_underlay';
 import { freePadding } from '../../lib/map_helpers';
+import { LocateControl } from '../../lib/map_locate_control';
 import { readDraft, removeForeignDrafts, writeDraft } from '../../lib/route_draft';
 import { MODE_ROUTED, MODE_STRAIGHT, PREFERENCE_HILLY, PREFERENCE_SHORTEST, RouteModel } from '../../lib/route_model';
 import { routeProfile } from '../../lib/route_profile';
@@ -61,6 +62,7 @@ const PROFILE_STORAGE_KEY = 'criticalmass.route.profile';
 // aus. Chart.js wird erst geladen, wenn sie zu sehen ist.
 //
 // Unter der Route liegt die eigene Heatmap (lib/activity_heat_underlay.js).
+// Ein Knopf stellt die Karte auf den eigenen Standort (lib/map_locate_control.js).
 //
 // Die Schreibweise der naechsten Zeile ist vorgegeben: Der
 // lazy-controller-loader erkennt genau diesen einzeiligen Kommentar.
@@ -160,6 +162,15 @@ export default class extends BaseMapController {
                 }
             },
         }).addTo();
+
+        // Nach der Heatmap angelegt, steht der Knopf in der Ecke darueber.
+        this.locator = new LocateControl(this.map, {
+            position: 'bottomright',
+            fitOptions: () => this.padding(),
+            onLocate: () => {
+                this.touched = true;
+            },
+        }).addTo();
     }
 
     disconnect() {
@@ -167,6 +178,11 @@ export default class extends BaseMapController {
 
         if (this.queue) {
             this.queue.stop();
+        }
+
+        if (this.locator) {
+            this.locator.remove();
+            this.locator = null;
         }
 
         if (this.heat) {
