@@ -4,7 +4,7 @@ import polylineEncoded from 'polyline-encoded';
 import { ActivityHeatUnderlay } from '../../lib/activity_heat_underlay';
 import { freePadding } from '../../lib/map_helpers';
 import { readDraft, removeForeignDrafts, writeDraft } from '../../lib/route_draft';
-import { MODE_ROUTED, MODE_STRAIGHT, RouteModel } from '../../lib/route_model';
+import { MODE_ROUTED, MODE_STRAIGHT, PREFERENCE_HILLY, PREFERENCE_SHORTEST, RouteModel } from '../../lib/route_model';
 import { routeProfile } from '../../lib/route_profile';
 import { SegmentQueue } from '../../lib/route_segment_queue';
 import { ROUTE_CASING, ROUTE_COLOR, placeProfileMarker } from '../../lib/route_style';
@@ -34,8 +34,9 @@ const ELEVATION_CHART_HEIGHT = 96;
 //
 // Abschnitte, die Wegen folgen sollen, holt lib/route_segment_queue.js vom
 // Server. Solange einer nicht gerechnet ist, liegt er gerade und gestrichelt.
-// Gerechnet wird mit dem Profil aus der Auswahl; ein Wechsel holt alle
-// Abschnitte neu, die Wegen folgen.
+// Gerechnet wird mit dem Profil und der Streckenfuehrung aus den beiden
+// Auswahlen; ein Wechsel holt alle Abschnitte neu, die Wegen folgen. Bei der
+// kuerzesten Strecke wirkt das Profil nicht, seine Auswahl ist dann gesperrt.
 //
 // Kommen mit den Abschnitten Hoehen, zeigt das Bedienfeld den Anstieg und das
 // Hoehenprofil (lib/route_profile.js, lib/series_chart.js); die Karte zeigt die
@@ -47,7 +48,7 @@ const ELEVATION_CHART_HEIGHT = 96;
 // lazy-controller-loader erkennt genau diesen einzeiligen Kommentar.
 /* stimulusFetch: 'lazy' */
 export default class extends BaseMapController {
-    static targets = ['map', 'panel', 'polyline', 'waypoints', 'elevations', 'profile', 'distance', 'ascent', 'chart', 'undo', 'redo', 'reverse', 'home', 'clear', 'save'];
+    static targets = ['map', 'panel', 'polyline', 'waypoints', 'elevations', 'profile', 'preference', 'distance', 'ascent', 'chart', 'undo', 'redo', 'reverse', 'home', 'clear', 'save'];
     static values = {
         ...BaseMapController.values,
         segmentUrl: String,
@@ -91,6 +92,9 @@ export default class extends BaseMapController {
             resolve: (id, points) => this.resolveSegment(id, points),
             request: (batch) => this.requestSegments(batch),
             profile: () => this.model.profile,
+            preference: () => this.model.preference,
+            // „Viele Hoehenmeter“: Der Server nimmt dann nur einen Abschnitt je Aufruf an.
+            batchSize: (preference) => (PREFERENCE_HILLY === preference ? 1 : 8),
         });
 
         this.onMapClick = this.onMapClick.bind(this);
@@ -231,6 +235,11 @@ export default class extends BaseMapController {
     // folgen, werden damit neu geholt; bis dahin behalten sie ihren Verlauf.
     changeProfile() {
         this.change(() => this.model.setProfile(this.profileTarget.value));
+    }
+
+    // Die Streckenfuehrung; gerechnet wird damit wie nach einem Profilwechsel neu.
+    changePreference() {
+        this.change(() => this.model.setPreference(this.preferenceTarget.value));
     }
 
     onKeyDown(event) {
@@ -507,6 +516,7 @@ export default class extends BaseMapController {
             elevations: parseJson(this.elevationsTarget.value),
             waypoints: parseJson(this.waypointsTarget.value),
             profile: this.profileTarget.value,
+            preference: this.preferenceTarget.value,
         };
     }
 
@@ -518,8 +528,12 @@ export default class extends BaseMapController {
         this.waypointsTarget.value = JSON.stringify(saved.waypoints);
         this.elevationsTarget.value = saved.elevations ? JSON.stringify(saved.elevations) : '';
 
-        // Auch nach „Rueckgaengig“ zeigt die Auswahl das Profil der Route.
+        // Auch nach „Rueckgaengig“ zeigen die Auswahlen Profil und Streckenfuehrung der Route.
         this.profileTarget.value = saved.profile;
+        this.preferenceTarget.value = saved.preference;
+        // Bei der kuerzesten Strecke wirkt das Profil nicht. Zum Absenden ist die Auswahl wieder
+        // frei: Ein gesperrtes Feld reist nicht mit, und der Server setzte dann sein Standardprofil.
+        this.profileTarget.disabled = PREFERENCE_SHORTEST === saved.preference && !this.submitting;
     }
 
     async submit(event) {
@@ -599,12 +613,15 @@ export default class extends BaseMapController {
         const current = this.model.toSaved();
         // Ein Entwurf ohne Profil oder mit einem, das die Auswahl nicht mehr kennt, behaelt das der Route.
         const profile = Array.from(this.profileTarget.options).some((option) => option.value === draft.profile) ? draft.profile : current.profile;
+        // Ebenso die Streckenfuehrung: Aeltere Entwuerfe nennen keine.
+        const preference = Array.from(this.preferenceTarget.options).some((option) => option.value === draft.preference) ? draft.preference : current.preference;
 
-        if (draft.polyline === current.polyline && JSON.stringify(draft.waypoints) === JSON.stringify(current.waypoints) && profile === current.profile) {
+        if (draft.polyline === current.polyline && JSON.stringify(draft.waypoints) === JSON.stringify(current.waypoints)
+            && profile === current.profile && preference === current.preference) {
             return;
         }
 
-        this.model.adopt(RouteModel.fromSaved({ ...draft, profile }));
+        this.model.adopt(RouteModel.fromSaved({ ...draft, profile, preference }));
         this.dirty = true;
     }
 

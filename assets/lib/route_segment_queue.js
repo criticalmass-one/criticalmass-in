@@ -1,4 +1,4 @@
-import { DEFAULT_PROFILE, meters } from './route_model.js';
+import { DEFAULT_PREFERENCE, DEFAULT_PROFILE, PREFERENCE_SHORTEST, meters } from './route_model.js';
 
 // Holt fuer den Routeneditor die Abschnitte nach, die Wegen folgen sollen und
 // noch nicht gerechnet sind. Kennt weder Karte noch Netz: Wie gefragt wird,
@@ -7,6 +7,8 @@ import { DEFAULT_PROFILE, meters } from './route_model.js';
 //
 // Regeln:
 // - Es laeuft immer nur ein Aufruf; er nimmt bis zu `batchSize` Abschnitte mit.
+//   Wie viele das sind, kann von der Streckenfuehrung abhaengen: Bei „Viele
+//   Hoehenmeter“ nimmt der Server nur einen Abschnitt je Aufruf an.
 // - 429 heisst warten und nachholen, nicht begradigen: Das Kontingent ist leer,
 //   oder fuer das Konto rechnet noch ein anderer Aufruf (zweites Fenster, Neuladen).
 // - 503 heisst: Der Dienst hat diesmal nicht geantwortet. Die Abschnitte bleiben
@@ -28,18 +30,20 @@ export class SegmentQueue {
      * @param {object} options
      * @param {() => Array<{id: number, from: number[], to: number[]}>} options.pending offene Abschnitte
      * @param {(id: number, points: Array<number[]>) => boolean} options.resolve traegt einen gerechneten Verlauf ein; false, wenn es den Abschnitt nicht mehr gibt
-     * @param {(batch: {profile: string, segments: Array<{from: number[], to: number[]}>}) => Promise<{status: number, retryAfter?: number, segments?: Array<Array<number[]>|null>}>} options.request
+     * @param {(batch: {profile: string, preference: string, segments: Array<{from: number[], to: number[]}>}) => Promise<{status: number, retryAfter?: number, segments?: Array<Array<number[]>|null>}>} options.request
      * @param {(milliseconds: number) => Promise<void>} [options.wait]
      * @param {string|(() => string)} [options.profile] das Profil oder woher es kommt; gefragt wird vor jedem Aufruf
-     * @param {number} [options.batchSize]
+     * @param {string|(() => string)} [options.preference] die Streckenfuehrung oder woher sie kommt; gefragt wird vor jedem Aufruf
+     * @param {number|((preference: string) => number)} [options.batchSize] Abschnitte je Aufruf, fest oder je Streckenfuehrung
      */
-    constructor({ pending, resolve, request, wait = defaultWait, profile = DEFAULT_PROFILE, batchSize = 8 }) {
+    constructor({ pending, resolve, request, wait = defaultWait, profile = DEFAULT_PROFILE, preference = DEFAULT_PREFERENCE, batchSize = 8 }) {
         this.pending = pending;
         this.resolve = resolve;
         this.request = request;
         this.wait = wait;
         this.profileOf = 'function' === typeof profile ? profile : () => profile;
-        this.batchSize = batchSize;
+        this.preferenceOf = 'function' === typeof preference ? preference : () => preference;
+        this.batchSizeOf = 'function' === typeof batchSize ? batchSize : () => batchSize;
 
         this.unavailable = false;
         this.outages = 0;
@@ -78,11 +82,13 @@ export class SegmentQueue {
     async run() {
         while (!this.stopped && !this.unavailable) {
             const batch = [];
-            // Einmal je Aufruf: Wechselt das Profil, waehrend die Antwort unterwegs ist, gehoert sie zum alten.
+            // Einmal je Aufruf: Wechseln Profil oder Streckenfuehrung, waehrend die Antwort unterwegs ist, gehoert sie zum alten Stand.
             const profile = this.profileOf();
+            const preference = this.preferenceOf();
+            const batchSize = Math.max(1, Math.floor(Number(this.batchSizeOf(preference))) || 1);
 
             for (const segment of this.open()) {
-                const known = this.cache.get(this.key(segment, profile));
+                const known = this.cache.get(this.key(segment, profile, preference));
 
                 if (known) {
                     if (!this.resolve(segment.id, known)) {
@@ -90,7 +96,7 @@ export class SegmentQueue {
                     }
                 } else if (meters(segment.from, segment.to) > MAX_SEGMENT_METERS) {
                     this.failed.add(segment.id);
-                } else if (batch.length < this.batchSize) {
+                } else if (batch.length < batchSize) {
                     batch.push(segment);
                 }
             }
@@ -104,6 +110,7 @@ export class SegmentQueue {
             try {
                 answer = await this.request({
                     profile,
+                    preference,
                     segments: batch.map(({ from, to }) => ({ from: [from[0], from[1]], to: [to[0], to[1]] })),
                 });
             } catch (error) {
@@ -142,7 +149,7 @@ export class SegmentQueue {
                 const points = segments[index];
 
                 if (Array.isArray(points) && points.length > 1 && this.resolve(segment.id, points)) {
-                    this.remember(this.key(segment, profile), points);
+                    this.remember(this.key(segment, profile, preference), points);
                 } else {
                     // Auch wenn es den Abschnitt inzwischen nicht mehr gibt: nicht noch einmal fragen.
                     this.failed.add(segment.id);
@@ -151,8 +158,10 @@ export class SegmentQueue {
         }
     }
 
-    key({ from, to }, profile) {
-        return [profile, from[0].toFixed(5), from[1].toFixed(5), to[0].toFixed(5), to[1].toFixed(5)].join('|');
+    // Die Streckenfuehrung steht vorn: Ohne sie gaelte nach einem Wechsel der alte Verlauf als
+    // gerechnet. Bei der kuerzesten Strecke wirkt das Radprofil nicht und bleibt deshalb leer.
+    key({ from, to }, profile, preference = DEFAULT_PREFERENCE) {
+        return [preference, PREFERENCE_SHORTEST === preference ? '' : profile, from[0].toFixed(5), from[1].toFixed(5), to[0].toFixed(5), to[1].toFixed(5)].join('|');
     }
 
     // Nur im Speicher dieser Seite: Wer einen Punkt hin- und zurueckschiebt, fragt nicht zweimal.
