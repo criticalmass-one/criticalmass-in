@@ -857,6 +857,290 @@ class BRouterClientTest extends TestCase
         $this->assertSame(['deadline'], $this->logs[0]['context']['errors']);
     }
 
+    public function testMountainbikeAsksASecondTimeWithStepsWhereThereIsNoWay(): void
+    {
+        $urls = [];
+        $http = $this->sequence($urls, [self::noWay(), $this->geoJson([[10.41, 53.25, 10], [10.42, 53.26, 11]])]);
+
+        $routed = $this->client($http)->route('mtb', [$this->segment()]);
+
+        $this->assertCount(2, $urls);
+        // Der erste Versuch ist, was er immer war; der zweite derselbe mit Treppen am Ende.
+        $this->assertSame(self::URL . '/brouter?' . self::QUERY_HEAD . '&profile=mtb&alternativeidx=0&format=geojson', $urls[0]);
+        $this->assertSame($urls[0] . '&profile:allow_steps=1', $urls[1]);
+        $this->assertInstanceOf(RoutedSegment::class, $routed[0]);
+        $this->assertFalse($routed[0]->failed);
+        $this->assertCount(2, $routed[0]->points);
+        $this->assertSame([], $this->logs);
+    }
+
+    public function testWithoutAWayInTheSecondAttemptTheSegmentStaysEmpty(): void
+    {
+        $urls = [];
+        $http = $this->sequence($urls, [self::noWay(), self::noWay()]);
+
+        $this->assertSame([null], $this->client($http)->route('mtb', [$this->segment()]));
+        $this->assertCount(2, $urls);
+        $this->assertSame([], $this->logs);
+    }
+
+    /**
+     * @return iterable<string, array{string, RoutingPreference}>
+     */
+    public static function withoutSecondAttempt(): iterable
+    {
+        foreach (RoutingProfile::cases() as $profile) {
+            if (RoutingProfile::Mountainbike !== $profile) {
+                yield $profile->value => [$profile->value, RoutingPreference::Balanced];
+            }
+        }
+
+        // Dort rechnet `shortest.brf`, das Radprofil wirkt nicht.
+        yield 'mtb, kürzeste Strecke' => ['mtb', RoutingPreference::Shortest];
+    }
+
+    #[DataProvider('withoutSecondAttempt')]
+    public function testOtherProfilesAndTheShortestWayAreAskedOnce(string $profile, RoutingPreference $preference): void
+    {
+        $urls = [];
+        $http = $this->sequence($urls, [self::noWay(), $this->geoJson([[10.41, 53.25, 10], [10.42, 53.26, 11]])]);
+
+        $this->assertSame([null], $this->client($http)->route($profile, [$this->segment()], $preference));
+        $this->assertCount(1, $urls);
+        $this->assertStringNotContainsString('allow_steps', $urls[0]);
+        $this->assertSame([], $this->logs);
+    }
+
+    /**
+     * @return iterable<string, array{MockResponse, bool}>
+     */
+    public static function outages(): iterable
+    {
+        yield 'innerer Fehler' => [new MockResponse('', ['http_code' => 500]), false];
+        yield 'vom Dienst abgebrochen' => [new MockResponse("operation killed by thread-priority-watchdog after 2 seconds\n", ['http_code' => 400]), false];
+        yield 'Rechenzeit' => [new MockResponse("operation timeout after 10 seconds\n", ['http_code' => 400]), true];
+        yield 'Transportfehler' => [new MockResponse('', ['error' => 'Failed to connect']), false];
+    }
+
+    #[DataProvider('outages')]
+    public function testAnOutageIsNotAskedAgainWithSteps(MockResponse $outage, bool $timedOut): void
+    {
+        $urls = [];
+        // Zwei Abschnitte, damit der Aufruf als Ganzes nicht ausfällt.
+        $http = $this->sequence($urls, [$outage, $this->geoJson([[10.41, 53.25, 10], [10.42, 53.26, 11]])]);
+
+        $routed = $this->client($http)->route('mtb', [$this->segment(), $this->segment()]);
+
+        $this->assertCount(2, $urls);
+        $this->assertStringNotContainsString('allow_steps', implode(' ', $urls));
+        $this->assertTrue($routed[0]?->failed);
+        $this->assertSame($timedOut, $routed[0]->timedOut);
+        $this->assertFalse($routed[1]?->failed);
+        $this->assertLoggedWithoutPlaces($timedOut ? 'error' : 'warning', 1, 2);
+    }
+
+    public function testAFailedSecondAttemptLeavesTheSegmentUnanswered(): void
+    {
+        $urls = [];
+        // Erst alle ersten Anfragen (A ohne Weg, B mit Weg), dann der zweite Versuch für A.
+        $http = $this->sequence($urls, [
+            self::noWay(),
+            $this->geoJson([[10.41, 53.25, 10], [10.42, 53.26, 11]]),
+            new MockResponse('', ['http_code' => 500]),
+        ]);
+
+        $routed = $this->client($http)->route('mtb', [$this->segment(), $this->segment()]);
+
+        $this->assertCount(3, $urls);
+        // Ausgefallen, nicht „kein Weg“: Der Editor darf es noch einmal versuchen.
+        $this->assertTrue($routed[0]?->failed);
+        $this->assertFalse($routed[0]->timedOut);
+        $this->assertFalse($routed[1]?->failed);
+        $this->assertLoggedWithoutPlaces('warning', 1, 2);
+        $this->assertSame(['status-500'], $this->logs[0]['context']['errors']);
+    }
+
+    public function testWithOnlyOneSegmentAFailedSecondAttemptIsAFailedService(): void
+    {
+        $urls = [];
+        $http = $this->sequence($urls, [self::noWay(), new MockResponse('', ['http_code' => 500])]);
+
+        try {
+            $this->client($http)->route('mtb', [$this->segment()]);
+            $this->fail('Ohne Auskunft für den einzigen Abschnitt gilt der Dienst als ausgefallen.');
+        } catch (SegmentRoutingException $exception) {
+            $this->assertSame(BRouterClient::MESSAGE_FAILED, $exception->getMessage());
+            $this->assertNull($exception->getPrevious());
+        }
+
+        $this->assertCount(2, $urls);
+        $this->assertLoggedWithoutPlaces('error', 1, 1);
+        $this->assertSame(['status-500'], $this->logs[0]['context']['errors']);
+    }
+
+    public function testASecondAttemptThatRunsOutOfTimeIsParkedLikeAnyOther(): void
+    {
+        $urls = [];
+        $http = $this->sequence($urls, [self::noWay(), new MockResponse("operation timeout after 10 seconds\n", ['http_code' => 400])]);
+
+        // Auch bei nur einem Abschnitt keine Ausnahme: Der Dienst hat geantwortet.
+        $routed = $this->client($http)->route('mtb', [$this->segment()]);
+
+        $this->assertCount(2, $urls);
+        $this->assertTrue($routed[0]?->timedOut);
+        $this->assertLoggedWithoutPlaces('error', 1, 1);
+        $this->assertSame(['service-timeout'], $this->logs[0]['context']['errors']);
+    }
+
+    public function testSecondAttemptsNeverRunMoreAtOnceThanTheServiceHasThreads(): void
+    {
+        $events = [];
+        $number = 0;
+        $http = new MockHttpClient(function (string $method, string $url) use (&$events, &$number): MockResponse {
+            $index = $number++;
+            $events[] = 'gefragt ' . $index;
+            $this->assertSame($index >= 5, str_contains($url, 'allow_steps'));
+
+            return new MockResponse((static function () use (&$events, $index): \Generator {
+                $events[] = 'gelesen ' . $index;
+
+                yield "no track found at pass=0\n";
+            })(), ['http_code' => 400]);
+        });
+
+        $routed = $this->client($http)->route('mtb', array_fill(0, 5, $this->segment()));
+
+        $this->assertSame(array_fill(0, 5, null), $routed);
+        $this->assertSame(10, $number);
+
+        // Zu keiner Zeit sind mehr Anfragen unterwegs, als der Dienst Threads hat.
+        $open = [];
+        $most = 0;
+
+        foreach ($events as $event) {
+            [$what, $index] = explode(' ', $event);
+
+            if ('gefragt' === $what) {
+                $open[$index] = true;
+            }
+
+            $most = max($most, count($open));
+
+            if ('gelesen' === $what) {
+                unset($open[$index]);
+            }
+        }
+
+        $this->assertSame(BRouterClient::PARALLEL, $most);
+        // Die zweiten Versuche beginnen erst, wenn alle ersten gelesen sind.
+        $this->assertSame(array_search('gefragt 5', $events, true), array_search('gelesen 4', $events, true) + 1);
+        $this->assertSame([], $this->logs);
+    }
+
+    public function testOnceTheDeadlineHasPassedThereIsNoSecondAttempt(): void
+    {
+        $number = 0;
+        // Die erste Antwort braucht länger, als die Frist des Aufrufs hergibt.
+        $http = new MockHttpClient(function () use (&$number): MockResponse {
+            ++$number;
+
+            return new MockResponse((static function (): \Generator {
+                usleep(300_000);
+
+                yield "no track found at pass=0\n";
+            })(), ['http_code' => 400]);
+        });
+
+        // Zwei Abschnitte, einer je Schub: Der zweite geht gar nicht mehr hinaus und macht den
+        // Aufruf zu einem Teilausfall; für den ersten bleibt kein Rest für den zweiten Versuch.
+        $client = new BRouterClient($http, $this->logger(), self::URL, 0.25, 1);
+
+        try {
+            $client->route('mtb', [$this->segment(), $this->segment()]);
+            $this->fail('Ohne zweiten Versuch ist „kein Weg“ für mtb nicht belegt.');
+        } catch (SegmentRoutingException) {
+        }
+
+        $this->assertSame(1, $number);
+        $this->assertLoggedWithoutPlaces('error', 2, 2);
+        $this->assertSame(['deadline'], $this->logs[0]['context']['errors']);
+    }
+
+    public function testManyMetersOfClimbRepeatOnlyTheBase(): void
+    {
+        $urls = [];
+        $http = $this->sequence($urls, [self::noWay(), self::noWay(), self::noWay(), self::noWay(), self::climb(0, [10, 20, 10])]);
+
+        $routed = $this->client($http)->route('mtb', [$this->segment()], RoutingPreference::Hilly);
+
+        $this->assertCount(5, $urls);
+
+        foreach (array_slice($urls, 0, 4) as $alternative => $url) {
+            $this->assertStringContainsString('&alternativeidx=' . $alternative . '&', $url);
+            $this->assertStringNotContainsString('allow_steps', $url);
+        }
+
+        $this->assertSame($urls[0] . '&profile:allow_steps=1', $urls[4]);
+        $this->assertInstanceOf(RoutedSegment::class, $routed[0]);
+        $this->assertSame(self::alternativeLongitude(0, false), $routed[0]->points[1]->longitude);
+        $this->assertSame([], $this->logs);
+    }
+
+    public function testAlternativesOfTheFirstAttemptDoNotCompeteWithABaseWithSteps(): void
+    {
+        $urls = [];
+        // Erster Schub: Basis ohne Weg, eine Alternative mit viel Anstieg, eine ausgefallene, eine
+        // ohne Weg. Zweiter Versuch: ein flacher Weg. Am mittleren Punkt ist zu erkennen, wer gewinnt.
+        $http = $this->sequence($urls, [
+            self::noWay(),
+            self::climb(1, [10, 90, 10]),
+            new MockResponse('', ['http_code' => 500]),
+            self::noWay(),
+            self::climb(0, [10, 10, 10]),
+        ]);
+
+        $routed = $this->client($http)->route('mtb', [$this->segment()], RoutingPreference::Hilly);
+
+        $this->assertCount(5, $urls);
+        $this->assertInstanceOf(RoutedSegment::class, $routed[0]);
+        $this->assertSame(self::alternativeLongitude(0, false), $routed[0]->points[1]->longitude);
+        // Auch die ausgefallene Alternative des ersten Durchgangs zählt für diesen Abschnitt nicht mehr.
+        $this->assertSame([], $this->logs);
+    }
+
+    /**
+     * @return iterable<string, array{RoutingPreference, string}>
+     */
+    public static function secondAttemptTails(): iterable
+    {
+        yield 'Angenehmste Strecke' => [RoutingPreference::Comfortable, '&profile:avoid_unsafe=1&profile:cycleroutes_pref=1&profile:allow_steps=1'];
+        yield 'Wenig Höhenmeter' => [RoutingPreference::Flat, '&profile:uphillcost=200&profile:downhillcost=200&profile:allow_steps=1'];
+    }
+
+    #[DataProvider('secondAttemptTails')]
+    public function testTheSecondAttemptKeepsTheParametersOfThePreference(RoutingPreference $preference, string $tail): void
+    {
+        $urls = [];
+        $http = $this->sequence($urls, [self::noWay(), $this->geoJson([[10.41, 53.25, 10], [10.42, 53.26, 11]])]);
+
+        $this->client($http)->route('mtb', [$this->segment()], $preference);
+
+        $this->assertCount(2, $urls);
+        $this->assertStringEndsWith('&format=geojson' . $tail, $urls[1]);
+        $this->assertSame($urls[1], $urls[0] . '&profile:allow_steps=1');
+        $this->assertStringNotContainsStringIgnoringCase('%3A', $urls[1]);
+    }
+
+    public function testSegmentsTheEndpointWouldRefuseGetNoSecondAttemptEither(): void
+    {
+        $urls = [];
+        $http = $this->sequence($urls, []);
+        $place = new RoutePoint(53.25, 10.41);
+
+        $this->assertSame([null], $this->client($http)->route('mtb', [new SegmentRequest($place, $place)]));
+        $this->assertSame([], $urls);
+    }
+
     /**
      * Die Punkte der Anfrage, wie sie in der Adresse stehen: Länge vor Breite, Komma und Strich
      * kodiert. In Werten dekodiert BRouter das, in Schlüsseln nicht.
@@ -875,6 +1159,27 @@ class BRouterClientTest extends TestCase
 
             return $this->geoJson([[10.41, 53.25, 10], [10.42, 53.26, 11]]);
         });
+    }
+
+    /**
+     * Ein Dienst, der der Reihe nach antwortet und sich die Adressen merkt.
+     *
+     * @param list<string>       $urls
+     * @param list<MockResponse> $responses
+     */
+    private function sequence(array &$urls, array $responses): MockHttpClient
+    {
+        return new MockHttpClient(function (string $method, string $url) use (&$urls, $responses): MockResponse {
+            $this->assertArrayHasKey(count($urls), $responses, 'Mehr Anfragen als erwartet.');
+            $urls[] = $url;
+
+            return $responses[count($urls) - 1];
+        });
+    }
+
+    private static function noWay(): MockResponse
+    {
+        return new MockResponse("no track found at pass=0\n", ['http_code' => 400]);
     }
 
     /**

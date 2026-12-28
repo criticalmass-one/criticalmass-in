@@ -124,7 +124,9 @@ framework:
         # Nutzer und je Abschnitt gezaehlt (ein Aufruf bringt bis zu acht). Jeder
         # bindet den Routing-Dienst fuer Sekunden. Wer zeichnet, kommt mit einem
         # Abschnitt je Klick aus; ist der Eimer leer, wartet der Editor und holt
-        # nach, statt die Linie zu begradigen.
+        # nach, statt die Linie zu begradigen. Nicht gezaehlt wird der zweite
+        # Versuch mit Treppen, den der Client fuer `mtb` nach „kein Weg“ anhaengt
+        # (hoechstens eine weitere Rechnung je Abschnitt).
         route_segment:
             policy: token_bucket
             limit: 120

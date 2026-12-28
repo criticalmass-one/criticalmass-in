@@ -33,6 +33,15 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * gewinnt der größte Anstieg, sofern er über dem der Basis liegt und der Weg höchstens
  * `MAX_DETOUR_FACTOR`-mal so lang ist. „Ausgewogen“ fragt Byte für Byte wie zuvor.
  *
+ * Ein zweiter Versuch folgt, wo `RoutingPreference::fallbackParameters()` Variablen nennt
+ * (heute nur `mtb`: `mtb.brf` verbietet Treppen, mit `allow_steps=1` findet es an manchen
+ * Stellen erst einen Weg). Gefragt wird nur nach echtem „kein Weg“ der Basis — nie nach
+ * einem Ausfall oder abgelaufener Rechenzeit —, genau einmal, nur `alternativeidx` 0, mit
+ * denselben Variablen plus denen des zweiten Versuchs am Ende. Sein Ergebnis gilt allein:
+ * Bei „Viele Höhenmeter“ ist es die Basis mit Treppen, ohne Auswahl nach Anstieg, denn die
+ * Alternativen des ersten Durchgangs sind eine andere Rechnung. Scheitert er an Frist oder
+ * Dienst, ist der Abschnitt ausgefallen, nicht „ohne Weg“.
+ *
  * Mit 400 meldet er aber **jede** Ausnahme seiner Rechnung (`RoutingEngine.logException()`),
  * auch die, die nichts mit dem Weg zu tun haben: eine vom Dienst abgebrochene Rechnung,
  * vollen Speicher, fehlende oder unlesbare Kartendateien. Die erkennt `refusal()` am
@@ -181,6 +190,110 @@ final readonly class BRouterClient implements SegmentRouterInterface
         /** @var array<int, array<int, string>> $failed Fehlerklassen je Abschnitt und Alternative, nie Meldungen */
         $failed = [];
 
+        $this->ask($endpoint, $segments, $jobs, $brouterProfile, $parameters, $started, $candidates, $noWay, $failed);
+
+        // Zweiter Versuch, wo das Profil mit anderen Variablen einen Weg finden kann (`mtb` mit
+        // Treppen) — nur nach echtem „kein Weg“ der Basis, als eigene Schübe nach allen ersten
+        // und mit dem Rest derselben Frist.
+        $fallback = $preference->fallbackParameters($routingProfile);
+
+        if ([] !== $fallback && [] !== $noWay) {
+            $again = array_map(static fn (int $index): array => [$index, 0], array_keys($noWay));
+
+            // Was der zweite Versuch sagt, gilt allein: Die alte Auskunft „kein Weg“ fällt weg, ebenso
+            // Kandidaten und Fehler der Alternativen aus dem ersten Durchgang (ohne Treppen gerechnet).
+            foreach (array_keys($noWay) as $index) {
+                unset($candidates[$index], $failed[$index]);
+            }
+
+            $noWay = [];
+
+            foreach ($fallback as $name => $value) {
+                $parameters['profile:' . $name] = $value;
+            }
+
+            $this->ask($endpoint, $segments, $again, $brouterProfile, $parameters, $started, $candidates, $noWay, $failed);
+        }
+
+        // Ausgewählt wird erst jetzt: Welche Alternative gewinnt, hängt an der Basis.
+        $routed = array_fill(0, count($segments), null);
+        /** @var list<string> $failures Abschnitte ohne Auskunft */
+        $failures = [];
+        /** @var list<string> $spare ausgefallene Alternativen von Abschnitten, die trotzdem einen Weg haben */
+        $spare = [];
+
+        foreach ($segments as $index => $segment) {
+            if (isset($candidates[$index][0])) {
+                $routed[$index] = new RoutedSegment(self::climbiest($candidates[$index]));
+                ++$answered;
+                array_push($spare, ...array_values($failed[$index] ?? []));
+            } elseif (isset($noWay[$index])) {
+                ++$answered;
+            } elseif (self::TIMEOUT === ($failed[$index][0] ?? null)) {
+                // Der Dienst hat geantwortet, nur nicht mit einem Weg: kein Ausfall des Ganzen.
+                $failures[] = self::TIMEOUT;
+                $routed[$index] = RoutedSegment::timedOut();
+                ++$answered;
+            } elseif (isset($failed[$index][0])) {
+                // Ohne Basis zählt kein Kandidat: Der Längendeckel hätte keinen Bezug.
+                $failures[] = $failed[$index][0];
+                // Kein „kein Weg“: Der Editor darf es noch einmal versuchen.
+                $routed[$index] = RoutedSegment::unanswered();
+            }
+        }
+
+        // Nur Klassen, Kennwörter und Zahlen: Die Meldungen der Ausnahmen nennen die Adresse
+        // mit den Koordinaten, die Absagen des Dienstes seine Dateien.
+        $context = static fn (array $errors): array => [
+            'errors' => array_values(array_unique($errors)),
+            'failed' => count($errors),
+            'segments' => count($segments),
+            'duration_ms' => (int) round((\hrtime(true) - $started) / 1e6),
+        ];
+
+        if ([] === $failures) {
+            if ([] !== $spare) {
+                $this->logger->warning('Routing-Dienst: Alternativen nicht gerechnet.', $context($spare));
+            }
+
+            return $routed;
+        }
+
+        if (0 === $answered) {
+            $this->logger->error('Routing-Dienst antwortet nicht.', $context($failures));
+
+            throw new SegmentRoutingException(self::MESSAGE_FAILED);
+        }
+
+        // Die abgelaufene Rechenzeit soll auch dort im Log ankommen, wo Warnungen verworfen werden.
+        $this->logger->log(
+            in_array(self::TIMEOUT, $failures, true) ? LogLevel::ERROR : LogLevel::WARNING,
+            'Routing-Dienst: Abschnitte nicht gerechnet.',
+            $context($failures),
+        );
+
+        return $routed;
+    }
+
+    /**
+     * Schickt die Anfragen in Schüben zu höchstens `$this->parallel` hinaus und trägt ein, was
+     * zurückkommt. Danach hat jede Anfrage genau einen Eintrag: einen Verlauf in `$candidates`,
+     * eine Fehlerklasse in `$failed` oder — nur für `alternativeidx` 0 — „kein Weg“ in `$noWay`;
+     * eine Alternative ohne Weg hat keinen.
+     *
+     * @param list<SegmentRequest>                     $segments
+     * @param list<array{int, int}>                    $jobs       Abschnitt und `alternativeidx`
+     * @param array<string, string>                    $parameters fertige `profile:…`-Schlüssel, in dieser Reihenfolge hinter `format`
+     * @param array<int, array<int, list<RoutePoint>>> $candidates
+     * @param array<int, true>                         $noWay
+     * @param array<int, array<int, string>>           $failed
+     *
+     * @param-out array<int, array<int, list<RoutePoint>>> $candidates
+     * @param-out array<int, true>                         $noWay
+     * @param-out array<int, array<int, string>>           $failed
+     */
+    private function ask(string $endpoint, array $segments, array $jobs, string $brouterProfile, array $parameters, int|float $started, array &$candidates, array &$noWay, array &$failed): void
+    {
         foreach (array_chunk($jobs, max(1, $this->parallel)) as $chunk) {
             $remaining = $this->deadlineSeconds - (\hrtime(true) - $started) / 1e9;
             $responses = [];
@@ -257,65 +370,6 @@ final readonly class BRouterClient implements SegmentRouterInterface
                 }
             }
         }
-
-        // Ausgewählt wird erst jetzt: Welche Alternative gewinnt, hängt an der Basis.
-        $routed = array_fill(0, count($segments), null);
-        /** @var list<string> $failures Abschnitte ohne Auskunft */
-        $failures = [];
-        /** @var list<string> $spare ausgefallene Alternativen von Abschnitten, die trotzdem einen Weg haben */
-        $spare = [];
-
-        foreach ($segments as $index => $segment) {
-            if (isset($candidates[$index][0])) {
-                $routed[$index] = new RoutedSegment(self::climbiest($candidates[$index]));
-                ++$answered;
-                array_push($spare, ...array_values($failed[$index] ?? []));
-            } elseif (isset($noWay[$index])) {
-                ++$answered;
-            } elseif (self::TIMEOUT === ($failed[$index][0] ?? null)) {
-                // Der Dienst hat geantwortet, nur nicht mit einem Weg: kein Ausfall des Ganzen.
-                $failures[] = self::TIMEOUT;
-                $routed[$index] = RoutedSegment::timedOut();
-                ++$answered;
-            } elseif (isset($failed[$index][0])) {
-                // Ohne Basis zählt kein Kandidat: Der Längendeckel hätte keinen Bezug.
-                $failures[] = $failed[$index][0];
-                // Kein „kein Weg“: Der Editor darf es noch einmal versuchen.
-                $routed[$index] = RoutedSegment::unanswered();
-            }
-        }
-
-        // Nur Klassen, Kennwörter und Zahlen: Die Meldungen der Ausnahmen nennen die Adresse
-        // mit den Koordinaten, die Absagen des Dienstes seine Dateien.
-        $context = static fn (array $errors): array => [
-            'errors' => array_values(array_unique($errors)),
-            'failed' => count($errors),
-            'segments' => count($segments),
-            'duration_ms' => (int) round((\hrtime(true) - $started) / 1e6),
-        ];
-
-        if ([] === $failures) {
-            if ([] !== $spare) {
-                $this->logger->warning('Routing-Dienst: Alternativen nicht gerechnet.', $context($spare));
-            }
-
-            return $routed;
-        }
-
-        if (0 === $answered) {
-            $this->logger->error('Routing-Dienst antwortet nicht.', $context($failures));
-
-            throw new SegmentRoutingException(self::MESSAGE_FAILED);
-        }
-
-        // Die abgelaufene Rechenzeit soll auch dort im Log ankommen, wo Warnungen verworfen werden.
-        $this->logger->log(
-            in_array(self::TIMEOUT, $failures, true) ? LogLevel::ERROR : LogLevel::WARNING,
-            'Routing-Dienst: Abschnitte nicht gerechnet.',
-            $context($failures),
-        );
-
-        return $routed;
     }
 
     /**

@@ -1065,6 +1065,49 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertSame(3, $http->getRequestsCount());
     }
 
+    public function testTheSecondAttemptForMountainbikeCostsNoExtraToken(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+
+        // Der Reihe nach: kein Weg, dann — mit Treppen — ein Weg.
+        $urls = [];
+        $responses = [
+            new MockResponse("no track found at pass=0\n", ['http_code' => 400]),
+            new MockResponse((string) json_encode([
+                'type' => 'FeatureCollection',
+                'features' => [['type' => 'Feature', 'geometry' => ['type' => 'LineString', 'coordinates' => [[10.41, 53.25, 12], [10.42, 53.26, 14]]]]],
+            ])),
+        ];
+        $http = new MockHttpClient(static function (string $method, string $url) use (&$urls, $responses): MockResponse {
+            $urls[] = $url;
+
+            return $responses[count($urls) - 1];
+        });
+        static::getContainer()->set(SegmentRouterInterface::class, new BRouterClient($http, new NullLogger(), 'http://127.0.0.1:17777'));
+        $token = $this->segmentToken($client);
+
+        $limiter = static::getContainer()->get('limiter.route_segment')->create('user-' . $owner->getId());
+        $limiter->reset();
+
+        $this->segment($client, '{"profile": "mtb", "segments": [{"from": [53.25, 10.41], "to": [53.26, 10.42]}]}', $token);
+
+        $this->assertResponseIsSuccessful();
+        $segments = json_decode((string) $client->getResponse()->getContent(), true)['segments'];
+        $this->assertCount(1, $segments);
+        $this->assertArrayHasKey('polyline', $segments[0]);
+
+        $this->assertCount(2, $urls);
+        $this->assertStringNotContainsString('allow_steps', $urls[0]);
+        $this->assertStringEndsWith('&profile:allow_steps=1', $urls[1]);
+
+        // Zwei Rechnungen am Dienst, eine Marke. (Der Eimer füllt sich um eine Marke je
+        // Sekunde, deshalb etwas Luft.)
+        $this->assertTrue($limiter->consume(116)->isAccepted());
+        $this->assertFalse($limiter->consume(5)->isAccepted());
+    }
+
     public function testBehindTheEndpointBRouterAnswersAreTurnedIntoSegments(): void
     {
         $client = static::createClient();

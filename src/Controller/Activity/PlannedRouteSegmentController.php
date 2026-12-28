@@ -105,7 +105,9 @@ class PlannedRouteSegmentController extends AbstractController
             try {
                 // Gezählt wird je Rechnung am Dienst, nicht je Aufruf — ein Abschnitt mit
                 // Alternativen sind mehrere — und erst mit der Sperre: Wer nur auf den vorigen
-                // Aufruf wartet, verbraucht kein Kontingent.
+                // Aufruf wartet, verbraucht kein Kontingent. Den zweiten Versuch mit Treppen, den
+                // der Client für `mtb` nach „kein Weg“ anhängt, zählt niemand: höchstens eine
+                // weitere Rechnung je Abschnitt, und der Editor merkt sich „kein Weg“.
                 $limit = $routeSegmentLimiter->create('user-' . $user->getId())->consume(count($batch->segments) * $batch->preference->alternatives());
 
                 if ($limit->isAccepted()) {

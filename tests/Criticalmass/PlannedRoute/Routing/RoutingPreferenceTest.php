@@ -88,13 +88,38 @@ class RoutingPreferenceTest extends TestCase
     {
         foreach (RoutingPreference::cases() as $preference) {
             foreach (RoutingProfile::cases() as $profile) {
-                foreach ($preference->parameters($profile) as $name => $value) {
+                foreach ([...$preference->parameters($profile), ...$preference->fallbackParameters($profile)] as $name => $value) {
                     $this->assertMatchesRegularExpression('/^[a-z_]+$/', $name);
                     // Wahrheitswerte nur als 1: `true` beantwortet der Dienst mit 500.
                     $this->assertIsString($value);
                     $this->assertMatchesRegularExpression('/^[0-9.]+$/', $value);
                 }
             }
+        }
+    }
+
+    public function testOnlyMountainbikeGetsASecondAttemptWithSteps(): void
+    {
+        // Nur `mtb.brf` verbietet Treppen; bei der kürzesten Strecke rechnet `shortest.brf`.
+        $expected = [];
+        $actual = [];
+
+        foreach (RoutingPreference::cases() as $preference) {
+            foreach (RoutingProfile::cases() as $profile) {
+                $expected[$preference->value][$profile->value] = [];
+                $actual[$preference->value][$profile->value] = $preference->fallbackParameters($profile);
+            }
+        }
+
+        foreach (['balanced', 'comfortable', 'flat', 'hilly'] as $preference) {
+            $expected[$preference]['mtb'] = ['allow_steps' => '1'];
+        }
+
+        $this->assertSame($expected, $actual);
+
+        // Der zweite Versuch überschreibt keine Variable des ersten.
+        foreach (RoutingPreference::cases() as $preference) {
+            $this->assertArrayNotHasKey('allow_steps', $preference->parameters(RoutingProfile::Mountainbike));
         }
     }
 

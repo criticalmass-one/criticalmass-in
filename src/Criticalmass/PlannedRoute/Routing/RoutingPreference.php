@@ -97,6 +97,20 @@ enum RoutingPreference: string
     }
 
     /**
+     * Variablen für einen zweiten Versuch, wenn die erste Rechnung keinen Weg findet; leer
+     * heißt: kein zweiter Versuch. `mtb.brf` verbietet Treppen (`allow_steps 0`) und findet
+     * deshalb an manchen Stellen nichts, wo die anderen Profile rechnen. `trekking` und die
+     * `fastbike`-Profile erlauben Treppen schon, `gravel` und `shortest` kennen die Variable
+     * nicht — dort wäre der Versuch dieselbe Rechnung noch einmal.
+     *
+     * @return array<string, string>
+     */
+    public function fallbackParameters(RoutingProfile $profile): array
+    {
+        return self::Shortest !== $this && RoutingProfile::Mountainbike === $profile ? ['allow_steps' => '1'] : [];
+    }
+
+    /**
      * So viele Kandidaten rechnet der Dienst je Abschnitt (`alternativeidx` ab 0). Mehr als
      * vier kennt BRouter nicht.
      */
