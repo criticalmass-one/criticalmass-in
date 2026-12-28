@@ -248,6 +248,58 @@ class PlannedRoutePlaceControllerTest extends AbstractControllerTestCase
         $limiter->reset();
     }
 
+    public function testTheSessionIsFreeWhileTheServiceIsAsked(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->grant($client, self::OWNER_EMAIL);
+        $suggester = $this->fakeSuggester();
+        $token = $this->token($client);
+
+        // Sonst reihten sich die Anfragen eines Kontos an der Sitzungsdatei hintereinander,
+        // auch die im Browser längst abgebrochenen.
+        $started = [];
+        $suggester->during = static function () use (&$started): void {
+            $started[] = static::getContainer()->get('request_stack')->getSession()->isStarted();
+        };
+        $this->ask($client, self::BODY, $token);
+        $this->assertResponseIsSuccessful();
+        $this->assertSame([false], $started);
+
+        // Auch bei einem Ausfall bleibt das Konto angemeldet.
+        $suggester->broken = true;
+        $this->ask($client, self::BODY, $token);
+        $this->assertResponseStatusCodeSame(503);
+        $this->assertSame([false, false], $started);
+        $suggester->broken = false;
+        $client->request('GET', '/aktivitaeten/routen');
+        $this->assertResponseIsSuccessful();
+    }
+
+    public function testASessionThatEndsWhileAskingDoesNotComeBack(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->grant($client, self::OWNER_EMAIL);
+        $suggester = $this->fakeSuggester();
+        $token = $this->token($client);
+
+        // Endet die Sitzung, während der Dienst gefragt wird (Abmelden in einem zweiten
+        // Fenster), darf die Antwort die Anmeldung nicht in eine neue Sitzung zurückschreiben.
+        $suggester->during = static function (): void {
+            static::getContainer()->get('request_stack')->getSession()->invalidate();
+        };
+        $this->ask($client, self::BODY, $token);
+        $this->assertResponseStatusCodeSame(403);
+        $this->assertPrivate($client);
+        $this->assertSame('{}', $client->getResponse()->getContent());
+
+        $suggester->during = null;
+        $client->request('GET', '/aktivitaeten/routen');
+        $this->assertResponseRedirects();
+        $this->assertStringContainsString('/login', (string) $client->getResponse()->headers->get('Location'));
+    }
+
     public function testTheConfiguredServiceIsPhotonAndItsHttpClientKeepsNoLog(): void
     {
         static::createClient();
@@ -313,6 +365,7 @@ class PlannedRoutePlaceControllerTest extends AbstractControllerTestCase
             public array $places = [];
             public bool $broken = false;
             public bool $available = true;
+            public ?\Closure $during = null;
 
             public function isAvailable(): bool
             {
@@ -322,6 +375,10 @@ class PlannedRoutePlaceControllerTest extends AbstractControllerTestCase
             public function suggest(PlaceQuery $query): array
             {
                 $this->queries[] = $query;
+
+                if (null !== $this->during) {
+                    ($this->during)();
+                }
 
                 if ($this->broken) {
                     throw new PlaceSuggestException();

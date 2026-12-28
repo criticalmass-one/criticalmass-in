@@ -14,6 +14,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -27,12 +28,13 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  *
  * Antworten: 200 `{"places": [{"label", "detail", "lat", "lon", "bounds"?}]}` mit höchstens
  * fünf Einträgen (`bounds` ist `[Süd, Nord, West, Ost]`), 400 bei unbrauchbarer Anfrage,
- * 403 ohne gültiges Token, 429 mit `Retry-After`, wenn das Kontingent leer ist, 503 ohne
+ * 403 ohne gültiges Token oder wenn die Sitzung während der Anfrage endete, 429 mit `Retry-After`, wenn das Kontingent leer ist, 503 ohne
  * Dienst oder wenn er nicht antwortet. Auf alles außer 200 zeigt das Feld nichts an.
  *
- * Die Sitzung bleibt hier gesperrt, anders als beim Abschnitts-Endpunkt: Die Frist des
- * Dienstes ist kurz (`PhotonPlaceSuggester::DEADLINE_SECONDS`), und das Freigeben braucht
- * die Prüfung auf eine inzwischen beendete Sitzung.
+ * Die Sitzung ist frei, solange der Dienst gefragt wird — wie beim Abschnitts-Endpunkt und
+ * mit derselben Prüfung danach. Der Browser bricht beim Weitertippen ab, PHP rechnet die
+ * abgebrochene Anfrage aber zu Ende: Mit gesperrter Sitzung reihten sich die Anfragen eines
+ * Kontos hintereinander, und Karte, Speichern und jedes andere Fenster warteten mit.
  */
 #[IsGranted('ROLE_ACTIVITIES')]
 class PlannedRoutePlaceController extends AbstractController
@@ -45,6 +47,7 @@ class PlannedRoutePlaceController extends AbstractController
         #[CurrentUser] User $user,
         PlaceSuggesterInterface $suggester,
         #[Target] RateLimiterFactoryInterface $placeSuggestLimiter,
+        TokenStorageInterface $tokenStorage,
     ): JsonResponse {
         // Der Körper ist JSON, das Token reist deshalb als Kopfzeile.
         if (!$this->isCsrfTokenValid(self::CSRF_TOKEN_ID, (string) $request->headers->get('X-CSRF-Token', ''))) {
@@ -71,9 +74,32 @@ class PlannedRoutePlaceController extends AbstractController
             return $response;
         }
 
+        // Die Sitzung liegt in einer Datei und bliebe bis zum Ende der Anfrage gesperrt.
+        $session = $request->hasSession() && $request->getSession()->isStarted() ? $request->getSession() : null;
+        $sessionId = $session?->getId();
+        $session?->save();
+
         try {
             $places = $suggester->suggest($query);
         } catch (PlaceSuggestException) {
+            $places = null;
+        }
+
+        // Am Ende der Anfrage schreibt Symfony die Anmeldung in die Sitzung zurück und öffnet
+        // sie dafür neu. Hat sich das Konto inzwischen abgemeldet, vergäbe PHP eine neue
+        // Nummer, und die Anmeldung landete darin (siehe PlannedRouteSegmentController).
+        if (null !== $session) {
+            $session->start();
+
+            if ($session->getId() !== $sessionId) {
+                $tokenStorage->setToken(null);
+                $session->invalidate();
+
+                return $this->answer(Response::HTTP_FORBIDDEN);
+            }
+        }
+
+        if (null === $places) {
             return $this->answer(Response::HTTP_SERVICE_UNAVAILABLE);
         }
 

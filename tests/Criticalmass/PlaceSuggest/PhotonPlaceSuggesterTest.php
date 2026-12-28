@@ -166,6 +166,28 @@ class PhotonPlaceSuggesterTest extends TestCase
         $this->assertSame(PhotonPlaceSuggester::LABEL_MAX_LENGTH, mb_strlen($places[4]->label));
     }
 
+    public function testAreasAcrossTheDateLineComeWithoutBounds(): void
+    {
+        // So meldet Photon Fidschi, Russland und die USA: nicht mit West > Ost, sondern als
+        // ganze Erdbreite. Die Karte zeigte damit einen Streifen um die Länge 0.
+        $places = $this->suggest([
+            $this->feature(['name' => 'Fidschi', 'extent' => [-180.0, -12.2613866, 180.0, -21.9434274]], 179.0122737, -18.1239696),
+            $this->feature(['name' => 'Russland', 'extent' => [-180, 82.0586232, 180, 41.1850968]], 97.7453061, 64.6863136),
+            $this->feature(['name' => 'Mehr als eine halbe Erde', 'extent' => [-90.5, 10.0, 90.0, -10.0]], 0.5, 0.5),
+            // Große Länder diesseits der Grenze behalten ihre Ausdehnung.
+            $this->feature(['name' => 'Halbe Erde', 'extent' => [-90.0, 10.0, 90.0, -10.0]], 0.5, 0.5),
+            $this->feature(['name' => 'Kanada', 'extent' => [-141.00275, 83.6341, -52.3231981, 41.6765556]], -107.991707, 61.0666922),
+        ]);
+
+        $this->assertSame(['Fidschi', 'Russland', 'Mehr als eine halbe Erde', 'Halbe Erde', 'Kanada'], array_map(static fn (PlaceSuggestion $place): string => $place->label, $places));
+        $this->assertNull($places[0]->bounds);
+        $this->assertNull($places[1]->bounds);
+        $this->assertNull($places[2]->bounds);
+        $this->assertSame([-10.0, 10.0, -90.0, 90.0], $places[3]->bounds);
+        $this->assertSame([41.676556, 83.6341, -141.00275, -52.323198], $places[4]->bounds);
+        $this->assertSame(179.012274, $places[0]->longitude);
+    }
+
     public function testThereAreNeverMoreThanFivePlaces(): void
     {
         $features = [];

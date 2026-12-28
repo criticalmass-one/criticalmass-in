@@ -54,6 +54,9 @@ final readonly class PhotonPlaceSuggester implements PlaceSuggesterInterface
     /** So viele Treffer werden erfragt; nach dem Zusammenlegen bleiben höchstens `MAX_PLACES`. */
     private const int ASKED = 10;
 
+    /** Breitere Ausdehnungen (in Längengraden) gelten als Fläche über die Datumsgrenze. */
+    private const float MAX_BOUNDS_WIDTH = 180.0;
+
     /** Zehn Treffer sind wenige Kilobyte. */
     private const int MAX_RESPONSE_BYTES = 200_000;
 
@@ -295,7 +298,9 @@ final readonly class PhotonPlaceSuggester implements PlaceSuggesterInterface
     /**
      * Photons `extent` ist `[West, Nord, Ost, Süd]`; zurück geht `[Süd, Nord, West, Ost]`.
      * Null, wenn es keine Fläche auf der Erde ist — auch über die Datumsgrenze hinweg, das
-     * kann die Karte so nicht zeigen.
+     * kann die Karte so nicht zeigen. Photon meldet solche Flächen (Fidschi, Russland, USA)
+     * nicht mit West > Ost, sondern als ganze Erdbreite von -180 bis 180; deshalb fällt auch
+     * alles weg, was breiter als eine halbe Erde ist. Die Karte springt dann auf den Punkt.
      *
      * @return array{float, float, float, float}|null
      */
@@ -309,7 +314,7 @@ final readonly class PhotonPlaceSuggester implements PlaceSuggesterInterface
 
         if (null === $west || null === $north || null === $east || null === $south
             || abs($west) > 180.0 || abs($east) > 180.0 || abs($north) > 90.0 || abs($south) > 90.0
-            || $west > $east || $south > $north) {
+            || $west > $east || $south > $north || $east - $west > self::MAX_BOUNDS_WIDTH) {
             return null;
         }
 
