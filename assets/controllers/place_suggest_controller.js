@@ -4,6 +4,7 @@ import {
     LatestRequest,
     SuggestGate,
     buildRequest,
+    enterPicks,
     moveActive,
     normalizeQuery,
     parsePlaces,
@@ -15,8 +16,10 @@ import {
 // Gefragt wird der eigene Server (urlValue, POST mit JSON und CSRF-Kopfzeile);
 // Suchbegriffe stehen so in keiner Adresse. Eine Auswahl loest dasselbe
 // Ereignis „geocoding-result“ aus wie die Suche ueber geocoding_controller.js.
-// Enter ohne markierten Eintrag reicht dieser Controller durch: Dann sucht
-// der naechste in data-action wie bisher. Dafuer muss „keydown->place-suggest#key“
+// Enter ohne mit den Pfeiltasten markierten Eintrag reicht dieser Controller
+// durch: Dann sucht der naechste in data-action wie bisher. Ein Eintrag unter
+// der Maus ist nur hervorgehoben, nicht gewaehlt; und wer weitertippt, hebt
+// die Markierung auf — Enter gilt dann wieder dem getippten Text. Dafuer muss „keydown->place-suggest#key“
 // im Feld vor der Aktion der Suche stehen.
 //
 // Wer die Vorschlaege zur Kartenmitte hin gewichten will, hoert auf
@@ -34,6 +37,7 @@ export default class extends Controller {
     connect() {
         this.places = [];
         this.active = -1;
+        this.byKeys = false;
         this.latest = new LatestRequest();
         this.gate = new SuggestGate();
         this.onPointerDown = this.onPointerDown.bind(this);
@@ -77,6 +81,12 @@ export default class extends Controller {
             return;
         }
 
+        // Die Liste gehoert noch zum alten Text. Sie bleibt stehen, bis die neue
+        // da ist (sonst flackert sie), aber markiert ist darin nichts mehr.
+        if (this.active >= 0) {
+            this.mark(-1);
+        }
+
         this.timer = setTimeout(() => this.ask(query), DEBOUNCE_MS);
     }
 
@@ -94,10 +104,10 @@ export default class extends Controller {
                 }
 
                 event.preventDefault();
-                this.mark(moveActive(this.active, this.places.length, 'ArrowDown' === event.key ? 1 : -1));
+                this.mark(moveActive(this.active, this.places.length, 'ArrowDown' === event.key ? 1 : -1), true);
                 break;
             case 'Enter':
-                if (this.isOpen() && this.active >= 0) {
+                if (enterPicks(this.isOpen(), this.active, this.byKeys)) {
                     // Sonst suchte die naechste Aktion des Felds zusaetzlich, und das Formular ginge ab.
                     event.preventDefault();
                     event.stopImmediatePropagation();
@@ -203,6 +213,7 @@ export default class extends Controller {
     show(places) {
         this.places = places;
         this.active = -1;
+        this.byKeys = false;
 
         const list = this.listTarget;
         list.replaceChildren(...places.map((place, index) => {
@@ -237,6 +248,7 @@ export default class extends Controller {
     close() {
         this.places = [];
         this.active = -1;
+        this.byKeys = false;
 
         if (!this.hasListTarget || !this.hasInputTarget) {
             return;
@@ -248,21 +260,23 @@ export default class extends Controller {
         this.inputTarget.removeAttribute('aria-activedescendant');
     }
 
-    mark(index) {
+    // byKeys: mit den Pfeiltasten markiert. Nur dann uebernimmt Enter den Eintrag.
+    mark(index, byKeys = false) {
         this.active = index;
+        this.byKeys = byKeys && index >= 0;
 
         Array.from(this.listTarget.children).forEach((option, position) => {
             const selected = position === index;
             option.setAttribute('aria-selected', selected ? 'true' : 'false');
             option.classList.toggle('place-suggest__option--active', selected);
 
-            if (selected) {
+            if (selected && this.byKeys) {
                 this.inputTarget.setAttribute('aria-activedescendant', option.id);
                 option.scrollIntoView({ block: 'nearest' });
             }
         });
 
-        if (index < 0) {
+        if (!this.byKeys) {
             this.inputTarget.removeAttribute('aria-activedescendant');
         }
     }
@@ -281,6 +295,14 @@ export default class extends Controller {
             if (index !== this.active) {
                 this.mark(index);
             }
+        }
+    }
+
+    // Verlaesst die Maus die Liste, ist nichts mehr hervorgehoben — ausser, die
+    // Pfeiltasten haben markiert.
+    leave() {
+        if (this.active >= 0 && !this.byKeys) {
+            this.mark(-1);
         }
     }
 

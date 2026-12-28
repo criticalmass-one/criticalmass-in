@@ -10,7 +10,15 @@ export const MAX_QUERY_LENGTH = 100;
 export const MAX_PLACES = 5;
 export const DEBOUNCE_MS = 250;
 
+// Nach so vielen Ausfaellen in Folge ruht das Fragen fuer diese Zeit.
+export const MAX_FAILURES = 3;
+export const OUTAGE_PAUSE_MS = 60_000;
+
 const MAX_TEXT_LENGTH = 200;
+
+// Breitere Ausdehnungen (in Laengengraden) sind Flaechen ueber die Datumsgrenze,
+// die der Dienst als ganze Erdbreite meldet. Die Karte kann sie so nicht zeigen.
+const MAX_BOUNDS_WIDTH = 180;
 
 // Der Suchtext, wie er gefragt wird; null, solange er zu kurz oder zu lang ist.
 export function normalizeQuery(value) {
@@ -70,6 +78,7 @@ export function parsePlaces(payload) {
         // [Sued, Nord, West, Ost]
         if (Array.isArray(bounds) && 4 === bounds.length && bounds.every(Number.isFinite)
             && bounds[0] <= bounds[1] && bounds[2] <= bounds[3]
+            && bounds[3] - bounds[2] <= MAX_BOUNDS_WIDTH
             && Math.abs(bounds[0]) <= 90 && Math.abs(bounds[1]) <= 90
             && Math.abs(bounds[2]) <= 180 && Math.abs(bounds[3]) <= 180) {
             place.bounds = bounds.slice();
@@ -151,18 +160,28 @@ export class LatestRequest {
     }
 }
 
+// Ob Enter den markierten Eintrag uebernimmt. Nur, wenn er mit den Pfeiltasten
+// markiert wurde: Ein Eintrag, den bloss die Maus gestreift hat, ist keine Wahl —
+// Enter sucht dann den getippten Text.
+export function enterPicks(open, active, byKeys) {
+    return Boolean(open) && active >= 0 && true === byKeys;
+}
+
 // Wann nicht gefragt wird: nach 429 bis zum genannten Zeitpunkt, nach mehreren
-// Ausfaellen in Folge gar nicht mehr (der Dienst fehlt oder ist weg; die Seite
-// soll dann nicht bei jedem Tastendruck anklopfen).
+// Ausfaellen in Folge eine Weile nicht (die Seite soll nicht bei jedem
+// Tastendruck anklopfen). Danach gibt es einen Versuch; scheitert auch der,
+// ruht das Fragen gleich wieder. So kommt ein Editor, der lange offen bleibt,
+// nach einem kurzen Ausfall des Dienstes von selbst zurueck.
 export class SuggestGate {
-    constructor(maxFailures = 3) {
+    constructor(maxFailures = MAX_FAILURES, outagePauseMs = OUTAGE_PAUSE_MS) {
         this.maxFailures = maxFailures;
+        this.outagePauseMs = outagePauseMs;
         this.failures = 0;
         this.pausedUntil = 0;
     }
 
     allows(now) {
-        return this.failures < this.maxFailures && now >= this.pausedUntil;
+        return now >= this.pausedUntil;
     }
 
     succeeded() {
@@ -174,14 +193,20 @@ export class SuggestGate {
     failed(status, retryAfterSeconds, now) {
         if (429 === status) {
             const seconds = Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0 ? Math.min(retryAfterSeconds, 300) : 5;
-            this.pausedUntil = now + seconds * 1000;
+            this.pausedUntil = Math.max(this.pausedUntil, now + seconds * 1000);
 
             return;
         }
 
         // 400 heisst nur: Diese Eingabe taugt nicht.
-        if (400 !== status) {
-            ++this.failures;
+        if (400 === status) {
+            return;
+        }
+
+        if (++this.failures >= this.maxFailures) {
+            // Der naechste Ausfall nach der Pause zaehlt als der letzte von mehreren.
+            this.failures = this.maxFailures - 1;
+            this.pausedUntil = Math.max(this.pausedUntil, now + this.outagePauseMs);
         }
     }
 }

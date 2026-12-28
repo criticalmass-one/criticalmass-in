@@ -116,7 +116,7 @@ class PlannedRoutePlaceControllerTest extends AbstractControllerTestCase
         $this->assertNotNull($list->attr('hidden'));
         $this->assertSame('Orte', $list->attr('aria-label'));
         $this->assertCount(0, $list->children());
-        $this->assertStringContainsString('click->place-suggest#pick', (string) $list->attr('data-action'));
+        $this->assertSame('mousedown->place-suggest#hold mousemove->place-suggest#hover mouseleave->place-suggest#leave click->place-suggest#pick', $list->attr('data-action'));
 
         // Kein Wort der Erklärung: Im Kasten steht neben dem Feld nur der Knopf.
         $this->assertSame('Ort', trim($search->text()));
