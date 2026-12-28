@@ -37,6 +37,7 @@ class PlannedRouteGpxWriterTest extends TestCase
 
     public function testElevationIsOnlyWrittenWhereItIsKnown(): void
     {
+        // Eine lange Lücke (rund 2,2 km von Höhe zu Höhe); kurze füllt der Schreiber, siehe unten.
         $xml = (new PlannedRouteGpxWriter())->writePoints('Route', [
             new RoutePoint(53.25, 10.41, 20.0),
             new RoutePoint(53.26, 10.41),
@@ -50,6 +51,43 @@ class PlannedRouteGpxWriterTest extends TestCase
         $this->assertSame('20.0', trim($points->item(0)->textContent));
         $this->assertSame(0, $points->item(1)->childNodes->length);
         $this->assertSame('0.0', trim($points->item(2)->textContent));
+    }
+
+    public function testAMissingElevationAtAWaypointIsFilledFromItsNeighbours(): void
+    {
+        $xml = (new PlannedRouteGpxWriter())->writePoints('Route', [
+            new RoutePoint(53.2500, 10.41, 20.0),
+            new RoutePoint(53.2505, 10.41),
+            new RoutePoint(53.2510, 10.41, 30.0),
+        ]);
+
+        $this->assertSame(3, substr_count($xml, '<trkpt '));
+        $this->assertSame(3, substr_count($xml, '<ele>'));
+        $this->assertStringContainsString('<ele>25.0</ele>', $xml);
+        // Die Lage ist die gespeicherte.
+        $this->assertStringContainsString('lat="53.250500" lon="10.410000"', $xml);
+    }
+
+    public function testMissingElevationsAtBothEndsAreFilled(): void
+    {
+        // Wie eine gerechnete Route: Start und Ziel sind Stützpunkte neben dem Verlauf.
+        $xml = (new PlannedRouteGpxWriter())->writePoints('Route', [
+            new RoutePoint(53.2500, 10.41),
+            new RoutePoint(53.2518, 10.41, 21.5),
+            new RoutePoint(53.2600, 10.41, 28.0),
+            new RoutePoint(53.2700, 10.41, 35.3),
+            new RoutePoint(53.2705, 10.41),
+        ]);
+
+        $document = new \DOMDocument();
+        $document->loadXML($xml);
+        $elevations = [];
+
+        foreach ($document->getElementsByTagName('trkpt') as $point) {
+            $elevations[] = trim($point->textContent);
+        }
+
+        $this->assertSame(['21.5', '21.5', '28.0', '35.3', '35.3'], $elevations);
     }
 
     public function testCoordinatesAreWrittenAsPlainDecimals(): void

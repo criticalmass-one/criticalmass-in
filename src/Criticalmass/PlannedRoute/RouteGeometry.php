@@ -13,6 +13,13 @@ use App\Criticalmass\TrackAnalysis\ElevationGain;
 final class RouteGeometry
 {
     /**
+     * Bis zu dieser Wegstrecke zwischen zwei bekannten Höhen gilt eine Lücke als Stützpunkt
+     * (doppelte Fangweite des Routing-Dienstes) und wird bei der Ausgabe überbrückt. Dasselbe
+     * Maß steht in assets/lib/route_profile.js (MAX_HEIGHT_GAP_METERS).
+     */
+    public const float MAX_ELEVATION_GAP_METERS = 500.0;
+
+    /**
      * Luftlinie in Metern — dieselbe Formel wie beim Zuordnen von Tracks.
      */
     public static function meters(RoutePoint $a, RoutePoint $b): float
@@ -37,6 +44,11 @@ final class RouteGeometry
     /**
      * Summe der Anstiege in Metern; null, wenn kein Punkt eine Höhe hat. Gerechnet wie bei
      * einer Aufzeichnung.
+     *
+     * Bewusst mit den gespeicherten Werten und nie mit denen aus `fillElevationGaps()`:
+     * Fehlende Höhen überspringt die Summe schon. Ein eingefügter Zwischenwert kann die
+     * Schwelle dagegen früher auslösen und die Summe verschieben — der gespeicherte Anstieg
+     * einer Route änderte sich dann beim nächsten Speichern ohne Änderung am Verlauf.
      *
      * @param list<RoutePoint> $points
      */
@@ -68,13 +80,92 @@ final class RouteGeometry
     }
 
     /**
+     * Füllt kurze Lücken in den Höhen für die Ausgabe (GPX, Höhenprofil) — nie für den
+     * gespeicherten Stand und nie für den Anstieg. Ein Stützpunkt, den der Routing-Dienst
+     * aufs Wegenetz gezogen hat, steht ohne Höhe neben dem gerechneten Verlauf.
+     *
+     * Eine Folge von Punkten ohne Höhe wird nur als Ganzes gefüllt: zwischen zwei bekannten
+     * Höhen linear nach Wegstrecke, wenn der Weg von der einen zur anderen höchstens
+     * `$maxGapMeters` lang ist; am Anfang und Ende der Route mit dem Wert des Nachbarn, wenn
+     * der Weg vom Rand bis zu ihm so kurz ist. Längere Lücken (gerade gezeichnete oder
+     * importierte Strecken ohne Höhen) bleiben leer. Ohne Lücke oder ohne jede bekannte
+     * Höhe kommt dieselbe Liste zurück.
+     *
+     * @param list<RoutePoint> $points
+     *
+     * @return list<RoutePoint>
+     */
+    public static function fillElevationGaps(array $points, float $maxGapMeters = self::MAX_ELEVATION_GAP_METERS): array
+    {
+        $count = count($points);
+        $filled = $points;
+        $changed = false;
+        // Wegstrecke bis zum jeweiligen Punkt, gerechnet erst ab der ersten Lücke.
+        $meters = null;
+        $index = 0;
+
+        while ($index < $count) {
+            if (null !== $points[$index]->elevation) {
+                ++$index;
+
+                continue;
+            }
+
+            $first = $index;
+
+            while ($index < $count && null === $points[$index]->elevation) {
+                ++$index;
+            }
+
+            // Die Folge reicht von $first bis $index - 1; davor und dahinter liegt, wenn es sie gibt, eine bekannte Höhe.
+            $before = $first > 0 ? $first - 1 : null;
+            $after = $index < $count ? $index : null;
+
+            if (null === $before && null === $after) {
+                return $points;
+            }
+
+            if (null === $meters) {
+                $meters = [0.0];
+
+                for ($i = 1; $i < $count; ++$i) {
+                    $meters[] = $meters[$i - 1] + self::meters($points[$i - 1], $points[$i]);
+                }
+            }
+
+            $span = $meters[$after ?? $count - 1] - $meters[$before ?? 0];
+
+            if ($span > $maxGapMeters) {
+                continue;
+            }
+
+            for ($i = $first; $i < $index; ++$i) {
+                if (null === $before) {
+                    $elevation = $points[$after]->elevation;
+                } elseif (null === $after || $span <= 0.0) {
+                    $elevation = $points[$before]->elevation;
+                } else {
+                    $elevation = $points[$before]->elevation
+                        + ($points[$after]->elevation - $points[$before]->elevation) * ($meters[$i] - $meters[$before]) / $span;
+                }
+
+                $filled[$i] = new RoutePoint($points[$i]->latitude, $points[$i]->longitude, round((float) $elevation, 1));
+                $changed = true;
+            }
+        }
+
+        return $changed ? $filled : $points;
+    }
+
+    /**
      * Das Höhenprofil als Messreihe über die Strecke, in der Form, die auch die Auswertung
      * einer Aufzeichnung liefert (`TrackAnalysis::$series`): Kilometer und mittlere Höhe je
      * Stück der Strecke. Die Einteilung ist dieselbe (`DistanceSeries`), und so zeichnet es
      * derselbe Controller (`track-analysis`).
      *
-     * Null, wenn weniger als zwei Punkte eine Höhe haben. Stücke ohne Höhe (gerade
-     * gezeichnete Abschnitte) bleiben leer; die Kurve überbrückt sie.
+     * Null, wenn weniger als zwei Punkte eine Höhe haben. Kurze Lücken (Stützpunkte neben
+     * dem gerechneten Verlauf) sind gefüllt, siehe `fillElevationGaps()`; längere Stücke ohne
+     * Höhe (gerade gezeichnete Abschnitte) bleiben leer, die Kurve überbrückt sie.
      *
      * @param list<RoutePoint> $points
      *
@@ -89,6 +180,7 @@ final class RouteGeometry
             return null;
         }
 
+        $points = self::fillElevationGaps($points);
         $meters = [0.0];
 
         for ($index = 1; $index < $count; ++$index) {

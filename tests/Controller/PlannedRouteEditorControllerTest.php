@@ -298,6 +298,50 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertSame('balanced', $form['planned_route[preference]']->getValue());
     }
 
+    public function testAGapInTheElevationsStaysStoredAndIsOnlyFilledInTheExport(): void
+    {
+        $client = static::createClient();
+        $this->grant($client, self::OWNER_EMAIL);
+
+        // Vier Punkte mit je rund 111 m Abstand; der dritte ist ein Stützpunkt ohne Höhe.
+        $form = $client->request('GET', '/aktivitaeten/routen/neu')->selectButton('Speichern')->form();
+        $form['planned_route[polyline]'] = RouteGeometry::encodePolyline($this->points(4));
+        $form['planned_route[waypoints]'] = '[{"i": 0, "mode": "routed"}, {"i": 2, "mode": "routed"}, {"i": 3, "mode": "routed"}]';
+        $form['planned_route[elevations]'] = '[100, 102, null, 104]';
+        $client->submit($form);
+
+        $route = $this->created($client);
+        $this->assertSame([100.0, 102.0, null, 104.0], $route->getElevations());
+        // Gerechnet aus den gespeicherten Werten; mit dem gefüllten Zwischenwert wären es 3 m.
+        $this->assertSame(4.0, $route->getElevationGain());
+
+        // Der Export füllt die Lücke.
+        $client->request('GET', '/aktivitaeten/routen/' . $route->getId() . '/gpx');
+        $this->assertResponseIsSuccessful();
+        $gpx = (string) $client->getResponse()->getContent();
+        $this->assertSame(4, substr_count($gpx, '<trkpt '));
+        preg_match_all('#<ele>([^<]+)</ele>#', $gpx, $matches);
+        $this->assertSame(['100.0', '102.0', '103.0', '104.0'], $matches[1]);
+
+        $client->request('GET', '/aktivitaeten/routen/' . $route->getId());
+        $this->assertResponseIsSuccessful();
+
+        // Weder Export noch Ansicht haben die Zeile angefasst.
+        $stored = $this->reload($route);
+        $this->assertSame([100.0, 102.0, null, 104.0], $stored?->getElevations());
+        $this->assertSame(4.0, $stored->getElevationGain());
+
+        // Ohne Änderung noch einmal gespeichert: derselbe Stand, derselbe Anstieg.
+        $form = $client->request('GET', '/aktivitaeten/routen/' . $route->getId() . '/bearbeiten')->selectButton('Speichern')->form();
+        $this->assertEquals([100, 102, null, 104], json_decode($form['planned_route[elevations]']->getValue(), true));
+        $client->submit($form);
+        $this->assertResponseRedirects('/aktivitaeten/routen/' . $route->getId());
+
+        $stored = $this->reload($route);
+        $this->assertSame([100.0, 102.0, null, 104.0], $stored?->getElevations());
+        $this->assertSame(4.0, $stored->getElevationGain());
+    }
+
     public function testTheViewShowsProfileAndElevationsOnlyWhereTheRouteHasThem(): void
     {
         $client = static::createClient();
