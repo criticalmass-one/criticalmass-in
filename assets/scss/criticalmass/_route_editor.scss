@@ -249,6 +249,19 @@ $route-editor-line: #14171a;
     }
 }
 
+// Der Knopf „Route einpassen“ im Editor.
+.map-fit {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    color: #333 !important;
+
+    &--off {
+        color: #adb5bd !important;
+        cursor: default;
+    }
+}
+
 // Der Knopf „Mein Standort“ (lib/map_locate_control.js).
 .map-locate {
     display: flex !important;

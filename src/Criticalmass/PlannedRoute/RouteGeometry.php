@@ -257,6 +257,33 @@ final class RouteGeometry
     }
 
     /**
+     * Die Grenzen eines Verlaufs als [[Süd, West], [Nord, Ost]], auf drei Stellen nach außen
+     * gerundet (rund 100 m): genug für einen Kartenausschnitt, zu grob für einen Ort. Null ohne Punkte.
+     *
+     * @param list<RoutePoint> $points
+     *
+     * @return array{array{float, float}, array{float, float}}|null
+     */
+    public static function bounds(array $points): ?array
+    {
+        if ([] === $points) {
+            return null;
+        }
+
+        $latitudes = array_map(static fn (RoutePoint $point): float => $point->latitude, $points);
+        $longitudes = array_map(static fn (RoutePoint $point): float => $point->longitude, $points);
+
+        // Erst auf sechs Stellen: 53,25 liegt als Gleitkommazahl knapp daneben und rutschte sonst um eine Stufe.
+        $down = static fn (float $degrees): float => floor(round($degrees * 1000, 3)) / 1000;
+        $up = static fn (float $degrees): float => ceil(round($degrees * 1000, 3)) / 1000;
+
+        return [
+            [$down(min($latitudes)), $down(min($longitudes))],
+            [$up(max($latitudes)), $up(max($longitudes))],
+        ];
+    }
+
+    /**
      * Passt die Höhenliste nicht zur Polylinie, gilt die Route als ohne Höhen — lieber
      * keine als die falsche am falschen Punkt.
      *

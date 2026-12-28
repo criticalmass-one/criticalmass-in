@@ -2,7 +2,7 @@ import BaseMapController from './base_map_controller';
 import L from 'leaflet';
 import polylineEncoded from 'polyline-encoded';
 import { ActivityHeatUnderlay } from '../../lib/activity_heat_underlay';
-import { freePadding } from '../../lib/map_helpers';
+import { freePadding, iconControl } from '../../lib/map_helpers';
 import { LocateControl } from '../../lib/map_locate_control';
 import { DraftKeeper, readDraft, removeForeignDrafts } from '../../lib/route_draft';
 import { MODE_ROUTED, MODE_STRAIGHT, PREFERENCE_HILLY, PREFERENCE_SHORTEST, RouteModel } from '../../lib/route_model';
@@ -31,6 +31,10 @@ const ELEVATION_CHART_HEIGHT = 96;
 const ELEVATION_CHART_HEIGHT_NARROW = 72;
 const WIDE_SCREEN = '(min-width: 576px)';
 const PROFILE_STORAGE_KEY = 'criticalmass.route.profile';
+
+// So weit zoomt das Einpassen hoechstens: auf die Route, und auf den Ausgangsausschnitt einer leeren.
+const ROUTE_MAX_ZOOM = 16;
+const HOME_MAX_ZOOM = 13;
 
 // Der Routeneditor: Stuetzpunkte setzen, ziehen, einfuegen und loeschen. Was
 // die Route ist, steht in lib/route_model.js; hier wird nur gezeichnet und
@@ -61,7 +65,9 @@ const PROFILE_STORAGE_KEY = 'criticalmass.route.profile';
 // aus. Chart.js wird erst geladen, wenn sie zu sehen ist.
 //
 // Unter der Route liegt die eigene Heatmap (lib/activity_heat_underlay.js).
-// Ein Knopf stellt die Karte auf den eigenen Standort (lib/map_locate_control.js).
+// Ein Knopf stellt die Karte auf den eigenen Standort (lib/map_locate_control.js),
+// einer passt sie auf die Route ein — ohne Route auf den Ausgangsausschnitt: den
+// Kern der Heatmap, sonst die Gegend der zuletzt geaenderten Route (fallbackBounds).
 //
 // Die Schreibweise der naechsten Zeile ist vorgegeben: Der
 // lazy-controller-loader erkennt genau diesen einzeiligen Kommentar.
@@ -75,6 +81,7 @@ export default class extends BaseMapController {
         routing: Boolean,
         heatUrls: Array,
         draftKey: String,
+        fallbackBounds: Array,
     };
 
     get mapElement() {
@@ -166,6 +173,16 @@ export default class extends BaseMapController {
         window.addEventListener('pagehide', this.onPageHide);
         window.addEventListener('pageshow', this.onPageShow);
 
+        // Vor dem ersten Zeichnen, weil render() den Knopf schaltet; und vor Heatmap und
+        // Standort angelegt, steht er in der Ecke direkt ueber den Zoom-Knoepfen.
+        this.fitButton = iconControl({
+            position: 'bottomright',
+            className: 'map-fit',
+            title: 'Route einpassen',
+            icon: 'route',
+            onClick: () => this.fit(),
+        }).addTo(this.map);
+
         this.fitToRoute();
 
         // Beim Oeffnen: Was noch nicht gerechnet ist, wird noch einmal versucht.
@@ -177,11 +194,29 @@ export default class extends BaseMapController {
             position: 'bottomright',
             // Eine neue Route beginnt dort, wo man sonst faehrt — solange niemand die Karte angefasst hat.
             onFirstLines: (bounds) => {
-                if (this.map && !this.touched && !this.model.waypoints.length && bounds.isValid()) {
-                    this.map.fitBounds(bounds, { ...this.padding(), maxZoom: 13 });
+                if (!this.map || !bounds.isValid()) {
+                    return;
                 }
+
+                // Gemerkt in jedem Fall: Dorthin fuehrt der Knopf, solange es keine Route gibt.
+                this.homeBounds = bounds;
+
+                if (!this.touched && !this.model.waypoints.length) {
+                    this.map.fitBounds(bounds, { ...this.padding(), maxZoom: HOME_MAX_ZOOM });
+                }
+
+                this.updateFitButton();
             },
         }).addTo();
+
+        // Eine leere Route ohne Heatmap begaenne sonst auf der Uebersicht des Landes.
+        if (!this.model.waypoints.length && !(this.heatUrlsValue.length && this.heat.enabled)) {
+            const fallback = this.fallbackBounds();
+
+            if (fallback) {
+                this.map.fitBounds(fallback, { ...this.padding(), maxZoom: HOME_MAX_ZOOM });
+            }
+        }
 
         // Nach der Heatmap angelegt, steht der Knopf in der Ecke darueber.
         this.locator = new LocateControl(this.map, {
@@ -210,6 +245,11 @@ export default class extends BaseMapController {
         if (this.heat) {
             this.heat.remove();
             this.heat = null;
+        }
+
+        if (this.fitButton) {
+            this.fitButton.remove();
+            this.fitButton = null;
         }
 
         if (this.chart) {
@@ -560,6 +600,8 @@ export default class extends BaseMapController {
 
         const kilometers = this.model.distance() / 1000;
         this.distanceTarget.textContent = `${kilometers.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}\u00a0km`;
+
+        this.updateFitButton();
     }
 
     // ---------- Hoehenprofil ----------
@@ -652,8 +694,17 @@ export default class extends BaseMapController {
     }
 
     fitToRoute() {
+        const bounds = this.routeBounds();
+
+        if (bounds) {
+            this.map.fitBounds(bounds, { ...this.padding(), maxZoom: ROUTE_MAX_ZOOM });
+        }
+    }
+
+    // Die Grenzen der Route; null, solange sie keinen Punkt hat.
+    routeBounds() {
         if (!this.model.waypoints.length) {
-            return;
+            return null;
         }
 
         const bounds = L.latLngBounds([]);
@@ -661,7 +712,65 @@ export default class extends BaseMapController {
         this.model.segments.forEach((segment) => segment.points.forEach((point) => bounds.extend([point[0], point[1]])));
         this.model.waypoints.forEach((waypoint) => bounds.extend(waypoint));
 
-        this.map.fitBounds(bounds, { ...this.padding(), maxZoom: 16 });
+        return bounds;
+    }
+
+    // Die Gegend der zuletzt geaenderten Route, wie der Server sie mitgibt; null ohne brauchbare Angabe.
+    fallbackBounds() {
+        const corners = this.fallbackBoundsValue;
+
+        if (2 !== corners.length || !corners.every((corner) => Array.isArray(corner) && 2 === corner.length && corner.every(Number.isFinite))) {
+            return null;
+        }
+
+        const bounds = L.latLngBounds(corners);
+
+        return bounds.isValid() ? bounds : null;
+    }
+
+    // Worauf der Knopf einpasst: die Route, sonst der Ausgangsausschnitt; null, wenn es keinen gibt.
+    fitTarget() {
+        const route = this.routeBounds();
+
+        if (route) {
+            return { bounds: route, maxZoom: ROUTE_MAX_ZOOM };
+        }
+
+        const home = this.homeBounds || this.fallbackBounds();
+
+        return home ? { bounds: home, maxZoom: HOME_MAX_ZOOM } : null;
+    }
+
+    // Der Knopf „Route einpassen“.
+    fit() {
+        const target = this.fitTarget();
+
+        if (!target) {
+            return;
+        }
+
+        // Danach springt die Karte nicht mehr von selbst auf die Heatmap.
+        this.touched = true;
+        this.map.fitBounds(target.bounds, { ...this.padding(), maxZoom: target.maxZoom });
+    }
+
+    // Ohne Ziel ist der Knopf grau und tut nichts.
+    updateFitButton() {
+        const button = this.fitButton?.button;
+
+        if (!button) {
+            return;
+        }
+
+        const off = null === this.fitTarget();
+
+        button.classList.toggle('map-fit--off', off);
+
+        if (off) {
+            button.setAttribute('aria-disabled', 'true');
+        } else {
+            button.removeAttribute('aria-disabled');
+        }
     }
 
     // Das Bedienfeld schwebt ueber der Karte; eingepasst wird in den freien Teil daneben oder darunter.

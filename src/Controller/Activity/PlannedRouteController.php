@@ -122,13 +122,14 @@ class PlannedRouteController extends AbstractController
     public function newAction(
         Request $request,
         #[CurrentUser] User $user,
+        PlannedRouteRepository $repository,
         PlannedRouteEditor $editor,
         SegmentRouterInterface $router,
         #[Target] RateLimiterFactoryInterface $trackEditLimiter,
     ): Response {
         $plannedRoute = (new PlannedRoute())->setUser($user)->setSource(PlannedRoute::SOURCE_EDITOR);
 
-        return $this->edit($request, $plannedRoute, $editor, $router, $trackEditLimiter);
+        return $this->edit($request, $plannedRoute, $repository, $editor, $router, $trackEditLimiter);
     }
 
     #[Route('/aktivitaeten/routen/{id}/bearbeiten', name: 'caldera_planned_route_edit', requirements: ['id' => self::ID], methods: ['GET', 'POST'], priority: 260)]
@@ -141,7 +142,7 @@ class PlannedRouteController extends AbstractController
         SegmentRouterInterface $router,
         #[Target] RateLimiterFactoryInterface $trackEditLimiter,
     ): Response {
-        return $this->edit($request, $this->findOwnRoute($id, $user, $repository), $editor, $router, $trackEditLimiter);
+        return $this->edit($request, $this->findOwnRoute($id, $user, $repository), $repository, $editor, $router, $trackEditLimiter);
     }
 
     #[Route('/aktivitaeten/routen/{id}', name: 'caldera_planned_route_view', requirements: ['id' => self::ID], methods: ['GET'], priority: 260)]
@@ -237,6 +238,7 @@ class PlannedRouteController extends AbstractController
     private function edit(
         Request $request,
         PlannedRoute $plannedRoute,
+        PlannedRouteRepository $repository,
         PlannedRouteEditor $editor,
         SegmentRouterInterface $router,
         RateLimiterFactoryInterface $trackEditLimiter,
@@ -297,6 +299,8 @@ class PlannedRouteController extends AbstractController
             'routing' => $router->isAvailable(),
             // Ohne Dienst für Ortsvorschläge sucht das Feld nur auf Enter und Knopf.
             'placeSuggest' => $this->placeSuggester->isAvailable(),
+            // Wo eine neue Route anfängt, wenn die Heatmap nichts vorgibt: bei der zuletzt geänderten.
+            'fallbackBounds' => null === $plannedRoute->getId() ? $this->latestBounds($plannedRoute->getUser(), $repository) : null,
         ]);
 
         if (null !== $retryAfter) {
@@ -305,6 +309,19 @@ class PlannedRouteController extends AbstractController
         }
 
         return $this->keepPrivate($response);
+    }
+
+    /**
+     * Die Grenzen der zuletzt geänderten Route, grob gerundet. Sie stehen nur im HTML der
+     * privaten Seite, nie in einem Log.
+     *
+     * @return array{array{float, float}, array{float, float}}|null
+     */
+    private function latestBounds(User $user, PlannedRouteRepository $repository): ?array
+    {
+        $latest = $repository->findLatestWithCourse($user);
+
+        return null !== $latest ? RouteGeometry::bounds(RouteGeometry::decode((string) $latest->getPolyline())) : null;
     }
 
     private function view(PlannedRoute $plannedRoute, FormInterface $titleForm, FormFactoryInterface $formFactory, string $savedDraft = '', bool $fresh = false): Response

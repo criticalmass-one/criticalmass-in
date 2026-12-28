@@ -240,6 +240,60 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertSame('click->map--route-editor#discard', $back->attr('data-action'));
     }
 
+    public function testTheEmptyEditorKnowsWhereTheLatestRouteLies(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+
+        // Ohne eigene Route gibt es keinen Ausgangsausschnitt.
+        $editor = $this->editor($client->request('GET', '/aktivitaeten/routen/neu'));
+        $this->assertNull($editor->attr('data-map--route-editor-fallback-bounds-value'));
+
+        // In Hamburg, zuerst angelegt und zuletzt geändert; die zweite liegt bei Lüneburg.
+        $hamburg = [new RoutePoint(53.55049, 9.99351), new RoutePoint(53.56012, 10.00449)];
+        $latest = $this->route($owner, 'Stadtrunde')->setPolyline(RouteGeometry::encodePolyline($hamburg));
+        $this->route($owner, 'Feierabendrunde');
+        // Eine fremde Route, noch später geändert, spielt keine Rolle.
+        $foreign = $this->route($this->otherUser(), 'Fremde Runde')->setPolyline(RouteGeometry::encodePolyline([new RoutePoint(48.1, 11.5), new RoutePoint(48.2, 11.6)]));
+        $this->manager()->flush();
+
+        $connection = $this->manager()->getConnection();
+        $connection->executeStatement("UPDATE planned_route SET updatedat = updatedat + interval '1 hour' WHERE id = ?", [$latest->getId()]);
+        $connection->executeStatement("UPDATE planned_route SET updatedat = updatedat + interval '2 hours' WHERE id = ?", [$foreign->getId()]);
+
+        $crawler = $client->request('GET', '/aktivitaeten/routen/neu');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertPrivate($client);
+
+        $value = (string) $this->editor($crawler)->attr('data-map--route-editor-fallback-bounds-value');
+        // Nach außen gerundet: Im HTML steht kein genauer Punkt der Route.
+        $this->assertSame([[53.55, 9.993], [53.561, 10.005]], json_decode($value, true));
+        $this->assertDoesNotMatchRegularExpression('/\\d\\.\\d{4}/', $value);
+
+        // Beim Bearbeiten hat die Route selbst Grenzen.
+        $editor = $this->editor($client->request('GET', '/aktivitaeten/routen/' . $latest->getId() . '/bearbeiten'));
+        $this->assertNull($editor->attr('data-map--route-editor-fallback-bounds-value'));
+    }
+
+    public function testARefusedNewRouteComesBackWithTheFormAsBefore(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $this->route($owner, 'Feierabendrunde');
+
+        $form = $client->request('GET', '/aktivitaeten/routen/neu')->selectButton('Speichern')->form();
+        $form['planned_route[polyline]'] = '';
+        $form['planned_route[waypoints]'] = '[]';
+        $form['planned_route[elevations]'] = '';
+        $crawler = $client->submit($form);
+
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertPrivate($client);
+        $this->assertStringContainsString(PlannedRouteEditor::MESSAGE_TOO_SHORT, $this->editor($crawler)->text());
+        $this->assertNotNull($this->editor($crawler)->attr('data-map--route-editor-fallback-bounds-value'));
+    }
+
     public function testADrawnRouteIsSavedWithNumbersFromTheServer(): void
     {
         $client = static::createClient();

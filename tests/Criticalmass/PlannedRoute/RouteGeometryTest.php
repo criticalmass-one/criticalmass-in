@@ -229,6 +229,21 @@ class RouteGeometryTest extends TestCase
         $this->assertSame(0.0, RouteGeometry::elevationGain([new RoutePoint(53.0, 10.0, 12.0)]));
     }
 
+    public function testTheBoundsEncloseTheCourseRoundedOutwards(): void
+    {
+        $points = [
+            new RoutePoint(53.25049, 10.41951),
+            new RoutePoint(53.26051, 10.41051),
+            new RoutePoint(53.25512, 10.42049),
+        ];
+
+        $this->assertSame([[53.25, 10.41], [53.261, 10.421]], RouteGeometry::bounds($points));
+        // Ein Punkt genau auf der Stufe bleibt dort, auch südlich des Äquators und westlich von Greenwich.
+        $this->assertSame([[-33.901, -70.65], [53.25, 10.41]], RouteGeometry::bounds([new RoutePoint(53.25, 10.41), new RoutePoint(-33.9001, -70.65)]));
+        $this->assertSame([[53.25, 10.41], [53.25, 10.41]], RouteGeometry::bounds([new RoutePoint(53.25, 10.41)]));
+        $this->assertNull(RouteGeometry::bounds([]));
+    }
+
     public function testPolylineAndElevationsSurviveTheRoundTrip(): void
     {
         $points = [new RoutePoint(53.25, 10.41, 20.0), new RoutePoint(53.25075, 10.41012, null), new RoutePoint(-33.86785, 151.20732, 3.5)];
