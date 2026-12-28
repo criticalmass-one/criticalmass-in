@@ -191,6 +191,38 @@
                         <strong>Private Routen:</strong> Wenn dein Konto für private Routen freigeschaltet ist, speichern wir zu jeder Route Namen, Verlauf mit Höhenangaben, Wegpunkte, Länge und den Zeitpunkt der letzten Änderung. Diese Routen siehst nur du. Sie bleiben gespeichert, bis du sie löschst; gelöschte Routen werden aus der Datenbank entfernt.
                     </p>
 
+                    <h3 id="routenplaner">
+                        <i class="far fa-map-marked-alt me-2 text-muted"></i>Routenplaner
+                    </h3>
+
+                    <p>
+                        Private Routen kannst du im Routenplaner auf der Karte zeichnen. Dabei geschieht Folgendes:
+                    </p>
+
+                    <p>
+                        <strong>Ortsvorschläge beim Tippen:</strong> Ab drei Zeichen im Suchfeld schickt dein Browser den eingegebenen Text und die Mitte des Kartenausschnitts an criticalmass.in. Unser Server reicht den Text und die auf zwei Nachkommastellen gerundete Kartenmitte (rund ein Kilometer) an den Suchdienst <a href="https://photon.komoot.io/">Photon</a> der komoot GmbH weiter, der Orte in den Daten von OpenStreetMap sucht. Photon sieht als Absender nur unseren Server, nicht deinen Browser und nicht deine IP-Adresse; dein Benutzerkonto übermitteln wir nicht. Die Treffer zu einer Anfrage hält unser Server zehn Minuten vor, damit dieselbe Anfrage nicht erneut gestellt werden muss. Abgelegt sind sie unter einem Schlüssel, aus dem sich der Suchtext nicht ablesen lässt, und ohne Bezug zu deinem Konto. Den Suchtext und die Kartenmitte schreiben wir in kein Protokoll.
+                    </p>
+
+                    <p>
+                        <strong>Ortssuche:</strong> Wenn du die Suche mit der Eingabetaste oder dem Suchknopf auslöst, fragt dein Browser über unseren Server <code>maps.jetzt</code> den Dienst <a href="https://nominatim.org/">Nominatim</a> der OpenStreetMap Foundation. Übermittelt wird nur der Suchtext; Nominatim sieht als Absender unseren Server.
+                    </p>
+
+                    <p>
+                        <strong>Berechnung der Strecke:</strong> Die Punkte, zwischen denen ein Weg gesucht wird, schickt dein Browser zusammen mit dem gewählten Profil und der Streckenführung an criticalmass.in. Gerechnet wird von der freien Software <a href="https://brouter.de/">BRouter</a>, die wir selbst auf unserem Server betreiben. Die Punkte gehen an keinen Dritten, und weder criticalmass.in noch der Routing-Dienst schreiben sie in ein Protokoll.
+                    </p>
+
+                    <p>
+                        <strong>Standort:</strong> Der Standortknopf fragt deinen Browser nach deiner Position, sofern du es ihm erlaubst, und stellt die Karte darauf ein. Die Position selbst bleibt in deinem Browser; wir senden und speichern sie nicht. Anschließend lädt die Karte wie jede andere die Kacheln für diesen Ausschnitt, und Ortsvorschläge nennen dem Suchdienst die gerundete Mitte des Ausschnitts, den du dann siehst.
+                    </p>
+
+                    <p>
+                        <strong>Entwurf und Einstellungen in deinem Browser:</strong> Solange eine Route nicht gespeichert ist, legt der Routenplaner ihren Stand (Verlauf, Höhen, Wegpunkte, Profil und Streckenführung) im Sitzungsspeicher deines Browsers ab, unter einem Namen, der mit <code>criticalmass.route.draft.</code> beginnt und die Nummer deines Kontos enthält. Der Entwurf verlässt deinen Browser erst, wenn du speicherst. Er wird entfernt, sobald die Route gespeichert ist, du den Entwurf verwirfst oder du den Tab schließt. Ob die Heatmap deiner Aufzeichnungen und das Höhenprofil eingeblendet sind, merkt sich dein Browser dauerhaft unter <code>criticalmass.route.heatmap</code> und <code>criticalmass.route.profile</code>; dort steht jeweils nur 0 oder 1.
+                    </p>
+
+                    <p>
+                        <strong>Gespeicherte Routen:</strong> Zu einer gezeichneten Route speichern wir neben den oben unter „Routen“ genannten Angaben das gewählte Profil, die Streckenführung, den Anstieg und den Zeitpunkt, zu dem sie angelegt wurde. Für das Sehen und Löschen gilt dasselbe wie dort.
+                    </p>
+
                     <h3 id="staedte-touren-zubringertouren">
                         <i class="far fa-map-marker-alt me-2 text-muted"></i>Städte, Touren und Zubringertouren
                     </h3>
@@ -368,6 +400,9 @@
                         </a>
                         <a class="nav-link" href="#routen">
                             <i class="far fa-directions me-2 text-muted"></i>Routen
+                        </a>
+                        <a class="nav-link" href="#routenplaner">
+                            <i class="far fa-map-marked-alt me-2 text-muted"></i>Routenplaner
                         </a>
                         <a class="nav-link" href="#staedte-touren-zubringertouren">
                             <i class="far fa-map-marker-alt me-2 text-muted"></i>Städte, Touren und Zubringertouren
