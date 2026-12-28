@@ -71,6 +71,16 @@
             </div>
             {{ form_errors(form.profile) }}
 
+            <div class="route-editor__row{{ routing ? '' : ' d-none' }}">
+                {{ form_label(form.preference, null, { label_attr: { class: 'visually-hidden' } }) }}
+                {{ form_widget(form.preference, { attr: {
+                    class: 'form-select-sm',
+                    'data-map--route-editor-target': 'preference',
+                    'data-action': 'change->' ~ c ~ '#changePreference',
+                } }) }}
+            </div>
+            {{ form_errors(form.preference) }}
+
             <div class="route-editor__profile" data-{{ c }}-target="chart" hidden></div>
 
             {{ form_widget(form.polyline, { attr: { 'data-map--route-editor-target': 'polyline' } }) }}

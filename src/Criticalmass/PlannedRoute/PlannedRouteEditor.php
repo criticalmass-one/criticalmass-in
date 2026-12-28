@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\PlannedRoute;
 
+use App\Criticalmass\PlannedRoute\Routing\RoutingPreference;
 use App\Criticalmass\PlannedRoute\Routing\RoutingProfile;
 use App\Entity\PlannedRoute;
 
@@ -45,9 +46,9 @@ class PlannedRouteEditor
      * keine Stützpunkte: Sie werden hier abgeleitet und erst mit dem Speichern Teil der Route.
      *
      * Das Profil ist das, mit dem die Route gerechnet wurde; ohne Angabe (und bei einem Namen,
-     * den es nicht mehr gibt) der Standard.
+     * den es nicht mehr gibt) der Standard. Für die Streckenführung gilt dasselbe.
      *
-     * @return array{polyline: string, waypoints: string, elevations: string, profile: string}
+     * @return array{polyline: string, waypoints: string, elevations: string, profile: string, preference: string}
      */
     public function formData(PlannedRoute $route): array
     {
@@ -59,6 +60,7 @@ class PlannedRouteEditor
             'waypoints' => json_encode($waypoints, \JSON_THROW_ON_ERROR),
             'elevations' => null !== $elevations ? json_encode($elevations, \JSON_THROW_ON_ERROR) : '',
             'profile' => (RoutingProfile::tryFrom((string) $route->getProfile()) ?? RoutingProfile::DEFAULT)->value,
+            'preference' => (RoutingPreference::tryFrom((string) $route->getPreference()) ?? RoutingPreference::DEFAULT)->value,
         ];
     }
 
@@ -68,16 +70,23 @@ class PlannedRouteEditor
      *
      * `$profile` ist das Profil, mit dem der Editor Abschnitte rechnen ließ. In der Route
      * steht es nur, wenn sie überhaupt einen Abschnitt hat, der Wegen folgt — eine von Hand
-     * gezeichnete oder importierte Route hat kein Profil.
+     * gezeichnete oder importierte Route hat kein Profil. Für `$preference`, die
+     * Streckenführung, gilt dasselbe.
      *
      * @throws PlannedRouteEditException
      */
-    public function apply(PlannedRoute $route, string $polyline, string $waypoints, string $elevations, ?string $profile = null): void
+    public function apply(PlannedRoute $route, string $polyline, string $waypoints, string $elevations, ?string $profile = null, ?string $preference = null): void
     {
         $routingProfile = null;
 
         if (null !== $profile && '' !== $profile) {
             $routingProfile = RoutingProfile::tryFrom($profile) ?? throw new PlannedRouteEditException(self::MESSAGE_INVALID);
+        }
+
+        $routingPreference = null;
+
+        if (null !== $preference && '' !== $preference) {
+            $routingPreference = RoutingPreference::tryFrom($preference) ?? throw new PlannedRouteEditException(self::MESSAGE_INVALID);
         }
 
         $coordinates = $this->coordinates($polyline);
@@ -98,11 +107,14 @@ class PlannedRouteEditor
 
         $elevationGain = RouteGeometry::elevationGain($points);
 
+        $routed = $this->hasRoutedSegment($marks);
+
         $route
             ->setPolyline(RouteGeometry::encodePolyline($points))
             ->setElevations(RouteGeometry::elevations($points))
             ->setWaypoints($marks)
-            ->setProfile($this->hasRoutedSegment($marks) ? $routingProfile?->value : null)
+            ->setProfile($routed ? $routingProfile?->value : null)
+            ->setPreference($routed ? $routingPreference?->value : null)
             ->setDistance(round($distance, 3))
             ->setElevationGain(null !== $elevationGain ? round($elevationGain, 1) : null)
             ->touch();

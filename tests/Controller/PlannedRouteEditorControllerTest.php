@@ -168,8 +168,9 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertSame('[]', $form['planned_route[waypoints]']->getValue());
         $this->assertSame('', $form['planned_route[elevations]']->getValue());
         $this->assertSame('trekking', $form['planned_route[profile]']->getValue());
+        $this->assertSame('balanced', $form['planned_route[preference]']->getValue());
 
-        foreach (['undo', 'redo', 'reverse', 'home', 'clear', 'save', 'distance', 'ascent', 'chart', 'profile', 'polyline', 'waypoints', 'elevations', 'panel'] as $target) {
+        foreach (['undo', 'redo', 'reverse', 'home', 'clear', 'save', 'distance', 'ascent', 'chart', 'profile', 'preference', 'polyline', 'waypoints', 'elevations', 'panel'] as $target) {
             $this->assertCount(1, $editor->filter(sprintf('[data-map--route-editor-target="%s"]', $target)), $target);
         }
 
@@ -181,6 +182,19 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         );
         // Ohne Dienst gibt es nichts zu wählen.
         $this->assertStringContainsString('d-none', (string) $profile->ancestors()->first()->attr('class'));
+
+        // Die Streckenführung steht in einer eigenen Zeile darunter, in dieser Reihenfolge.
+        $preference = $editor->filter('select[data-map--route-editor-target="preference"]');
+        $this->assertCount(1, $preference);
+        $this->assertSame(
+            [['balanced', 'Ausgewogen'], ['shortest', 'Kürzeste Strecke'], ['comfortable', 'Angenehmste Strecke'], ['flat', 'Wenig Höhenmeter'], ['hilly', 'Viele Höhenmeter']],
+            $preference->filter('option')->each(static fn (Crawler $option): array => [(string) $option->attr('value'), $option->text()]),
+        );
+        $this->assertStringContainsString('#changePreference', (string) $preference->attr('data-action'));
+        $this->assertStringContainsString('d-none', (string) $preference->ancestors()->first()->attr('class'));
+        $this->assertNotSame($profile->ancestors()->first()->getNode(0), $preference->ancestors()->first()->getNode(0));
+        $this->assertSame('Streckenführung', $editor->filter(sprintf('label[for="%s"]', $preference->attr('id')))->text());
+        $this->assertStringContainsString('visually-hidden', (string) $editor->filter(sprintf('label[for="%s"]', $preference->attr('id')))->attr('class'));
         $this->assertNotNull($editor->filter('[data-map--route-editor-target="chart"]')->attr('hidden'));
 
         // Ob ein Abschnitt Wegen folgt, steht nicht zur Wahl.
@@ -204,9 +218,11 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         ]);
         $form['planned_route[elevations]'] = '[20, 30, 40, 50, 60]';
         $form['planned_route[profile]'] = 'gravel';
+        $form['planned_route[preference]'] = 'flat';
         $client->submit($form);
 
         $route = $this->created($client);
+        $this->assertSame('flat', $route->getPreference());
 
         $this->assertSame((int) $owner->getId(), (int) $route->getUser()->getId());
         $this->assertMatchesRegularExpression('/^Route vom \d{2}\.\d{2}\.\d{4}$/', $route->getTitle());
@@ -236,15 +252,18 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertEquals($route->getWaypoints(), json_decode($form['planned_route[waypoints]']->getValue(), true));
         $this->assertEquals([20, 30, 40, 50, 60], json_decode($form['planned_route[elevations]']->getValue(), true));
         $this->assertSame('gravel', $form['planned_route[profile]']->getValue());
+        $this->assertSame('flat', $form['planned_route[preference]']->getValue());
 
-        // Wird die Route wieder ganz von Hand geführt, hat sie kein Profil mehr.
+        // Wird die Route wieder ganz von Hand geführt, hat sie weder Profil noch Streckenführung.
         $form['planned_route[waypoints]'] = '[{"i": 0, "mode": "straight"}, {"i": 4, "mode": "straight"}]';
         $client->submit($form);
         $this->assertResponseRedirects('/aktivitaeten/routen/' . $route->getId());
         $this->assertNull($this->reload($route)?->getProfile());
+        $this->assertNull($this->reload($route)?->getPreference());
 
         $form = $client->request('GET', '/aktivitaeten/routen/' . $route->getId() . '/bearbeiten')->selectButton('Speichern')->form();
         $this->assertSame('trekking', $form['planned_route[profile]']->getValue());
+        $this->assertSame('balanced', $form['planned_route[preference]']->getValue());
     }
 
     public function testTheViewShowsProfileAndElevationsOnlyWhereTheRouteHasThem(): void
@@ -265,6 +284,38 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertResponseIsSuccessful();
         $this->assertPrivate($client);
         $this->assertStringContainsString('Rennrad, wenig Verkehr', $crawler->filter('main, body')->first()->text());
+        // „Ausgewogen“ ist der gewöhnliche Fall und steht nicht eigens da.
+        $this->assertSame('balanced', $route->getPreference());
+        $this->assertStringNotContainsString('Streckenführung', $crawler->filter('#planned-route-numbers')->text());
+        $this->assertStringNotContainsString('Ausgewogen', $crawler->filter('#planned-route-numbers')->text());
+
+        // Jede andere Streckenführung bekommt ihre Kachel neben dem Profil.
+        $this->reload($route)?->setPreference('hilly');
+        $this->manager()->flush();
+        $numbers = $client->request('GET', '/aktivitaeten/routen/' . $route->getId())->filter('#planned-route-numbers')->text();
+        $this->assertStringContainsString('Streckenführung', $numbers);
+        $this->assertStringContainsString('Viele Höhenmeter', $numbers);
+        $this->assertStringContainsString('Rennrad, wenig Verkehr', $numbers);
+
+        // Bei der kürzesten Strecke hat das Radprofil nicht gewirkt: keine Kachel „Profil“.
+        $this->reload($route)?->setPreference('shortest');
+        $this->manager()->flush();
+        $numbers = $client->request('GET', '/aktivitaeten/routen/' . $route->getId())->filter('#planned-route-numbers')->text();
+        $this->assertStringContainsString('Kürzeste Strecke', $numbers);
+        $this->assertStringNotContainsString('Profil', $numbers);
+        $this->assertStringNotContainsString('Rennrad', $numbers);
+
+        // Ein Wert in der Zeile, den es nicht mehr gibt, bricht die Seite nicht.
+        $this->reload($route)?->setPreference('scenic');
+        $this->manager()->flush();
+        $numbers = $client->request('GET', '/aktivitaeten/routen/' . $route->getId())->filter('#planned-route-numbers')->text();
+        $this->assertResponseIsSuccessful();
+        $this->assertStringNotContainsString('Streckenführung', $numbers);
+        $this->assertStringContainsString('Rennrad, wenig Verkehr', $numbers);
+
+        $this->reload($route)?->setPreference(null);
+        $this->manager()->flush();
+        $crawler = $client->request('GET', '/aktivitaeten/routen/' . $route->getId());
 
         // Die Kurve zeichnet derselbe Baustein wie bei einer Aufzeichnung.
         $chart = $crawler->filter('#planned-route-profile[data-controller="track-analysis"]');
@@ -389,6 +440,24 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
             $this->assertSame('Feierabendrunde', $unchanged->getTitle(), $profile);
             $this->assertSame($polyline, $unchanged->getPolyline(), $profile);
             $this->assertNull($unchanged->getProfile(), $profile);
+        }
+
+        // Für die Streckenführung gilt dasselbe.
+        foreach (['scenic', 'trekking', 'profile:uphillcost'] as $preference) {
+            $form = $client->request('GET', '/aktivitaeten/routen/' . $id . '/bearbeiten')->selectButton('Speichern')->form();
+            $form['planned_route[polyline]'] = $line;
+            $form['planned_route[waypoints]'] = '[{"i": 0, "mode": "straight"}, {"i": 2, "mode": "routed"}]';
+            $form['planned_route[elevations]'] = '';
+            $field = $form->get('planned_route[preference]');
+            $this->assertInstanceOf(ChoiceFormField::class, $field);
+            $field->disableValidation()->setValue($preference);
+            $client->submit($form);
+
+            $this->assertResponseStatusCodeSame(422, $preference);
+            $unchanged = $this->reload($route);
+            $this->assertNotNull($unchanged, $preference);
+            $this->assertSame($polyline, $unchanged->getPolyline(), $preference);
+            $this->assertNull($unchanged->getPreference(), $preference);
         }
 
         $client->request('POST', '/aktivitaeten/routen/' . $id . '/bearbeiten', [

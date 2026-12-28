@@ -3,6 +3,7 @@
 namespace App\Form\Type;
 
 use App\Criticalmass\PlannedRoute\PlannedRouteEditor;
+use App\Criticalmass\PlannedRoute\Routing\RoutingPreference;
 use App\Criticalmass\PlannedRoute\Routing\RoutingProfile;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -20,6 +21,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  * Ohne data_class: Ein abgelehnter Stand soll nicht schon in der Route stehen. `search`
  * ist das Feld der Ortssuche und wird nie gelesen. `profile` ist das Profil, mit dem der
  * Routing-Dienst rechnet — nur Namen aus der Liste, fehlt das Feld, gilt der Standard.
+ * Für `preference`, die Streckenführung, gilt dasselbe.
  */
 class PlannedRouteType extends AbstractType
 {
@@ -35,6 +37,12 @@ class PlannedRouteType extends AbstractType
                 'label' => 'Profil',
                 'choices' => RoutingProfile::choices(),
                 'empty_data' => RoutingProfile::DEFAULT->value,
+                'placeholder' => false,
+            ])
+            ->add('preference', ChoiceType::class, [
+                'label' => 'Streckenführung',
+                'choices' => RoutingPreference::choices(),
+                'empty_data' => RoutingPreference::DEFAULT->value,
                 'placeholder' => false,
             ])
             ->add('polyline', HiddenType::class, [

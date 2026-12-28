@@ -9,6 +9,7 @@ use App\Criticalmass\PlannedRoute\PlannedRouteGpxWriter;
 use App\Criticalmass\PlannedRoute\PlannedRouteImporter;
 use App\Criticalmass\PlannedRoute\PlannedRouteImportException;
 use App\Criticalmass\PlannedRoute\RouteGeometry;
+use App\Criticalmass\PlannedRoute\Routing\RoutingPreference;
 use App\Criticalmass\PlannedRoute\Routing\RoutingProfile;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRouterInterface;
 use App\Criticalmass\Util\PageNumber;
@@ -257,6 +258,7 @@ class PlannedRouteController extends AbstractController
                     (string) $form->get('waypoints')->getData(),
                     (string) $form->get('elevations')->getData(),
                     (string) $form->get('profile')->getData(),
+                    (string) $form->get('preference')->getData(),
                 );
 
                 // Der Editor hat kein Titelfeld: Eine neue Route bekommt ihren Titel hier, eine vorhandene behält ihn.
@@ -300,6 +302,8 @@ class PlannedRouteController extends AbstractController
 
     private function view(PlannedRoute $plannedRoute, FormInterface $titleForm, FormFactoryInterface $formFactory, string $savedDraft = '', bool $fresh = false): Response
     {
+        $preference = RoutingPreference::tryFrom((string) $plannedRoute->getPreference());
+
         return $this->keepPrivate($this->render('PlannedRoute/view.html.twig', [
             'route' => $plannedRoute,
             'titleForm' => $titleForm,
@@ -307,7 +311,10 @@ class PlannedRouteController extends AbstractController
             'heatUrls' => $this->heatUrls($plannedRoute->getUser()),
             'savedDraft' => $savedDraft,
             'fresh' => $fresh,
-            'profile' => RoutingProfile::tryFrom((string) $plannedRoute->getProfile()),
+            // Bei der kürzesten Strecke hat das Radprofil nicht gewirkt.
+            'profile' => RoutingPreference::Shortest === $preference ? null : RoutingProfile::tryFrom((string) $plannedRoute->getProfile()),
+            // „Ausgewogen“ ist der gewöhnliche Fall und keine eigene Angabe wert.
+            'preference' => RoutingPreference::DEFAULT === $preference ? null : $preference,
             // Das Höhenprofil: dieselbe Form wie die Messreihen einer Aufzeichnung.
             'series' => RouteGeometry::profileSeries(RouteGeometry::decode($plannedRoute->getPolyline(), $plannedRoute->getElevations())),
         ]));

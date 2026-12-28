@@ -10,6 +10,10 @@ namespace App\Criticalmass\PlannedRoute\Routing;
  * geprüft an Version 1.7.11) — ein Name von hier muss also nie erst auf den Server kopiert
  * werden. Alles andere lehnt der Abschnitts-Endpunkt ab: Der Name geht in die Anfrage an
  * den Dienst, und der löst unbekannte Namen als Pfad auf.
+ *
+ * `shortest` liefert BRouter ebenfalls mit, es steht aber bewusst nicht in dieser Liste: Es
+ * ist kein Rad, sondern eine Streckenführung (`RoutingPreference::Shortest`), und ersetzt
+ * dort das gewählte Profil.
  */
 enum RoutingProfile: string
 {
