@@ -8,6 +8,7 @@ import { DraftKeeper, readDraft, removeForeignDrafts } from '../../lib/route_dra
 import { MODE_ROUTED, MODE_STRAIGHT, PREFERENCE_HILLY, PREFERENCE_SHORTEST, RouteModel } from '../../lib/route_model';
 import { segmentLook } from '../../lib/route_look';
 import { routeProfile } from '../../lib/route_profile';
+import { searchHit } from '../../lib/route_search_hit';
 import { ACTION_RELOAD, ACTION_RETRY, BUSY_TEXT, routingNotice, saveButton } from '../../lib/route_routing_notice';
 import { PHASE_EXPIRED, SegmentQueue } from '../../lib/route_segment_queue';
 import { segmentRequester } from '../../lib/route_segment_request';
@@ -36,6 +37,8 @@ const PROFILE_STORAGE_KEY = 'criticalmass.route.profile';
 const ROUTE_MAX_ZOOM = 16;
 const HOME_MAX_ZOOM = 13;
 
+const CANDIDATE_TITLE = 'Als Routenpunkt übernehmen';
+
 // Der Routeneditor: Stuetzpunkte setzen, ziehen, einfuegen und loeschen. Was
 // die Route ist, steht in lib/route_model.js; hier wird nur gezeichnet und
 // bedient. Gespeichert wird ueber das Formular: Bei jeder Aenderung schreibt der
@@ -63,6 +66,11 @@ const HOME_MAX_ZOOM = 13;
 // zeigt die Stelle unter dem Zeiger. Die Kurve laesst sich mit einem Knopf aus-
 // und einblenden, der Browser merkt sich das; auf dem Telefon ist sie zunaechst
 // aus. Chart.js wird erst geladen, wenn sie zu sehen ist.
+//
+// Ein Treffer der Ortssuche steht als vorlaeufiger Punkt mit Plus auf der Karte
+// (lib/route_search_hit.js): Ein Klick darauf haengt ihn an die Route, die
+// naechste Aenderung an der Route nimmt ihn weg. Ein Rechtsklick mit der Maus
+// loescht einen Stuetzpunkt ohne den Umweg ueber sein Popup.
 //
 // Unter der Route liegt die eigene Heatmap (lib/activity_heat_underlay.js).
 // Ein Knopf stellt die Karte auf den eigenen Standort (lib/map_locate_control.js),
@@ -151,6 +159,10 @@ export default class extends BaseMapController {
         this.onTouch = () => {
             this.touched = true;
         };
+        // Womit zuletzt gezeigt wurde: Nur die Maus loescht per Rechtsklick.
+        this.onPointerType = (event) => {
+            this.pointerType = event.pointerType;
+        };
 
         this.map.on('preclick', this.onPreClick);
         this.map.on('click', this.onMapClick);
@@ -161,6 +173,8 @@ export default class extends BaseMapController {
             this.popupOpen = false;
         });
         this.mapTarget.addEventListener('pointerdown', this.onTouch, { passive: true });
+        // In der Fangphase: Leaflet haelt das Ereignis an manchen Elementen auf.
+        this.mapTarget.addEventListener('pointerdown', this.onPointerType, { capture: true, passive: true });
         this.mapTarget.addEventListener('wheel', this.onTouch, { passive: true });
         document.addEventListener('geocoding-result', this.onGeocodingResult);
         document.addEventListener('place-suggest-context', this.onPlaceSuggestContext);
@@ -247,6 +261,8 @@ export default class extends BaseMapController {
             this.heat = null;
         }
 
+        this.clearCandidate();
+
         if (this.fitButton) {
             this.fitButton.remove();
             this.fitButton = null;
@@ -258,6 +274,7 @@ export default class extends BaseMapController {
         }
 
         this.mapTarget.removeEventListener('pointerdown', this.onTouch);
+        this.mapTarget.removeEventListener('pointerdown', this.onPointerType, { capture: true });
         this.mapTarget.removeEventListener('wheel', this.onTouch);
         document.removeEventListener('geocoding-result', this.onGeocodingResult);
         document.removeEventListener('place-suggest-context', this.onPlaceSuggestContext);
@@ -284,6 +301,8 @@ export default class extends BaseMapController {
         this.dirty = true;
         this.saveHeld = false;
         this.map.closePopup();
+        // Wer die Route aendert, hat sich fuer oder gegen den Suchtreffer entschieden.
+        this.clearCandidate();
         this.kick();
         this.render();
         this.drafts.schedule();
@@ -410,22 +429,78 @@ export default class extends BaseMapController {
     }
 
     onGeocodingResult(event) {
-        const lat = parseFloat(event.detail?.lat);
-        const lng = parseFloat(event.detail?.lon);
+        const hit = searchHit(event.detail);
 
-        if (!this.map || Number.isNaN(lat) || Number.isNaN(lng)) {
+        if (!this.map || !hit) {
             return;
         }
 
         this.touched = true;
 
-        // Nominatim liefert boundingbox als [Sued, Nord, West, Ost]
-        const box = (event.detail.boundingbox || []).map(parseFloat);
-
-        if (4 === box.length && !box.some(Number.isNaN)) {
-            this.map.fitBounds([[box[0], box[2]], [box[1], box[3]]], { ...this.padding(), maxZoom: 16 });
+        if (hit.box) {
+            this.map.fitBounds(hit.box, { ...this.padding(), maxZoom: 16 });
         } else {
-            this.map.setView([lat, lng], Math.max(this.map.getZoom(), 15));
+            this.map.setView(hit.place, Math.max(this.map.getZoom(), 15));
+        }
+
+        this.showCandidate(hit.place);
+    }
+
+    // Der Treffer der Ortssuche als vorlaeufiger Punkt: Ein Klick darauf haengt genau diesen
+    // Ort an die Route. Er gehoert weder zum Modell noch zum Entwurf noch zu „Rueckgaengig“.
+    showCandidate(place) {
+        this.clearCandidate();
+
+        const marker = L.marker(place, {
+            icon: L.divIcon({
+                className: 'route-editor__waypoint route-editor__waypoint--candidate',
+                html: '<span><i class="far fa-plus" aria-hidden="true"></i></span>',
+                iconSize: [32, 32],
+                iconAnchor: [16, 16],
+            }),
+            title: CANDIDATE_TITLE,
+            alt: CANDIDATE_TITLE,
+            keyboard: true,
+            zIndexOffset: 1000,
+            // Der Klick endet hier: Die Karte setzte sonst einen zweiten Punkt unter dem Zeiger.
+            bubblingMouseEvents: false,
+        });
+
+        const take = () => {
+            // Ein Doppelklick traefe mit dem zweiten Klick den neuen Stuetzpunkt (oeffnete dessen
+            // Popup) oder die Karte (setzte einen weiteren Punkt).
+            this.clicksPausedUntil = performance.now() + DOUBLE_CLICK_MILLISECONDS;
+            this.lastClick = { time: performance.now(), point: this.map.latLngToContainerPoint(place) };
+            this.change(() => this.model.append([place[0], place[1]], this.defaultMode));
+        };
+
+        marker.on('click', () => {
+            // „preclick“ erreicht die Karte auch von hier, „click“ nicht: Zurueckgesetzt wird deshalb selbst.
+            const closingPopup = this.closingPopup;
+
+            this.closingPopup = false;
+
+            if (!closingPopup) {
+                take();
+            }
+        });
+        // Leaflet macht den Marker erreichbar, wertet die Eingabetaste aber nur fuer Popups aus.
+        marker.on('keypress', (event) => {
+            if ('Enter' === event.originalEvent.key) {
+                take();
+            }
+        });
+
+        marker.addTo(this.map);
+        // Bei einem divIcon wirkt `alt` nicht; den Namen fuer Vorleseprogramme traegt das Element.
+        marker.getElement()?.setAttribute('aria-label', CANDIDATE_TITLE);
+        this.candidate = marker;
+    }
+
+    clearCandidate() {
+        if (this.candidate) {
+            this.candidate.remove();
+            this.candidate = null;
         }
     }
 
@@ -553,7 +628,22 @@ export default class extends BaseMapController {
             }, 0);
         });
 
-        marker.on('click', () => this.openPopup(index));
+        marker.on('click', () => {
+            // Nicht gleich nach dem Loslassen und nicht als zweiter Klick auf den uebernommenen Suchtreffer.
+            if (performance.now() >= (this.clicksPausedUntil || 0)) {
+                this.openPopup(index);
+            }
+        });
+
+        // Rechtsklick loescht ohne Umweg ueber das Popup. Nur mit der Maus: Langes Druecken auf dem
+        // Telefon ist der Anfang des Ziehens.
+        marker.on('contextmenu', (event) => {
+            if ('mouse' !== this.pointerType || this.dragging || event.originalEvent?._simulated) {
+                return;
+            }
+
+            this.change(() => this.model.remove(index, this.defaultMode));
+        });
 
         return marker;
     }

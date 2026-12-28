@@ -224,6 +224,22 @@ $route-editor-line: #14171a;
     &--end span {
         background: #dc3545;
     }
+
+    // Der Treffer der Ortssuche, solange er noch kein Routenpunkt ist.
+    &--candidate {
+        cursor: pointer;
+
+        span {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 22px;
+            height: 22px;
+            border-width: 2px;
+            color: $route-editor-line;
+            font-size: 11px;
+        }
+    }
 }
 
 .route-editor__popup-frame .leaflet-popup-content {
