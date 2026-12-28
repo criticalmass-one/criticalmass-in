@@ -598,14 +598,20 @@ export default class extends BaseMapController {
     }
 
     async drawProfile() {
-        this.chartModule = this.chartModule || import('../../lib/series_chart');
+        const pending = this.chartModule = this.chartModule || import('../../lib/series_chart');
 
         let charts;
 
         try {
-            charts = await this.chartModule;
+            charts = await pending;
         } catch (error) {
-            // Ohne Kurve laesst sich weiter zeichnen.
+            // Ohne Kurve laesst sich weiter zeichnen. Der naechste Anlass versucht es noch einmal;
+            // der Schalter und was dazu gemerkt ist, bleiben, wie sie sind. Der Vergleich, weil
+            // mehrere Aufrufe auf dasselbe Nachladen warten: Nur dieses wird vergessen.
+            if (this.chartModule === pending) {
+                this.chartModule = null;
+            }
+
             return;
         }
 
