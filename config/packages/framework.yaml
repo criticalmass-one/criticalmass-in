@@ -43,7 +43,8 @@ framework:
 
             # Ortsvorschlaege des Routeneditors (PhotonPlaceSuggester): dieselbe
             # Anfrage geht zehn Minuten lang nicht noch einmal an den Dienst. Der
-            # Schluessel ist ein HMAC, der Suchbegriff steht nirgends.
+            # Schluessel ist ein HMAC, die Treffer stehen verschluesselt im Eintrag;
+            # Abgelaufenes raeumt die naechste neue Anfrage weg.
             cache.place_suggest:
                 adapter: cache.adapter.filesystem
                 default_lifetime: 600
