@@ -129,6 +129,11 @@ export default class extends BaseMapController {
         this.dirty = this.unsavedValue && this.model.waypoints.length > 0;
         this.restoreDraft();
 
+        // Nur ein ungespeicherter Stand wird von selbst weitergeschrieben (DraftKeeper.record()).
+        if (this.dirty) {
+            this.drafts.touch();
+        }
+
         this.queue = new SegmentQueue({
             pending: () => this.model.pending(),
             resolve: (id, points) => this.resolveSegment(id, points),
@@ -339,7 +344,8 @@ export default class extends BaseMapController {
 
         if (this.resolved) {
             this.resolved = false;
-            // Kein schedule(): Ein Abschnitt, der von selbst ankommt, hebt kein Verwerfen auf.
+            // Kein schedule(): Ein Abschnitt, der von selbst ankommt, hebt kein Verwerfen auf —
+            // und geschrieben wird er nur, wenn der Stand ohnehin ungespeichert ist.
             this.drafts.record();
         }
     }
