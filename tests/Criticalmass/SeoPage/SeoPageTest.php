@@ -92,7 +92,7 @@ final class SeoPageTest extends TestCase
         yield 'city' => [(new City())->setImageName('city.jpg'), 'city_facebook_preview_image', 'city_twitter_summary_large_image'];
         yield 'photo' => [(new Photo())->setImageName('photo.jpg'), 'gallery_photo_standard', 'gallery_photo_standard'];
         yield 'photo blurred for guests' => [
-            (new Photo())->setImageName('photo.jpg')->setUser((new User())->setBlurGalleries(true)),
+            (new Photo())->setUser((new User())->setBlurGalleries(true))->setImageName('photo.jpg'),
             'gallery_photo_blurred',
             'gallery_photo_blurred',
         ];
