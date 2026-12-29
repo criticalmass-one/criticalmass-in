@@ -139,7 +139,7 @@
                     </ul>
 
                     <p>
-                        Der Routeneditor für freigeschaltete Konten legt außerdem einen ungespeicherten Entwurf im Sitzungsspeicher deines Browsers ab (sessionStorage), damit er ein versehentliches Neuladen übersteht. Er verschwindet, wenn du den Tab schließt. Schaltest du dort oder in der Ansicht einer Route deine Heatmap als Kartenhintergrund aus oder wieder ein, merkt sich dein Browser diese Wahl dauerhaft in seinem lokalen Speicher (localStorage, Eintrag „criticalmass.route.heatmap“). Gespeichert wird nur „an“ oder „aus“; der Eintrag bleibt, bis du die Daten der Website in deinem Browser löschst, und wird nicht an den Server übertragen.
+                        Der Routenplaner für freigeschaltete Konten legt außerdem einen ungespeicherten Entwurf im Sitzungsspeicher deines Browsers ab (sessionStorage, Einträge „criticalmass.route.draft.…“), damit er ein versehentliches Neuladen übersteht. Er verschwindet, wenn du die Route speicherst, sie über den Zurück-Pfeil verwirfst oder den Tab schließt. Stellt dein Browser einen geschlossenen Tab wieder her, kann er den Entwurf mit zurückbringen. Schaltest du dort oder in der Ansicht einer Route deine Heatmap als Kartenhintergrund aus oder wieder ein, merkt sich dein Browser diese Wahl dauerhaft in seinem lokalen Speicher (localStorage, Eintrag „criticalmass.route.heatmap“), ebenso, ob das Höhenprofil eingeblendet ist („criticalmass.route.profile“). Gespeichert wird nur „an“ oder „aus“; die Einträge bleiben, bis du die Daten der Website in deinem Browser löschst, und werden nicht an den Server übertragen.
                     </p>
 
                     <p>
@@ -292,6 +292,42 @@
                         <strong>Private Routen:</strong> Wenn dein Konto für private Routen freigeschaltet ist, speichere ich zu jeder Route Namen, Verlauf mit Höhenangaben, Wegpunkte, Länge und den Zeitpunkt der letzten Änderung. Diese Routen siehst nur du. Sie bleiben gespeichert, bis du sie löschst; gelöschte Routen werden aus der Datenbank entfernt.
                     </p>
 
+                    <h4 id="routenplaner">
+                        Routenplaner
+                    </h4>
+
+                    <p>
+                        Private Routen zeichnest du im Routenplaner auf der Karte. Dabei geschieht Folgendes:
+                    </p>
+
+                    <p>
+                        <strong>Berechnung der Strecke:</strong> Schon während du zeichnest, schickt dein Browser die Punkte, zwischen denen ein Weg gesucht wird, mit dem gewählten Radtyp und der Streckenführung an criticalmass.in, nicht erst beim Speichern. Den Weg berechnet die freie Software <a href="https://brouter.de/">BRouter</a>, die ich auf demselben Server selbst betreibe. Die Punkte gehen an keinen Dritten und werden dabei weder gespeichert noch protokolliert.
+                    </p>
+
+                    <p>
+                        <strong>Ortsvorschläge beim Tippen:</strong> Ab drei Zeichen im Suchfeld schickt dein Browser den eingegebenen Text und die Mitte des Kartenausschnitts, gerundet auf rund einen Kilometer, an criticalmass.in. Mein Server fragt damit den Suchdienst <a href="https://photon.komoot.io/">Photon</a> der komoot GmbH, der Orte in den Daten von OpenStreetMap sucht. Photon sieht nur meinen Server, nicht deine IP-Adresse und nicht dein Benutzerkonto. Die Treffer verwendet mein Server zehn Minuten lang wieder; abgelaufene Treffer werden mit der nächsten neuen Suchanfrage gelöscht, spätestens in der folgenden Nacht. Sie sind verschlüsselt und ohne Bezug zu deinem Konto abgelegt. Suchtext und Kartenmitte stehen in keinem Protokoll.
+                    </p>
+
+                    <p>
+                        <strong>Ortssuche:</strong> Löst du die Suche mit der Eingabetaste oder dem Suchknopf aus, geht der Suchtext stattdessen über maps.jetzt an Nominatim (siehe <a href="#landkarten">Landkarten und Ortssuche</a>).
+                    </p>
+
+                    <p>
+                        <strong>Standort:</strong> Der Standortknopf fragt deinen Browser nach deiner Position, wenn du es ihm erlaubst, und stellt die Karte darauf ein. Die Position selbst bleibt in deinem Browser. Die Karte lädt danach die Kartenbilder für diesen Ausschnitt, und Ortsvorschläge nennen dem Suchdienst dessen gerundete Mitte.
+                    </p>
+
+                    <p>
+                        <strong>Schutz vor Überlastung:</strong> Mein Server zählt je Benutzerkonto, wie viele Berechnungen und Ortsvorschläge du in kurzer Zeit abrufst. Gezählt wird nur die Anzahl, nicht der Inhalt.
+                    </p>
+
+                    <p>
+                        <strong>Gespeicherte Routen:</strong> Zu einer Route speichere ich außerdem dein Benutzerkonto, Radtyp, Streckenführung, Anstieg, den Zeitpunkt des Anlegens und ob sie gezeichnet oder aus einer Datei eingelesen wurde.
+                    </p>
+
+                    <p>
+                        Rechtsgrundlage ist das Nutzungsverhältnis (Art. 6 Abs. 1 lit. b DSGVO).
+                    </p>
+
                     <h3 id="teilnahmen">
                         <i class="far fa-calendar-plus me-2 text-muted"></i>Teilnahmen und Schätzungen
                     </h3>
@@ -440,7 +476,7 @@
                     </p>
 
                     <p>
-                        Dein Browser ruft keinen dieser Dienste direkt auf. Alle Karten und Suchanfragen laufen über meinen eigenen Kartendienst <code>maps.jetzt</code>, der auf demselben Server in Deutschland läuft wie criticalmass.in. Er holt die Karten bei OpenFreeMap und OpenStreetMap ab und reicht sie an dich weiter. Diese Dienste sehen dabei nur meinen Server: Sie erfahren weder deine IP-Adresse noch, wer sich welchen Kartenausschnitt ansieht. Bei einer Ortssuche geht der Suchbegriff über maps.jetzt an Nominatim, ebenfalls ohne deine IP-Adresse.
+                        Dein Browser ruft keinen dieser Dienste direkt auf. Alle Karten und Suchanfragen laufen über meinen eigenen Kartendienst <code>maps.jetzt</code>, der auf demselben Server in Deutschland läuft wie criticalmass.in. Er holt die Karten bei OpenFreeMap und OpenStreetMap ab und reicht sie an dich weiter. Diese Dienste sehen dabei nur meinen Server: Sie erfahren weder deine IP-Adresse noch, wer sich welchen Kartenausschnitt ansieht. Bei einer Ortssuche geht der Suchbegriff über maps.jetzt an Nominatim, ebenfalls ohne deine IP-Adresse. Nur die Ortsvorschläge im <a href="#routenplaner">Routenplaner</a> kommen von einem anderen Dienst.
                     </p>
 
                     <p>
@@ -543,6 +579,9 @@
                         </li>
                         <li>
                             Meta oder Strava, wenn du dich darüber anmeldest (siehe <a href="#anmeldung">Anmeldung</a>),
+                        </li>
+                        <li>
+                            die komoot GmbH, wenn du im Routenplaner nach Orten suchst: den Suchtext und die gerundete Kartenmitte, ohne IP-Adresse und Benutzerkonto (siehe <a href="#routenplaner">Routenplaner</a>),
                         </li>
                         <li>
                             Behörden und Gerichte, wenn ich gesetzlich dazu verpflichtet bin.
