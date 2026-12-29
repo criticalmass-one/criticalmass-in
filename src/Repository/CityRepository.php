@@ -541,6 +541,7 @@ SQL;
             // vorgegebenen Kollation ohnehin schreibungsblind, PostgreSQL dagegen
             // nicht. Ohne LOWER() faende eine Suche nach "hamburg" dort nichts.
             $likeExpr = $expr->orX(
+                $expr->like('LOWER(c.city)', ':q'),
                 $expr->like('LOWER(c.title)', ':q'),
                 $expr->like('LOWER(c.description)', ':q'),
             );
@@ -548,9 +549,9 @@ SQL;
             $suchwort = mb_strtolower($query);
             $qb->setParameter('q', '%' . $suchwort . '%');
 
-            // Wortanfang im Titel vor Wortinnerem, Treffer nur in der Beschreibung zuletzt.
+            // Wortanfang in Stadtname oder Titel vor Wortinnerem, Treffer nur in der Beschreibung zuletzt.
             $qb
-                ->addSelect('CASE WHEN LOWER(c.title) LIKE :anfang OR LOWER(c.title) LIKE :wortanfang THEN 0 WHEN LOWER(c.title) LIKE :q THEN 1 ELSE 2 END AS HIDDEN treffer')
+                ->addSelect('CASE WHEN LOWER(c.city) LIKE :anfang OR LOWER(c.city) LIKE :wortanfang OR LOWER(c.title) LIKE :anfang OR LOWER(c.title) LIKE :wortanfang THEN 0 WHEN LOWER(c.city) LIKE :q OR LOWER(c.title) LIKE :q THEN 1 ELSE 2 END AS HIDDEN treffer')
                 ->setParameter('anfang', $suchwort . '%')
                 ->setParameter('wortanfang', '% ' . $suchwort . '%')
                 ->orderBy('treffer', 'ASC');
