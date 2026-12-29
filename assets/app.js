@@ -1,6 +1,5 @@
 import './bootstrap.js';
 import './scss/criticalmass.scss';
-import 'dropzone/dist/dropzone.css';
 import * as bootstrap from 'bootstrap';
 window.bootstrap = bootstrap;
 // Font Awesome als Stylesheet und Webfont, nicht als JavaScript.
