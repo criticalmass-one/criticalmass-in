@@ -65,16 +65,29 @@ class StripRenditionMetadataCommand extends Command
         $rows = [];
         $total = self::emptyCounts();
         $failures = [];
+        /** @var list<string> $unreadable Verzeichnisse, deren Inhalt niemand geprueft hat */
+        $unreadable = [];
+        $directories = array_map(static function (string $root) use (&$unreadable): array {
+            return self::directories($root, $unreadable);
+        }, $roots);
+        $unknownFilters = array_diff($onlyFilters, ...array_values($directories));
+
+        // Ein Tippfehler saehe sonst aus wie ein sauberer Bestand.
+        if ([] !== $unknownFilters && [] === $unreadable) {
+            $io->error(sprintf('No renditions of this filter: %s', implode(', ', $unknownFilters)));
+
+            return Command::INVALID;
+        }
 
         foreach ($roots as $label => $root) {
-            foreach (self::directories($root) as $filter) {
+            foreach ($directories[$label] as $filter) {
                 if ([] !== $onlyFilters && !\in_array($filter, $onlyFilters, true)) {
                     continue;
                 }
 
                 $counts = self::emptyCounts();
 
-                foreach (self::files($root . '/' . $filter) as $file) {
+                foreach (self::files($root . '/' . $filter, $unreadable) as $file) {
                     $name = substr($file, \strlen($root . '/' . $filter) + 1);
 
                     if (is_link($file)) {
@@ -135,8 +148,13 @@ class StripRenditionMetadataCommand extends Command
             $io->note('Some files were replaced or moved during the run. Run the command again.');
         }
 
-        if ($total['failed'] > 0) {
-            $io->error(sprintf('%d files could not be processed and are unchanged.', $total['failed']));
+        if ([] !== $unreadable) {
+            $io->section('Directories that could not be read');
+            $io->listing($unreadable);
+        }
+
+        if ($total['failed'] > 0 || [] !== $unreadable) {
+            $io->error(sprintf('%d files could not be processed and are unchanged, %d directories could not be read.', $total['failed'], \count($unreadable)));
 
             return Command::FAILURE;
         }
@@ -173,26 +191,30 @@ class StripRenditionMetadataCommand extends Command
      * Alle Filterverzeichnisse auf der Platte, auch die frueherer Filter: Der
      * Webserver liefert sie weiter aus.
      *
+     * @param list<string> $unreadable
+     *
      * @return list<string>
      */
-    private static function directories(string $root): array
+    private static function directories(string $root, array &$unreadable): array
     {
-        return array_values(array_filter(self::entries($root), static fn (string $entry): bool => is_dir($root . '/' . $entry)));
+        return array_values(array_filter(self::entries($root, $unreadable), static fn (string $entry): bool => is_dir($root . '/' . $entry)));
     }
 
     /**
      * Unterverzeichnisse entstehen durch Laufzeitfilter (rc/…). Die Namen werden
      * je Verzeichnis vorab gelesen, damit ersetzte Dateien nicht doppelt kommen.
      *
+     * @param list<string> $unreadable
+     *
      * @return iterable<string>
      */
-    private static function files(string $directory): iterable
+    private static function files(string $directory, array &$unreadable): iterable
     {
-        foreach (self::entries($directory) as $entry) {
+        foreach (self::entries($directory, $unreadable) as $entry) {
             $path = $directory . '/' . $entry;
 
             if (is_dir($path) && !is_link($path)) {
-                yield from self::files($path);
+                yield from self::files($path, $unreadable);
             } else {
                 yield $path;
             }
@@ -200,16 +222,27 @@ class StripRenditionMetadataCommand extends Command
     }
 
     /**
+     * @param list<string> $unreadable
+     *
      * @return list<string> ohne Punktdateien
      */
-    private static function entries(string $directory): array
+    private static function entries(string $directory, array &$unreadable): array
     {
         if (!is_dir($directory)) {
             return [];
         }
 
+        $entries = @scandir($directory);
+
+        // Lesbar, aber ohne Durchgangsrecht: Die Namen kommen, die Dateien nicht.
+        if (false === $entries || !is_executable($directory)) {
+            $unreadable[] = $directory;
+
+            return [];
+        }
+
         return array_values(array_filter(
-            scandir($directory) ?: [],
+            $entries,
             static fn (string $entry): bool => !str_starts_with($entry, '.'),
         ));
     }

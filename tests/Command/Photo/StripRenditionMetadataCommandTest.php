@@ -8,6 +8,7 @@ use App\Criticalmass\Image\HiddenPhoto\PublicPhotoImages;
 use App\Criticalmass\Image\Metadata\MetadataStripper;
 use App\Criticalmass\Imagine\Rendition\RenditionFileStripper;
 use App\Repository\PhotoRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -116,6 +117,47 @@ final class StripRenditionMetadataCommandTest extends TestCase
 
         self::assertSame(Command::SUCCESS, $this->tester($images)->execute([]));
         self::assertFileExists($file);
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function insufficientPermissions(): iterable
+    {
+        yield 'nicht lesbar' => [0300];
+        yield 'nur die Namen lesbar' => [0600];
+    }
+
+    /** Was niemand geprueft hat, darf nicht als sauber gelten. */
+    #[DataProvider('insufficientPermissions')]
+    public function testUnreadableDirectoryIsReportedAndDoesNotStopTheRun(int $mode): void
+    {
+        if (\function_exists('posix_geteuid') && 0 === posix_geteuid()) {
+            self::markTestSkipped('root darf ueberall lesen.');
+        }
+
+        $locked = $this->write('public/media/cache/city_image_wide/a.jpg', ImageWithMetadata::jpeg());
+        $good = $this->write('public/media/cache/gallery_photo_standard/b.jpg', ImageWithMetadata::jpeg());
+        chmod(\dirname($locked), $mode);
+
+        try {
+            $tester = $this->tester();
+            self::assertSame(Command::FAILURE, $tester->execute([]));
+            self::assertStringContainsString('1 directories could not be read', (string) preg_replace('/\s+/', ' ', $tester->getDisplay()));
+        } finally {
+            chmod(\dirname($locked), 0755);
+        }
+
+        self::assertStringEqualsFile($locked, ImageWithMetadata::jpeg());
+        self::assertStringNotContainsString(ImageWithMetadata::SECRET, (string) file_get_contents($good));
+    }
+
+    public function testUnknownFilterIsNamedAndNothingIsTouched(): void
+    {
+        $file = $this->write('public/media/cache/gallery_photo_standard/a.jpg', ImageWithMetadata::jpeg());
+
+        $tester = $this->tester();
+        self::assertSame(Command::INVALID, $tester->execute(['--filter' => ['gallery_photo_standard', 'galery_photo_thumb']]));
+        self::assertStringContainsString('galery_photo_thumb', $tester->getDisplay());
+        self::assertStringEqualsFile($file, ImageWithMetadata::jpeg());
     }
 
     public function testMissingDirectoriesAreNoError(): void
