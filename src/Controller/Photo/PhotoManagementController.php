@@ -3,10 +3,12 @@
 namespace App\Controller\Photo;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\City\CityVisibility;
 use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
 use App\Criticalmass\Image\PhotoManipulator\CensorAreaOutsideImageException;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulatorInterface;
 use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorageInterface;
+use App\Criticalmass\Image\PhotoPlacement\PlacementMap;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Util\PageNumber;
 use App\Entity\Photo;
@@ -145,57 +147,64 @@ class PhotoManagementController extends AbstractController
     }
 
     #[IsGranted('edit', 'photo')]
-    #[Route('/photo/{id}/place', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_place_single', priority: 170)]
+    #[Route('/photo/{id}/place', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_place_single', methods: ['GET', 'POST'], priority: 170)]
     public function placeSingleAction(
         Request $request,
         Photo $photo,
         ObjectRouterInterface $objectRouter,
         ManagerRegistry $registry,
-        TrackRepository $trackRepository
+        PlacementMap $placementMap,
+        CityVisibility $cityVisibility,
     ): Response {
-        $form = $this->createForm(PhotoCoordType::class, $photo, [
-            'action' => $objectRouter->generate($photo, 'caldera_criticalmass_photo_place_single')
-        ]);
-
-        if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->placeSinglePostAction($request, $photo, $form, $registry);
+        // Geloeschte Fotos sehen nur Administratoren; 404 wie auf der Fotoseite.
+        if ($photo->isDeleted() && !$this->isGranted('ROLE_ADMIN')) {
+            throw $this->createNotFoundException();
         }
 
-        return $this->placeSingleGetAction($request, $photo, $form, $trackRepository);
-    }
+        // Die Seite zeigt Tracks und Routenverlauf der Tour.
+        $cityVisibility->denyUnlessVisible($photo->getCity() ?? $photo->getRide()?->getCity());
 
-    protected function placeSingleGetAction(
-        Request $request,
-        Photo $photo,
-        FormInterface $form,
-        TrackRepository $trackRepository
-    ): Response {
-        $this->saveReferer($request);
+        $tokenId = 'photo_place_' . $photo->getId();
 
-        $track = $trackRepository->findByUserAndRide($photo->getRide(), $this->getUser());
+        $form = $this->createForm(PhotoCoordType::class, PhotoCoordType::fieldsFor($photo), [
+            'action' => $this->generateUrl('caldera_criticalmass_photo_place_single', ['id' => $photo->getId()]),
+            'csrf_token_id' => $tokenId,
+        ]);
+
+        if ($request->isMethod(Request::METHOD_POST)) {
+            // Ohne gueltiges Token eine 403, kein Formularfehler: Nichts aus
+            // der Anfrage wird dann ausgewertet.
+            $this->denyUnlessFormTokenValid($request, $form, $tokenId);
+
+            $form->handleRequest($request);
+
+            if (!$form->isSubmitted()) {
+                throw new BadRequestHttpException();
+            }
+
+            $position = $form->isValid() ? PhotoCoordType::parse($form->getData()) : null;
+
+            if (null !== $position) {
+                // Beide null entfernt die Position; das Foto fuehrt seine
+                // Geometrie selbst nach.
+                $photo
+                    ->setLatitude($position['latitude'])
+                    ->setLongitude($position['longitude']);
+
+                $registry->getManager()->flush();
+
+                $this->addFlash('success', null === $position['latitude'] ? 'Position entfernt.' : 'Position gespeichert.');
+
+                return new RedirectResponse($this->photoToolReturnUrl($photo, $objectRouter), Response::HTTP_SEE_OTHER);
+            }
+        }
 
         return $this->render('PhotoManagement/place.html.twig', [
             'photo' => $photo,
-            'track' => $track,
-            'form' => $form->createView(),
+            'form' => $form,
+            'map' => $placementMap->forPhoto($photo),
+            'returnUrl' => $this->photoToolReturnUrl($photo, $objectRouter),
         ]);
-    }
-
-    protected function placeSinglePostAction(
-        Request $request,
-        Photo $photo,
-        FormInterface $form,
-        ManagerRegistry $registry
-    ): Response {
-        $form->handleRequest($request);
-
-        if ($form->isValid()) {
-            $photo = $form->getData();
-
-            $registry->getManager()->flush();
-        }
-
-        return $this->createRedirectResponseForSavedReferer($request);
     }
 
     #[IsGranted('ROLE_USER')]

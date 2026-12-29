@@ -417,7 +417,7 @@ parameters:
 		-
 			message: '#^Parameter \#2 \$user of method App\\Repository\\TrackRepository\:\:findByUserAndRide\(\) expects App\\Entity\\User, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
 			identifier: argument.type
-			count: 2
+			count: 1
 			path: src/Controller/Photo/PhotoManagementController.php
 
 		-
@@ -2759,12 +2759,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: src/Factory/SocialNetworkProfile/SocialNetworkProfileFactory.php
-
-		-
-			message: '#^Method App\\Form\\Type\\PhotoCoordType\:\:getName\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/Form/Type/PhotoCoordType.php
 
 		-
 			message: '#^Method App\\Form\\Type\\SocialNetworkProfileType\:\:getNetworkList\(\) return type has no value type specified in iterable type array\.$#'
