@@ -112,6 +112,11 @@
 
 .cm-adm-bigmap {
   height: 350px;
+
+  // Leaflets blaue Standardnadel, wie auf der Staedtekarte auf den Akzent gedreht.
+  img.leaflet-marker-icon {
+    filter: hue-rotate(168deg) saturate(1.5);
+  }
 }
 
 .cm-tbl .cm-r .cm-btn {
@@ -175,4 +180,14 @@
 // Treffpunktseite: Knopf unter der Karte
 .cm-map + .cm-btn-row {
   margin-top: 12px;
+}
+
+// Freigabe der API-Tokens
+.cm-adm-token {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
 }

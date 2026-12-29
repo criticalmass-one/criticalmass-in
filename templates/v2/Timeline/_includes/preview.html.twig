@@ -1,0 +1,3 @@
+{# Parameter: text. striptags lässt die Entities stehen, die das Markdown erzeugt hat; ohne Rückwandlung würden sie doppelt maskiert. #}
+{% set preview = text|markdown|striptags|replace({ '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#039;': "'", '&#39;': "'", '&nbsp;': ' ', '&amp;': '&' })|trim %}
+<p class="cm-post-text">{{ preview|slice(0, 280) }}{% if preview|length > 280 %}…{% endif %}</p>

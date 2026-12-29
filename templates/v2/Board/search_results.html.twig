@@ -1,6 +1,6 @@
 {% extends 'v2/Layout/standard.html.twig' %}
 
-{% block title %}{{ term ? 'Suche nach ' ~ term : 'Forum durchsuchen' }}{% endblock %}
+{% block title %}{{ term ? 'Suchergebnisse' : 'Forum durchsuchen' }}{% endblock %}
 
 {% block content %}
     <div class="cm-crumb"><a href="{{ path('caldera_criticalmass_board_overview') }}">Forum</a></div>

@@ -5,7 +5,10 @@
          src="{{ vich_uploader_asset(user, 'imageFile')|imagine_filter('user_profile_photo_small') }}"
          alt="" loading="lazy">
 {% else %}
+    {% set red = user.colorRed|default(95) %}
+    {% set green = user.colorGreen|default(100) %}
+    {% set blue = user.colorBlue|default(108) %}
     <span class="{{ avaClass }} cm-ava-ini"
-          style="background: rgb({{ user.colorRed|default(95) }}, {{ user.colorGreen|default(100) }}, {{ user.colorBlue|default(108) }})"
+          style="background: rgb({{ red }}, {{ green }}, {{ blue }}){{ 0.299 * red + 0.587 * green + 0.114 * blue > 145 ? '; color: var(--cm-ink)' }}"
           aria-hidden="true">{{ user.username|slice(0, 1)|upper }}</span>
 {% endif %}

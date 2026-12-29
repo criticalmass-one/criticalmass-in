@@ -6,6 +6,8 @@
 {% set rideList %}{{ render(controller('App\\Controller\\FrontpageController::rideListAction')) }}{% endset %}
 
 {% block content %}
+    <h1 class="visually-hidden">criticalmass.in</h1>
+
     {% for teaser in frontpageTeaserList %}
         <section class="cm-card cm-teaser">
             {% if teaser.imageName %}
@@ -17,8 +19,9 @@
                 {% if teaser.buttons is not empty %}
                     <div class="cm-btn-row">
                         {% for button in teaser.buttons %}
-                            {% if button.link %}
-                                <a class="cm-btn{{ loop.first ? ' cm-btn-go' }}" href="{{ button.link }}">{{ button.caption }}</a>
+                            {% set link = button.link|safe_url(true, true) %}
+                            {% if link %}
+                                <a class="cm-btn{{ loop.first ? ' cm-btn-go' }}" href="{{ link }}">{{ button.caption ?: teaser.headline ?: link }}</a>
                             {% endif %}
                         {% endfor %}
                     </div>

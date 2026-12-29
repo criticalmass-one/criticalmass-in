@@ -27,6 +27,16 @@
   margin: 0 0 8px;
 }
 
+// Chart.js misst den Elternkasten: Er darf nur das Diagramm enthalten und braucht eine eigene Hoehe.
+.cm-chart {
+  position: relative;
+  aspect-ratio: 2;
+
+  @media (max-width: 599px) {
+    aspect-ratio: 1;
+  }
+}
+
 .cm-note {
   color: var(--cm-dim);
   font-size: .86rem;
@@ -187,6 +197,81 @@
 
   .cm-btn:first-child {
     justify-self: start;
+  }
+}
+
+// Stadtstatistik: Jahre und Kalender-Raster
+.cm-review-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+
+  span {
+    font-weight: 700;
+  }
+
+  a:not(.cm-btn) {
+    text-decoration: underline;
+    text-decoration-color: var(--cm-line);
+    font-feature-settings: "tnum";
+  }
+
+  .cm-btn {
+    margin-left: auto;
+  }
+}
+
+.cm-mgrid {
+  width: 100%;
+  min-width: 560px;
+  table-layout: fixed;
+  text-align: center;
+  font-size: .84rem;
+  font-feature-settings: "tnum";
+
+  th {
+    font-weight: 500;
+    color: var(--cm-dim);
+    padding: 2px;
+  }
+
+  th:first-child {
+    width: 48px;
+    text-align: left;
+  }
+
+  td {
+    padding: 2px;
+  }
+
+  div {
+    height: 26px;
+    line-height: 26px;
+    border-radius: var(--cm-r-s);
+
+    // Der Controller setzt text-white ab gut der halben Deckkraft; auf dem Akzent ist Weiß dort zu blass.
+    &.text-white {
+      color: var(--cm-ink) !important;
+    }
+  }
+}
+
+.dt-container {
+  // Weder Blaettern noch Filter: uebrig bliebe nur "Showing 1 to 10 of 10 entries".
+  > .row:not(.dt-layout-table) {
+    display: none;
+  }
+
+  // DataTables misst die Spalten beim Laden und schreibt feste Breiten, die am Handy
+  // mit ausgeblendeten Spalten nicht mehr passen.
+  table.dataTable {
+    width: 100% !important;
+    margin: 0 !important;
+
+    col {
+      width: auto !important;
+    }
   }
 }
 
@@ -449,7 +534,7 @@
   }
 
   &.cm-big-go {
-    background: var(--cm-accent);
+    background: var(--cm-accent-btn);
     color: #fff;
 
     &:hover {
@@ -676,6 +761,16 @@
   font-size: 1rem;
 }
 
+
+.cm-toc-m {
+  display: none;
+
+  summary {
+    font-weight: 700;
+    cursor: pointer;
+  }
+}
+
 .cm-toc {
   display: flex;
   flex-wrap: wrap;
@@ -689,7 +784,17 @@
   }
 }
 
+.cm-toc.cm-toc-list {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  margin-top: 8px;
+}
+
 @media (max-width: 1100px) {
+  .cm-toc-m {
+    display: block;
+  }
+
   .cm-rank-grid {
     grid-template-columns: minmax(0, 1fr);
   }

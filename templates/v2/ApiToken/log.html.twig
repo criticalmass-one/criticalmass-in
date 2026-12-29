@@ -1,0 +1,48 @@
+{% extends 'v2/Layout/wide.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Zugriffe: {{ apiToken.name }}{% endblock %}
+
+{% block content %}
+    <header class="cm-page-head">
+        <div class="cm-crumb">
+            {% if administration %}
+                <a href="{{ path('caldera_criticalmass_moderation_api_tokens') }}">API-Tokens</a>
+            {% else %}
+                <a href="{{ path('criticalmass_user_usermanagement') }}">Dein Konto</a> /
+                <a href="{{ path('criticalmass_user_profile_api_token_list') }}">API-Tokens</a>
+            {% endif %}
+        </div>
+        <h1>Zugriffe mit {{ apiToken.name }}</h1>
+        <p>{{ pagination.getTotalItemCount|number_format(0, ',', '.') }} {{ pagination.getTotalItemCount == 1 ? 'Zugriff' : 'Zugriffe' }}</p>
+    </header>
+
+    <section class="cm-card cm-pad">
+        {% if pagination|length == 0 %}
+            <p class="cm-dim mb-0">Keine Zugriffe.</p>
+        {% else %}
+            <div class="cm-tbl-wrap">
+                <table class="cm-tbl" id="api-access-log">
+                    <thead>
+                        <tr><th>Zeit</th><th>Anfrage</th><th>Status</th><th>Fehlendes Recht</th><th class="cm-r">Dauer</th><th>IP-Adresse</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for access in pagination %}
+                            <tr>
+                                <td class="cm-d">{{ access.createdAt|date('d.m.Y H:i:s') }}</td>
+                                <td><code>{{ access.method }} {{ access.path }}</code></td>
+                                <td>{{ access.status }}</td>
+                                <td>{{ access.missingScope }}</td>
+                                <td class="cm-r">{{ access.durationMs }}&nbsp;ms</td>
+                                <td class="cm-d">{{ access.ip }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </section>
+
+    {% include 'v2/Board/_pager.html.twig' with { items: pagination } %}
+{% endblock %}

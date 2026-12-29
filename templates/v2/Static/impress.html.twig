@@ -1,5 +1,7 @@
 {% extends 'v2/Layout/standard.html.twig' %}
 
+{# Wortgleich mit templates/Static/impress.html.twig; LegalTextsTest vergleicht beide Fassungen. #}
+
 {% block title %}Impressum{% endblock %}
 
 {% block content %}
@@ -9,7 +11,7 @@
 
     <article class="cm-card cm-prose">
         <section>
-            <h2>Angaben nach § 5 TMG</h2>
+            <p>Angaben nach § 5 DDG:</p>
             <p>
                 Malte Hübner<br>
                 Goethestraße 48<br>
@@ -19,7 +21,13 @@
                 Telefon: 0151 172 77 032<br>
                 E-Mail: <a href="mailto:maltehuebner@gmx.org">maltehuebner@gmx.org</a>
             </p>
-            <p><strong>Bitte beachte, dass diese Kontaktdaten nicht für Support- oder Presseanfragen vorgesehen sind.</strong></p>
+            <p>Verantwortlich nach § 18 Abs. 2 MStV:</p>
+            <p>
+                Malte Hübner<br>
+                Goethestraße 48<br>
+                21335 Lüneburg
+            </p>
+            <p>Für Fragen zur Bedienung der Seite und für Presseanfragen stehen unter „Kontakt“ eigene Hinweise. Wie criticalmass.in mit deinen Daten umgeht, steht in der <a href="{{ path('caldera_criticalmass_static_display', { slug: 'privacy' }) }}">Datenschutzerklärung</a>.</p>
         </section>
 
         <section>
@@ -32,7 +40,7 @@
             <p>criticalmass.in funktioniert so ähnlich wie Wikipedia: Fehler in den Daten von Städten oder Touren kannst du direkt selbst korrigieren und abändern, du brauchst dazu lediglich ein kostenloses Benutzerkonto auf unserer Webseite. Schicke uns bitte eine Mail an <a href="mailto:criticalmass@caldera.cc">criticalmass@caldera.cc</a>, wenn du Probleme mit der Bedienung der Seite hast.</p>
 
             <h3>Rückmeldungen und Kommentare zur Critical Mass</h3>
-            <p>Wir bekommen häufig lange E-Mails mit Erfahrungsberichten und Verbesserungsvorschlägen zu allen möglichen Critical-Mass-Touren, leider können wir damit gar nichts anfangen, weil wir nicht dabei waren und überhaupt keinen Einfluss auf den Ablauf der Touren haben. Damit deine Berichte das entsprechende Publikum finden, suchst du am besten deine Stadt aus der <a href="{{ path('caldera_criticalmass_city_list') }}">Städteliste</a> heraus und schreibst deine Erfahrungen entweder als Kommentar unter die jeweilige Tour oder nutzt die Verlinkungen zu sozialen Netzwerken, um dort mit anderen Teilnehmern über die Tour zu diskutieren. Natürlich kannst du auch gerne das <a href="{{ path('caldera_criticalmass_board_overview') }}">Diskussionsforum auf criticalmass.in</a> nutzen.</p>
+            <p>Wir bekommen häufig lange E-Mails mit Erfahrungsberichten und Verbesserungsvorschlägen zu allen möglichen Critical-Mass-Touren — leider können wir damit gar nichts anfangen, weil wir nicht dabei waren und überhaupt keinen Einfluss auf den Ablauf der Touren haben. Damit deine Berichte das entsprechende Publikum finden, suchst du am besten deine Stadt aus der <a href="{{ path('caldera_criticalmass_city_list') }}">Städteliste</a> heraus und schreibst deine Erfahrungen entweder als Kommentar unter die jeweilige Tour oder nutzt die Verlinkungen zu sozialen Netzwerken, um dort mit anderen Teilnehmern über die Tour zu diskutieren. Natürlich kannst du auch gerne das <a href="{{ path('caldera_criticalmass_board_overview') }}">Diskussionsforum auf criticalmass.in</a> nutzen.</p>
 
             <h3>Presseanfragen</h3>
             <p>Wir können leider nur allgemeine Fragen zur Critical Mass beantworten. Über Details zur Critical Mass in einzelnen Städten oder weiteren Fahrrad-Aktionen wie das Aufstellen von Ghostbikes, Fahrradreparaturwerkstätten oder Fahrradtouren können wir keine Auskunft geben. Bitte suche in der <a href="{{ path('caldera_criticalmass_city_list') }}">Städteliste</a> die jeweilige Stadt heraus und versuche über die Verlinkungen zu sozialen Netzwerken einen Ansprechpartner zu finden.</p>

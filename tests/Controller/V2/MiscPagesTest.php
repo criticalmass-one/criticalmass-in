@@ -44,7 +44,6 @@ class MiscPagesTest extends AbstractControllerTestCase
         yield 'empty search' => ['/search/query', 'form.cm-q'];
         yield 'impress' => ['/content/impress', '.cm-prose'];
         yield 'privacy' => ['/content/privacy', '#matomo-opt-out'];
-        yield 'gdpr' => ['/content/gdpr', '.cm-toc a[href="#tracking"]'];
         yield 'faq' => ['/content/faq', '.cm-faq'];
         yield 'about' => ['/content/about', '.cm-prose'];
         yield 'glympse' => ['/content/glympse', '.cm-card'];

@@ -60,6 +60,19 @@
   z-index: 0;
 }
 
+.cm-static-map {
+  display: block;
+  margin-top: 12px;
+  border-radius: var(--cm-r-s);
+  overflow: hidden;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+}
+
 .cm-thumbs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

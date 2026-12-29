@@ -4,17 +4,12 @@
     {% include 'v2/Timeline/_includes/head.html.twig' with { action: action, where: where } %}
 
     {% if item.polyline %}
-        <div class="cm-map"
-             id="map-{{ item.uniqId }}"
-             data-controller="map--map"
-             data-map--map-center-latitude-value="{{ item.ride.latitude }}"
-             data-map--map-center-longitude-value="{{ item.ride.longitude }}"
-             data-map--map-zoom-value="12"
-             data-map--map-lock-map-value="true"
-             data-map--map-polyline-color-value="#f4581c"
-             data-map--map-polyline-value="{{ item.track.getPolylineString(constant('App\\Enum\\PolylineResolution::COARSE')) }}"
-             data-map--map-vector-value="false">
-        </div>
+        {# Farbe wie in der bisherigen Ansicht: TrackMapImageListener löscht das Bild eines zurückgezogenen Tracks nur unter genau dieser Farbe. #}
+        {% include 'v2/Timeline/_includes/static_map.html.twig' with {
+            mapUrl: static_map_polyline(item.polyline, item.track.user.color),
+            link: object_path(item.ride),
+            alt: item.rideTitle,
+        } only %}
     {% endif %}
 
     <div class="cm-figures">

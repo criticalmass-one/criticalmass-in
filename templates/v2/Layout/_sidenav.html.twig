@@ -18,11 +18,20 @@
     {% if is_granted('IS_AUTHENTICATED_REMEMBERED') %}
         <a class="cm-upload" href="{{ path('caldera_criticalmass_unified_upload') }}">Hochladen</a>
 
-        <a class="cm-me" href="{{ path('criticalmass_user_usermanagement') }}">
-            {% include 'v2/Layout/_avatar.html.twig' with { user: app.user, small: true } %}
-            <span>{{ app.user.username }}</span>
-        </a>
+        <div class="cm-me-wrap dropup">
+            <button type="button" class="cm-me" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">
+                {% include 'v2/Layout/_avatar.html.twig' with { user: app.user, small: true } %}
+                <span>{{ app.user.username }}</span>
+            </button>
+            <div class="dropdown-menu">
+                {% include 'v2/Layout/_account_items.html.twig' with { route: route, class: 'dropdown-item' } %}
+            </div>
+        </div>
     {% else %}
         <a class="cm-upload" href="{{ path('login') }}">Anmelden</a>
+    {% endif %}
+
+    {% if design_switch_available() %}
+        <div class="cm-side-switch">{% include 'v2/Layout/_design_switch.html.twig' %}</div>
     {% endif %}
 </aside>

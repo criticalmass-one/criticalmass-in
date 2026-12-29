@@ -6,7 +6,7 @@
     <div class="cm-thumbs cm-thumbs-{{ item.previewPhotoList|length }}">
         {% for previewPhoto in item.previewPhotoList %}
             <a href="{{ object_path(previewPhoto) }}">
-                <img src="{{ vich_uploader_asset(previewPhoto, 'imageFile')|imagine_filter(loop.first and item.previewPhotoList|length == 1 ? 'gallery_photo_standard' : 'gallery_photo_thumb') }}" alt="" loading="lazy">
+                <img src="{{ photo_image_url(previewPhoto, loop.first and item.previewPhotoList|length == 1 ? 'gallery_photo_standard' : 'gallery_photo_thumb') }}" alt="" loading="lazy">
             </a>
         {% endfor %}
     </div>
