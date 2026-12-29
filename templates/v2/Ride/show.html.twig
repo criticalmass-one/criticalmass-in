@@ -5,6 +5,7 @@
 {% block content %}
     {% set pastRide = dateTime > ride.dateTime %}
     {% set zone = city.timezone %}
+    {% set rideRoute = ride.enabled ? rideRoute|default(null) : null %}
 
     <div class="{{ not ride.enabled ? 'cm-ride-disabled' }}" itemscope itemtype="http://schema.org/Event">
         <div class="cm-crumb-link">
@@ -62,7 +63,9 @@
                 {% endif %}
 
                 <div class="cm-btn-row">
-                    {% include 'Ride/Includes/_participation.html.twig' with { pastRide: pastRide, participation: participation } %}
+                    {% if ride.enabled or participation %}
+                        {% include 'Ride/Includes/_participation.html.twig' with { pastRide: pastRide, participation: participation } %}
+                    {% endif %}
                     {% if pastRide %}
                         {% if app.user %}
                             <button type="button" class="cm-btn" data-bs-toggle="modal" data-bs-target="#estimate-modal">Teilnehmer schätzen</button>
@@ -70,7 +73,7 @@
                             <button type="button" class="cm-btn"
                                     data-controller="hint-modal"
                                     data-modal-hint-title="{{ 'hint_modal.ride.estimate_add_button.title'|trans }}"
-                                    data-modal-hint-text="{{ 'hint_modal.ride.estimate_add_button.text'|trans({'%city%': city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
+                                    data-modal-hint-text="{{ 'hint_modal.ride.estimate_add_button.text'|hint_trans({'%city%': city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
                                     data-modal-hint-size="md">Teilnehmer schätzen</button>
                         {% endif %}
                     {% endif %}
@@ -97,8 +100,7 @@
         <section class="cm-card cm-route">
             <div class="cm-route-map" data-controller="map-expand" data-map-expand-target="container">
                 <div data-controller="map--ride-map"
-                     data-map--ride-map-city-slug-value="{{ city.mainSlugString }}"
-                     data-map--ride-map-ride-identifier-value="{{ ride.slug|default(ride.dateTime|date('Y-m-d')) }}"
+                     data-map--ride-map-data-url-value="{{ path('caldera_criticalmass_ride_map_data', { citySlug: city.mainSlugString, rideIdentifier: ride.slug|default(ride.dateTime|date('Y-m-d')) }) }}"
                      {% if ride.latitude and ride.longitude %}
                          data-map--ride-map-latitude-value="{{ ride.latitude }}"
                          data-map--ride-map-longitude-value="{{ ride.longitude }}"
@@ -107,13 +109,14 @@
                          data-map--ride-map-latitude-value="{{ city.latitude }}"
                          data-map--ride-map-longitude-value="{{ city.longitude }}"
                          data-map--ride-map-has-location-value="false"
-                     {% endif %}></div>
+                     {% endif %}
+                     {% if rideRoute %}data-map--ride-map-route-polyline-value="{{ rideRoute.polyline }}"{% endif %}></div>
                 <button type="button" class="cm-btn cm-map-expand" data-action="map-expand#toggle" title="Karte vergrößern" aria-label="Karte vergrößern">
                     <i class="far fa-expand" data-map-expand-target="icon"></i>
                 </button>
             </div>
 
-            {% if showParticipants or showDistance or showDuration or showVelocity or weatherParts is not empty %}
+            {% if showParticipants or showDistance or showDuration or showVelocity or rideRoute or weatherParts is not empty %}
                 <div class="cm-pad">
                     <div class="cm-figures">
                         {% if showParticipants %}
@@ -128,13 +131,26 @@
                         {% if showVelocity %}
                             <div><b>{{ ride.averageVelocity|number_format(1, ',', '.') }} km/h</b><small>im Schnitt</small></div>
                         {% endif %}
+                        {% if rideRoute %}
+                            <div id="ride-route"><b>{{ rideRoute.distance|number_format(1, ',', '.') }} km</b><small>Routenverlauf, <a href="{{ object_path(ride, 'caldera_criticalmass_ride_route_gpx') }}" rel="nofollow">GPX-Datei</a></small></div>
+                        {% endif %}
                         {% if weatherParts is not empty %}
                             <div><b>{{ weatherParts|first }}</b><small>{{ weatherParts|length > 1 ? weatherParts|last : 'Wetter' }}</small></div>
                         {% endif %}
                     </div>
                     {% if weatherParts is not empty %}
-                        <p class="cm-source">Wetter von <a href="https://openweathermap.org/" target="_blank" rel="noopener">OpenWeatherMap</a></p>
+                        <p class="cm-source">Wetter von <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></p>
                     {% endif %}
+                </div>
+            {% endif %}
+
+            {% if pastRide and ride.enabled %}
+                <div class="cm-ride-profile d-none" id="ride-profile"
+                     data-controller="ride-profile"
+                     data-ride-profile-url-value="{{ object_path(ride, 'caldera_criticalmass_ride_profile') }}">
+                    <p class="d-none" data-ride-profile-target="criticalMaps"></p>
+                    <p class="d-none" data-ride-profile-target="summary"></p>
+                    <canvas class="d-none" width="640" height="240" data-ride-profile-target="canvas"></canvas>
                 </div>
             {% endif %}
         </section>
@@ -150,8 +166,9 @@
                     {% if photos|default([]) is not empty and (app.user or not ride.restrictedPhotoAccess) %}
                         <div class="cm-pics">
                             {% for photo in photos|slice(0, 6) %}
+                                {% set blurred = not app.user and photo.user and photo.user.blurGalleries %}
                                 <a href="{{ object_path(photo) }}"{% if loop.first %} class="cm-lead"{% endif %}>
-                                    <img src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter(loop.first ? 'gallery_photo_standard' : 'gallery_photo_thumb') }}" alt="" loading="lazy">
+                                    <img src="{{ photo_image_url(photo, loop.first ? (blurred ? 'gallery_photo_blurred' : 'gallery_photo_standard') : 'gallery_photo_thumb') }}" alt="" loading="lazy">
                                 </a>
                             {% endfor %}
                         </div>
@@ -173,7 +190,7 @@
                             <button type="button" class="cm-link-btn cm-more"
                                     data-controller="hint-modal"
                                     data-modal-hint-title="{{ 'hint_modal.gallery.photo_upload_button.title'|trans }}"
-                                    data-modal-hint-text="{{ 'hint_modal.gallery.photo_upload_button.text'|trans({'%city%': city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
+                                    data-modal-hint-text="{{ 'hint_modal.gallery.photo_upload_button.text'|hint_trans({'%city%': city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
                                     data-modal-hint-size="md">Fotos hochladen</button>
                         {% endif %}
                     </div>
@@ -210,7 +227,7 @@
         {% endif %}
     </div>
 
-    {% if pastRide and app.user %}
+    {% if estimateForm %}
         <div class="modal fade cm-modal" id="estimate-modal" tabindex="-1" aria-labelledby="estimate-modal-label" aria-hidden="true">
             <div class="modal-dialog modal-sm modal-dialog-centered">
                 <div class="modal-content">
@@ -220,7 +237,7 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
                     </div>
                     <div class="modal-body">
-                        {{ form_widget(estimateForm.estimatedParticipants, { 'attr': { 'class': 'form-control form-control-lg text-center', 'placeholder': 'Anzahl' } }) }}
+                        {{ form_widget(estimateForm.estimatedParticipants, { 'attr': { 'class': 'form-control form-control-lg text-center', 'placeholder': 'Anzahl', 'aria-labelledby': 'estimate-modal-label' } }) }}
                     </div>
                     <div class="modal-footer border-0">
                         <button type="button" class="cm-btn" data-bs-dismiss="modal">Abbrechen</button>
@@ -237,7 +254,7 @@
     {% set zone = city.timezone %}
     {% set nextRide = next_ride(ride) %}
 
-    {% if nextRide and dateTime > ride.dateTime %}
+    {% if nextRide and dateTime > ride.dateTime and nextRide.dateTime > dateTime %}
         <div class="cm-box">
             <h3>Nächste Tour in {{ city.city }}</h3>
             <div class="cm-sub">{{ nextRide.dateTime|format_datetime(pattern="EEEE, d. MMMM", timezone=zone) }}, {{ nextRide.dateTime|date('H:i', zone) }} Uhr</div>

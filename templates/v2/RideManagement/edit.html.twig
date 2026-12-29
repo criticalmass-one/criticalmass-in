@@ -82,6 +82,7 @@
                         <svg width="16" height="16" aria-hidden="true"><use href="#i-search"/></svg>
                     </button>
                 </div>
+                {{ form_errors(form.location) }}
             </div>
 
             <div class="cm-form-map"
@@ -102,7 +103,10 @@
 
         <fieldset>
             <legend>Beschreibung</legend>
-            {{ form_widget(form.description, { attr: { rows: 5, 'aria-label': 'Beschreibung' } }) }}
+            <div class="mb-3">
+                {{ form_widget(form.description, { attr: { rows: 5, 'aria-label': 'Beschreibung' } }) }}
+                {{ form_errors(form.description) }}
+            </div>
         </fieldset>
 
         <div class="cm-form-submit">

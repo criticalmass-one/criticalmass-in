@@ -193,6 +193,7 @@
 
   .cm-figures {
     margin: 0;
+    row-gap: 12px;
   }
 }
 
@@ -402,7 +403,7 @@
   margin-top: 4px;
   font-size: .86rem;
 
-  a,
+  td & a,
   button {
     color: var(--cm-dim);
     background: none;
@@ -1004,4 +1005,217 @@ a.cm-kv:hover {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 0 16px;
+}
+
+.cm-tbl-acts {
+  display: inline-flex;
+  gap: 12px;
+  font-size: .86rem;
+
+  a,
+  button {
+    color: var(--cm-dim);
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+
+    &:hover {
+      color: var(--cm-ink);
+    }
+  }
+}
+
+// Hoehenprofil und Critical-Maps-Gruppe einer Tour
+.cm-ride-profile {
+  padding: 14px 16px;
+  border-top: 1px solid var(--cm-line-soft);
+
+  p {
+    color: var(--cm-dim);
+    font-size: .88rem;
+    margin: 0 0 4px;
+  }
+}
+
+.cm-route-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 24px;
+
+  .cm-btn-row {
+    margin-left: auto;
+  }
+
+  // form_row legt um den Knopf einen Abstand
+  form .mb-3 {
+    margin: 0 !important;
+  }
+}
+
+// Alle Routen einer Stadt
+.cm-overlay {
+  overflow: hidden;
+}
+
+.cm-overlay-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  padding: 14px 16px;
+
+  .mb-3 {
+    margin: 0 !important;
+    min-width: 150px;
+  }
+
+  .form-label {
+    font-size: .84rem;
+    color: var(--cm-dim);
+    margin-bottom: 3px;
+  }
+}
+
+.cm-overlay-legend {
+  display: flex;
+  gap: 16px;
+  margin-left: auto;
+  font-size: .88rem;
+  color: var(--cm-dim);
+
+  i {
+    display: inline-block;
+    width: 22px;
+    height: 3px;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+
+  // Dieselben Farben wie in route_overlay_map_controller.js
+  .is-tracks {
+    background: #337ab7;
+  }
+
+  .is-criticalmaps {
+    background: #d63384;
+  }
+}
+
+.cm-overlay-map {
+  height: 70vh;
+  min-height: 420px;
+  background: #e8eaed;
+  z-index: 0;
+}
+
+// Jahresrueckblick einer Stadt
+.cm-year-figures {
+  margin-top: 0;
+}
+
+.cm-months {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 6px;
+  padding: 0;
+  margin: 16px 0 0;
+
+  li {
+    border-top: 3px solid var(--cm-line);
+    padding-top: 5px;
+    color: #a3a8b0;
+    font-feature-settings: "tnum";
+
+    &.is-on {
+      border-top-color: var(--cm-accent);
+      color: var(--cm-ink);
+    }
+  }
+
+  small {
+    display: block;
+    color: var(--cm-dim);
+    font-size: .8rem;
+  }
+}
+
+.cm-year-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 0 16px;
+  align-items: start;
+}
+
+.cm-year-image {
+  text-align: center;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: var(--cm-r-s);
+    margin-bottom: 12px;
+    background: #e8eaed;
+  }
+}
+
+@media (max-width: 1100px) {
+  .cm-year-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cm-year-image img {
+    max-width: 340px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+@media (max-width: 900px) {
+  .cm-months {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 12px 6px;
+  }
+
+  .cm-overlay-legend {
+    margin-left: 0;
+  }
+}
+
+// Sortierbare Tabellen (DataTables)
+.dt-container {
+  .dt-info {
+    display: none;
+  }
+
+  .cm-tbl {
+    width: 100% !important;
+
+    // Die gemessenen Breiten rechnen ausgeblendete Spalten mit
+    col {
+      width: auto !important;
+    }
+  }
+
+  .cm-tbl th.dt-orderable-asc,
+  .cm-tbl th.dt-orderable-desc {
+    cursor: pointer;
+  }
+
+  .cm-tbl th.dt-ordering-asc,
+  .cm-tbl th.dt-ordering-desc {
+    color: var(--cm-ink);
+  }
+
+  .cm-tbl th.dt-ordering-asc .dt-column-order::after {
+    content: " \2191";
+  }
+
+  .cm-tbl th.dt-ordering-desc .dt-column-order::after {
+    content: " \2193";
+  }
 }

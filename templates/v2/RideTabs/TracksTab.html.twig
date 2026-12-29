@@ -17,7 +17,7 @@
                 <button type="button" class="cm-btn"
                         data-controller="hint-modal"
                         data-modal-hint-title="{{ 'hint_modal.ride.track_upload_button.title'|trans }}"
-                        data-modal-hint-text="{{ 'hint_modal.ride.track_upload_button.text'|trans({'%city%': ride.city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
+                        data-modal-hint-text="{{ 'hint_modal.ride.track_upload_button.text'|hint_trans({'%city%': ride.city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
                         data-modal-hint-size="md">Track hinzufügen</button>
             {% endif %}
         </span>
@@ -25,7 +25,7 @@
 
     {% if tracks|length > 0 %}
         {% set zone = ride.city.timezone %}
-        <table class="cm-tbl">
+        <table class="cm-tbl" data-controller="datatable">
             <thead>
                 <tr><th>Von</th><th class="cm-r cm-hide-s">Start</th><th class="cm-r">Dauer</th><th class="cm-r">Länge</th><th class="cm-r cm-hide-s">Tempo</th></tr>
             </thead>
@@ -34,10 +34,10 @@
                     {% set velocity = average_velocity(track) %}
                     <tr>
                         <td><span class="cm-who">{% include 'v2/Layout/_avatar.html.twig' with { user: track.user, small: true } %}{{ track.user.username }}</span></td>
-                        <td class="cm-r cm-hide-s">{{ track.startDateTime ? track.startDateTime|date('H:i', zone) : '–' }}</td>
-                        <td class="cm-r">{{ track.durationInSeconds ? human_duration(track.durationInSeconds) : '–' }}</td>
-                        <td class="cm-r">{{ track.distance ? track.distance|number_format(1, ',', '.') ~ ' km' : '–' }}</td>
-                        <td class="cm-r cm-hide-s">{{ velocity ? velocity|number_format(1, ',', '.') ~ ' km/h' : '–' }}</td>
+                        <td class="cm-r cm-hide-s" data-order="{{ track.startDateTime ? track.startDateTime|date('U') : 0 }}">{{ track.startDateTime ? track.startDateTime|date('H:i', zone) : '–' }}</td>
+                        <td class="cm-r" data-order="{{ track.durationInSeconds|default(0) }}">{{ track.durationInSeconds ? human_duration(track.durationInSeconds) : '–' }}</td>
+                        <td class="cm-r" data-order="{{ track.distance|default(0) }}">{{ track.distance ? track.distance|number_format(1, ',', '.') ~ ' km' : '–' }}</td>
+                        <td class="cm-r cm-hide-s" data-order="{{ velocity|default(0) }}">{{ velocity ? velocity|number_format(1, ',', '.') ~ ' km/h' : '–' }}</td>
                     </tr>
                 {% endfor %}
             </tbody>

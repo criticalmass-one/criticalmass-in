@@ -18,7 +18,9 @@
             <p class="cm-when">bearbeitet am {{ post.updatedAt|date('d.m.Y, H:i', 'Europe/Berlin') }}</p>
         {% endif %}
 
-        {% set canReport = post.enabled and (app.user is null or app.user != post.user) %}
+        {% set isVisible = post.publiclyVisible
+            or (app.user and post.enabled and post.photo and post.photo.enabled and not post.photo.deleted) %}
+        {% set canReport = isVisible and (app.user is null or app.user != post.user) %}
         {% if canReport or (app.user and (is_granted('edit', post) or is_granted('delete', post))) %}
             <div class="cm-cmt-actions">
                 {% if app.user and is_granted('edit', post) %}
