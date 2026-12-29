@@ -6,13 +6,14 @@
 
 {% macro ride_options(rides, selectedRide) %}
     {% for ride in rides %}
-        <option value="{{ ride.id }}"{% if selectedRide and ride.id == selectedRide.id %} selected{% endif %}>{{ ride.city.city }}: {{ ride.title }}, {{ ride.dateTime|date('H:i') }} Uhr</option>
+        <option value="{{ ride.id }}"{% if selectedRide and ride.id == selectedRide.id %} selected{% endif %}>{{ ride.city.city }}: {{ ride.title }}, {{ ride.dateTime|date('H:i', ride.city.timezone) }} Uhr</option>
     {% endfor %}
 {% endmacro %}
 
 {% macro track_card(item, form) %}
     {% set candidate = item.candidate %}
     {% set suggestion = item.suggestionFor(item.preselectedRide) %}
+    {% set zone = item.preselectedRide ? item.preselectedRide.city.timezone : 'Europe/Berlin' %}
     <article class="cm-card cm-pad cm-acc-cand">
         <h4 title="{{ candidate.originalName }}">{{ candidate.name ?: candidate.originalName }}</h4>
 
@@ -30,13 +31,13 @@
 
         <dl class="cm-acc-dl">
             <dt>Start</dt>
-            <dd>{{ candidate.startDateTime|date('d.m.Y H:i') }}&nbsp;Uhr</dd>
+            <dd>{{ candidate.startDateTime|date('d.m.Y H:i', zone) }}&nbsp;Uhr</dd>
             <dt>Strecke</dt>
-            <dd>{{ (candidate.distance / 1000)|number_format(1, ',', '.') }}&nbsp;km</dd>
+            <dd>{{ candidate.distance|number_format(1, ',', '.') }}&nbsp;km</dd>
             {% if suggestion %}
                 {% if suggestion.meetingPointDistance is not null and suggestion.meetingPointTime %}
                     <dt>{{ suggestion.cityCenter ? 'Stadtmitte' : 'Treffpunkt' }}</dt>
-                    <dd>{{ suggestion.meetingPointDistance }}&nbsp;m, {{ suggestion.meetingPointTime|date('H:i') }}&nbsp;Uhr</dd>
+                    <dd>{{ suggestion.meetingPointDistance }}&nbsp;m, {{ suggestion.meetingPointTime|date('H:i', zone) }}&nbsp;Uhr</dd>
                     <dt>Danach</dt>
                     <dd>{{ suggestion.kilometersAfter|number_format(1, ',', '.') }}&nbsp;km</dd>
                 {% endif %}
