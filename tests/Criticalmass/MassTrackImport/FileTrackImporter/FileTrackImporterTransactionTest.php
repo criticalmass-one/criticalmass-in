@@ -159,21 +159,27 @@ class FileTrackImporterTransactionTest extends KernelTestCase
     }
 
     /**
-     * @return iterable<string, array{0: string}>
+     * @return iterable<string, array{0: string, 1: string}>
      */
     public static function lockedRows(): iterable
     {
-        yield 'Kandidat' => ['track_candidate'];
-        yield 'Konto' => ['app_user'];
+        yield 'Kandidat' => ['track_candidate', 'FOR UPDATE'];
+        yield 'Konto' => ['app_user', 'FOR UPDATE'];
+        // So sperrt ein noch nicht gespeicherter Track eines anderen Kontos seine Tour.
+        yield 'Tour' => ['ride', 'FOR KEY SHARE'];
     }
 
     #[DataProvider('lockedRows')]
-    public function testTheImportWaitsForAParallelRequest(string $table): void
+    public function testTheImportWaitsForAParallelRequest(string $table, string $lock): void
     {
         $candidate = $this->candidate();
         $other = DriverManager::getConnection($this->connection()->getParams());
         $other->beginTransaction();
-        $other->fetchOne(sprintf('SELECT id FROM %s WHERE id = ? FOR UPDATE', $table), ['app_user' === $table ? $this->userId : $this->candidateId]);
+        $other->fetchOne(sprintf('SELECT id FROM %s WHERE id = ? %s', $table, $lock), [match ($table) {
+            'app_user' => $this->userId,
+            'ride' => $this->rideId,
+            default => $this->candidateId,
+        }]);
 
         // Statt endlos zu warten, bricht PostgreSQL ab.
         $this->connection()->executeStatement("SET lock_timeout = '200ms'");

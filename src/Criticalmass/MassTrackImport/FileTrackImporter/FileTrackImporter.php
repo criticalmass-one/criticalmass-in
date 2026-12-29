@@ -91,6 +91,11 @@ class FileTrackImporter implements FileTrackImporterInterface
             throw new TrackCandidateConsumedException('The candidate has already been consumed.');
         }
 
+        // Die Schätzung der Tour ist ein Mittel über alle Tracks. Ein gleichzeitiger Import
+        // eines anderen Kontos sähe diesen Track noch nicht und schriebe ein falsches Mittel.
+        // Vor dem INSERT des Tracks, damit niemand die Sperre erst nachträglich verschärft.
+        $manager->lock($ride, LockMode::PESSIMISTIC_WRITE);
+
         if (!$this->trackFilesystem->fileExists($storagePath)) {
             throw new \RuntimeException('The stored candidate file is missing.');
         }
