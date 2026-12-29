@@ -1003,12 +1003,6 @@ parameters:
 			path: src/Criticalmass/Participation/Manager/ParticipationManager.php
 
 		-
-			message: '#^Method App\\Criticalmass\\Participation\\Manager\\ParticipationManager\:\:getUser\(\) should return App\\Entity\\User but returns Symfony\\Component\\Security\\Core\\User\\UserInterface\|null\.$#'
-			identifier: return.type
-			count: 1
-			path: src/Criticalmass/Participation/Manager/ParticipationManager.php
-
-		-
 			message: '#^Class App\\Criticalmass\\Profile\\ParticipationTable\\ParticipationDay implements generic interface Iterator but does not specify its types\: TKey, TValue$#'
 			identifier: missingType.generics
 			count: 1
