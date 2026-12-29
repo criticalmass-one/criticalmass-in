@@ -1,0 +1,100 @@
+// Foto zensieren: Flaechen ueber dem Bild aufziehen, verschieben, entfernen.
+
+.photo-censor {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.photo-censor__image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  // Der Server rechnet in den rohen Bildpunkten der Datei, ohne die im Bild
+  // vermerkte Drehung. Das Bild wird hier genauso gezeigt, damit die Flaechen
+  // dort landen, wo sie markiert wurden.
+  image-orientation: none;
+  -webkit-user-drag: none;
+}
+
+.photo-censor__overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.photo-censor__overlay--ready {
+  cursor: crosshair;
+  // Ziehen auf dem Bild markiert eine Flaeche, statt die Seite zu verschieben.
+  touch-action: none;
+}
+
+.photo-censor__area {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  background-color: rgba(0, 0, 0, 0.6);
+  outline: 1px solid rgba(0, 0, 0, 0.8);
+  cursor: move;
+  line-height: 1;
+}
+
+.photo-censor__area:focus-visible {
+  outline: 3px solid $warning;
+}
+
+.photo-censor__area--selected {
+  border-color: $warning;
+  z-index: 1;
+}
+
+// Griffe: 24 px zum Greifen mit dem Finger, sichtbar ist ein kleineres Quadrat.
+.photo-censor__handle {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  display: none;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 7px;
+    background-color: #fff;
+    border: 1px solid #000;
+  }
+}
+
+.photo-censor__area--selected .photo-censor__handle {
+  display: block;
+}
+
+.photo-censor__handle--nw { left: -13px; top: -13px; cursor: nwse-resize; }
+.photo-censor__handle--ne { right: -13px; top: -13px; cursor: nesw-resize; }
+.photo-censor__handle--sw { left: -13px; bottom: -13px; cursor: nesw-resize; }
+.photo-censor__handle--se { right: -13px; bottom: -13px; cursor: nwse-resize; }
+
+.photo-censor__delete {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  padding: 0;
+  display: none;
+  border: 1px solid #000;
+  border-radius: 50%;
+  background-color: #fff;
+  color: #000;
+  font-size: 20px;
+  line-height: 24px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.photo-censor__area--selected .photo-censor__delete {
+  display: block;
+}

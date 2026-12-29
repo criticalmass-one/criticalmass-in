@@ -4,23 +4,27 @@ namespace App\Controller\Photo;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
-use App\Criticalmass\Image\PhotoManipulator\CensorAreaList;
+use App\Criticalmass\Image\PhotoManipulator\CensorAreaOutsideImageException;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulatorInterface;
+use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorageInterface;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Util\PageNumber;
 use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Entity\User;
+use App\Form\Type\PhotoCensorType;
 use App\Form\Type\PhotoCoordType;
 use App\Repository\PhotoRepository;
 use App\Repository\TrackRepository;
 use Knp\Component\Pager\PaginatorInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\User\UserInterface;
@@ -80,7 +84,8 @@ class PhotoManagementController extends AbstractController
         Request $request,
         PaginatorInterface $paginator,
         Ride $ride,
-        PhotoRepository $photoRepository
+        PhotoRepository $photoRepository,
+        PhotoStorageInterface $photoStorage,
     ): Response {
         $query = $photoRepository->buildQueryPhotosByUserAndRide($this->getUser(), $ride);
 
@@ -90,9 +95,18 @@ class PhotoManagementController extends AbstractController
             32
         );
 
+        // Zensieren braucht die Originaldatei; fuer einen Teil des Bestands
+        // gibt es nur noch Bildfassungen.
+        $editableImages = [];
+
+        foreach ($pagination as $photo) {
+            $editableImages[$photo->getId()] = $photoStorage->exists($photo);
+        }
+
         return $this->render('PhotoManagement/manage.html.twig', [
             'ride' => $ride,
-            'pagination' => $pagination
+            'pagination' => $pagination,
+            'editableImages' => $editableImages,
         ]);
     }
 
@@ -229,69 +243,97 @@ class PhotoManagementController extends AbstractController
     }
 
     #[IsGranted('edit', 'photo')]
-    #[Route('/photo/{id}/censor', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_censor', priority: 170)]
-    #[Route('/photo/{id}/censor', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_censor_short', options: ['expose' => true], priority: 170)]
+    #[Route('/photo/{id}/censor', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_censor', methods: ['GET', 'POST'], priority: 170)]
     public function censorAction(
         Request $request,
         Photo $photo,
         PhotoManipulatorInterface $photoManipulator,
+        PhotoStorageInterface $photoStorage,
+        ObjectRouterInterface $objectRouter,
         #[Target] RateLimiterFactoryInterface $photoCensorLimiter,
-        ?UserInterface $user = null
     ): Response {
-        if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->censorPostAction($request, $photo, $photoManipulator, $photoCensorLimiter, $user);
+        // Geloeschte Fotos sehen nur Administratoren; 404 wie auf der Fotoseite.
+        // Ohne Originaldatei (nur noch Bildfassungen vorhanden) gibt es nichts zu bearbeiten.
+        if (($photo->isDeleted() && !$this->isGranted('ROLE_ADMIN')) || !$photoStorage->exists($photo)) {
+            throw $this->createNotFoundException();
         }
 
-        return $this->censorGetAction($photo, $photoManipulator, $user);
-    }
+        $tokenId = 'photo_censor_' . $photo->getId();
 
-    public function censorGetAction(
-        Photo $photo,
-        PhotoManipulatorInterface $photoManipulator,
-        ?UserInterface $user = null
-    ): Response {
+        $form = $this->createForm(PhotoCensorType::class, null, [
+            'action' => $this->generateUrl('caldera_criticalmass_photo_censor', ['id' => $photo->getId()]),
+            'csrf_token_id' => $tokenId,
+        ]);
+
+        if ($request->isMethod(Request::METHOD_POST)) {
+            // Ohne gueltiges Token eine 403, kein Formularfehler (F31): Nichts
+            // aus der Anfrage wird dann ausgewertet.
+            $this->denyUnlessFormTokenValid($request, $form, $tokenId);
+
+            $form->handleRequest($request);
+
+            if (!$form->isSubmitted()) {
+                throw new BadRequestHttpException();
+            }
+
+            $censor = $form->isValid() ? PhotoCensorType::parse($form->getData()) : null;
+
+            if (null !== $censor) {
+                // Zensieren dekodiert das Bild in voller Aufloesung und baut
+                // alle Fassungen neu; das Token ist wiederverwendbar (F31).
+                $this->throttle($photoCensorLimiter);
+
+                try {
+                    $photoManipulator
+                        ->open($photo)
+                        ->censor($censor['areas'], $censor['width'])
+                        ->save();
+
+                    $this->addFlash('success', 'Foto gespeichert.');
+
+                    return new RedirectResponse($this->photoToolReturnUrl($photo, $objectRouter), Response::HTTP_SEE_OTHER);
+                } catch (CensorAreaOutsideImageException) {
+                    $form->addError(new FormError(PhotoCensorType::MESSAGE_INVALID));
+                }
+            }
+        }
+
         return $this->render('PhotoManagement/censor.html.twig', [
             'photo' => $photo,
+            'form' => $form,
+            'returnUrl' => $this->photoToolReturnUrl($photo, $objectRouter),
         ]);
     }
 
-    public function censorPostAction(
-        Request $request,
-        Photo $photo,
-        PhotoManipulatorInterface $photoManipulator,
-        RateLimiterFactoryInterface $photoCensorLimiter,
-        ?UserInterface $user = null
-    ): Response {
-        // Der Koerper ist JSON, das Token kommt deshalb als Kopfzeile oder in der
-        // Adresse (F31). Ohne Token loeste jede Seite derselben Site das Zensieren aus.
-        $token = (string) ($request->headers->get('X-CSRF-Token') ?? $request->query->get('_token', ''));
+    /**
+     * Wohin es nach einem Foto-Werkzeug zurueckgeht: Wer eigene Fotos einer
+     * Tour bearbeitet, kommt aus deren Fotoverwaltung und arbeitet dort weiter.
+     * Sonst (fremdes Foto, Foto ohne Tour) auf die Fotoseite.
+     */
+    private function photoToolReturnUrl(Photo $photo, ObjectRouterInterface $objectRouter): string
+    {
+        $ride = $photo->getRide();
 
-        if (!$this->isCsrfTokenValid('photo_censor_' . $photo->getId(), $token)) {
+        if (null !== $ride && $photo->getUser() === $this->getUser()) {
+            return $objectRouter->generate($ride, 'caldera_criticalmass_photo_manage');
+        }
+
+        return $this->generateUrl('caldera_criticalmass_photo_show', ['id' => $photo->getId()]);
+    }
+
+    /**
+     * Prueft das CSRF-Token eines Formulars, bevor das Formular die Anfrage
+     * auswertet. Die Formularpruefung selbst machte daraus nur einen
+     * Eingabefehler (422); verlangt ist eine 403.
+     */
+    private function denyUnlessFormTokenValid(Request $request, FormInterface $form, string $tokenId): void
+    {
+        $data = $request->request->all()[$form->getName()] ?? null;
+        $token = \is_array($data) && \is_string($data['_token'] ?? null) ? $data['_token'] : '';
+
+        if (!$this->isCsrfTokenValid($tokenId, $token)) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
-
-        $displayWidth = $request->query->getInt('width');
-
-        try {
-            $areaDataList = json_decode($request->getContent(), true, 4, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            return new Response(null, Response::HTTP_BAD_REQUEST);
-        }
-
-        $areas = CensorAreaList::parse($areaDataList, $displayWidth);
-
-        if (null === $areas) {
-            return new Response(null, Response::HTTP_BAD_REQUEST);
-        }
-
-        $this->throttle($photoCensorLimiter);
-
-        $newFilename = $photoManipulator
-            ->open($photo)
-            ->censor($areas, $displayWidth)
-            ->save();
-
-        return new Response($newFilename);
     }
 
     /**

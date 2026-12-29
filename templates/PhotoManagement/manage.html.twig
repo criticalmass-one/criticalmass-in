@@ -106,6 +106,14 @@
                                             </button>
                                         </form>
                                     </li>
+                                    {% if editableImages[photo.id] ?? false %}
+                                        <li>
+                                            <a class="dropdown-item" href="{{ path('caldera_criticalmass_photo_censor', { id: photo.id }) }}">
+                                                <i class="far fa-user-secret me-1"></i>
+                                                Zensieren
+                                            </a>
+                                        </li>
+                                    {% endif %}
 
                                     <li><hr class="dropdown-divider"></li>
 
