@@ -457,6 +457,8 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
   das Datum gesperrt. Alles andere ändert jedes Konto.
 - **Social-Media-Profil**: Scheitert das Lösen bei feeds, behält es seine Feeds-ID;
   `criticalmass:social-network:release-from-feeds` holt es nach. Beiträge ohne aktives Profil zeigt die Timeline nicht.
+  Scheitert das Anmelden, entsteht das Profil trotzdem: `PUT /api/{citySlug}/socialnetwork-profiles` und das
+  MCP-Werkzeug melden es als `feeds_sync` (`ok`/`failed`), `criticalmass:social-network:migrate-to-feeds` holt es nach.
 - **Track**: Wird er ausgeblendet, gelöscht oder beschnitten, entfernt `TrackMapImageListener` sein Kartenbild bei
   maps.jetzt; 15 Minuten lang wird es nicht neu bestellt (länger als die Timeline im Cache liegt).
 

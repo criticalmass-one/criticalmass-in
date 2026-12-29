@@ -7,6 +7,7 @@ use App\Criticalmass\SocialNetwork\FeedsApi\Dto\Network;
 use App\Criticalmass\SocialNetwork\FeedsApi\Dto\Profile;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClient;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -247,6 +248,29 @@ class FeedsApiClientTest extends TestCase
 
         $this->assertInstanceOf(Profile::class, $profile);
         $this->assertEquals(42, $profile->getId());
+    }
+
+    /** @param array<string, mixed> $profile */
+    #[TestDox('createProfile throws when feeds answers without a valid profile id')]
+    #[DataProvider('profilesWithoutId')]
+    public function testCreateProfileThrowsWithoutProfileId(array $profile): void
+    {
+        $networks = $this->createMockResponse(200, ['member' => [['id' => 108, 'identifier' => 'twitter', 'name' => 'Twitter', 'icon' => '', 'backgroundColor' => '', 'textColor' => '', 'profileUrlPattern' => '']]]);
+
+        $this->httpClient->method('request')
+            ->willReturnOnConsecutiveCalls($networks, $this->createMockResponse(201, $profile));
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Feeds API returned no profile id');
+
+        $this->client->createProfile('https://twitter.com/cm_hh', 'twitter');
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function profilesWithoutId(): iterable
+    {
+        yield 'null als Zahl' => [['id' => 0, 'identifier' => 'https://twitter.com/cm_hh']];
+        yield 'ohne Kennung' => [['identifier' => 'https://twitter.com/cm_hh']];
     }
 
     #[TestDox('createProfile throws when network not found')]
