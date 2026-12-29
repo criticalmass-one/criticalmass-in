@@ -44,7 +44,6 @@
     "leaflet.markercluster": "1.5.3",
     "maplibre-gl": "^6.21.0",
     "polyline-encoded": "0.0.8",
-    "regenerator-runtime": "^0.13.2",
     "webpack-cli": "^6.0.1"
   }
 }
