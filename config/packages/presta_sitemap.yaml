@@ -1,6 +1,41 @@
+parameters:
+    # Schema und Host aller Adressen in der Sitemap. Fest vorgegeben, weil die
+    # Dateien zwischengespeichert werden und die Seite unter mehreren Namen
+    # antwortet: Sonst entschiede der erste Abrufer, welcher Host eine Stunde
+    # lang in der Sitemap steht. Leer = der Host der Anfrage (lokal, Tests).
+    env(SITEMAP_BASE_URL): 'https://criticalmass.in'
+
 presta_sitemap:
-    defaults:
-        priority: 1
-        changefreq: daily
-        lastmod: now
+    # Liefert Index und Abschnitte aus einem Durchlauf (SitemapCache).
+    generator: App\Criticalmass\Sitemap\SitemapGenerator
+    # Die Eintraege kommen allein aus dem SitemapEventSubscriber.
+    route_annotation_listener: false
+    # Sekunden: so lange haelt SitemapCache die Dateien vor, und so lange darf
+    # ein Abrufer sie behalten (Cache-Control: max-age).
     timetolive: 3600
+    defaults:
+        priority: ~
+        changefreq: ~
+        lastmod: ~
+
+framework:
+    cache:
+        pools:
+            # Fertige Sitemap-Dateien. Das Bundle merkt sich nichts; ohne
+            # diesen Pool liefe je Abruf die Abfrage ueber alle Touren.
+            cache.sitemap:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 3600
+
+when@dev:
+    parameters:
+        env(SITEMAP_BASE_URL): ''
+
+when@test:
+    parameters:
+        env(SITEMAP_BASE_URL): ''
+    framework:
+        cache:
+            pools:
+                cache.sitemap:
+                    adapter: cache.adapter.array
