@@ -1122,8 +1122,9 @@ SQL;
      * Nur aktive Touren sichtbarer, nicht gesperrter Staedte (wie
      * CityRepository::findSitemapRows()). Die Adresse entsteht wie im
      * RideRouter aus Hauptslug der Stadt und Slug oder UTC-Tag der Tour.
+     * Touren ohne Datum fehlen: Die Tourseite kann sie nicht darstellen.
      *
-     * @return iterable<array{citySlug: ?string, rideSlug: ?string, dateTime: ?\DateTime, lastmod: ?\DateTime}>
+     * @return iterable<array{citySlug: ?string, rideSlug: ?string, dateTime: \DateTime, lastmod: ?\DateTime}>
      */
     public function findSitemapRows(): iterable
     {
@@ -1134,7 +1135,7 @@ SQL;
              JOIN c.mainSlug ms
              WHERE r.enabled = true
                AND (c.enabled = true OR c.enabled IS NULL)
-               AND (r.slug IS NOT NULL OR r.dateTime IS NOT NULL)
+               AND r.dateTime IS NOT NULL
                AND NOT EXISTS (SELECT b.id FROM ' . BlockedCity::class . ' b WHERE b.city = c)
              ORDER BY ms.slug ASC, r.dateTime ASC, r.id ASC'
         );

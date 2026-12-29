@@ -55,7 +55,7 @@ final class SitemapRowsTest extends KernelTestCase
         return $rows;
     }
 
-    /** @return list<array{citySlug: ?string, rideSlug: ?string, dateTime: ?\DateTime, lastmod: ?\DateTime}> */
+    /** @return list<array{citySlug: ?string, rideSlug: ?string, dateTime: \DateTime, lastmod: ?\DateTime}> */
     private function rideRows(string $citySlug): array
     {
         /** @var RideRepository $repository */
@@ -92,7 +92,7 @@ final class SitemapRowsTest extends KernelTestCase
 
         self::assertCount(1, $rows);
         self::assertNull($rows[0]['rideSlug']);
-        self::assertSame('2031-03-28T23:30:00+00:00', $rows[0]['dateTime']?->format('c'));
+        self::assertSame('2031-03-28T23:30:00+00:00', $rows[0]['dateTime']->format('c'));
         self::assertSame('2031-04-01T12:34:56+00:00', $rows[0]['lastmod']?->format('c'));
     }
 
@@ -183,12 +183,16 @@ final class SitemapRowsTest extends KernelTestCase
         self::assertSame([], $this->rideRows('zweinamen-alt'));
     }
 
-    public function testRidesWithoutSlugAndDateAreMissing(): void
+    /** Die Tourseite kann eine Tour ohne Datum nicht darstellen, auch nicht mit Slug. */
+    public function testRidesWithoutDateAreMissing(): void
     {
         $city = $this->createSitemapCity('Sitemapstadt', 'sitemapstadt');
-        $ride = $this->createSitemapRide($city, '2031-01-01 18:00:00');
-        $this->setRideColumns($ride, ['datetime' => null]);
+        $withoutSlug = $this->createSitemapRide($city, '2031-01-01 18:00:00');
+        $withSlug = $this->createSitemapRide($city, '2031-01-02 18:00:00', 'ohne-datum');
+        $this->createSitemapRide($city, '2031-01-03 18:00:00', 'mit-datum');
+        $this->setRideColumns($withoutSlug, ['datetime' => null]);
+        $this->setRideColumns($withSlug, ['datetime' => null]);
 
-        self::assertSame([], $this->rideRows('sitemapstadt'));
+        self::assertSame(['mit-datum'], array_column($this->rideRows('sitemapstadt'), 'rideSlug'));
     }
 }

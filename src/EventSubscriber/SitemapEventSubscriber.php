@@ -105,10 +105,12 @@ class SitemapEventSubscriber implements EventSubscriberInterface
 
         foreach ($this->rideRepository->findSitemapRows() as $row) {
             // Dieselbe Regel wie RideRouter: Slug, sonst der UTC-Tag.
-            $loc = $this->generate($urlGenerator, 'caldera_criticalmass_ride_show', [
-                'citySlug' => $row['citySlug'],
-                'rideIdentifier' => $row['rideSlug'] ?? $row['dateTime']?->format('Y-m-d'),
-            ]);
+            $loc = self::isResolvableRideSlug($row['rideSlug'])
+                ? $this->generate($urlGenerator, 'caldera_criticalmass_ride_show', [
+                    'citySlug' => $row['citySlug'],
+                    'rideIdentifier' => $row['rideSlug'] ?? $row['dateTime']->format('Y-m-d'),
+                ])
+                : null;
 
             if (null === $loc) {
                 ++$skipped;
@@ -127,6 +129,21 @@ class SitemapEventSubscriber implements EventSubscriberInterface
         }
 
         $this->reportSkipped(self::SECTION_RIDE, $skipped);
+    }
+
+    /**
+     * Ob die Tourseite diesen Slug als Slug liest. RideValueResolver streicht
+     * Bindestriche am Ende und deutet alles in Datumsform (JJJJ-MM, JJJJ-MM-TT)
+     * als Monat oder Tag; die Adresse fuehrte dann nicht zu dieser Tour.
+     */
+    private static function isResolvableRideSlug(?string $slug): bool
+    {
+        if (null === $slug) {
+            return true;
+        }
+
+        return !str_ends_with($slug, '-')
+            && 1 !== preg_match('/^[0-9]{4}-[0-9]{1,2}-?(?:[0-9]{1,2})?$/', $slug);
     }
 
     /**

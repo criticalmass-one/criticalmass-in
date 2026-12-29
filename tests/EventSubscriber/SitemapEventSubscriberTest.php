@@ -81,15 +81,15 @@ final class SitemapEventSubscriberTest extends TestCase
         return $locs;
     }
 
-    /** @return array{citySlug: ?string, rideSlug: ?string, dateTime: ?\DateTime, lastmod: ?\DateTime} */
-    private static function ride(?string $citySlug, ?string $rideSlug, ?string $dateTime, ?string $lastmod = null): array
+    /** @return array{citySlug: ?string, rideSlug: ?string, dateTime: \DateTime, lastmod: ?\DateTime} */
+    private static function ride(?string $citySlug, ?string $rideSlug, string $dateTime, ?string $lastmod = null): array
     {
         $utc = new \DateTimeZone('UTC');
 
         return [
             'citySlug' => $citySlug,
             'rideSlug' => $rideSlug,
-            'dateTime' => null === $dateTime ? null : new \DateTime($dateTime, $utc),
+            'dateTime' => new \DateTime($dateTime, $utc),
             'lastmod' => null === $lastmod ? null : new \DateTime($lastmod, $utc),
         ];
     }
@@ -213,7 +213,6 @@ final class SitemapEventSubscriberTest extends TestCase
             self::ride('hamburg', '', '2024-05-31 17:00:00'),
             self::ride('hamburg', '   ', '2024-05-31 17:00:00'),
             self::ride('hamburg', 'sommer/2024', '2024-05-31 17:00:00'),
-            self::ride('hamburg', null, null),
             self::ride('', 'gut', '2024-05-31 17:00:00'),
             self::ride(null, 'gut', '2024-05-31 17:00:00'),
             self::ride('hamburg', 'gut', '2024-05-31 17:00:00'),
@@ -231,17 +230,56 @@ final class SitemapEventSubscriberTest extends TestCase
         self::assertSame(['https://criticalmass.in/hamburg/gut'], $this->locs('ride'));
         self::assertSame([
             ['count' => 3, 'section' => 'city'],
-            ['count' => 6, 'section' => 'ride'],
+            ['count' => 5, 'section' => 'ride'],
         ], $warnings);
+    }
+
+    /**
+     * RideValueResolver streicht Bindestriche am Ende und liest alles in
+     * Datumsform als Monat oder Tag: Solche Slugs fuehren nicht zur Tour.
+     */
+    #[Test]
+    public function rideSlugsTheRidePageCannotResolveAreSkipped(): void
+    {
+        $this->rideRepository->method('findSitemapRows')->willReturn([
+            self::ride('hamburg', '2026-07', '2026-07-31 17:00:00'),
+            self::ride('hamburg', '2026-7', '2026-07-31 17:00:00'),
+            self::ride('hamburg', '2026-12-24', '2026-12-20 17:00:00'),
+            self::ride('hamburg', '2026-1224', '2026-12-20 17:00:00'),
+            self::ride('hamburg', '2026-12-', '2026-12-20 17:00:00'),
+            self::ride('hamburg', 'nacht-', '2026-12-20 17:00:00'),
+            self::ride('hamburg', 'nacht-2026', '2026-12-20 17:00:00'),
+            self::ride('hamburg', '2026-nacht', '2026-12-20 17:00:00'),
+            self::ride('hamburg', '2026', '2026-12-20 17:00:00'),
+            self::ride('hamburg', '12345-12', '2026-12-20 17:00:00'),
+            self::ride('hamburg', null, '2026-12-21 17:00:00'),
+        ]);
+
+        $warnings = [];
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->method('warning')->willReturnCallback(function (string $message, array $context) use (&$warnings): void {
+            $warnings[] = $context;
+        });
+
+        $this->populate(SitemapEventSubscriber::SECTION_RIDE, logger: $logger);
+
+        self::assertSame([
+            'https://criticalmass.in/hamburg/nacht-2026',
+            'https://criticalmass.in/hamburg/2026-nacht',
+            'https://criticalmass.in/hamburg/2026',
+            'https://criticalmass.in/hamburg/12345-12',
+            'https://criticalmass.in/hamburg/2026-12-21',
+        ], $this->locs('ride'));
+        self::assertSame([['count' => 6, 'section' => 'ride']], $warnings);
     }
 
     #[Test]
     public function rowsTheRouterRejectsOrLeavesEmptyAreSkipped(): void
     {
         $this->rideRepository->method('findSitemapRows')->willReturn([
-            self::ride('hamburg', 'abgelehnt', null),
-            self::ride('hamburg', 'leer', null),
-            self::ride('hamburg', 'gut', null),
+            self::ride('hamburg', 'abgelehnt', '2024-05-31 17:00:00'),
+            self::ride('hamburg', 'leer', '2024-05-31 17:00:00'),
+            self::ride('hamburg', 'gut', '2024-05-31 17:00:00'),
         ]);
 
         $urlGenerator = $this->createMock(UrlGeneratorInterface::class);
