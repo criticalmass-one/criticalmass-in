@@ -1,11 +1,16 @@
 {% extends 'v2/Layout/standard.html.twig' %}
 
+{% block analytics %}{% endblock %}
+
 {% block title %}Deine Tracks{% endblock %}
 
 {% block content %}
     <div class="cm-page-head">
         <div class="cm-crumb"><a href="{{ path('criticalmass_user_usermanagement') }}">Dein Konto</a></div>
         <h1>Deine Tracks</h1>
+        {% if pagination|length > 0 %}
+            <a class="cm-more" href="{{ path('criticalmass_user_heatmap') }}">Heatmap</a>
+        {% endif %}
     </div>
 
     {% if pagination|length > 0 %}
