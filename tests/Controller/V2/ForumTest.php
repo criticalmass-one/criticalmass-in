@@ -117,6 +117,20 @@ class ForumTest extends AbstractControllerTestCase
         self::assertSelectorExists('.cm-editor textarea');
     }
 
+    public function testTooLongTitleKeepsTheFormWithAnError(): void
+    {
+        $client = $this->createV2Client('testuser@criticalmass.in');
+        $crawler = $client->request('GET', '/boards/general/addthread');
+
+        $client->submit($crawler->selectButton('Thema anlegen')->form([
+            'form[title]' => str_repeat('x', 5000),
+            'form[message]' => 'Bleibt stehen',
+        ]));
+
+        self::assertSelectorExists('body.cm-v2 .cm-forum-form .invalid-feedback, body.cm-v2 .cm-forum-form li');
+        self::assertSelectorTextContains('.cm-editor textarea', 'Bleibt stehen');
+    }
+
     public function testModerationPages(): void
     {
         $client = $this->createV2Client('admin@criticalmass.in');

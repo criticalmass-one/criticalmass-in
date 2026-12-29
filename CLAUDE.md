@@ -653,6 +653,14 @@ Die neue Gestaltung ist ein **freiwilliger Test**, den Nutzer selbst einschalten
   (`--cm-accent`), Radien nur `--cm-r` (12 px) und `--cm-r-s` (6 px), keine
   Großbuchstaben-Zeilen, keine Pillen, keine bunten Etiketten. Archivo liegt als woff2 in
   `assets/fonts/archivo/` (OFL) – nicht als npm-Paket, `package-lock.json` ist eingefroren.
+- **Beide Fassungen im Gleichschritt:** Wer ein altes Template ändert, zieht die v2-Fassung nach.
+  `V2TemplateParityTest` verlangt denselben leeren Block `analytics` und dasselbe `noindex`,
+  `LegalTextsTest` denselben Wortlaut in Impressum und Datenschutzerklärung, `V2/LayoutTest`, dass
+  jeder Link aus Menü und Fußzeile auch in der neuen Ansicht erreichbar ist.
+- **Menü:** Hauptpunkte in `_nav_items`, Kontopunkte in `_account_items` (Klappmenü links, auf
+  schmalen Bildschirmen `_menu`). Neue Menüpunkte dort eintragen, nie nur an einer Stelle.
+- **Kartenbilder von Tracks** (`static_map_polyline`) immer mit `track.user.color` bestellen: Unter
+  dieser Farbe löscht `TrackMapImageListener` das Bild eines zurückgezogenen Tracks.
 - **Texte:** keine Erklär- oder Hinweistexte, keine Untertitel, die nur beschreiben, was
   zu sehen ist. Beschriftungen, Leerzustände und Inhalte der alten Seite bleiben.
 - **Formulare** immer über die FormTypes der Controller rendern, nie Felder oder Tokens von
