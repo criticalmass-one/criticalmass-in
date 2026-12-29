@@ -201,6 +201,17 @@ Die Obergrenzen für `size` (`ListParameterConverter`) liegen mit geprüftem Tok
 
 Notable pattern: entities are annotated with `#[Routing\DefaultRoute]` and `#[Routing\RouteParameter]` attributes. The `DelegatedRouterManager` in `src/Criticalmass/Router/` generates canonical URLs for any entity by introspecting these attributes. Used extensively in Twig via `RouterTwigExtension`.
 
+### Umkreissuchen
+
+- **`findNearCities()` und `findRidesForLocation()`** rechnen mit `ST_DWithin` über `coordinates::geography` und
+  brauchen dafür die Ausdrucksindizes aus `Version20261229210000`. Ein GiST-Index auf `coordinates` allein gilt nur für
+  `geometry`. Doctrine kennt Ausdrucksindizes nicht: Sie stehen nur in der Migration, `schema:create` legt sie nicht an.
+- **Umkreis und Kartenausschnitt der API** (dataquery-bundle, `BoundingBoxQuery`) rechnen bewusst weiter mit `latitude` und
+  `longitude`, der Umkreis auf einer Kugel von 6371 km. Über `coordinates` fehlten Touren ohne Treffpunkt (0/0, dort ist die
+  Geometrie null) und solche knapp innerhalb des Umkreises; `RadiusQueryContractTest` hält das fest. Mit Monat trifft
+  die Abfrage den Datumsindex, ein räumlicher Index brächte nichts. Deshalb bleibt auch `beberlei/doctrineextensions`:
+  Das Bundle schreibt DQL mit `ASIN`, `COS`, `POWER`, `RADIANS` und `SIN`.
+
 ### Zeitzonen
 
 PHP läuft in Prod mit `date.timezone = UTC`, Doctrine schreibt über `UTCDateTimeType`. Drei Konventionen, die
@@ -240,7 +251,7 @@ Seit 12/2026 können Nutzer **alle** eigenen Aufzeichnungen ablegen, nicht nur d
 - **Nur der Besitzer sieht eine Aktivität**, auch Admins nicht; fremde Nummern ergeben 404 (`ActivityController`, `/aktivitaeten`, `/aktivitaeten/{id}`). Ohne die Rolle antwortet schon `access_control` (`^/aktivitaeten`), bevor etwas geladen wird; `{id}` ist deshalb auch kein Entity-Argument. Jede Antwort geht durch `keepPrivate()` (`private, no-store`, in `App\Controller\AbstractController`).
 - **Import:** `ActivityImporter` (`Criticalmass/Activity/`) nimmt GPX, FIT, TCX, auch `.gz` (`TrackFileNormalizer`), rechnet die Kennzahlen mit dem `TrackAnalyzer` und schreibt sie fertig in die Zeile — Listen, Summen und später Kalender brauchen die Datei nicht. Dieselbe Datei (SHA-1 des Originals je Nutzer) wird nur einmal angenommen. Der Importer flusht nicht.
 - **Dateien** liegen gepackt als `var/activities/<user>/<hh>/<hash>.gpx.gz` (`ActivityFileStorage`, Flysystem `flysystem_activity`), **außerhalb des Web-Verzeichnisses**. `var/activities` ist kein Cache: bei Deploy und Serverumzug mitnehmen, nie mit `var/` aufräumen.
-- **Auswertungen der Einzelansicht** merkt sich der Pool `cache.activity_analysis` 30 Tage unter `var/activities-cache` (Modus 700, `PrivateFilesystemAdapter`), bewusst nicht unter `var/cache`. Der Ordner darf jederzeit weg, alles darin wird neu gerechnet. Verfallene Dateien räumt nur `bin/console cache:pool:prune` weg.
+- **Auswertungen der Einzelansicht** merkt sich der Pool `cache.activity_analysis` 30 Tage unter `var/activities-cache` (Modus 700, `PrivateFilesystemAdapter`), bewusst nicht unter `var/cache`. Der Ordner darf jederzeit weg, alles darin wird neu gerechnet. Verfallene Dateien räumt nur `bin/console cache:pool:prune` weg. Die Auswertungen der Tour-Tracks (`TrackAnalysisProvider`, ebenfalls Puls und Leistung) liegen am selben Ort im Pool `cache.track_analysis`.
 - **Strava-Export einlesen:** `bin/console criticalmass:activities:import-strava-export <konto> <verzeichnis> [--timezone=Europe/Berlin] [--limit=N] [--dry-run]` liest den entpackten Kontoexport (`activities.csv` + `activities/`). Wiederholbar, ein abgebrochener Lauf setzt fort. `StravaExportReader` verlässt sich auf die Reihenfolge der ersten Spalten (Nummer, Datum, Name, Art) und erkennt die Dateispalte am Inhalt — Strava übersetzt die Spaltenköpfe in die Kontosprache. Zeilen ohne Datei (Krafttraining, von Hand eingetragen) werden gezählt und ausgelassen. **Stravas Kennzahlen gehen vor** (`RecordedNumbers`: Strecke, Zeiten, Anstieg, Tempo), damit die Zahlen mit Strava übereinstimmen — der `TrackAnalyzer` misst bei echten Daten rund doppelt so viel Anstieg. **Geteilten oder gekürzten Aktivitäten legt Strava die ganze Originaldatei bei**; `TimeWindow` schneidet anhand von Beginn und Dauer aus der Liste, der Hash gilt dann je Ausschnitt. Geschnitten wird nur, wenn der Ausschnitt Stravas Strecke näher kommt als die ganze Datei — bei alten Aufzeichnungen (2014–2016) stimmen Beginn und Dauer nicht.
 - **Leistungskurve** (`/aktivitaeten/leistung`): `PowerCurveCalculator` rechnet beim Import die beste Durchschnittsleistung je Dauer aus und legt sie in `activity.powerCurve` ab (`{Sekunden: Watt}`, null ohne Leistungsmesser). Ein Messwert gilt höchstens 10 s, Pausen zählen 0 Watt, Werte über 2.500 W gelten als Aussetzer. Ändern sich Dauern oder Regeln, müssen die Kurven aus den Dateien nachgerechnet werden — einen Befehl dafür gibt es noch nicht.
 - **Aufzeichnungen ohne GPS** (Rolle, Halle; nur FIT und TCX): Der normale Weg wirft `NoGpsPointsException`, der Importer liest dann per `TrackFileNormalizer::loadSensorFile()` nur die Messwerte. Karte, Polylinie und Startpunkt sind null, Strecke kommt aus dem Tempowert, abgelegt wird `….sensors.json.gz` statt GPX — nie 0/0 als Platzhalter. Alles, was Aktivitäten auf Karten zeichnet, muss `polyline IS NOT NULL` prüfen. Für Tracks bleibt GPS Pflicht.
@@ -446,6 +457,8 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
   das Datum gesperrt. Alles andere ändert jedes Konto.
 - **Social-Media-Profil**: Scheitert das Lösen bei feeds, behält es seine Feeds-ID;
   `criticalmass:social-network:release-from-feeds` holt es nach. Beiträge ohne aktives Profil zeigt die Timeline nicht.
+  Scheitert das Anmelden, entsteht das Profil trotzdem: `PUT /api/{citySlug}/socialnetwork-profiles` und das
+  MCP-Werkzeug melden es als `feeds_sync` (`ok`/`failed`), `criticalmass:social-network:migrate-to-feeds` holt es nach.
 - **Track**: Wird er ausgeblendet, gelöscht oder beschnitten, entfernt `TrackMapImageListener` sein Kartenbild bei
   maps.jetzt; 15 Minuten lang wird es nicht neu bestellt (länger als die Timeline im Cache liegt).
 

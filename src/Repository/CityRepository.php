@@ -498,8 +498,10 @@ class CityRepository extends ServiceEntityRepository
         $rsm->addRootEntityFromClassMetadata(City::class, 'c');
 
         // ST_DWithin statt einer von Hand geschriebenen Haversine-Formel: Die
-        // Bedingung kann den GiST-Index auf coordinates nutzen, die Formel
+        // Bedingung nutzt den GiST-Index auf (coordinates::geography), die Formel
         // konnte das nicht — sie musste jede Zeile anfassen und durchrechnen.
+        // Der Ausdruck muss dem Index gleichen (Version20261229210000); der Index
+        // auf coordinates allein gilt nur fuer geometry und hilft hier nicht.
         //
         // Ueber geography gerechnet, also auf dem WGS84-Ellipsoid und in Metern;
         // die alte Formel nahm eine Kugel mit 6371 km Radius an. Die Ergebnisse

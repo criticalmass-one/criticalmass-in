@@ -36,7 +36,7 @@ final class CreateSocialProfileTool extends AbstractWriteTool
 
     public function description(): string
     {
-        return 'Legt ein Social-Network-Profil für eine Stadt an.';
+        return 'Legt ein Social-Network-Profil für eine Stadt an. `feeds_sync` in der Antwort sagt, ob es auch zum Abruf angemeldet ist (ok oder failed).';
     }
 
     public function inputSchema(): array
@@ -79,10 +79,14 @@ final class CreateSocialProfileTool extends AbstractWriteTool
         $this->persist($profile);
         $this->flush();
 
-        if ($this->feedsProfileRegistrar->register($profile)) {
+        $feedsSynced = $this->feedsProfileRegistrar->register($profile);
+
+        if ($feedsSynced) {
             $this->flush();
         }
 
-        return $this->serializer->serialize($profile, 'json', ['groups' => ['socialnetwork-profile', SocialNetworkProfile::INTERNAL_GROUP]]);
+        $data = json_decode($this->serializer->serialize($profile, 'json', ['groups' => ['socialnetwork-profile', SocialNetworkProfile::INTERNAL_GROUP]]), true, flags: JSON_THROW_ON_ERROR);
+
+        return json_encode($data + ['feeds_sync' => $feedsSynced ? 'ok' : 'failed'], JSON_THROW_ON_ERROR);
     }
 }

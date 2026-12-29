@@ -5,6 +5,7 @@ namespace App\Criticalmass\TrackAnalysis;
 use App\Criticalmass\Geo\GpxService\GpxServiceInterface;
 use App\Entity\Track;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 
@@ -20,6 +21,7 @@ class TrackAnalysisProvider
     public function __construct(
         private readonly GpxServiceInterface $gpxService,
         private readonly TrackAnalyzer $analyzer,
+        #[Autowire(service: 'cache.track_analysis')]
         private readonly CacheInterface $cache,
         private readonly LoggerInterface $logger,
     ) {

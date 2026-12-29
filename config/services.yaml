@@ -354,7 +354,8 @@ services:
             $defaultLifetime: 31536000
             $directory: '%kernel.project_dir%/var/remember_me/%kernel.environment%'
 
-    # Speicher fuer Auswertungen privater Aktivitaeten (Pool cache.activity_analysis).
+    # Speicher fuer Auswertungen privater Aktivitaeten (Pool cache.activity_analysis)
+    # und der Tour-Tracks (Pool cache.track_analysis).
     # Nicht unter var/cache: Kopien dieses Verzeichnisses ueberdauern Deploys, die
     # Eintraege darin verfielen dann nie. Nur fuer den Besitzer des Prozesses lesbar.
     # Verfallene Eintraege raeumt `cache:pool:prune` weg.

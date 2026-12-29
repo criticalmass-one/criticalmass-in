@@ -25,22 +25,25 @@ class FeedsProfileRegistrar
         $identifier = $profile->getIdentifier();
         $network = $profile->getNetwork();
 
-        if (!$identifier || !$network) {
-            return false;
-        }
-
+        // Die Kennung kann ein Klarname sein und bleibt deshalb aus dem Log; die Profil-ID genuegt.
         $context = [
+            'profileId' => $profile->getId(),
             'network' => $network,
-            'identifier' => $identifier,
             'city' => $profile->getCity()?->getSlug(),
         ];
+
+        if (!$identifier || !$network) {
+            $this->logger->error('Social network profile {profileId} (city {city}) is not registered at feeds: identifier or network is missing.', $context);
+
+            return false;
+        }
 
         try {
             $feedsProfile = $this->feedsApiClient->createProfile($identifier, $network);
         } catch (\Throwable $exception) {
             // Best-effort enrichment, but it must not fail silently: the profile is
             // created locally while the feed is NOT registered at feeds.maltehuebner.dev.
-            $this->logger->error('Failed to create profile in Feeds API for {network} "{identifier}" (city {city}): {error}', $context + [
+            $this->logger->error('Social network profile {profileId} ({network}, city {city}) is not registered at feeds: {error} Run criticalmass:social-network:migrate-to-feeds to retry.', $context + [
                 'error' => $exception->getMessage(),
                 'exception' => $exception,
             ]);
@@ -50,7 +53,7 @@ class FeedsProfileRegistrar
 
         $profile->setFeedsProfileId($feedsProfile->getId());
 
-        $this->logger->info('Created Feeds API profile {feedsId} for {network} "{identifier}" (city {city})', $context + [
+        $this->logger->info('Registered social network profile {profileId} ({network}, city {city}) at feeds as {feedsId}', $context + [
             'feedsId' => $feedsProfile->getId(),
         ]);
 

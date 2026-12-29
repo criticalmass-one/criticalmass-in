@@ -61,6 +61,11 @@ class FeedsApiClient implements FeedsApiClientInterface
             'autoFetch' => true,
         ]);
 
+        // Ohne gueltige Kennung hat feeds nichts angelegt, auch wenn der Status stimmt (#1452).
+        if (!\is_int($data['id'] ?? null) || $data['id'] < 1) {
+            throw new \RuntimeException('Feeds API returned no profile id for POST /api/profiles');
+        }
+
         return Profile::fromApiResponse($data);
     }
 
