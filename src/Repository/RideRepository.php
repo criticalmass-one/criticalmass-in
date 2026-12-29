@@ -1032,8 +1032,8 @@ class RideRepository extends ServiceEntityRepository
         // sich auf einen Alias der Auswahl bezog: MySQL laesst beides durchgehen,
         // PostgreSQL keines von beidem.
         // ST_DWithin statt Haversine: Die Bedingung nutzt den GiST-Index auf
-        // (coordinates::geography) aus Version20261229210000. Damit entfaellt auch die Unterabfrage, die nur
-        // noetig war, um auf die selbst gerechnete Entfernung filtern zu koennen —
+        // (coordinates::geography) aus Version20261229210000. Damit entfaellt auch
+        // die Unterabfrage, die nur noetig war, um auf die selbst gerechnete Entfernung filtern zu koennen —
         // ein HAVING ohne GROUP BY laesst PostgreSQL nicht durchgehen.
         //
         // Der Radius kommt bereits in Metern herein, und ueber geography rechnet
