@@ -2,8 +2,8 @@ import BaseMapController from './base_map_controller';
 import L from 'leaflet';
 import 'leaflet-extra-markers';
 import 'leaflet-extra-markers/dist/css/leaflet.extra-markers.min.css';
-import polylineEncoded from 'polyline-encoded';
 import { fromFields, nudge, positionAt, samePosition, toFields } from '../../lib/photo_positions';
+import { addOrientation, degreesPerPixels } from '../../lib/placement_layers';
 
 const ARROWS = {
     ArrowUp: [0, 1],
@@ -44,7 +44,7 @@ export default class extends BaseMapController {
         this.position = this.initial;
         this.marker = null;
 
-        const orientation = this.addOrientation();
+        const orientation = addOrientation(this.map, this.linesValue, this.routeValue, (color) => this.normalizeColor(color));
 
         if (this.position) {
             this.showMarker();
@@ -126,50 +126,11 @@ export default class extends BaseMapController {
         event.preventDefault();
         event.stopPropagation();
 
-        const moved = nudge(this.position, direction[0], direction[1], this.keyStep());
+        const moved = nudge(this.position, direction[0], direction[1], degreesPerPixels(this.map, this.position, KEY_STEP));
 
         if (moved) {
             this.moveTo(moved);
             this.map.panInside([moved.latitude, moved.longitude], { padding: [40, 40] });
-        }
-    }
-
-    // So viele Breitengrade, wie ein Tastenschritt auf dem Bildschirm misst.
-    keyStep() {
-        const point = this.map.latLngToContainerPoint([this.position.latitude, this.position.longitude]);
-        const above = this.map.containerPointToLatLng([point.x, point.y - KEY_STEP]);
-
-        return Math.abs(above.lat - this.position.latitude);
-    }
-
-    addOrientation() {
-        const group = L.featureGroup();
-
-        if (this.routeValue) {
-            this.addLine(group, this.routeValue, { color: '#0d6efd', weight: 6, opacity: 0.55 });
-        }
-
-        for (const line of this.linesValue) {
-            if (line && typeof line.polyline === 'string') {
-                this.addLine(group, line.polyline, { color: this.normalizeColor(line.color) || '#337ab7', weight: 3 });
-            }
-        }
-
-        return group.addTo(this.map);
-    }
-
-    addLine(group, polyline, style) {
-        let latLngs;
-
-        try {
-            latLngs = polylineEncoded.decode(polyline);
-        } catch (error) {
-            return;
-        }
-
-        if (latLngs.length >= 2) {
-            // Nicht anklickbar: Ein Klick auf eine Linie soll den Marker setzen.
-            L.polyline(latLngs, { ...style, interactive: false }).addTo(group);
         }
     }
 
