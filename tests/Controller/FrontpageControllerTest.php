@@ -38,7 +38,7 @@ class FrontpageControllerTest extends WebTestCase
 
         $this->assertSelectorTextContains('#footer a#footer-impress-link', 'Impressum');
         $this->assertSelectorTextContains('#footer a#footer-privacy-link', 'Datenschutz');
-        $this->assertSelectorTextContains('#footer a#footer-gdpr-link', 'Deine privaten Daten');
+        $this->assertSelectorNotExists('#footer a#footer-gdpr-link');
         $this->assertSelectorTextContains('#footer a#footer-about-link', 'Über die Critical Mass');
         $this->assertSelectorTextContains('#footer a#footer-faq-link', 'Häufig gestellte Fragen');
         $this->assertSelectorTextContains('#footer a#footer-citylist-link', 'Städteliste');
