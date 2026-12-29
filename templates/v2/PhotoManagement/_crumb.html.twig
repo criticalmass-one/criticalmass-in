@@ -1,0 +1,14 @@
+{# Parameter: photo #}
+<div class="cm-crumb-link">
+    {% if photo.city %}<a href="{{ object_path(photo.city) }}">{{ photo.city.city }}</a> / {% endif %}
+    {% if photo.ride %}
+        <a href="{{ object_path(photo.ride) }}">{{ photo.ride.dateTime|format_datetime(pattern="d. MMMM yyyy", timezone=photo.ride.city.timezone) }}</a> /
+        {% if photo.user == app.user %}
+            <a href="{{ object_path(photo.ride, 'caldera_criticalmass_photo_manage') }}">Fotos bearbeiten</a>
+        {% else %}
+            <a href="{{ object_path(photo) }}">Foto {{ photo.id }}</a>
+        {% endif %}
+    {% else %}
+        <a href="{{ object_path(photo) }}">Foto {{ photo.id }}</a>
+    {% endif %}
+</div>
