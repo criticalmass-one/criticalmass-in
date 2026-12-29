@@ -225,7 +225,18 @@ class HiddenPhotoCache
      */
     public function discardPrivateRenditions(Photo $photo): int
     {
-        $name = self::safeName($photo->getImageName());
+        return $this->discardPrivateRenditionsOfName((string) $photo->getImageName(), $photo);
+    }
+
+    /**
+     * Entfernt die privaten Fassungen eines Dateinamens, dessen Datei gerade
+     * neu geschrieben oder geloescht wurde.
+     *
+     * @return int Anzahl geloeschter Dateien
+     */
+    public function discardPrivateRenditionsOfName(string $name, ?Photo $photo = null): int
+    {
+        $name = self::safeName($name);
 
         if (null === $name) {
             return 0;
@@ -237,7 +248,7 @@ class HiddenPhotoCache
             if (@unlink($file)) {
                 ++$removed;
             } else {
-                $this->logger->error('Outdated private photo rendition could not be removed', ['photo' => $photo->getId(), 'file' => $file]);
+                $this->logger->error('Outdated private photo rendition could not be removed', ['photo' => $photo?->getId(), 'file' => $file]);
             }
         }
 

@@ -15,4 +15,10 @@ interface PhotoCacheInterface
      * gerade zur Sicherung geworden ist.
      */
     public function clearCachedPath(string $path): PhotoCacheInterface;
+
+    /**
+     * Entfernt die privaten Fassungen (ausserhalb von public/) eines Pfades,
+     * dessen Datei gerade geloescht wird.
+     */
+    public function clearPrivateRenditions(string $path): PhotoCacheInterface;
 }

@@ -60,6 +60,11 @@ final class PhotoManipulatorCensorTest extends TestCase
             {
             }
 
+            public function exists(ManipulateablePhotoInterface $photo): bool
+            {
+                return true;
+            }
+
             public function open(ManipulateablePhotoInterface $photo): ImageInterface
             {
                 return $this->image;

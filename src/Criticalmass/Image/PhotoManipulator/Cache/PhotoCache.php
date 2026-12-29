@@ -79,6 +79,13 @@ class PhotoCache extends AbstractPhotoCache
         return $this;
     }
 
+    public function clearPrivateRenditions(string $path): PhotoCacheInterface
+    {
+        $this->hiddenPhotoCache?->discardPrivateRenditionsOfName(basename($path));
+
+        return $this;
+    }
+
     private function photoPath(ManipulateablePhotoInterface $photo): string
     {
         return (string) $this->uploaderHelper->asset($photo, 'imageFile');

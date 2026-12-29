@@ -8,85 +8,255 @@ use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorage;
 use App\Entity\Photo;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
+use Doctrine\Persistence\ObjectRepository;
 use Imagine\Image\ImageInterface;
 use Imagine\Image\ImagineInterface;
+use League\Flysystem\Filesystem;
 use League\Flysystem\FilesystemOperator;
+use League\Flysystem\Local\LocalFilesystemAdapter;
+use League\Flysystem\UnableToWriteFile;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem as SymfonyFilesystem;
 use Vich\UploaderBundle\Storage\StorageInterface;
 use Vich\UploaderBundle\Templating\Helper\UploaderHelper;
 
 /**
- * Beim ersten Drehen oder Zensieren wird der bisherige Dateiname zur
- * Sicherung. Die Liip-Fassungen unter diesem Namen zeigen das unbearbeitete
- * Bild und liegen oeffentlich unter media/cache — sie muessen dabei weg (F2).
+ * Drehen und Zensieren schreiben das Bild unter einem neuen Namen. Die
+ * Liip-Fassungen unter dem bisherigen Namen zeigen den Stand davor und liegen
+ * oeffentlich unter media/cache — sie muessen dabei weg (F2). Was aus der
+ * abgeloesten Datei wird, haengt an der Sicherung des Originals.
  */
 class PhotoStorageTest extends TestCase
 {
-    public function testFirstManipulationClearsTheCacheOfTheFormerName(): void
+    private string $directory;
+
+    /** @var list<string> */
+    private array $events = [];
+
+    /** @var array<string, bool> */
+    private array $cached = [];
+
+    /** @var list<string> Dateinamen, die ein anderer Datensatz traegt */
+    private array $referencedElsewhere = [];
+
+    private ?\Closure $onFlush = null;
+
+    protected function setUp(): void
     {
-        $photo = new Photo();
-        $photo->setImageName('original.jpg');
+        $this->directory = sprintf('%s/cm-photo-storage-%s', sys_get_temp_dir(), bin2hex(random_bytes(6)));
+        mkdir($this->directory, 0777, true);
+    }
 
-        $events = [];
-        $storage = $this->createStorage($events);
+    protected function tearDown(): void
+    {
+        (new SymfonyFilesystem())->remove($this->directory);
+    }
 
-        $storage->save($photo, $this->image());
+    public function testFirstManipulationKeepsTheFormerImageAsBackup(): void
+    {
+        $this->put('original.jpg', 'original');
+        $photo = $this->photo('original.jpg', null);
+        $updatedBefore = $photo->getUpdatedAt();
 
+        $newName = $this->createStorage()->save($photo, $this->image());
+
+        self::assertMatchesRegularExpression('/^[0-9a-f]{32}\.jpg$/', $newName);
+        self::assertSame($newName, $photo->getImageName());
         self::assertSame('original.jpg', $photo->getBackupName());
-        self::assertNotSame('original.jpg', $photo->getImageName());
+        self::assertNotSame($updatedBefore, $photo->getUpdatedAt());
+        self::assertSame('original', $this->get('original.jpg'), 'Die Sicherung ist das unveraenderte Original.');
+        self::assertSame('jpeg-bytes', $this->get($newName));
         self::assertSame([
-            'clear:original.jpg',
+            'write:' . $newName,
             'flush',
-            'write:' . $photo->getImageName(),
-            'recache:' . $photo->getImageName(),
+            'clearPath:/original.jpg',
+            'recache:' . $newName,
             // Nach dem Flush lehnt die Zugriffspruefung den alten Namen ab;
             // ein zweites Loeschen raeumt Fassungen weg, die ein laufender
-            // Resolve-Aufruf zwischen erstem Loeschen und Flush abgelegt hat.
+            // Resolve-Aufruf inzwischen abgelegt hat.
             'clearPath:/original.jpg',
-        ], $events);
+        ], $this->events);
+    }
+
+    /**
+     * Die Sicherung ist eingetragen, ihre Datei fehlt aber: Dann ist das
+     * bisherige Bild das einzige Original und wird selbst zur Sicherung.
+     */
+    public function testMissingBackupFileMakesTheFormerImageTheBackup(): void
+    {
+        $this->put('current.jpg', 'current');
+        $photo = $this->photo('current.jpg', 'lost.jpg');
+
+        $newName = $this->createStorage()->save($photo, $this->image());
+
+        self::assertSame($newName, $photo->getImageName());
+        self::assertSame('current.jpg', $photo->getBackupName());
+        self::assertSame('current', $this->get('current.jpg'));
+        self::assertNotContains('clearPrivate:/current.jpg', $this->events);
+    }
+
+    /**
+     * Altbestand: Bild und Sicherung tragen denselben Namen. Die Datei bleibt
+     * als Sicherung unveraendert liegen.
+     */
+    public function testImageThatIsItsOwnBackupIsKept(): void
+    {
+        $this->put('same.jpg', 'original');
+        $photo = $this->photo('same.jpg', 'same.jpg');
+
+        $newName = $this->createStorage()->save($photo, $this->image());
+
+        self::assertNotSame('same.jpg', $newName);
+        self::assertSame($newName, $photo->getImageName());
+        self::assertSame('same.jpg', $photo->getBackupName());
+        self::assertSame('original', $this->get('same.jpg'), 'Die Sicherung wird nicht ueberschrieben.');
+        self::assertNotContains('clearPrivate:/same.jpg', $this->events);
+    }
+
+    /**
+     * Regelfall: Es gibt eine Sicherung unter anderem Namen. Die abgeloeste
+     * Datei kennt danach kein Datensatz mehr — sie wird samt Fassungen entfernt.
+     */
+    public function testSupersededImageIsRemovedWhenABackupExists(): void
+    {
+        $this->put('edited.jpg', 'edited');
+        $this->put('original.jpg', 'original');
+        $photo = $this->photo('edited.jpg', 'original.jpg');
+
+        $newName = $this->createStorage()->save($photo, $this->image());
+
+        self::assertSame($newName, $photo->getImageName());
+        self::assertSame('original.jpg', $photo->getBackupName());
+        self::assertFileDoesNotExist($this->directory . '/edited.jpg');
+        self::assertSame('original', $this->get('original.jpg'));
+        self::assertSame('jpeg-bytes', $this->get($newName));
+        self::assertSame([
+            'write:' . $newName,
+            'flush',
+            'clearPath:/edited.jpg',
+            'recache:' . $newName,
+            'clearPath:/edited.jpg',
+            'clearPrivate:/edited.jpg',
+        ], $this->events);
+        self::assertSame([$newName, 'original.jpg'], $this->files());
+    }
+
+    public function testSupersededImageIsKeptWhileAnotherRecordCarriesItsName(): void
+    {
+        $this->put('shared.jpg', 'shared');
+        $this->put('original.jpg', 'original');
+        $this->referencedElsewhere = ['shared.jpg'];
+        $photo = $this->photo('shared.jpg', 'original.jpg');
+
+        $newName = $this->createStorage()->save($photo, $this->image());
+
+        self::assertSame($newName, $photo->getImageName());
+        self::assertSame('shared', $this->get('shared.jpg'));
+        self::assertNotContains('clearPrivate:/shared.jpg', $this->events);
     }
 
     /**
      * Nachgestellt: Ein Resolve-Aufruf auf den alten Namen hat die Pruefung
-     * vor dem Flush bestanden und legt seine Fassung des Originals erst nach
-     * dem ersten Loeschen ab. Nach save() darf sie nicht mehr da sein.
+     * vor dem Flush bestanden und legt seine Fassung erst nach dem ersten
+     * Loeschen ab. Nach save() darf sie nicht mehr da sein.
      */
-    public function testRenditionStoredBetweenClearAndFlushIsRemoved(): void
+    public function testRenditionStoredAfterTheFirstClearIsRemoved(): void
     {
-        $photo = new Photo();
-        $photo->setImageName('original.jpg');
+        $this->put('original.jpg', 'original');
+        $photo = $this->photo('original.jpg', null);
 
-        $events = [];
-        $cached = [];
-        $storage = $this->createStorage($events, $cached, onFlush: static function () use (&$cached): void {
-            $cached['/original.jpg'] = true;
+        $storage = $this->createStorage(onRecache: function (): void {
+            $this->cached['/original.jpg'] = true;
         });
+        $this->cached['/original.jpg'] = true;
 
         $storage->save($photo, $this->image());
 
-        self::assertArrayNotHasKey('/original.jpg', $cached);
+        self::assertArrayNotHasKey('/original.jpg', $this->cached);
     }
 
-    public function testLaterManipulationWritesInPlace(): void
+    public function testFailedWriteLeavesThePhotoUntouched(): void
+    {
+        $photo = $this->photo('original.jpg', null);
+
+        $filesystem = $this->createMock(FilesystemOperator::class);
+        $filesystem->method('write')->willThrowException(UnableToWriteFile::atLocation('x.jpg', 'disk full'));
+
+        try {
+            $this->createStorage(filesystem: $filesystem)->save($photo, $this->image());
+            self::fail('Der Schreibfehler muss durchschlagen.');
+        } catch (UnableToWriteFile) {
+        }
+
+        self::assertSame('original.jpg', $photo->getImageName());
+        self::assertNull($photo->getBackupName());
+        self::assertSame([], $this->events, 'Kein Flush, keine Fassung entfernt.');
+    }
+
+    public function testFailedFlushRestoresTheNamesAndRemovesTheNewFile(): void
+    {
+        $this->put('edited.jpg', 'edited');
+        $this->put('original.jpg', 'original');
+        $photo = $this->photo('edited.jpg', 'original.jpg');
+        $updatedBefore = $photo->getUpdatedAt();
+
+        $this->onFlush = static function (): void {
+            throw new \RuntimeException('database gone');
+        };
+
+        try {
+            $this->createStorage()->save($photo, $this->image());
+            self::fail('Der Datenbankfehler muss durchschlagen.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('database gone', $exception->getMessage());
+        }
+
+        self::assertSame('edited.jpg', $photo->getImageName());
+        self::assertSame('original.jpg', $photo->getBackupName());
+        self::assertSame($updatedBefore, $photo->getUpdatedAt());
+        self::assertSame(['edited.jpg', 'original.jpg'], $this->files());
+        self::assertNotContains('clearPath:/edited.jpg', $this->events);
+    }
+
+    public function testExistsTellsWhetherTheImageFileIsThere(): void
+    {
+        $this->put('there.jpg', 'x');
+        $storage = $this->createStorage();
+
+        self::assertTrue($storage->exists($this->photo('there.jpg', null)));
+        self::assertFalse($storage->exists($this->photo('missing.jpg', null)));
+        self::assertFalse($storage->exists(new Photo()));
+    }
+
+    private function photo(string $imageName, ?string $backupName): Photo
     {
         $photo = new Photo();
-        $photo->setImageName('zensiert.jpg');
-        $photo->setBackupName('original.jpg');
+        $photo->setImageName($imageName);
+        $photo->setBackupName($backupName);
 
-        $events = [];
-        $this->createStorage($events)->save($photo, $this->image());
-
-        self::assertSame('zensiert.jpg', $photo->getImageName());
-        self::assertSame('original.jpg', $photo->getBackupName());
-        self::assertSame(['write:zensiert.jpg', 'recache:zensiert.jpg'], $events);
-        self::assertNotContains('flush', $events);
+        return $photo;
     }
 
-    /**
-     * @param list<string>        $events
-     * @param array<string, bool> $cached
-     */
-    private function createStorage(array &$events, array &$cached = [], ?\Closure $onFlush = null): PhotoStorage
+    private function put(string $name, string $content): void
+    {
+        file_put_contents($this->directory . '/' . $name, $content);
+    }
+
+    private function get(string $name): string
+    {
+        return (string) file_get_contents($this->directory . '/' . $name);
+    }
+
+    /** @return list<string> */
+    private function files(): array
+    {
+        $files = array_map('basename', glob($this->directory . '/*') ?: []);
+        sort($files);
+
+        return $files;
+    }
+
+    private function createStorage(?FilesystemOperator $filesystem = null, ?\Closure $onRecache = null): PhotoStorage
     {
         $vichStorage = $this->createMock(StorageInterface::class);
         $vichStorage->method('resolveUri')->willReturnCallback(
@@ -94,37 +264,58 @@ class PhotoStorageTest extends TestCase
         );
 
         $cache = $this->createMock(PhotoCacheInterface::class);
-        $cache->method('clearImageCache')->willReturnCallback(function (ManipulateablePhotoInterface $photo) use (&$events, $cache) {
-            $events[] = 'clear:' . $photo->getImageName();
+        $cache->method('clearCachedPath')->willReturnCallback(function (string $path) use ($cache) {
+            $this->events[] = 'clearPath:' . $path;
+            unset($this->cached[$path]);
 
             return $cache;
         });
-        $cache->method('clearCachedPath')->willReturnCallback(function (string $path) use (&$events, &$cached, $cache) {
-            $events[] = 'clearPath:' . $path;
-            unset($cached[$path]);
+        $cache->method('clearPrivateRenditions')->willReturnCallback(function (string $path) use ($cache) {
+            $this->events[] = 'clearPrivate:' . $path;
 
             return $cache;
         });
-        $cache->method('recachePhoto')->willReturnCallback(function (ManipulateablePhotoInterface $photo) use (&$events, $cache) {
-            $events[] = 'recache:' . $photo->getImageName();
+        $cache->method('recachePhoto')->willReturnCallback(function (ManipulateablePhotoInterface $photo) use ($cache, $onRecache) {
+            $this->events[] = 'recache:' . $photo->getImageName();
+
+            if (null !== $onRecache) {
+                $onRecache();
+            }
 
             return $cache;
         });
 
-        $filesystem = $this->createMock(FilesystemOperator::class);
-        $filesystem->method('write')->willReturnCallback(function (string $path) use (&$events): void {
-            $events[] = 'write:' . ltrim($path, '/');
+        if (null === $filesystem) {
+            $inner = new Filesystem(new LocalFilesystemAdapter($this->directory));
+            $filesystem = $this->createMock(FilesystemOperator::class);
+            $filesystem->method('write')->willReturnCallback(function (string $path, string $content) use ($inner): void {
+                $this->events[] = 'write:' . ltrim($path, '/');
+                $inner->write($path, $content);
+            });
+            $filesystem->method('fileExists')->willReturnCallback(static fn (string $path): bool => $inner->fileExists($path));
+            $filesystem->method('delete')->willReturnCallback(static function (string $path) use ($inner): void {
+                $inner->delete($path);
+            });
+        }
+
+        $repository = $this->createMock(ObjectRepository::class);
+        $repository->method('findOneBy')->willReturnCallback(function (array $criteria): ?Photo {
+            $name = $criteria['imageName'] ?? $criteria['backupName'] ?? null;
+
+            return \in_array($name, $this->referencedElsewhere, true) ? new Photo() : null;
         });
+
+        $manager = $this->createMock(ObjectManager::class);
+        $manager->method('flush')->willReturnCallback(function (): void {
+            if (null !== $this->onFlush) {
+                ($this->onFlush)();
+            }
+
+            $this->events[] = 'flush';
+        });
+        $manager->method('getRepository')->willReturn($repository);
 
         $registry = $this->createMock(ManagerRegistry::class);
-        $manager = $this->createMock(ObjectManager::class);
-        $manager->method('flush')->willReturnCallback(function () use (&$events, $onFlush): void {
-            $events[] = 'flush';
-
-            if (null !== $onFlush) {
-                $onFlush();
-            }
-        });
         $registry->method('getManager')->willReturn($manager);
 
         return new PhotoStorage(new UploaderHelper($vichStorage), $cache, $registry, $filesystem, $this->createStub(ImagineInterface::class));

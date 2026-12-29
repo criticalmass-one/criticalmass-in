@@ -146,6 +146,23 @@ class HiddenPhotoCacheTest extends TestCase
         self::assertFileExists($this->publicPath('gallery_photo_thumb', 'current.jpg'));
     }
 
+    public function testDiscardByNameRemovesThePrivateRenditionsOfASupersededFile(): void
+    {
+        $this->hiddenFile('gallery_photo_thumb', 'superseded.jpg', 'before');
+        $this->hiddenFile('gallery_photo_standard', 'superseded.jpg', 'before');
+        $this->hiddenFile('gallery_photo_thumb', 'backup.jpg', 'backup');
+        $this->publicFile('gallery_photo_thumb', 'superseded.jpg', 'public');
+
+        self::assertSame(2, $this->cache()->discardPrivateRenditionsOfName('superseded.jpg'));
+        self::assertFileDoesNotExist($this->hiddenPath('gallery_photo_thumb', 'superseded.jpg'));
+        self::assertFileDoesNotExist($this->hiddenPath('gallery_photo_standard', 'superseded.jpg'));
+        self::assertFileExists($this->hiddenPath('gallery_photo_thumb', 'backup.jpg'));
+        self::assertFileExists($this->publicPath('gallery_photo_thumb', 'superseded.jpg'));
+        self::assertSame(0, $this->cache()->discardPrivateRenditionsOfName('../backup.jpg'));
+        self::assertSame(0, $this->cache()->discardPrivateRenditionsOfName('*'));
+        self::assertFileExists($this->hiddenPath('gallery_photo_thumb', 'backup.jpg'));
+    }
+
     public function testStorePrivateRenditionWritesBelowTheHiddenDirectory(): void
     {
         $path = $this->cache()->storePrivateRendition('gallery_photo_thumb', 'current.jpg', 'content');

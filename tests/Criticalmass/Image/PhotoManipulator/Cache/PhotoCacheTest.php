@@ -178,4 +178,16 @@ class PhotoCacheTest extends TestCase
 
         (new PhotoCache($this->createUploaderHelper('/public.jpg'), $this->createMock(CacheManager::class), $filterService, $hiddenPhotoCache))->recachePhoto($photo);
     }
+
+    public function testClearPrivateRenditionsPassesOnlyTheFileName(): void
+    {
+        $hiddenPhotoCache = $this->createMock(HiddenPhotoCache::class);
+        $hiddenPhotoCache->expects(self::once())->method('discardPrivateRenditionsOfName')->with('superseded.jpg');
+
+        $cacheManager = $this->createMock(CacheManager::class);
+        $cacheManager->expects(self::never())->method('remove');
+
+        (new PhotoCache($this->createUploaderHelper('/x.jpg'), $cacheManager, $this->createMock(FilterService::class), $hiddenPhotoCache))
+            ->clearPrivateRenditions('/photos/superseded.jpg');
+    }
 }
