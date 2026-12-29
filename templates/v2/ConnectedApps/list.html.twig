@@ -1,0 +1,46 @@
+{% extends 'v2/Layout/standard.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Verbundene Apps{% endblock %}
+
+{% block content %}
+    <div class="cm-page-head">
+        <div class="cm-crumb"><a href="{{ path('criticalmass_user_usermanagement') }}">Dein Konto</a></div>
+        <h1>Verbundene Apps</h1>
+    </div>
+
+    <section class="cm-card cm-pad" id="connected-apps">
+        {% if apps is empty %}
+            <p class="cm-dim mb-0">Keine verbundenen Apps</p>
+        {% else %}
+            <ul class="cm-acc-rows cm-acc-access">
+                {% for connectedApp in apps %}
+                    <li id="connected-app-{{ connectedApp.clientIdentifier }}">
+                        <div>
+                            <h2>{{ connectedApp.name }}</h2>
+                            <p>{{ connectedApp.redirectHosts|join(', ') }}, gültig bis {{ connectedApp.validUntil|date('d.m.Y H:i') }}</p>
+                            <ul>
+                                {% for label in connectedApp.scopeLabels %}
+                                    <li>{{ label }}</li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                        <form method="post"
+                              action="{{ path('criticalmass_user_profile_connected_apps_revoke', { clientId: connectedApp.clientIdentifier }) }}"
+                              data-controller="confirm-submit"
+                              data-confirm-submit-message-value="{{ connectedApp.name }} kann danach nicht mehr auf dein Konto zugreifen."
+                              data-action="submit->confirm-submit#confirm">
+                            <input type="hidden" name="_token" value="{{ csrf_token('oauth_app_revoke_' ~ connectedApp.clientIdentifier) }}">
+                            <button type="submit" class="cm-btn">Widerrufen</button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </section>
+{% endblock %}
+
+{% block rail %}
+    {% include 'v2/ProfileManagement/_rail.html.twig' %}
+{% endblock %}
