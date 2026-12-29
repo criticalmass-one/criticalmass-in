@@ -475,6 +475,12 @@
 }
 
 @media (max-width: 700px) {
+  // Alle fuenf Reiter passen nebeneinander.
+  .cm-act-tabs {
+    gap: 14px;
+    font-size: .9rem;
+  }
+
   .cm-act-wide {
     display: none;
   }
