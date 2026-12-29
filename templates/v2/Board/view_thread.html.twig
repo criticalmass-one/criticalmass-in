@@ -21,7 +21,7 @@
             <h1>{{ thread.title }}</h1>
             <p>
                 {{ postCount }} {{ postCount == 1 ? 'Beitrag' : 'Beiträge' }}
-                {%- if thread.firstPost and thread.lastPost and thread.firstPost.id != thread.lastPost.id -%}
+                {%- if thread.firstPost and thread.lastPost and thread.firstPost.dateTime|date('Y-m-d', 'Europe/Berlin') != thread.lastPost.dateTime|date('Y-m-d', 'Europe/Berlin') -%}
                     , {{ thread.firstPost.dateTime|format_datetime(pattern: 'd. MMMM yyyy', locale: 'de', timezone: 'Europe/Berlin') }} bis {{ thread.lastPost.dateTime|format_datetime(pattern: 'd. MMMM yyyy', locale: 'de', timezone: 'Europe/Berlin') }}
                 {%- elseif thread.firstPost -%}
                     , {{ thread.firstPost.dateTime|format_datetime(pattern: 'd. MMMM yyyy', locale: 'de', timezone: 'Europe/Berlin') }}
