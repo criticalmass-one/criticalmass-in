@@ -28,9 +28,9 @@
             {% endif %}
         </div>
 
-        {% if app.getUser() and region.isLevel(3) %}
+        {% if app.getUser() and acceptsCities %}
             <div class="cm-cl-links">
-                <a class="cm-btn cm-btn-go" href="{{ path('caldera_criticalmass_city_add', { slug1: region.parent.parent.slug, slug2: region.parent.slug, slug3: region.slug }) }}">
+                <a class="cm-btn cm-btn-go" href="{{ object_path(region, 'caldera_criticalmass_city_add') }}">
                     <svg width="18" height="18" aria-hidden="true"><use href="#i-plus"/></svg>Stadt hinzufügen
                 </a>
             </div>

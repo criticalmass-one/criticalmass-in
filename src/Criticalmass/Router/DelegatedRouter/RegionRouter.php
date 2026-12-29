@@ -11,6 +11,13 @@ class RegionRouter extends AbstractDelegatedRouter
     /** Deepest level that has a route (caldera_criticalmass_region_world_region_1 … _3). */
     private const int MAX_DEPTH = 3;
 
+    /** @var array<int, string> Stadt anlegen, je Tiefe der Region */
+    private const array CITY_ADD_ROUTES = [
+        1 => 'caldera_criticalmass_city_add_region_1',
+        2 => 'caldera_criticalmass_city_add_region_2',
+        3 => 'caldera_criticalmass_city_add',
+    ];
+
     protected static function getEntityFqcn(): string
     {
         return Region::class;
@@ -42,7 +49,9 @@ class RegionRouter extends AbstractDelegatedRouter
             return $this->router->generate('caldera_criticalmass_region_world', [], $referenceType);
         }
 
-        $routeName = sprintf('caldera_criticalmass_region_world_region_%d', $depth);
+        $routeName = in_array($routeName, self::CITY_ADD_ROUTES, true)
+            ? self::CITY_ADD_ROUTES[$depth]
+            : sprintf('caldera_criticalmass_region_world_region_%d', $depth);
         $routeParameters = [];
 
         foreach ($slugs as $index => $slug) {

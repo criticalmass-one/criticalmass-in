@@ -6,6 +6,7 @@ use App\Criticalmass\TextParser\TextLength;
 use App\Entity\City;
 use App\Entity\Region;
 use App\Repository\RegionRepository;
+use Doctrine\ORM\QueryBuilder;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
@@ -22,6 +23,9 @@ class CityType extends AbstractType
 {
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        $city = $builder->getData();
+        $currentRegion = $city instanceof City ? $city->getRegion() : null;
+
         $builder
             ->add('city',
                 TextType::class, [
@@ -49,19 +53,7 @@ class CityType extends AbstractType
                 EntityType::class,
                 [
                     'class' => Region::class,
-                    'query_builder' => function (RegionRepository $er) {
-                        $builder = $er->createQueryBuilder('region');
-
-                        $builder->join('region.parent', 'region2');
-                        $builder->join('region2.parent', 'region3');
-
-                        $builder->where($builder->expr()->isNotNull('region3.parent'));
-
-                        $builder->orderBy('region2.name', 'ASC');
-                        $builder->addOrderBy('region.name', 'ASC');
-
-                        return $builder;
-                    },
+                    'query_builder' => static fn (RegionRepository $repository): QueryBuilder => $repository->createCityRegionQueryBuilder($currentRegion),
                     'group_by' => 'parent'
                 ]
             )

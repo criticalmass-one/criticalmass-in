@@ -504,6 +504,17 @@ geht immer. Ausgenommen ist die Zusage, die beim Hochladen eines Tracks entsteht
 Statusbeiträge auf der Stadtseite und `/beitraege`. Gelöscht wird nichts: `/beitraege/<name>` und die Monatsseiten der
 Timeline zeigen auch Älteres. Die Startseite zeigt ohnehin nur den letzten Monat.
 
+### Regionen neuer Städte
+
+Eine Stadt liegt in der untersten Ebene des Verzeichnisses: in einem Bundesland oder, wenn ein Land dort keine
+Unterregionen hat, im Land selbst (`NewCityCheck::acceptsCities()`; als Abfrage für das Formular in
+`RegionRepository::createCityRegionQueryBuilder()`, beide zusammen ändern). Die Regel gilt für Webseite, API und MCP.
+Bekommt ein Land später Regionen, bleiben seine Städte am Land, bis jemand sie umhängt; das Formular bietet die
+bisherige Region weiter an. Den Link zum Formular baut
+`object_path(region, 'caldera_criticalmass_city_add')` für jede Tiefe.
+Einige Regions-Slugs sind doppelt vergeben: Auf der Webseite entscheidet der Elternteil in der Adresse, API und MCP
+kennen nur den Slug und nehmen die Region mit der kleinsten ID.
+
 ### Ride generation from city cycles
 
 Rides are not entered by hand — they are generated from `CityCycle` recurrence patterns by

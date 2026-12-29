@@ -10,7 +10,7 @@
                         <span><a href="{{ object_path(ride.city) }}">{{ ride.city.city }}</a>, {{ ride.dateTime|date('H:i', ride.city.timezone) }}&nbsp;Uhr</span>
                     </td>
                     <td class="a">
-                        {% if ride.enabled and not participation.goingYes %}
+                        {% if ride.acceptsParticipation and not participation.goingYes %}
                             <form method="post" action="{{ path('criticalmass_user_participation_update', { id: participation.id }) }}">
                                 <input type="hidden" name="_token" value="{{ csrf_token('participation_update_' ~ participation.id) }}">
                                 <input type="hidden" name="status" value="yes">
