@@ -16,9 +16,16 @@ class TrackDownloadController extends AbstractController
     #[Route('/track/download/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_track_download', priority: 270)]
     public function downloadAction(Track $track, FilesystemOperator $trackFilesystem): Response
     {
+        $trackFilename = (string) $track->getTrackFilename();
+
+        // Zu einigen alten Tracks gibt es keine Datei mehr.
+        if ('' === $trackFilename || !$trackFilesystem->fileExists($trackFilename)) {
+            throw $this->createNotFoundException();
+        }
+
         $filename = $this->generateHumanFriendlyFilename($track);
 
-        return new Response($trackFilesystem->read((string) $track->getTrackFilename()), Response::HTTP_OK, [
+        return new Response($trackFilesystem->read($trackFilename), Response::HTTP_OK, [
             'Content-Type' => 'application/gpx+xml',
             'X-Content-Type-Options' => 'nosniff',
             'Content-Disposition' => HeaderUtils::makeDisposition(

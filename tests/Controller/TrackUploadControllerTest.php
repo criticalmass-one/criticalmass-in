@@ -718,6 +718,10 @@ class TrackUploadControllerTest extends AbstractControllerTestCase
             $client->request('GET', sprintf('/track/download/%d', $track->getId()));
             $this->assertEquals(200, $client->getResponse()->getStatusCode());
             $this->assertSame($gpx, $client->getResponse()->getContent());
+
+            unlink($directory . '/' . $track->getTrackFilename());
+            $client->request('GET', sprintf('/track/download/%d', $track->getId()));
+            $this->assertEquals(404, $client->getResponse()->getStatusCode(), 'A track without a file is not found.');
         } finally {
             unset($_ENV['UPLOAD_DIR_TRACKS'], $_SERVER['UPLOAD_DIR_TRACKS']);
             (new \Symfony\Component\Filesystem\Filesystem())->remove($directory);
