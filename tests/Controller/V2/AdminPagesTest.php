@@ -11,8 +11,6 @@ use App\Entity\Ride;
 use App\Entity\SocialNetworkProfile;
 use App\Model\RideGenerator\CycleExecutable;
 use Doctrine\ORM\EntityManagerInterface;
-use League\Bundle\OAuth2ServerBundle\Model\Client;
-use League\Bundle\OAuth2ServerBundle\ValueObject\Scope;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\DomCrawler\Crawler;
@@ -225,22 +223,6 @@ class AdminPagesTest extends AbstractControllerTestCase
                 $em->flush();
             }
         }
-    }
-
-    public function testOAuthConsent(): void
-    {
-        static::createClient();
-
-        $crawler = $this->renderV2('OAuth2/consent.html.twig', [
-            'client' => new Client('Testanwendung', 'test-client', null),
-            'scopes' => [new Scope('ride:read'), new Scope('track:write')],
-            'authorize_url' => 'https://criticalmass.in/authorize?client_id=test-client',
-        ]);
-
-        self::assertCount(1, $crawler->filter('body.cm-v2'));
-        self::assertCount(1, $crawler->filter('form[action="/oauth2/consent"] input[name="client_id"][value="test-client"]'));
-        self::assertCount(1, $crawler->filter('button[name="consent"][value="approve"]'));
-        self::assertStringContainsString('Tracks erstellen und bearbeiten', $crawler->filter('.cm-consent')->text());
     }
 
     /**

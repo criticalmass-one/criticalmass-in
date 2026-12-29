@@ -84,7 +84,12 @@ class MiscPagesTest extends AbstractControllerTestCase
         self::assertSelectorNotExists('.cm-sidenav');
         self::assertSelectorExists('[data-controller="passkey"][data-passkey-conditional-value="true"] [data-action="passkey#login"]');
         self::assertSelectorExists('input[autocomplete="username webauthn"]');
-        self::assertSelectorExists('.frc-captcha');
+        self::assertSelectorExists('.cm-login form [data-captcha][data-captcha-start="focus"] input[name="captcha-solution"]');
+        self::assertSelectorExists('script[src*="js/captcha-widget.js"]');
+
+        // Der Passkey-Knopf liest „Eingeloggt bleiben“ aus dem Mail-Formular.
+        $rememberMe = $client->getCrawler()->filter('[data-controller="passkey"]')->attr('data-passkey-remember-me-field-value');
+        self::assertSelectorExists(sprintf('input[type="checkbox"]#%s', $rememberMe));
         self::assertSelectorExists('a[href*="facebook"]');
         self::assertSelectorExists('a[href*="strava"]');
     }
