@@ -81,7 +81,7 @@
                 <h2>Fotos aus {{ city.city }} <a href="{{ object_path(city, 'caldera_criticalmass_city_listgalleries') }}">Alle Galerien</a></h2>
                 <div class="cm-thumbgrid">
                     {% for photo in photos %}
-                        <a href="{{ object_path(photo) }}"><img src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}" alt="" loading="lazy"></a>
+                        <a href="{{ object_path(photo) }}"><img src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}" alt="" loading="lazy"></a>
                     {% endfor %}
                 </div>
             </section>

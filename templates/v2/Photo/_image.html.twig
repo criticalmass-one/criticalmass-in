@@ -1,0 +1,3 @@
+{# Parameter: photo, large, guest. Hat die Person Verpixelung fuer Gaeste eingestellt, bekommen sie hier nur die verpixelte Fassung. #}
+{% set blurred = guest and photo.user and photo.user.blurGalleries %}
+<img src="{{ photo_image_url(photo, blurred ? 'gallery_photo_blurred' : (large ? 'gallery_photo_standard' : 'gallery_photo_thumb')) }}" alt="" loading="lazy">

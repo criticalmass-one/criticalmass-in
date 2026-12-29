@@ -8,6 +8,7 @@ use App\Criticalmass\SeoPage\SeoPage;
 use App\Entity\City;
 use App\Entity\Photo;
 use App\Entity\Ride;
+use App\Entity\User;
 use App\EntityInterface\PhotoInterface;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -90,6 +91,11 @@ final class SeoPageTest extends TestCase
         yield 'ride' => [(new Ride())->setImageName('ride.jpg'), 'facebook_preview_image', 'twitter_summary_large_image'];
         yield 'city' => [(new City())->setImageName('city.jpg'), 'city_facebook_preview_image', 'city_twitter_summary_large_image'];
         yield 'photo' => [(new Photo())->setImageName('photo.jpg'), 'gallery_photo_standard', 'gallery_photo_standard'];
+        yield 'photo blurred for guests' => [
+            (new Photo())->setImageName('photo.jpg')->setUser((new User())->setBlurGalleries(true)),
+            'gallery_photo_blurred',
+            'gallery_photo_blurred',
+        ];
     }
 
     #[Test]

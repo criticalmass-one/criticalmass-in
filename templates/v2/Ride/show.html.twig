@@ -151,7 +151,7 @@
                         <div class="cm-pics">
                             {% for photo in photos|slice(0, 6) %}
                                 <a href="{{ object_path(photo) }}"{% if loop.first %} class="cm-lead"{% endif %}>
-                                    <img src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter(loop.first ? 'gallery_photo_standard' : 'gallery_photo_thumb') }}" alt="" loading="lazy">
+                                    {% include 'v2/Photo/_image.html.twig' with { photo: photo, large: loop.first, guest: app.user is null } only %}
                                 </a>
                             {% endfor %}
                         </div>

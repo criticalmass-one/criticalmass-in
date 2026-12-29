@@ -83,6 +83,11 @@ class SeoPage extends AbstractSeoPage
      */
     private static function previewFilters(PhotoInterface $object): ?array
     {
+        // Die Meta-Angaben liest jeder Gast mit, also gilt die Verpixelung fuer Gaeste auch hier.
+        if ($object instanceof Photo && $object->getUser()?->getBlurGalleries()) {
+            return ['gallery_photo_blurred', 'gallery_photo_blurred'];
+        }
+
         foreach (self::PREVIEW_FILTERS as $class => $filters) {
             if ($object instanceof $class) {
                 return $filters;

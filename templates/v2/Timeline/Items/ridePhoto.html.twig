@@ -6,7 +6,8 @@
     <div class="cm-thumbs cm-thumbs-{{ item.previewPhotoList|length }}">
         {% for previewPhoto in item.previewPhotoList %}
             <a href="{{ object_path(previewPhoto) }}">
-                <img src="{{ vich_uploader_asset(previewPhoto, 'imageFile')|imagine_filter(loop.first and item.previewPhotoList|length == 1 ? 'gallery_photo_standard' : 'gallery_photo_thumb') }}" alt="" loading="lazy">
+                {# Das fertige HTML liegt im gemeinsamen Cache, deshalb immer die Fassung fuer Gaeste. #}
+                {% include 'v2/Photo/_image.html.twig' with { photo: previewPhoto, large: item.previewPhotoList|length == 1, guest: true } only %}
             </a>
         {% endfor %}
     </div>

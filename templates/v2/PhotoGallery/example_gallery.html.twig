@@ -13,7 +13,7 @@
         <div class="cm-masonry cm-pp-masonry">
             {% for photo in photos %}
                 <figure>
-                    <a href="{{ object_path(photo) }}"><img src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}" alt="" loading="lazy"></a>
+                    <a href="{{ object_path(photo) }}"><img src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}" alt="" loading="lazy"></a>
                     {% if photo.ride %}
                         <figcaption>
                             <a href="{{ object_path(photo.ride, 'caldera_criticalmass_photo_ride_list') }}"><b>{{ photo.ride.city.city }}</b></a>

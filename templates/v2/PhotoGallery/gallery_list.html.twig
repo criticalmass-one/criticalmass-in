@@ -22,7 +22,7 @@
                 <button type="button" class="cm-btn cm-btn-go"
                         data-controller="hint-modal"
                         data-modal-hint-title="{{ 'hint_modal.gallery.photo_upload_button.title'|trans }}"
-                        data-modal-hint-text="{{ 'hint_modal.gallery.photo_upload_button.text'|trans({'%city%': city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
+                        data-modal-hint-text="{{ 'hint_modal.gallery.photo_upload_button.text'|hint_trans({'%city%': city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
                         data-modal-hint-size="md">Fotos hochladen</button>
             {% endif %}
         </div>
@@ -34,7 +34,7 @@
         <div class="cm-masonry">
             {% for photo in pagination %}
                 <figure>
-                    <a href="{{ object_path(photo) }}"><img src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}" alt="" loading="lazy"></a>
+                    <a href="{{ object_path(photo) }}"><img src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}" alt="" loading="lazy"></a>
                     <figcaption>
                         <b>{{ photo.user ? photo.user.username }}</b>
                         {% set postCount = postCounts[photo.id] ?? 0 %}

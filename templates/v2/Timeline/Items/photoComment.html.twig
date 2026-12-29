@@ -8,7 +8,7 @@
         {% for post in item.postList %}
             <li>
                 <a href="{{ object_path(post.photo) }}#post-{{ post.id }}">
-                    <img src="{{ vich_uploader_asset(post.photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}" alt="" loading="lazy">
+                    <img src="{{ photo_image_url(post.photo, 'gallery_photo_thumb') }}" alt="" loading="lazy">
                 </a>
                 <div>{{ post.text|markdown }}</div>
             </li>
