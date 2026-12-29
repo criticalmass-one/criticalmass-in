@@ -12,7 +12,10 @@ use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\Events;
 use Doctrine\ORM\UnitOfWork;
+use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
 /**
@@ -24,15 +27,24 @@ use Symfony\Contracts\Cache\TagAwareCacheInterface;
  * samt grober Polylinie, also womoeglich mit An- und Heimweg. Wie beim
  * PhotoVisibilityListener an Doctrine gehaengt, damit jeder Weg (Seite, API,
  * MCP, Konsole) erfasst ist.
+ *
+ * Laeuft der Flush in einer groesseren Transaktion, sehen andere Anfragen bis
+ * zum COMMIT noch den alten Stand und legen ihn womoeglich gleich wieder ab.
+ * Deshalb leert ein zweiter Durchgang nach dem Senden der Antwort.
  */
 #[AsDoctrineListener(event: Events::onFlush)]
 #[AsDoctrineListener(event: Events::postFlush)]
+#[AsEventListener(event: KernelEvents::TERMINATE, method: 'invalidateAgain')]
+#[AsEventListener(event: ConsoleEvents::TERMINATE, method: 'invalidateAgain')]
 class RouteOverlayCacheInvalidator
 {
     private const array RIDE_FIELDS = ['enabled', 'dateTime', 'title', 'city', 'slug'];
 
     /** @var array<int, true> */
     private array $cityIds = [];
+
+    /** @var array<int, true> vor dem COMMIT geleert */
+    private array $uncommitted = [];
 
     public function __construct(
         #[Autowire(service: 'cache.route_overlay')]
@@ -64,10 +76,32 @@ class RouteOverlayCacheInvalidator
             return;
         }
 
-        $tags = array_map(static fn (int $id): string => CityRouteOverlayProvider::cacheTag($id), array_keys($this->cityIds));
+        $cityIds = $this->cityIds;
         $this->cityIds = [];
 
-        $this->cache->invalidateTags($tags);
+        if ($args->getObjectManager()->getConnection()->isTransactionActive()) {
+            $this->uncommitted += $cityIds;
+        }
+
+        $this->invalidate($cityIds);
+    }
+
+    public function invalidateAgain(): void
+    {
+        $cityIds = $this->uncommitted;
+        $this->uncommitted = [];
+
+        if ([] !== $cityIds) {
+            $this->invalidate($cityIds);
+        }
+    }
+
+    /**
+     * @param array<int, true> $cityIds
+     */
+    private function invalidate(array $cityIds): void
+    {
+        $this->cache->invalidateTags(array_map(static fn (int $id): string => CityRouteOverlayProvider::cacheTag($id), array_keys($cityIds)));
     }
 
     private function collectTrack(?Track $track, UnitOfWork $unitOfWork): void
