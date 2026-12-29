@@ -4,6 +4,7 @@ namespace Tests\Controller\V2;
 
 use App\Design\DesignChoice;
 use App\Entity\Track;
+use App\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\BrowserKit\Cookie;
@@ -76,7 +77,7 @@ class AccountTest extends AbstractControllerTestCase
         $client = $this->createV2Client();
 
         $em = static::getContainer()->get('doctrine')->getManager();
-        $track = $em->getRepository(Track::class)->findOneBy(['username' => 'cyclist', 'enabled' => true, 'deleted' => false]);
+        $track = $em->getRepository(Track::class)->findOneBy(['user' => $em->getRepository(User::class)->findOneBy(['email' => 'cyclist@criticalmass.in']), 'enabled' => true, 'deleted' => false]);
         self::assertInstanceOf(Track::class, $track);
 
         $track->setReviewed(false);
