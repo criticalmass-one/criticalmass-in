@@ -92,6 +92,9 @@ final class SitemapControllerTest extends AbstractControllerTestCase
     {
         $this->boot();
 
+        $ride = $this->createSitemapRide($this->hamburg(), '2031-05-30 17:00:00', 'sternfahrt-2031');
+        $this->setRideColumns($ride, ['updatedat' => '2099-01-02 03:04:05']);
+
         $document = $this->fetch('/sitemap.xml');
 
         self::assertSame('sitemapindex', $document->documentElement?->localName);
@@ -102,9 +105,44 @@ final class SitemapControllerTest extends AbstractControllerTestCase
             'http://localhost/sitemap.ride.xml',
         ], self::locs($document));
 
+        // Je Abschnitt das juengste Aenderungsdatum der Eintraege, nicht der
+        // Zeitpunkt des Aufbaus; die Uebersichtsseiten tragen keines.
+        $lastmods = [];
         foreach ($document->getElementsByTagNameNS(self::NS, 'sitemap') as $sitemap) {
-            self::assertSame(1, $sitemap->getElementsByTagNameNS(self::NS, 'lastmod')->length);
+            $lastmods[] = $sitemap->getElementsByTagNameNS(self::NS, 'lastmod')->item(0)?->textContent;
         }
+
+        self::assertNull($lastmods[0]);
+        self::assertNotNull($lastmods[1]);
+        self::assertLessThan('2099', $lastmods[1]);
+        self::assertSame('2099-01-02T03:04:05+00:00', $lastmods[2]);
+    }
+
+    /** Die Tourseite liest solche Kennungen als Datum bzw. kann die Tour nicht darstellen. */
+    public function testRidesWhoseAddressDoesNotLeadToTheRidePageAreMissing(): void
+    {
+        $this->boot();
+
+        $city = $this->createSitemapCity('Sitemapstadt', 'sitemapstadt');
+        $this->createSitemapRide($city, '2031-07-25 17:00:00', '2031-07');
+        $this->createSitemapRide($city, '2031-12-20 17:00:00', '2031-12-24');
+        $this->createSitemapRide($city, '2031-08-29 17:00:00', 'nacht-');
+        $this->createSitemapRide($city, '2031-09-26 17:00:00', 'sommerfest');
+        $withoutDate = $this->createSitemapRide($city, '2031-10-31 17:00:00', 'ohne-datum');
+        $this->setRideColumns($withoutDate, ['datetime' => null]);
+
+        $locs = array_values(array_filter(
+            self::locs($this->fetch('/sitemap.ride.xml')),
+            static fn (string $loc): bool => str_starts_with($loc, 'http://localhost/sitemapstadt/')
+        ));
+
+        self::assertSame(['http://localhost/sitemapstadt/sommerfest'], $locs);
+
+        // Gegenprobe an der Seite selbst: Die Kennung in Datumsform fuehrt nicht zur Tour.
+        $this->client->request('GET', '/sitemapstadt/2031-12-24');
+        self::assertFalse($this->client->getResponse()->isSuccessful());
+        $this->client->request('GET', '/sitemapstadt/sommerfest');
+        self::assertResponseIsSuccessful();
     }
 
     public function testResponsesMayBeCachedAndStayOutOfSearchResults(): void
