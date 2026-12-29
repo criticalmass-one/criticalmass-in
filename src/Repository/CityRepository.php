@@ -2,9 +2,11 @@
 
 namespace App\Repository;
 
+use App\Entity\BlockedCity;
 use App\Entity\City;
 use App\Entity\Region;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\Query\ResultSetMappingBuilder;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -565,4 +567,32 @@ SQL;
         return $qb->getQuery()->getResult();
     }
 
+    /**
+     * Was die Sitemap von einer Stadt braucht, ohne die Entitaeten zu laden:
+     * Hauptslug und Aenderungsdatum. Sichtbar wie bei CityVisibility (enabled
+     * NULL zaehlt als eingeschaltet), ohne gesperrte Staedte: Dort steht nur
+     * die Sperrseite.
+     *
+     * @return iterable<array{citySlug: ?string, lastmod: ?\DateTime}>
+     */
+    public function findSitemapRows(): iterable
+    {
+        $query = $this->getEntityManager()->createQuery(
+            'SELECT ms.slug AS citySlug, c.updatedAt AS updatedAt, c.createdAt AS createdAt
+             FROM ' . City::class . ' c
+             JOIN c.mainSlug ms
+             WHERE (c.enabled = true OR c.enabled IS NULL)
+               AND NOT EXISTS (SELECT b.id FROM ' . BlockedCity::class . ' b WHERE b.city = c)
+             ORDER BY ms.slug ASC, c.id ASC'
+        );
+
+        // HYDRATE_ARRAY statt HYDRATE_SCALAR: Nur so kommen die Zeiten als
+        // DateTime in UTC an und nicht als Zeichenkette.
+        foreach ($query->toIterable([], AbstractQuery::HYDRATE_ARRAY) as $row) {
+            yield [
+                'citySlug' => $row['citySlug'],
+                'lastmod' => $row['updatedAt'] ?? $row['createdAt'],
+            ];
+        }
+    }
 }

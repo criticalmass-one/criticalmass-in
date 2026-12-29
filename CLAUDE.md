@@ -337,6 +337,20 @@ Im Test liegt er weiter unter `var/cache/test`.
 `/beitraege/…`) tragen `X-Robots-Tag: noindex` und stehen deshalb **nicht** in der `robots.txt` — gesperrte Seiten
 liest kein Crawler, also auch nicht das `noindex`.
 
+**Sitemap:** `/sitemap.xml` (Index) und `/sitemap.<abschnitt>.xml` mit den Abschnitten `pages` (Übersichtsseiten),
+`city` und `ride`; `robots.txt` nennt sie. Die Routen stehen am `SitemapController` und tragen die Namen des
+PrestaSitemapBundle, weil dessen Generator die Abschnittsadressen darüber erzeugt — die Routendatei des Bundles
+**nicht** wieder einbinden: Ohne Priorität fängt `/{citySlug}` beide Adressen ab. Einträge kommen allein aus dem
+`SitemapEventSubscriber`, als schlanke Zeilen (`findSitemapRows()` in `CityRepository`/`RideRepository`), nicht über
+Entitäten und den ObjectRouter; `SitemapUrlEquivalenceTest` hält fest, dass beide Wege dieselben Adressen ergeben.
+Aufgenommen sind sichtbare, nicht gesperrte Städte und deren aktive Touren mit Datum; Touren, deren Slug die
+Tourseite als Datum liest (`JJJJ-MM`, `JJJJ-MM-TT`) oder der auf `-` endet, fehlen. Der Index nennt je Abschnitt das
+jüngste `lastmod` seiner Einträge, nicht den Zeitpunkt des Aufbaus. `SitemapCache` hält die fertigen
+Dateien im Pool `cache.sitemap` (Dauer `presta_sitemap.timetolive`, leeren mit `cache:pool:clear cache.sitemap`);
+das Bundle selbst merkt sich nichts. Alle Adressen tragen die feste Basis `SITEMAP_BASE_URL` (Vorgabe
+`https://criticalmass.in`, lokal und im Test leer = Host der Anfrage). `presta:sitemaps:dump` nicht ausführen: Der
+Befehl schriebe Dateien nach `public/`, die dann statt der Route ausgeliefert würden.
+
 ### Sichtbarkeit von Fotos und der Liip-Cache
 
 nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu fragen. Deshalb gilt:

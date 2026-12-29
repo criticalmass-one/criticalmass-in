@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Criticalmass\Util\DateTimeUtil;
+use App\Entity\BlockedCity;
 use App\Entity\City;
 use App\Entity\CityCycle;
 use App\Entity\Location;
@@ -10,6 +11,7 @@ use App\Entity\Region;
 use App\Entity\Ride;
 use App\Entity\CitySlug;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\Query\ResultSetMapping;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -1113,5 +1115,40 @@ SQL;
             ->getQuery()
             ->getResult()
         ;
+    }
+
+    /**
+     * Was die Sitemap von einer Tour braucht, ohne die Entitaeten zu laden.
+     * Nur aktive Touren sichtbarer, nicht gesperrter Staedte (wie
+     * CityRepository::findSitemapRows()). Die Adresse entsteht wie im
+     * RideRouter aus Hauptslug der Stadt und Slug oder UTC-Tag der Tour.
+     * Touren ohne Datum fehlen: Die Tourseite kann sie nicht darstellen.
+     *
+     * @return iterable<array{citySlug: ?string, rideSlug: ?string, dateTime: \DateTime, lastmod: ?\DateTime}>
+     */
+    public function findSitemapRows(): iterable
+    {
+        $query = $this->getEntityManager()->createQuery(
+            'SELECT ms.slug AS citySlug, r.slug AS rideSlug, r.dateTime AS dateTime, r.updatedAt AS updatedAt, r.createdAt AS createdAt
+             FROM ' . Ride::class . ' r
+             JOIN r.city c
+             JOIN c.mainSlug ms
+             WHERE r.enabled = true
+               AND (c.enabled = true OR c.enabled IS NULL)
+               AND r.dateTime IS NOT NULL
+               AND NOT EXISTS (SELECT b.id FROM ' . BlockedCity::class . ' b WHERE b.city = c)
+             ORDER BY ms.slug ASC, r.dateTime ASC, r.id ASC'
+        );
+
+        // HYDRATE_ARRAY statt HYDRATE_SCALAR: Nur so kommen die Zeiten als
+        // DateTime in UTC an und nicht als Zeichenkette.
+        foreach ($query->toIterable([], AbstractQuery::HYDRATE_ARRAY) as $row) {
+            yield [
+                'citySlug' => $row['citySlug'],
+                'rideSlug' => $row['rideSlug'],
+                'dateTime' => $row['dateTime'],
+                'lastmod' => $row['updatedAt'] ?? $row['createdAt'],
+            ];
+        }
     }
 }
