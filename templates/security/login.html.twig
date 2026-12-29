@@ -22,7 +22,8 @@
                     {# Blendet sich samt Trennlinie selbst aus, wenn der Browser kein WebAuthn kann. #}
                     <div data-controller="passkey"
                          data-passkey-conditional-value="true"
-                         data-passkey-redirect-url-value="{{ path('criticalmass_user_usermanagement') }}">
+                         data-passkey-redirect-url-value="{{ path('criticalmass_user_usermanagement') }}"
+                         data-passkey-remember-me-field-value="{{ login_form.remember_me.vars.id }}">
                         <button type="button"
                                 class="btn btn-primary btn-lg w-100"
                                 data-action="passkey#login"
@@ -41,7 +42,7 @@
                     {{ form_start(login_form) }}
                         {{ form_row(login_form.email) }}
                         {{ form_row(login_form.remember_me, { 'help': null }) }}
-                        <div class="frc-captcha mb-3" data-sitekey="{{ app.request.server.get('FRIENDLYCAPTCHA_SITE_KEY') }}"></div>
+                        {{ include('Captcha/_widget.html.twig') }}
                         {{ form_widget(login_form.submit, { 'attr': { 'class': 'btn btn-outline-primary w-100' }, 'label': 'Anmeldelink zusenden' }) }}
                     {{ form_end(login_form) }}
 

@@ -13,3 +13,6 @@ twig:
         format: d.m.Y, H:i:s
         interval_format: '%%d days'
     form_themes: ['bootstrap_5_layout.html.twig']
+    globals:
+        captcha_server_url: '%captcha_server_url%'
+        captcha_site_key: '%captcha_site_key%'

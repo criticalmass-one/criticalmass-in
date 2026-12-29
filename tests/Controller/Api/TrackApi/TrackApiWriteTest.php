@@ -58,24 +58,4 @@ class TrackApiWriteTest extends AbstractApiControllerTestCase
 
         $this->assertTrue($track->getDeleted(), 'Track should be marked as deleted');
     }
-
-    #[TestDox('GET /api/track/{id} still returns soft-deleted track')]
-    public function testGetSoftDeletedTrackBehavior(): void
-    {
-        // Find a track that might be soft-deleted
-        $tracks = $this->entityManager->getRepository(Track::class)->findAll();
-
-        if (empty($tracks)) {
-            $this->markTestSkipped('No tracks found in database');
-        }
-
-        $track = $tracks[0];
-
-        $this->client->request('GET', sprintf('/api/track/%d', $track->getId()));
-
-        // The endpoint should still work for soft-deleted tracks
-        // (depending on implementation, might filter them or show them)
-        $statusCode = $this->client->getResponse()->getStatusCode();
-        $this->assertContains($statusCode, [200, 404]);
-    }
 }

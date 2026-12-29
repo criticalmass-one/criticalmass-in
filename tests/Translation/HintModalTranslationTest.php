@@ -21,7 +21,7 @@ final class HintModalTranslationTest extends TestCase
         $keys = [];
 
         foreach ((new Finder())->files()->in($projectDir.'/templates')->name('*.twig') as $file) {
-            preg_match_all("/'(hint_modal\.[a-z_.]+)'\s*\|\s*trans/", $file->getContents(), $matches);
+            preg_match_all("/'(hint_modal\.[a-z_.]+)'\s*\|\s*(?:hint_)?trans/", $file->getContents(), $matches);
 
             foreach ($matches[1] as $key) {
                 $keys[$key] = $file->getRelativePathname();
@@ -40,5 +40,27 @@ final class HintModalTranslationTest extends TestCase
             self::assertIsString($value, sprintf('"%s" (in %s) fehlt in translations/messages.de.yml.', $key, $template));
             self::assertNotSame('', trim($value), sprintf('"%s" ist leer.', $key));
         }
+    }
+
+    /**
+     * Die Hinweistexte sind HTML und werden im Dialog als HTML ausgegeben. trans()
+     * setzt Parameter (Stadtname!) roh ein -- deshalb muss jeder Text mit
+     * Parametern ueber hint_trans laufen, das sie vorher maskiert
+     * (Sicherheitsbericht F7).
+     */
+    public function testHintTextsWithParametersUseTheEscapingFilter(): void
+    {
+        $projectDir = dirname(__DIR__, 2);
+        $offenders = [];
+
+        foreach ((new Finder())->files()->in($projectDir.'/templates')->name('*.twig') as $file) {
+            if (preg_match_all("/'(hint_modal\.[a-z_.]+\.text)'\s*\|\s*trans\s*\(/", $file->getContents(), $matches)) {
+                foreach ($matches[1] as $key) {
+                    $offenders[] = sprintf('%s in %s', $key, $file->getRelativePathname());
+                }
+            }
+        }
+
+        self::assertSame([], $offenders, 'Hinweistexte mit Parametern brauchen |hint_trans statt |trans.');
     }
 }

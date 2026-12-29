@@ -51,6 +51,6 @@ final class GetLocationTool implements McpToolInterface
             (string) ($arguments['locationSlug'] ?? ''),
         );
 
-        return $this->serializer->serialize($location, 'json', []);
+        return $this->serializer->serialize($location, 'json', ['groups' => ['location']]);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\ValueResolver;
 
+use App\Criticalmass\City\CityVisibility;
 use App\Entity\City;
 use App\Entity\CitySlug;
 use Symfony\Component\HttpFoundation\Request;
@@ -15,7 +16,8 @@ class CityValueResolver implements ValueResolverInterface
     use RequestParameterTrait;
 
     public function __construct(
-        private readonly ManagerRegistry $registry
+        private readonly ManagerRegistry $registry,
+        private readonly CityVisibility $cityVisibility,
     ) {
 
     }
@@ -44,6 +46,12 @@ class CityValueResolver implements ValueResolverInterface
 
         if (!$city && !$argument->isNullable()) {
             throw new NotFoundHttpException('Ride not found');
+        }
+
+        // Auch bei optionalem Argument: Eine abgeschaltete Stadt ist nicht dasselbe
+        // wie keine, sonst lieferte ein Filter ploetzlich alle Staedte.
+        if ($city && !$this->cityVisibility->isVisible($city)) {
+            throw new NotFoundHttpException('City not found');
         }
 
         return [$city];

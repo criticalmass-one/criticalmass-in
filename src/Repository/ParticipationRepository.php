@@ -25,6 +25,8 @@ class ParticipationRepository extends ServiceEntityRepository
             ->setParameter('user', $user)
             ->andWhere($builder->expr()->eq('p.ride', ':ride'))
             ->setParameter('ride', $ride)
+            ->andWhere($builder->expr()->eq('p.duplicate', ':duplicate'))
+            ->setParameter('duplicate', false)
             ->setMaxResults(1);
 
         $query = $builder->getQuery();
@@ -64,6 +66,8 @@ class ParticipationRepository extends ServiceEntityRepository
             ->setParameter('goingMaybe', $goingMaybe)
             ->andWhere($builder->expr()->eq('p.goingNo', ':goingNo'))
             ->setParameter('goingNo', $goingNo)
+            ->andWhere($builder->expr()->eq('p.duplicate', ':duplicate'))
+            ->setParameter('duplicate', false)
             ->setMaxResults(1);
 
         $query = $builder->getQuery();
@@ -83,7 +87,9 @@ class ParticipationRepository extends ServiceEntityRepository
             // literales true in DQL als 1, und PostgreSQL kennt keinen
             // Vergleich zwischen boolean und integer.
             ->andWhere($builder->expr()->eq('p.goingYes', ':goingYes'))
-            ->setParameter('goingYes', true);
+            ->setParameter('goingYes', true)
+            ->andWhere($builder->expr()->eq('p.duplicate', ':duplicate'))
+            ->setParameter('duplicate', false);
 
         $query = $builder->getQuery();
 
@@ -103,18 +109,33 @@ class ParticipationRepository extends ServiceEntityRepository
             ->leftJoin('c.mainSlug', 'mainSlug')
             ->where($builder->expr()->eq('p.user', ':user'))
             ->setParameter('user', $user)
+            ->andWhere($builder->expr()->eq('p.duplicate', ':duplicate'))
+            ->setParameter('duplicate', false)
             ->orderBy('r.dateTime', 'DESC');
 
+        // Der zweite Wert von expr()->eq() ist ein DQL-Bruchstueck, kein Wert:
+        // ein PHP-true wurde dabei zur Zeichenkette "1", und die Abfrage fragte
+        // "goingYes = 1". MySQL nahm das hin, PostgreSQL nicht --
+        // SQLSTATE[42883], "operator does not exist: boolean = integer". Seit
+        // dem Umzug am 05.09.2026 endete /profile/participation/list damit im
+        // 500er. Ein benannter Parameter traegt den Typ mit, so wie es die
+        // uebrigen Methoden dieser Klasse ohnehin halten.
         if ($yes) {
-            $builder->andWhere($builder->expr()->eq('p.goingYes', true));
+            $builder
+                ->andWhere($builder->expr()->eq('p.goingYes', ':goingYes'))
+                ->setParameter('goingYes', true);
         }
 
         if ($maybe) {
-            $builder->andWhere($builder->expr()->eq('p.goingMaybe', true));
+            $builder
+                ->andWhere($builder->expr()->eq('p.goingMaybe', ':goingMaybe'))
+                ->setParameter('goingMaybe', true);
         }
 
         if ($no) {
-            $builder->andWhere($builder->expr()->eq('p.goingNo', true));
+            $builder
+                ->andWhere($builder->expr()->eq('p.goingNo', ':goingNo'))
+                ->setParameter('goingNo', true);
         }
 
         $query = $builder->getQuery();

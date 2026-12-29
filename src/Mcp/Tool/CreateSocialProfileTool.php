@@ -2,8 +2,11 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileRegistrar;
+use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Entity\SocialNetworkProfile;
 use App\Mcp\Support\EntityResolver;
+use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -18,9 +21,12 @@ final class CreateSocialProfileTool extends AbstractWriteTool
         ManagerRegistry $registry,
         CriticalSerializerInterface $serializer,
         ValidatorInterface $validator,
+        McpActor $actor,
         private readonly EntityResolver $resolver,
+        private readonly NetworkManagerInterface $networkManager,
+        private readonly FeedsProfileRegistrar $feedsProfileRegistrar,
     ) {
-        parent::__construct($registry, $serializer, $validator);
+        parent::__construct($registry, $serializer, $validator, $actor);
     }
 
     public function name(): string
@@ -41,7 +47,7 @@ final class CreateSocialProfileTool extends AbstractWriteTool
                 'citySlug' => ['type' => 'string', 'description' => 'Slug der Stadt.'],
                 'profile' => [
                     'type' => 'object',
-                    'description' => 'Profil-Felder (api-write), z. B. networkIdentifier, identifier, name.',
+                    'description' => 'Profil-Felder (api-write), z. B. network, identifier.',
                 ],
             ],
             'required' => ['citySlug', 'profile'],
@@ -61,11 +67,22 @@ final class CreateSocialProfileTool extends AbstractWriteTool
         $profile = $this->deserialize(\is_array($arguments['profile'] ?? null) ? $arguments['profile'] : [], SocialNetworkProfile::class);
         $profile
             ->setCity($city)
+            ->setCreatedBy($this->actor->user())
             ->setCreatedAt(new \DateTime());
+
+        if (!$this->networkManager->hasNetwork((string) $profile->getNetwork())) {
+            throw new McpToolException('profile.network ist kein bekanntes Netzwerk.');
+        }
+
+        $this->validateEntity($profile);
 
         $this->persist($profile);
         $this->flush();
 
-        return $this->serializer->serialize($profile, 'json', []);
+        if ($this->feedsProfileRegistrar->register($profile)) {
+            $this->flush();
+        }
+
+        return $this->serializer->serialize($profile, 'json', ['groups' => ['socialnetwork-profile', SocialNetworkProfile::INTERNAL_GROUP]]);
     }
 }

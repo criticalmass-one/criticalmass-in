@@ -2,14 +2,19 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\DataQuery\ListParameterConverter;
+use App\Criticalmass\Forum\ContentWithdrawal;
+use App\Security\ApiToken\ApiAccess;
+use App\Security\ApiToken\ApiScope;
 use App\Entity\City;
 use App\Entity\Post;
 use App\Repository\RideRepository;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
-use MalteHuebner\DataQueryBundle\RequestParameterList\RequestToListConverter;
 use OpenApi\Attributes as OA;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -63,6 +68,7 @@ class PostController extends BaseController
      * Apply <code>startValue</code> to deliver a value to start your ordered list with.
      */
     #[Route(path: '/api/post', name: 'caldera_criticalmass_rest_post_list', methods: ['GET'], priority: 200)]
+    #[ApiAccess(ApiScope::PostRead)]
     #[OA\Tag(name: 'Post')]
     #[OA\Parameter(name: 'citySlug', in: 'query', description: 'Provide a city slug', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'rideIdentifier', in: 'query', description: 'Provide a ride identifier', schema: new OA\Schema(type: 'string'))]
@@ -79,11 +85,11 @@ class PostController extends BaseController
     #[OA\Parameter(name: 'orderBy', in: 'query', description: 'Choose a property to sort the list by.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'orderDirection', in: 'query', description: 'Sort ascending or descending.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'startValue', in: 'query', description: 'Start ordered list with provided value.', schema: new OA\Schema(type: 'string'))]
-    #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10.', schema: new OA\Schema(type: 'integer'))]
+    #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10, at most 500, with a token granting the scope 10000.', schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function listAction(Request $request, DataQueryManagerInterface $dataQueryManager): JsonResponse
     {
-        $queryParameterList = RequestToListConverter::convert($request);
+        $queryParameterList = ListParameterConverter::convert($request, Post::class);
 
         $postList = $dataQueryManager->query($queryParameterList, Post::class);
 
@@ -94,11 +100,18 @@ class PostController extends BaseController
      * Show a single post.
      */
     #[Route(path: '/api/post/{id}', name: 'caldera_criticalmass_rest_post_show', requirements: ['id' => '\d+'], methods: ['GET'], priority: 200)]
+    #[ApiAccess(ApiScope::PostRead)]
     #[OA\Tag(name: 'Post')]
     #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the post', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     public function showAction(Post $post): JsonResponse
     {
+        // Zurueckgezogene oder von der Moderation entfernte Beitraege gibt es nicht
+        // mehr — auch nicht unter ihrer ID (F14). Die Liste filtert dasselbe.
+        if (!$post->isPubliclyVisible()) {
+            throw $this->createNotFoundException();
+        }
+
         return $this->createStandardResponse($post, ['groups' => ['post-list']]);
     }
 
@@ -111,13 +124,16 @@ class PostController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of the post (message required, optional rideIdentifier)', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the submitted post is invalid')]
-    public function createPostAction(Request $request, City $city, RideRepository $rideRepository, ValidatorInterface $validator): JsonResponse
+    #[ApiAccess(ApiScope::PostWrite)]
+    public function createPostAction(Request $request, City $city, RideRepository $rideRepository, ValidatorInterface $validator, #[Target] RateLimiterFactoryInterface $commentPostLimiter): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);
 
         if (!is_array($payload)) {
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['body' => 'A JSON object is required.']);
         }
+
+        $this->denyServiceFields($payload, 'dateTime');
 
         try {
             $dateTime = isset($payload['dateTime']) ? new \DateTime((string) $payload['dateTime']) : new \DateTime();
@@ -158,8 +174,26 @@ class PostController extends BaseController
             $post->setLongitude((float) $payload['longitude']);
         }
 
+        if (null !== $user = $this->apiTokenUser()) {
+            // Beitraege ohne Tour sind Statusbeitraege, die nur die Webseite annimmt.
+            if (null === $post->getRide()) {
+                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['rideIdentifier' => 'A rideIdentifier is required.']);
+            }
+
+            if (!$post->getRide()->isOpenForPosts()) {
+                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['rideIdentifier' => 'This ride does not accept comments.']);
+            }
+
+            $post->setUser($user);
+        }
+
         if (null !== $errorResponse = $this->validatePost($post, $validator)) {
             return $errorResponse;
+        }
+
+        // Derselbe Eimer wie auf der Webseite.
+        if (null !== $user && !$commentPostLimiter->create((string) $user->getId())->consume()->isAccepted()) {
+            return $this->createErrors(JsonResponse::HTTP_TOO_MANY_REQUESTS, ['message' => 'Too many comments. Please try again later.']);
         }
 
         $manager = $this->managerRegistry->getManager();
@@ -178,13 +212,23 @@ class PostController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of the post fields to update', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the submitted post is invalid')]
+    #[ApiAccess(ApiScope::PostWrite)]
     public function updatePostAction(Request $request, Post $post, ValidatorInterface $validator): JsonResponse
     {
+        $this->denyForeignObject($post->getUser());
+
+        // Wie auf der Webseite: Was geschlossen oder zurueckgezogen ist, aendern nur noch Admins.
+        if (null !== $this->apiTokenUser()) {
+            $this->denyAccessUnlessGranted('edit', $post);
+        }
+
         $payload = json_decode($request->getContent(), true);
 
         if (!is_array($payload)) {
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['body' => 'A JSON object is required.']);
         }
+
+        $this->denyServiceFields($payload, 'dateTime', 'enabled');
 
         if (array_key_exists('message', $payload)) {
             $post->setText((string) $payload['message']);
@@ -217,6 +261,10 @@ class PostController extends BaseController
             return $errorResponse;
         }
 
+        if (null !== $user = $this->apiTokenUser()) {
+            $post->setUpdatedAt(new \DateTime())->setUpdatedBy($user);
+        }
+
         $this->managerRegistry->getManager()->flush();
 
         return $this->createStandardResponse($post, ['groups' => ['post-list']]);
@@ -229,8 +277,20 @@ class PostController extends BaseController
     #[OA\Tag(name: 'Post')]
     #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the post', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function deletePostAction(Post $post): JsonResponse
+    #[ApiAccess(ApiScope::PostWrite)]
+    public function deletePostAction(Post $post, ContentWithdrawal $contentWithdrawal): JsonResponse
     {
+        $this->denyForeignObject($post->getUser());
+
+        // Wie auf der Webseite: Ein Token zieht den Beitrag zurueck, geloescht wird er nicht.
+        if (null !== $this->apiTokenUser()) {
+            $this->denyAccessUnlessGranted('delete', $post);
+            $contentWithdrawal->withdrawPost($post);
+            $this->managerRegistry->getManager()->flush();
+
+            return new JsonResponse(['status' => 'ok', 'disabledPostId' => $post->getId()]);
+        }
+
         $id = $post->getId();
         $manager = $this->managerRegistry->getManager();
 

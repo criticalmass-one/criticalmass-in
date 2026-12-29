@@ -2,6 +2,9 @@ includes:
     - phpstan-baseline.neon
 
 parameters:
+    # Nicht im Autoloader, aber von ApiTokenMigrationTest benutzt.
+    scanDirectories:
+        - migrations
     level: 6
     paths:
         - bin/

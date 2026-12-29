@@ -2,10 +2,14 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Geo\CoordinatePayload;
 use App\Entity\RideEstimate;
 use App\Event\RideEstimate\RideEstimateCreatedEvent;
+use App\Event\RideEstimate\RideEstimateUpdatedEvent;
 use App\Mcp\Support\EntityResolver;
+use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
+use App\Repository\RideEstimateRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -18,6 +22,8 @@ final class CreateRideEstimateTool implements McpToolInterface
         private readonly EntityResolver $resolver,
         private readonly ManagerRegistry $registry,
         private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly RideEstimateRepository $estimateRepository,
+        private readonly McpActor $actor,
     ) {
     }
 
@@ -38,7 +44,7 @@ final class CreateRideEstimateTool implements McpToolInterface
             'properties' => [
                 'citySlug' => ['type' => 'string', 'description' => 'Slug der Stadt.'],
                 'rideIdentifier' => ['type' => 'string', 'description' => 'Ride-Datum (YYYY-MM-DD) oder -Slug.'],
-                'estimation' => ['type' => 'integer', 'description' => 'Geschätzte Teilnehmerzahl.', 'minimum' => 0],
+                'estimation' => ['type' => 'integer', 'description' => 'Geschätzte Teilnehmerzahl.', 'minimum' => 0, 'maximum' => RideEstimate::MAX_ESTIMATED_PARTICIPANTS],
                 'latitude' => ['type' => 'number', 'description' => 'Optionaler Breitengrad der Schätzung.'],
                 'longitude' => ['type' => 'number', 'description' => 'Optionaler Längengrad der Schätzung.'],
                 'dateTime' => ['type' => 'string', 'description' => 'Zeitpunkt der Schätzung (ISO 8601, Standard jetzt).'],
@@ -56,8 +62,12 @@ final class CreateRideEstimateTool implements McpToolInterface
     {
         $ride = $this->resolver->ride((string) ($arguments['citySlug'] ?? ''), (string) ($arguments['rideIdentifier'] ?? ''));
 
-        if (!isset($arguments['estimation']) || (int) $arguments['estimation'] < 0) {
-            throw new McpToolException('estimation muss eine nichtnegative Zahl sein.');
+        if (!is_numeric($arguments['estimation'] ?? null) || (int) $arguments['estimation'] < 0 || (int) $arguments['estimation'] > RideEstimate::MAX_ESTIMATED_PARTICIPANTS) {
+            throw new McpToolException(sprintf('estimation muss eine Zahl zwischen 0 und %d sein.', RideEstimate::MAX_ESTIMATED_PARTICIPANTS));
+        }
+
+        if ([] !== $errors = CoordinatePayload::errors($arguments)) {
+            throw new McpToolException('Validierung fehlgeschlagen: ' . implode(' ', $errors));
         }
 
         try {
@@ -66,23 +76,29 @@ final class CreateRideEstimateTool implements McpToolInterface
             throw new McpToolException('dateTime ist kein gültiger Zeitpunkt.');
         }
 
-        $estimate = new RideEstimate();
+        // Wie bei API-Tokens: je Konto und Ride eine Schätzung, eine zweite ersetzt sie.
+        $user = $this->actor->user();
+        $existing = null === $user ? null : $this->estimateRepository->findParticipantEstimateByUserAndRide($user, $ride);
+        $estimate = $existing ?? (new RideEstimate())->setRide($ride)->setUser($user)->setSource('mcp');
         $estimate
             ->setEstimatedParticipants((int) $arguments['estimation'])
             ->setLatitude(isset($arguments['latitude']) ? (float) $arguments['latitude'] : null)
             ->setLongitude(isset($arguments['longitude']) ? (float) $arguments['longitude'] : null)
-            ->setDateTime($dateTime)
-            ->setSource('mcp')
-            ->setRide($ride);
+            ->setDateTime($dateTime);
 
         $manager = $this->registry->getManager();
         $manager->persist($estimate);
         $manager->flush();
 
-        $this->eventDispatcher->dispatch(new RideEstimateCreatedEvent($estimate), RideEstimateCreatedEvent::NAME);
+        if (null === $existing) {
+            $this->eventDispatcher->dispatch(new RideEstimateCreatedEvent($estimate), RideEstimateCreatedEvent::NAME);
+        } else {
+            $this->eventDispatcher->dispatch(new RideEstimateUpdatedEvent($estimate), RideEstimateUpdatedEvent::NAME);
+        }
 
         return json_encode([
             'status' => 'ok',
+            'id' => $estimate->getId(),
             'ride' => $ride->getTitle() ?? $ride->getDateTime()?->format('Y-m-d'),
             'estimation' => (int) $arguments['estimation'],
         ], JSON_THROW_ON_ERROR);

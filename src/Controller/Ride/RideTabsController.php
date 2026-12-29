@@ -9,7 +9,6 @@ use App\Entity\RideEstimate;
 use App\Entity\Subride;
 use App\Entity\Track;
 use App\Form\Type\RideDisableType;
-use App\Repository\PhotoRepository;
 use App\Repository\RideEstimateRepository;
 use App\Repository\SocialNetworkProfileRepository;
 use App\Repository\SubrideRepository;
@@ -18,19 +17,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 class RideTabsController extends AbstractController
 {
-    public function renderPhotosTabAction(
-        PhotoRepository $photoRepository,
-        Ride $ride
-    ): Response {
-        $photos = $photoRepository->findPhotosByRide($ride);
-
-        return $this->render('RideTabs/GalleryTab.html.twig', [
-            'ride' => $ride,
-            'photos' => $photos,
-            'dateTime' => new \DateTime(),
-        ]);
-    }
-
     /**
      * @param list<Track>|null $tracks bereits von RideController geladen, sonst wird hier abgefragt
      */
@@ -72,14 +58,6 @@ class RideTabsController extends AbstractController
         ]);
     }
 
-    public function renderStatisticTabAction(Ride $ride): Response
-    {
-        return $this->render('RideTabs/StatisticTab.html.twig', [
-            'ride' => $ride,
-            'dateTime' => new \DateTime(),
-        ]);
-    }
-
     /**
      * @param list<RideEstimate>|null $estimates bereits von RideController geladen, sonst wird hier abgefragt
      */
@@ -103,11 +81,15 @@ class RideTabsController extends AbstractController
     ): Response {
         // Wetter, Treffpunkt und Schaetzformular liest DetailsTab.html.twig nicht; RideController
         // laedt sie fuer Ride.html.twig bereits selbst.
-        $disableForm = $this
-            ->createForm(RideDisableType::class, $ride, [
-                'action' => $objectRouter->generate($ride, 'caldera_criticalmass_ride_disable'),
-            ])
-            ->createView();
+        // Das Formular zum Absagen sehen nur Angemeldete; sein CSRF-Token startete sonst bei jedem Gast
+        // eine Sitzung (siehe Schaetzformular in RideController).
+        $disableForm = $this->getUser()
+            ? $this
+                ->createForm(RideDisableType::class, $ride, [
+                    'action' => $objectRouter->generate($ride, 'caldera_criticalmass_ride_disable'),
+                ])
+                ->createView()
+            : null;
 
         return $this->render('RideTabs/DetailsTab.html.twig', [
             'ride' => $ride,

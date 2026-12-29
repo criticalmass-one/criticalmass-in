@@ -2,6 +2,7 @@
 
 namespace Tests\Controller\Api\PhotoApi;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Entity\City;
 use App\Entity\CitySlug;
 use App\Entity\Photo;
@@ -15,6 +16,7 @@ class PhotoApiWriteTest extends AbstractApiControllerTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->actAsOwnService();
         $this->entityManager->getConnection()->beginTransaction();
     }
 
@@ -85,6 +87,22 @@ class PhotoApiWriteTest extends AbstractApiControllerTestCase
         $this->entityManager->clear();
         $updated = $this->entityManager->getRepository(Photo::class)->find($photoId);
         $this->assertSame('Geänderte Beschreibung', $updated?->getDescription());
+    }
+
+    #[TestDox('POST /api/photo/{id} rejects a description above the limit')]
+    public function testUpdatePhotoRejectsTooLongDescription(): void
+    {
+        $this->client->request(
+            'POST',
+            sprintf('/api/photo/%d', $this->createPhoto()->getId()),
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            json_encode(['description' => str_repeat('a', TextLength::DESCRIPTION + 1)])
+        );
+
+        $this->assertResponseStatusCodeSame(400);
+        $this->assertStringContainsString('description', (string) $this->client->getResponse()->getContent());
     }
 
     #[TestDox('DELETE /api/photo/{id} soft-deletes the photo')]

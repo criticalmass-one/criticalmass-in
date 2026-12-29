@@ -11,13 +11,16 @@ use App\Criticalmass\Util\ClassUtil;
 use App\Entity\City;
 use App\Entity\Ride;
 use App\Entity\SocialNetworkProfile;
+use App\Entity\User;
 use App\EntityInterface\SocialNetworkProfileAble;
 use App\Factory\SocialNetworkProfile\SocialNetworkProfileFactoryInterface;
 use App\Form\Type\SocialNetworkProfileAddType;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\User\UserInterface;
 
@@ -43,6 +46,7 @@ class SocialNetworkController extends AbstractController
         SocialNetworkHelperInterface $socialNetworkHelper,
         FeedsApiClientInterface $feedsApiClient,
         LoggerInterface $logger,
+        #[Target] RateLimiterFactoryInterface $socialnetworkAddLimiter,
         ?City $city = null,
         ?Ride $ride = null,
         ?UserInterface $user = null
@@ -67,7 +71,7 @@ class SocialNetworkController extends AbstractController
         );
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->addPostAction($request, $form, $networkDetector, $objectRouter, $socialNetworkHelper, $feedsApiClient, $logger, $city, $ride);
+            return $this->addPostAction($request, $form, $networkDetector, $objectRouter, $socialNetworkHelper, $feedsApiClient, $logger, $socialnetworkAddLimiter, $city, $ride);
         }
 
         return $this->addGetAction($request, $form, $networkDetector, $objectRouter, $socialNetworkHelper, $city, $ride);
@@ -81,6 +85,7 @@ class SocialNetworkController extends AbstractController
         SocialNetworkHelperInterface $socialNetworkHelper,
         FeedsApiClientInterface $feedsApiClient,
         LoggerInterface $logger,
+        RateLimiterFactoryInterface $socialnetworkAddLimiter,
         ?City $city = null,
         ?Ride $ride = null
     ): Response {
@@ -89,6 +94,15 @@ class SocialNetworkController extends AbstractController
         if ($form->isSubmitted() && $form->isValid()) {
             /** @var SocialNetworkProfile $socialNetworkProfile */
             $socialNetworkProfile = $form->getData();
+
+            $user = $this->getUser();
+
+            if (!$this->isGranted('ROLE_ADMIN') && $user instanceof User
+                && !$socialnetworkAddLimiter->create('user-' . $user->getId())->consume()->isAccepted()) {
+                $this->addFlash('danger', 'Du hast heute schon sehr viele Profile eingetragen. Morgen geht es wieder.');
+
+                return $this->addGetAction($request, $form, $networkDetector, $objectRouter, $socialNetworkHelper);
+            }
 
             if ($ride) {
                 $socialNetworkProfile->setRide($ride);
@@ -107,6 +121,10 @@ class SocialNetworkController extends AbstractController
             $this->managerRegistry->getManager()->persist($socialNetworkProfile);
             $this->managerRegistry->getManager()->flush();
 
+            // Neue Profile gehen direkt an feeds, auch die gewoehnlicher Konten
+            // (Entscheidung vom 21.12.2026, F10 teilweise zurueckgenommen). Schlaegt
+            // die Anmeldung fehl, holt criticalmass:social-network:migrate-to-feeds
+            // sie nach. Gegen Massen-Anlegen hilft die Drossel socialnetwork_add.
             try {
                 $feedsProfile = $feedsApiClient->createProfile(
                     $socialNetworkProfile->getIdentifier(),

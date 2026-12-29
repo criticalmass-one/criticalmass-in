@@ -19,14 +19,20 @@
             <div class="card-body">
                 {% if items|length > 0 %}
                     {% for item in items %}
+                        {# Fremde Feed-Adresse: nur http(s) verlinken (F8). #}
+                        {% set permalink = item.permalink|safe_url %}
                         <div class="d-flex align-items-start mb-4 pb-4 {{ not loop.last ? 'border-bottom' : '' }}">
                             <div class="flex-grow-1" style="min-width: 0;">
                                 <div class="mb-1">
                                     <div class="d-flex align-items-center mb-1">
                                         <h6 class="mb-0 text-truncate">
-                                            <a href="{{ item.permalink }}" class="text-decoration-none">
+                                            {% if permalink %}
+                                                <a href="{{ permalink }}" class="text-decoration-none" rel="noopener nofollow ugc">
+                                                    {{ item.title ?? 'Beitrag' }}
+                                                </a>
+                                            {% else %}
                                                 {{ item.title ?? 'Beitrag' }}
-                                            </a>
+                                            {% endif %}
                                         </h6>
                                     </div>
                                     <small class="text-muted" title="{{ item.dateTime|date('d.m.Y H:i') }} Uhr">
@@ -36,8 +42,8 @@
 
                                 <p class="text-muted mb-2">{{ item.text|trim_intro }}</p>
 
-                                {% if item.permalink %}
-                                    <a href="{{ item.permalink }}" class="btn btn-sm btn-outline-primary">
+                                {% if permalink %}
+                                    <a href="{{ permalink }}" class="btn btn-sm btn-outline-primary" rel="noopener nofollow ugc">
                                         <i class="far fa-external-link me-1"></i>Weiterlesen
                                     </a>
                                 {% endif %}

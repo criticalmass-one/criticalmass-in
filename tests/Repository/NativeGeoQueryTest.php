@@ -64,9 +64,17 @@ class NativeGeoQueryTest extends KernelTestCase
      */
     private function ortAnEinerFahrt(): Location
     {
-        $ride = $this->entityManager->getRepository(Ride::class)->findOneBy(['city' => $this->hamburg()]);
-        self::assertInstanceOf(Ride::class, $ride);
-        self::assertNotNull($ride->getLatitude(), 'Die Fahrt braucht Koordinaten, sonst prueft der Test nichts.');
+        // Andere Tests legen Hamburger Touren ohne Treffpunkt an (0/0). Ohne Bedingung und
+        // Reihenfolge erwischt die Abfrage mal so eine, und die Umkreissuche findet nichts.
+        $ride = $this->rideRepository()->createQueryBuilder('r')
+            ->where('r.city = :city')
+            ->andWhere('r.coordinates IS NOT NULL')
+            ->setParameter('city', $this->hamburg())
+            ->orderBy('r.id', 'ASC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+        self::assertInstanceOf(Ride::class, $ride, 'Es braucht eine Hamburger Fahrt mit Koordinaten.');
 
         $location = (new Location())
             ->setCity($this->hamburg())
@@ -94,6 +102,33 @@ class NativeGeoQueryTest extends KernelTestCase
             // Spaltenname falsch, bleibt es leer oder die Abfrage bricht ab.
             self::assertNotNull($ride->getDateTime(), 'Die Fahrt traegt ihr Datum.');
             self::assertNotNull($ride->getCity(), 'Die Stadt ist mitgeladen.');
+        }
+
+        $this->entityManager->remove($location);
+        $this->entityManager->flush();
+    }
+
+    /**
+     * Wie auf der Treffpunktseite: Der Ort kommt frisch aus der Datenbank, seine
+     * Stadt ist noch ein Proxy. Die Umkreissuche darf sie nicht halb befuellen.
+     */
+    public function testRidesForLocationLeavesTheCityComplete(): void
+    {
+        $locationId = $this->ortAnEinerFahrt()->getId();
+        $this->entityManager->clear();
+
+        $location = $this->entityManager->find(Location::class, $locationId);
+        self::assertInstanceOf(Location::class, $location);
+
+        $rides = $this->rideRepository()->findRidesForLocation($location, 5000.0, 10);
+
+        self::assertNotEmpty($rides);
+        self::assertSame('Hamburg', $location->getCity()->getCity());
+        self::assertSame('Europe/Berlin', $location->getCity()->getTimezone());
+        self::assertNotNull($location->getCity()->getTitle());
+
+        foreach ($rides as $ride) {
+            self::assertNotNull($ride->getCity()->getCity(), 'Auch die Stadt jeder Tour traegt ihren Namen.');
         }
 
         $this->entityManager->remove($location);

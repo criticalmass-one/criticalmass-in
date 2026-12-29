@@ -174,7 +174,9 @@ class PhotoRepository extends ServiceEntityRepository
             ->from(Ride::class, 'ride')
             ->innerJoin('ride.photos', 'photo')
             ->where($builder->expr()->eq('photo.deleted', ':deleted'))
-            ->setParameter('deleted', false);
+            ->setParameter('deleted', false)
+            ->andWhere($builder->expr()->eq('photo.enabled', ':enabled'))
+            ->setParameter('enabled', true);
 
         if ($city) {
             $builder
@@ -224,6 +226,25 @@ class PhotoRepository extends ServiceEntityRepository
         ));
     }
 
+    /**
+     * Schliesst Fotos aus Touren mit eingeschraenktem Fotozugriff aus
+     * (Ride::$restrictedPhotoAccess). Fuer alle Ausgaben, die fuer jeden gleich
+     * sind und Vorschaubilder zeigen — Startseite, Stadtseite, Timeline,
+     * Jahresrueckblick, API (F27).
+     */
+    public static function excludeRestrictedRides(QueryBuilder $builder, string $rideAlias): QueryBuilder
+    {
+        return $builder->andWhere(sprintf(
+            '%1$s.id IS NULL OR %1$s.restrictedPhotoAccess = false OR %1$s.restrictedPhotoAccess IS NULL',
+            $rideAlias,
+        ));
+    }
+
+    /**
+     * Die öffentlich sichtbaren Fotos einer Tour. Deaktivierte bleiben draußen —
+     * die Einzelansicht verweigert sie ohnehin (#1585); fürs Verwalten gibt es
+     * buildQueryPhotosByUserAndRide().
+     */
     public function buildQueryPhotosByRide(Ride $ride): QueryBuilder
     {
         $builder = $this->createQueryBuilder('p');
@@ -231,6 +252,8 @@ class PhotoRepository extends ServiceEntityRepository
         $builder->select('p')
             ->where($builder->expr()->eq('p.ride', ':ride'))
             ->setParameter('ride', $ride)
+            ->andWhere($builder->expr()->eq('p.enabled', ':enabled'))
+            ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('p.deleted', ':deleted'))
             ->setParameter('deleted', false)
             ->addOrderBy('p.exifCreationDate', 'ASC');
@@ -243,6 +266,19 @@ class PhotoRepository extends ServiceEntityRepository
         $builder = $this->buildQueryPhotosByRide($ride);
 
         return $builder->getQuery()->getResult();
+    }
+
+    /**
+     * @return list<array{latitude: float, longitude: float}>
+     */
+    public function findMapPositionsByRide(Ride $ride): array
+    {
+        return $this->buildQueryPhotosByRide($ride)
+            ->select('p.latitude', 'p.longitude')
+            ->andWhere('p.latitude IS NOT NULL')
+            ->andWhere('p.longitude IS NOT NULL')
+            ->getQuery()
+            ->getArrayResult();
     }
 
     /**
@@ -316,13 +352,14 @@ class PhotoRepository extends ServiceEntityRepository
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('p.deleted', ':deleted'))
-            ->setParameter('deleted', false);
+            ->setParameter('deleted', false)
+            ->leftJoin('p.ride', 'r');
 
         $this->nurAnzeigbareBilder($builder);
+        self::excludeRestrictedRides($builder, 'r');
 
         if ($city) {
             $builder
-                ->join('p.ride', 'r')
                 ->andWhere($builder->expr()->eq('r.city', ':city'))
                 ->setParameter('city', $city);
         }
@@ -369,6 +406,28 @@ class PhotoRepository extends ServiceEntityRepository
      * als eigener Proxy-Abruf nach. Der Hauptslug muss ausdruecklich mit,
      * sonst laedt das EAGER-Mapping ihn in einer weiteren Abfrage.
      */
+    /**
+     * Deaktivierte und gelöschte Fotos für die Admin-Übersicht, neueste Änderung zuerst.
+     *
+     * @param ?string $status 'deaktiviert', 'geloescht' oder null für beide
+     */
+    public function buildQueryHiddenPhotos(?string $status): QueryBuilder
+    {
+        $builder = $this->createQueryBuilder('p')
+            ->addSelect('r', 'c', 'u')
+            ->leftJoin('p.ride', 'r')
+            ->leftJoin('p.city', 'c')
+            ->leftJoin('p.user', 'u')
+            ->orderBy('p.updatedAt', 'DESC')
+            ->addOrderBy('p.id', 'DESC');
+
+        return match ($status) {
+            'deaktiviert' => $builder->where('p.enabled = false')->andWhere('p.deleted = false'),
+            'geloescht' => $builder->where('p.deleted = true'),
+            default => $builder->where('p.enabled = false OR p.deleted = true'),
+        };
+    }
+
     public function findOneForShow(int|string $id): ?Photo
     {
         return $this->createQueryBuilder('p')
@@ -446,7 +505,12 @@ class PhotoRepository extends ServiceEntityRepository
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('p.deleted', ':deleted'))
-            ->setParameter('deleted', false);
+            ->setParameter('deleted', false)
+            // Abgeschaltete Staedte sind verborgen.
+            ->andWhere('c.enabled IS NULL OR c.enabled = true');
+
+        // Die Timeline ist fuer alle gleich (und gecacht) und zeigt Vorschaubilder.
+        self::excludeRestrictedRides($builder, 'r');
 
         if ($startDateTime) {
             $builder

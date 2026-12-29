@@ -51,6 +51,12 @@ final class GetPostTool implements McpToolInterface
 
         $post = $this->resolver->post((int) $arguments['postId']);
 
+        // Wie GET /api/post/{id}: Zurueckgezogenes bleibt verborgen (F14). Die
+        // Schreib-Werkzeuge (nur Admins) finden den Beitrag weiterhin.
+        if (!$post->isPubliclyVisible()) {
+            throw new McpToolException(sprintf('Kein Forenbeitrag mit der ID %d gefunden.', (int) $arguments['postId']));
+        }
+
         return $this->serializer->serialize($post, 'json', ['groups' => ['post-list']]);
     }
 }

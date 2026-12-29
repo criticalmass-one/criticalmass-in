@@ -5,6 +5,7 @@ namespace App\Repository;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\Persistence\ManagerRegistry;
 
 class TrackImportCandidateRepository extends ServiceEntityRepository
@@ -115,5 +116,67 @@ class TrackImportCandidateRepository extends ServiceEntityRepository
             ->andWhere($builder->expr()->isNotNull('tic.trackFilename'));
 
         return array_column($builder->getQuery()->getScalarResult(), 'trackFilename');
+    }
+
+    public function countStravaCandidates(): int
+    {
+        return $this->count(['source' => TrackImportCandidate::CANDIDATE_SOURCE_STRAVA]);
+    }
+
+    /**
+     * @return int number of removed candidates
+     */
+    public function removeStravaCandidates(): int
+    {
+        return (int) $this->createQueryBuilder('tic')
+            ->delete()
+            ->where('tic.source = :source')
+            ->setParameter('source', TrackImportCandidate::CANDIDATE_SOURCE_STRAVA)
+            ->getQuery()
+            ->execute();
+    }
+
+    /**
+     * Zeigt noch eine andere Zeile auf dieselbe Datei? Ältere Dateien liegen nicht je Konto,
+     * dort teilen sich zwei Konten mit demselben Upload eine Datei.
+     */
+    public function isTrackFileShared(TrackImportCandidate $candidate): bool
+    {
+        if (null === $candidate->getTrackFilename()) {
+            return false;
+        }
+
+        return 0 < (int) $this->createQueryBuilder('tic')
+            ->select('COUNT(tic.id)')
+            ->where('tic.trackFilename = :path')
+            ->andWhere('tic.id != :id')
+            ->setParameter('path', $candidate->getTrackFilename())
+            ->setParameter('id', $candidate->getId())
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Wie isTrackFileShared(), aber für einen Kandidaten, dessen Zeile schon gelöscht ist.
+     */
+    public function isTrackFileReferenced(string $trackFilename): bool
+    {
+        return 0 < $this->count(['trackFilename' => $trackFilename]);
+    }
+
+    /**
+     * Sperrt die Zeile bis zum Ende der Transaktion und wartet dafür auf andere Anfragen.
+     *
+     * @return bool false, wenn es die Zeile nicht (mehr) gibt
+     */
+    public function lockCandidate(TrackImportCandidate $candidate): bool
+    {
+        return null !== $this->createQueryBuilder('tic')
+            ->select('tic.id')
+            ->where('tic.id = :id')
+            ->setParameter('id', $candidate->getId())
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->getOneOrNullResult();
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Entity\City;
 use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
@@ -47,6 +48,6 @@ final class GetCityTool implements McpToolInterface
     {
         $city = $this->resolver->city((string) ($arguments['citySlug'] ?? ''));
 
-        return $this->serializer->serialize($city, 'json', ['groups' => ['ride-list']]);
+        return $this->serializer->serialize($city, 'json', ['groups' => City::DETAIL_GROUPS]);
     }
 }

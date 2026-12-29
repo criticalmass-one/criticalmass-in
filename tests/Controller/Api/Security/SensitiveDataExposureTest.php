@@ -2,8 +2,11 @@
 
 namespace Tests\Controller\Api\Security;
 
+use App\Entity\Post;
 use App\Entity\Ride;
 use App\Entity\Track;
+use App\Entity\User;
+use App\Serializer\CriticalSerializerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use Tests\Controller\Api\AbstractApiControllerTestCase;
@@ -47,6 +50,16 @@ class SensitiveDataExposureTest extends AbstractApiControllerTestCase
 
         // Personal Identifiable Information (PII)
         'email',
+        'userIdentifier',
+        'user_identifier',
+        'stravaActivityId',
+        'strava_activity_id',
+        'oauthAccount',
+        'oauth_account',
+        'facebookAccount',
+        'facebook_account',
+        'stravaAccount',
+        'strava_account',
         'emailAddress',
         'email_address',
         'emailCanonical',
@@ -81,6 +94,23 @@ class SensitiveDataExposureTest extends AbstractApiControllerTestCase
         'roles',  // User roles should not be exposed publicly
         'internalId',
         'internal_id',
+
+        // Interne Dateien (F2, 21.12.2026): Die Sicherung eines Fotos ist das
+        // unbearbeitete, ggf. unzensierte Original; Upload-Objekte verraten Pfade.
+        'backupName',
+        'backup_name',
+        'backupSize',
+        'backup_size',
+        'backupMimeType',
+        'backup_mime_type',
+        'backupFile',
+        'backup_file',
+        'imageFile',
+        'image_file',
+        'trackFile',
+        'track_file',
+        'trackFilename',
+        'track_filename',
 
         // IP & Device Information
         'ipAddress',
@@ -254,24 +284,64 @@ class SensitiveDataExposureTest extends AbstractApiControllerTestCase
         $this->markTestSkipped('No rides with photos found');
     }
 
-    #[TestDox('GET /api/{citySlug}/{rideIdentifier}/listTracks should not expose sensitive data')]
+    #[TestDox('GET /api/{citySlug}/{rideIdentifier}/listTracks exposes neither the user nor the Strava activity')]
     public function testRideTracksDoesNotExposeSensitiveData(): void
     {
-        $rides = $this->entityManager->getRepository(Ride::class)->findAll();
+        $track = $this->entityManager->getRepository(Track::class)->findOneBy(['enabled' => true, 'deleted' => false]);
+        $this->assertNotNull($track, 'Fixtures must include a public track');
+        $ride = $track->getRide();
 
-        foreach ($rides as $ride) {
-            $citySlug = $ride->getCity()->getMainSlugString();
-            $dateString = $ride->getDateTime()->format('Y-m-d');
+        $this->client->request('GET', sprintf(
+            '/api/%s/%s/listTracks',
+            $ride->getCity()->getMainSlugString(),
+            $ride->getDateTime()->format('Y-m-d')
+        ));
 
-            $this->client->request('GET', sprintf('/api/%s/%s/listTracks', $citySlug, $dateString));
+        $this->assertResponseIsSuccessful();
+        $this->assertNoSensitiveDataInResponse();
 
-            if ($this->client->getResponse()->getStatusCode() === 200) {
-                $this->assertNoSensitiveDataInResponse();
-                return;
-            }
+        $trackList = json_decode((string) $this->client->getResponse()->getContent(), true);
+        $this->assertNotEmpty($trackList);
+
+        foreach ($trackList as $item) {
+            $this->assertArrayNotHasKey('user', $item);
+            $this->assertArrayNotHasKey('username', $item);
+            // Die Tourkarte faerbt die Linien damit.
+            $this->assertArrayHasKey('colorRed', $item);
+            $this->assertArrayHasKey('colorGreen', $item);
+            $this->assertArrayHasKey('colorBlue', $item);
+            $this->assertArrayHasKey('track_polylines', $item);
         }
+    }
 
-        $this->markTestSkipped('No rides with tracks found');
+    #[TestDox('A user serialized without groups does not reveal the email address')]
+    public function testSerializedUserDoesNotExposeEmail(): void
+    {
+        $user = (new User())->setUsername('tester')->setEmail('geheim@example.org');
+
+        $json = static::getContainer()->get(CriticalSerializerInterface::class)->serialize($user, 'json', [CriticalSerializerInterface::ALLOW_UNGROUPED => true]);
+
+        $this->assertStringContainsString('tester', $json);
+        $this->assertStringNotContainsString('geheim', $json);
+        $this->assertSame([], $this->findForbiddenFields(json_decode($json, true)));
+
+        // Positivliste: Ein neuer Getter an User darf nicht unbemerkt oeffentlich werden.
+        $this->assertSame([], array_diff(
+            array_keys(json_decode($json, true)),
+            ['id', 'username', 'color', 'color_red', 'color_green', 'color_blue', 'image_name', 'forum_rank']
+        ));
+    }
+
+    #[TestDox('Relations to users are left out unless a group asks for them')]
+    public function testUngroupedSerializationLeavesOutUsers(): void
+    {
+        $user = (new User())->setUsername('tester')->setEmail('geheim@example.org');
+        $post = (new Post())->setUser($user)->setText('Hallo');
+
+        $json = static::getContainer()->get(CriticalSerializerInterface::class)->serialize($post, 'json', [CriticalSerializerInterface::ALLOW_UNGROUPED => true]);
+
+        $this->assertStringContainsString('Hallo', $json);
+        $this->assertStringNotContainsString('tester', $json);
     }
 
     #[DataProvider('allApiEndpointsProvider')]
@@ -307,6 +377,11 @@ class SensitiveDataExposureTest extends AbstractApiControllerTestCase
             'berlin locations' => ['/api/berlin/location'],
             'hamburg social profiles' => ['/api/hamburg/socialnetwork-profiles'],
             'global social profiles' => ['/api/socialnetwork-profiles'],
+            // F3: diese Wege serialisierten ohne Gruppen, siehe UngroupedSerializationExposureTest
+            'hamburg cycles' => ['/api/hamburg/cycles'],
+            'cycles by city' => ['/api/cycles?citySlug=hamburg'],
+            'city list extended' => ['/api/city?extended=true'],
+            'ride list extended' => ['/api/ride?extended=true'],
         ];
     }
 

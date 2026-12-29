@@ -15,7 +15,7 @@
                         </p>
 
                         <p>
-                            <a href="{{ client.url }}">
+                            <a href="{{ client.url|safe_url ?: '#' }}">
                                 <strong>
                                     {{ client.name }}
                                 </strong>

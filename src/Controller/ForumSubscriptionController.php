@@ -23,7 +23,7 @@ class ForumSubscriptionController extends AbstractController
         Request $request,
         ObjectRouterInterface $objectRouter,
         ForumSubscriptionRepository $repository,
-        #[MapEntity(mapping: ['threadSlug' => 'slug'])] Thread $thread
+        Thread $thread
     ): Response {
         $this->denyInvalidToken($request, 'forum-subscribe');
         $this->toggle($repository, $thread, null, null, false, 'dieses Thema');

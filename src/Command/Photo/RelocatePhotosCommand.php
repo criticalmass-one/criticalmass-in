@@ -3,13 +3,15 @@
 namespace App\Command\Photo;
 
 use App\Criticalmass\Image\PhotoGps\PhotoGpsInterface;
+use App\Criticalmass\Profile\AccountFinder;
+use App\Criticalmass\Profile\AccountLookupException;
 use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Entity\Track;
-use App\Entity\User;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputArgument;
@@ -22,7 +24,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 )]
 class RelocatePhotosCommand extends Command
 {
-    public function __construct(protected PhotoGpsInterface $photoGps, protected ManagerRegistry $registry)
+    public function __construct(protected PhotoGpsInterface $photoGps, protected ManagerRegistry $registry, private readonly AccountFinder $accountFinder)
     {
         parent::__construct();
     }
@@ -43,7 +45,7 @@ class RelocatePhotosCommand extends Command
             ->addArgument(
                 'username',
                 InputArgument::REQUIRED,
-                'Id of the user'
+                'Id or username of the user'
             )
             ->addArgument(
                 'photoDateTimeZone',
@@ -63,8 +65,13 @@ class RelocatePhotosCommand extends Command
         /** @var Ride $ride */
         $ride = $this->registry->getRepository(Ride::class)->findByCitySlugAndRideDate($input->getArgument('citySlug'), $input->getArgument('rideDate'));
 
-        /** @var User $user */
-        $user = $this->registry->getRepository(User::class)->findOneByUsername($input->getArgument('username'));
+        try {
+            $user = $this->accountFinder->byIdOrUsername((string) $input->getArgument('username'));
+        } catch (AccountLookupException $exception) {
+            $output->writeln(sprintf('<error>%s</error>', OutputFormatter::escape($exception->getMessage())));
+
+            return Command::FAILURE;
+        }
 
         /** @var Track $track */
         $track = $this->registry->getRepository(Track::class)->findByUserAndRide($ride, $user);

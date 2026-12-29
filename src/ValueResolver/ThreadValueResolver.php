@@ -4,6 +4,7 @@ namespace App\ValueResolver;
 
 use App\Entity\Thread;
 use App\EntityInterface\PostableInterface;
+use App\Repository\ThreadRepository;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Controller\ValueResolverInterface;
 use Symfony\Component\HttpKernel\ControllerMetadata\ArgumentMetadata;
@@ -26,10 +27,16 @@ class ThreadValueResolver implements ValueResolverInterface
             return [];
         }
 
-        $thread = $this->registry->getRepository(Thread::class)->findOneBySlug($this->getRequestParameter($request, 'threadSlug'));
+        $slug = $this->getRequestParameter($request, 'threadSlug');
+        $repository = $this->registry->getRepository(Thread::class);
+
+        // Aeltestes Thema zuerst, damit Bestandsdubletten immer dasselbe Thema liefern (F20).
+        $thread = \is_string($slug) && '' !== $slug && $repository instanceof ThreadRepository
+            ? $repository->findOneBySlugOldestFirst($slug)
+            : null;
 
         if (!$thread && !$argument->isNullable()) {
-            throw new NotFoundHttpException('Thead not found');
+            throw new NotFoundHttpException('Thread not found');
         }
 
         return [$thread];

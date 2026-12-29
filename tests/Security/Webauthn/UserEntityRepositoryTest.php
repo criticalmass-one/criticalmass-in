@@ -88,11 +88,59 @@ class UserEntityRepositoryTest extends TestCase
         self::assertLessThanOrEqual(64, strlen($repository->resolveUserHandle($user)));
     }
 
+    /**
+     * Konten ohne Adresse (Facebook/Strava): Der Name des Passkeys ist ihre
+     * Ersatzkennung, die der Security-Provider aufloest — nicht die leere Adresse.
+     */
+    public function testAccountWithoutEmailUsesItsAccountIdentifierAsName(): void
+    {
+        $user = (new User())
+            ->setUsername('radfahrerin')
+            ->setStravaId('4711')
+            ->setWebauthnUserHandle('11111111-2222-4333-8444-555555555555');
+
+        $repository = $this->createRepository($user, expectedFlushes: 0);
+
+        $userEntity = $repository->findOneByUsername('account:11111111-2222-4333-8444-555555555555');
+
+        self::assertNotNull($userEntity);
+        self::assertSame('account:11111111-2222-4333-8444-555555555555', $userEntity->name);
+        self::assertSame('11111111-2222-4333-8444-555555555555', $userEntity->id);
+    }
+
+    /**
+     * Hat getUserIdentifier() den Handle eben erst erzeugt, steht er noch nicht in
+     * der Datenbank. Er muss gespeichert werden, bevor ein Passkey darauf entsteht.
+     */
+    public function testHandleCreatedByTheIdentifierIsPersisted(): void
+    {
+        $user = (new User())->setUsername('radfahrerin')->setStravaId('4711');
+        $identifier = $user->getUserIdentifier();
+
+        $unitOfWork = $this->createMock(\Doctrine\ORM\UnitOfWork::class);
+        $unitOfWork->method('getOriginalEntityData')->willReturn(['webauthnUserHandle' => null]);
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('contains')->willReturn(true);
+        $entityManager->method('getUnitOfWork')->willReturn($unitOfWork);
+        $entityManager->expects(self::once())->method('flush');
+
+        $managerRegistry = $this->createMock(ManagerRegistry::class);
+        $managerRegistry->method('getManager')->willReturn($entityManager);
+
+        $repository = new UserEntityRepository($this->createStub(UserRepository::class), $managerRegistry);
+
+        self::assertSame($identifier, $repository->createUserEntity($user)->name);
+    }
+
     private function createRepository(?User $user, int $expectedFlushes): UserEntityRepository
     {
         $userRepository = $this->createMock(UserRepository::class);
         $userRepository
             ->method('findOneBy')
+            ->willReturn($user);
+        $userRepository
+            ->method('findOneByUserIdentifier')
             ->willReturn($user);
 
         $entityManager = $this->createMock(EntityManagerInterface::class);

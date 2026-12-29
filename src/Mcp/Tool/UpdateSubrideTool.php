@@ -3,6 +3,7 @@
 namespace App\Mcp\Tool;
 
 use App\Mcp\Support\EntityResolver;
+use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -17,9 +18,10 @@ final class UpdateSubrideTool extends AbstractWriteTool
         ManagerRegistry $registry,
         CriticalSerializerInterface $serializer,
         ValidatorInterface $validator,
+        McpActor $actor,
         private readonly EntityResolver $resolver,
     ) {
-        parent::__construct($registry, $serializer, $validator);
+        parent::__construct($registry, $serializer, $validator, $actor);
     }
 
     public function name(): string
@@ -93,6 +95,7 @@ final class UpdateSubrideTool extends AbstractWriteTool
         }
 
         $this->validateEntity($subride);
+        $subride->setUpdatedAt(new \DateTime());
         $this->flush();
 
         return $this->serializer->serialize($subride, 'json', ['groups' => ['subride-list']]);

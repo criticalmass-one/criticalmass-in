@@ -50,6 +50,6 @@ final class CityLocationsTool implements McpToolInterface
         $city = $this->resolver->city((string) ($arguments['citySlug'] ?? ''));
         $locations = $this->locationRepository->findLocationsByCity($city);
 
-        return $this->serializer->serialize($locations, 'json', []);
+        return $this->serializer->serialize($locations, 'json', ['groups' => ['location']]);
     }
 }

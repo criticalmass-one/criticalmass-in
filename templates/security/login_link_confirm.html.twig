@@ -1,0 +1,37 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Login{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.active('Login') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container">
+        <div class="login-card">
+            <div class="text-center mb-4">
+                <h1 class="h3 mb-1">Einloggen und losfahren!</h1>
+                <p class="text-muted mb-0">{{ email }}</p>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-4">
+                    <form method="post" action="{{ path('login_check') }}">
+                        {% for name, value in fields %}
+                            <input type="hidden" name="{{ name }}" value="{{ value }}">
+                        {% endfor %}
+                        {% if remember_me %}
+                            <input type="hidden" name="_remember_me" value="1">
+                        {% endif %}
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('login_link') }}">
+
+                        <button type="submit" class="btn btn-primary btn-lg w-100">Anmelden</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

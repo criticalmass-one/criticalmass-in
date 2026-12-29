@@ -2,9 +2,11 @@
 
 namespace App\Controller\Track;
 
+use Flagception\Bundle\FlagceptionBundle\Attribute\Feature;
 use App\Controller\AbstractController;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Strava\Importer\TrackImporterInterface;
+use App\Criticalmass\Strava\OAuth\StravaOAuthState;
 use App\Criticalmass\Strava\Token\StravaTokenStorage;
 use App\Criticalmass\Util\DateTimeUtil;
 use App\Entity\Ride;
@@ -12,7 +14,7 @@ use App\Event\Track\TrackUploadedEvent;
 use Doctrine\Persistence\ManagerRegistry;
 use Iamstuartwilson\StravaApi;
 use Strava\API\OAuth;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
@@ -20,6 +22,11 @@ use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Routing\Attribute\Route;
 
+/**
+ * Abgeschaltet seit 12/2026: Stravas API-Bedingungen verbieten, importierte Aktivitäten
+ * dauerhaft zu speichern und anderen zu zeigen. Tracks kommen als Datei über /upload.
+ */
+#[Feature('strava_track_upload')]
 class StravaController extends AbstractController
 {
     public function __construct(
@@ -32,8 +39,8 @@ class StravaController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
-    #[Route('/{citySlug}/{rideIdentifier}/stravaauth', name: 'caldera_criticalmass_strava_auth', priority: 130)]
-    public function authAction(Request $request, Ride $ride, ObjectRouterInterface $objectRouter): Response
+    #[Route('/{citySlug}/{rideIdentifier}/stravaauth', name: 'caldera_criticalmass_strava_auth', methods: ['GET'], priority: 130)]
+    public function authAction(Request $request, Ride $ride, ObjectRouterInterface $objectRouter, StravaOAuthState $oauthState): Response
     {
         $redirect = $request->getUriForPath($objectRouter->generate($ride, 'caldera_criticalmass_strava_token'));
 
@@ -43,7 +50,7 @@ class StravaController extends AbstractController
             $redirect,
             'auto',
             'activity:read_all',
-            null
+            $oauthState->issue($request->getSession())
         );
 
         return $this->render('Strava/auth.html.twig', [
@@ -53,9 +60,14 @@ class StravaController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
-    #[Route('/{citySlug}/{rideIdentifier}/stravatoken', name: 'caldera_criticalmass_strava_token', priority: 130)]
-    public function tokenAction(Request $request, Ride $ride, ObjectRouterInterface $objectRouter, SessionInterface $session): Response
+    #[Route('/{citySlug}/{rideIdentifier}/stravatoken', name: 'caldera_criticalmass_strava_token', methods: ['GET'], priority: 130)]
+    public function tokenAction(Request $request, Ride $ride, ObjectRouterInterface $objectRouter, SessionInterface $session, StravaOAuthState $oauthState): Response
     {
+        // Nur der Code, den diese Sitzung selbst bei Strava angefordert hat (state).
+        if (!$oauthState->consume($session, $request->query->get('state'))) {
+            return $this->redirect($objectRouter->generate($ride, 'caldera_criticalmass_strava_auth'));
+        }
+
         $api = $this->createApi();
 
         $code = $request->query->get('code');
@@ -110,6 +122,8 @@ class StravaController extends AbstractController
             ->importTrack();
 
         $eventDispatcher->dispatch(new TrackUploadedEvent($track), TrackUploadedEvent::NAME);
+
+        $this->addTrackPrivacyFlash($track);
 
         return $this->redirect($objectRouter->generate($track));
     }

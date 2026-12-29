@@ -1,4 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
+import { GEOCODE_SEARCH_URL } from '../lib/map_sources';
 
 export default class extends Controller {
     static values = {
@@ -30,7 +31,7 @@ export default class extends Controller {
             queryParts.push(queryPart);
         }
 
-        const nominatimUrl = 'https://nominatim.openstreetmap.org/search?limit=1&polygon_geojson=1&format=jsonv2&q=' + queryParts.join(',');
+        const nominatimUrl = GEOCODE_SEARCH_URL + '?limit=1&polygon_geojson=1&format=jsonv2&q=' + encodeURIComponent(queryParts.join(','));
 
         fetch(nominatimUrl)
             .then(response => response.json())

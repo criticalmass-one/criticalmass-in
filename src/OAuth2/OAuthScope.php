@@ -17,6 +17,7 @@ enum OAuthScope: string
     case TrackRead = 'track:read';
     case PhotoRead = 'photo:read';
     case PostRead = 'post:read';
+    case EstimateRead = 'estimate:read';
     case TrackWrite = 'track:write';
     case ParticipationWrite = 'participation:write';
     case EstimateWrite = 'estimate:write';
@@ -39,20 +40,26 @@ enum OAuthScope: string
             self::TrackRead => 'Tracks lesen',
             self::PhotoRead => 'Fotos lesen',
             self::PostRead => 'Forenbeiträge lesen',
-            self::TrackWrite => 'Tracks erstellen und bearbeiten',
-            self::ParticipationWrite => 'Teilnahme an Rides melden',
-            self::EstimateWrite => 'Teilnehmerzahlen schätzen',
-            self::WeatherWrite => 'Wetterdaten zu Rides melden',
-            self::RideWrite => 'Rides anlegen und bearbeiten',
-            self::CityWrite => 'Städte anlegen',
-            self::CycleWrite => 'Termin-Zyklen anlegen und bearbeiten',
-            self::SocialNetworkWrite => 'Social-Network-Profile und -Feeds verwalten',
-            self::ActivityWrite => 'Aktivitäts-Scores von Städten melden',
-            self::LocationWrite => 'Treffpunkte (Locations) anlegen und bearbeiten',
-            self::SubrideWrite => 'Subrides (Anfahrten) anlegen und bearbeiten',
-            self::PostWrite => 'Forenbeiträge anlegen, bearbeiten und löschen',
-            self::PhotoWrite => 'Fotos bearbeiten und löschen',
+            self::EstimateRead => 'Teilnehmerschätzungen lesen',
+            self::TrackWrite => 'Tracks löschen, auch fremde',
+            self::ParticipationWrite => 'Eigene Teilnahme an Rides melden und ändern',
+            self::EstimateWrite => 'Teilnehmerzahlen schätzen und Schätzungen ändern, auch fremde',
+            self::WeatherWrite => 'Wetterdaten zu Rides anlegen und ändern',
+            self::RideWrite => 'Rides anlegen, ändern und abschalten, auch fremde',
+            self::CityWrite => 'Städte anlegen, ändern und abschalten',
+            self::CycleWrite => 'Termin-Zyklen anlegen, ändern und beenden',
+            self::SocialNetworkWrite => 'Social-Network-Profile anlegen, ändern und abschalten, auch fremde',
+            self::ActivityWrite => 'Aktivitäts-Scores von Städten festlegen',
+            self::LocationWrite => 'Treffpunkte (Locations) anlegen und ändern',
+            self::SubrideWrite => 'Subrides (Anfahrten) anlegen und ändern, auch fremde',
+            self::PostWrite => 'Beiträge schreiben, ändern und zurückziehen, auch fremde',
+            self::PhotoWrite => 'Fotos ändern, ausblenden und löschen, auch fremde',
         };
+    }
+
+    public function isWrite(): bool
+    {
+        return str_ends_with($this->value, ':write');
     }
 
     /**

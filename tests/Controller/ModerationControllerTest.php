@@ -165,6 +165,12 @@ class ModerationControllerTest extends AbstractControllerTestCase
         $mail = $this->getMailerMessages()[0];
         self::assertInstanceOf(Email::class, $mail);
         self::assertSame(self::REPORTER, $mail->getTo()[0]->getAddress());
+
+        // Art. 16 Abs. 5 DSA: Die Entscheidung benennt den Beitrag.
+        $html = (string) $mail->getHtmlBody();
+        self::assertStringContainsString(sprintf('Beitrag Nr. %d', $post->getId()), $html);
+        self::assertStringContainsString('Beleidigung oder Belästigung', $html);
+        self::assertStringContainsString(sprintf('#post-%d', $post->getId()), $html, 'Mit Konto: Link zum stehengebliebenen Beitrag.');
     }
 
     public function testWithoutTokenNothingHappens(): void

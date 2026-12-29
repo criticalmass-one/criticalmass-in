@@ -24,6 +24,29 @@ class BoardControllerTest extends AbstractControllerTestCase
         $this->assertEquals(200, $client->getResponse()->getStatusCode());
     }
 
+    /** The paginator must not turn query parameters into conditions or an ORDER BY. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('paginatorParameterProvider')]
+    public function testPaginatorIgnoresFilterAndSortParameters(string $query): void
+    {
+        $client = static::createClient();
+
+        $expected = $client->request('GET', '/boards/general')->filter('main, body')->first()->text();
+        $crawler = $client->request('GET', '/boards/general?'.$query);
+
+        $this->assertEquals(200, $client->getResponse()->getStatusCode());
+        $this->assertSame($expected, $crawler->filter('main, body')->first()->text());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function paginatorParameterProvider(): iterable
+    {
+        yield 'filter on the author address' => ['filterField=firstPostUser.email&filterValue=zz-no-such-address-zz'];
+        yield 'filter that matches nothing' => ['filterField=t.id&filterValue=0'];
+        yield 'filter on an unknown field' => ['filterField=firstPostUser.doesnotexist&filterValue=x'];
+        yield 'sort by the author address' => ['sort=firstPostUser.email&direction=asc'];
+        yield 'sort by an unknown field' => ['sort=t.doesnotexist&direction=asc'];
+    }
+
     public function testAddThreadRedirectsWithoutLogin(): void
     {
         $client = static::createClient();

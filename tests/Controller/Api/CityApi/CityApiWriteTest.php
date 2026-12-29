@@ -16,6 +16,7 @@ class CityApiWriteTest extends AbstractApiControllerTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->actAsOwnService();
         $this->entityManager->getConnection()->beginTransaction();
     }
 
@@ -107,5 +108,30 @@ class CityApiWriteTest extends AbstractApiControllerTestCase
         ], json_encode(['foo' => 'bar']));
 
         $this->assertEquals(400, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testCitiesRejectAnUnknownTimezone(): void
+    {
+        $this->client->disableReboot();
+        $city = $this->createCity();
+
+        foreach ([['POST', '/api/' . $city->getMainSlugString()], ['PUT', '/api/zeitzonenstadt-test']] as [$method, $path]) {
+            $this->client->request($method, $path, [], [], [
+                'CONTENT_TYPE' => 'application/json',
+            ], json_encode(['city' => 'Zeitzonenstadt', 'title' => 'Critical Mass Zeitzonenstadt', 'timezone' => 'Europe/Nirgendwo']));
+
+            $this->assertEquals(400, $this->client->getResponse()->getStatusCode(), $method);
+            $this->assertArrayHasKey('timezone', $this->getJsonResponse()['errors'], $method);
+        }
+    }
+
+    public function testNewCityNeedsATimezone(): void
+    {
+        $this->client->request('PUT', '/api/ohnezeitzone-test', [], [], [
+            'CONTENT_TYPE' => 'application/json',
+        ], json_encode(['city' => 'Ohnezeitzone', 'title' => 'Critical Mass Ohnezeitzone']));
+
+        $this->assertEquals(400, $this->client->getResponse()->getStatusCode());
+        $this->assertArrayHasKey('timezone', $this->getJsonResponse()['errors']);
     }
 }

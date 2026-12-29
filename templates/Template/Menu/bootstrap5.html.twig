@@ -90,12 +90,26 @@
         {%- set linkClasses = linkClasses|merge(['nav-link']) %}
     {%- endif %}
     {%- set linkAttributes = item.linkAttributes|merge({'class': linkClasses|join(' ')}) %}
+    {%- set postCsrfTokenId = item.getExtra('post_csrf_token_id') %}
+    {%- if postCsrfTokenId %}
+        {# Aktionen wie Abmelden: nur per POST mit CSRF-Token, nie als Link. #}
+        <form method="post" action="{{ item.uri }}" class="m-0">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token(postCsrfTokenId) }}">
+            <button type="submit"{{ macros.attributes(linkAttributes) }}>
+                {%- if icon is not empty %}
+                    <i class="{{ icon }}"></i>
+                {% endif %}
+                {{- block('label') -}}
+            </button>
+        </form>
+    {%- else %}
     <a href="{{ item.uri }}"{{ macros.attributes(linkAttributes) }}>
         {%- if icon is not empty %}
             <i class="{{ icon }}"></i>
         {% endif %}
         {{- block('label') -}}
     </a>
+    {%- endif %}
 {% endblock %}
 
 {% block spanElement %}

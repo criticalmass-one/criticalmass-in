@@ -8,4 +8,5 @@ interface ProfilePhotoGeneratorInterface
 {
     public function setUser(User $user): ProfilePhotoGeneratorInterface;
     public function generate(): string;
+    public function discard(string $filename): void;
 }

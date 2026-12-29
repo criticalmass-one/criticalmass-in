@@ -112,14 +112,21 @@ class CityCycleRepository extends ServiceEntityRepository
     {
         $builder = $this->createQueryBuilder('cc');
 
+        // Stadt und Slugs gleich mitladen: Die Gruppe ride-list gibt beide aus, und
+        // ohne Fetch-Join kostete jede Stadt eigene Abfragen (Fund F28).
         $builder
+            ->addSelect('c', 's')
             ->where($builder->expr()->isNull('cc.disabledAt'))
-            ->join('cc.city', 'c');
+            ->join('cc.city', 'c')
+            ->leftJoin('c.slugs', 's');
 
         if ($city) {
             $builder
                 ->andWhere($builder->expr()->eq('cc.city', ':city'))
                 ->setParameter('city', $city);
+        } else {
+            // Ohne genannte Stadt keine Zyklen abgeschalteter Staedte.
+            $builder->andWhere('c.enabled IS NULL OR c.enabled = true');
         }
 
         if ($region) {

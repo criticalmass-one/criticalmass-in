@@ -39,7 +39,7 @@ class TrackApiSchemaTest extends AbstractApiControllerTestCase
     #[TestDox('GET /api/track/{trackId} returns track matching schema')]
     public function testTrackDetailResponseSchema(): void
     {
-        $tracks = $this->entityManager->getRepository(Track::class)->findAll();
+        $tracks = $this->entityManager->getRepository(Track::class)->findBy(['enabled' => true, 'deleted' => false]);
 
         if (empty($tracks)) {
             $this->markTestSkipped('No tracks found in database');

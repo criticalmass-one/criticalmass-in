@@ -3,6 +3,7 @@
 namespace App\Mcp\Tool;
 
 use App\Mcp\Support\EntityResolver;
+use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -17,9 +18,10 @@ final class UpdatePostTool extends AbstractWriteTool
         ManagerRegistry $registry,
         CriticalSerializerInterface $serializer,
         ValidatorInterface $validator,
+        McpActor $actor,
         private readonly EntityResolver $resolver,
     ) {
-        parent::__construct($registry, $serializer, $validator);
+        parent::__construct($registry, $serializer, $validator, $actor);
     }
 
     public function name(): string
@@ -29,7 +31,7 @@ final class UpdatePostTool extends AbstractWriteTool
 
     public function description(): string
     {
-        return 'Aktualisiert einen bestehenden Forenbeitrag (per ID): message, enabled, Koordinaten.';
+        return 'Aktualisiert einen bestehenden Forenbeitrag (per ID): message, Koordinaten.';
     }
 
     public function inputSchema(): array
@@ -40,7 +42,7 @@ final class UpdatePostTool extends AbstractWriteTool
                 'postId' => ['type' => 'integer', 'description' => 'ID des Posts.'],
                 'post' => [
                     'type' => 'object',
-                    'description' => 'Zu ändernde Felder: message, enabled, latitude, longitude, dateTime (ISO 8601).',
+                    'description' => 'Zu ändernde Felder: message, latitude, longitude.',
                 ],
             ],
             'required' => ['postId', 'post'],
@@ -61,15 +63,15 @@ final class UpdatePostTool extends AbstractWriteTool
         $post = $this->resolver->post((int) $arguments['postId']);
         $data = \is_array($arguments['post'] ?? null) ? $arguments['post'] : [];
 
-        if (array_key_exists('message', $data)) {
-            $post->setText((string) $data['message']);
+        // Ausgeblendet wird nur ueber delete_post, damit die Zaehler des Forums stimmen.
+        foreach (['enabled', 'dateTime'] as $field) {
+            if (array_key_exists($field, $data)) {
+                throw new McpToolException(sprintf('post.%s lässt sich nicht setzen.', $field));
+            }
         }
 
-        if (array_key_exists('enabled', $data)) {
-            if (!\is_bool($data['enabled'])) {
-                throw new McpToolException('post.enabled muss ein Boolean sein.');
-            }
-            $post->setEnabled($data['enabled']);
+        if (array_key_exists('message', $data)) {
+            $post->setText((string) $data['message']);
         }
 
         if (array_key_exists('latitude', $data)) {
@@ -80,15 +82,8 @@ final class UpdatePostTool extends AbstractWriteTool
             $post->setLongitude((float) $data['longitude']);
         }
 
-        if (array_key_exists('dateTime', $data)) {
-            try {
-                $post->setDateTime(new \DateTime((string) $data['dateTime']));
-            } catch (\Exception) {
-                throw new McpToolException('post.dateTime ist kein gültiger Zeitpunkt.');
-            }
-        }
-
         $this->validateEntity($post);
+        $post->setUpdatedAt(new \DateTime())->setUpdatedBy($this->actor->user());
         $this->flush();
 
         return $this->serializer->serialize($post, 'json', ['groups' => ['post-list']]);

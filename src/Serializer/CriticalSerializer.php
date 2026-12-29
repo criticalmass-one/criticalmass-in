@@ -2,6 +2,7 @@
 
 namespace App\Serializer;
 
+use Doctrine\Common\Collections\Collection;
 use Symfony\Component\PropertyInfo\Extractor\ReflectionExtractor;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
 use Symfony\Component\Serializer\Mapping\Factory\ClassMetadataFactory;
@@ -21,6 +22,8 @@ use Symfony\Component\Serializer\SerializerInterface;
 
 class CriticalSerializer implements CriticalSerializerInterface
 {
+    private const PERSONAL_ATTRIBUTES = ['user', 'createdBy', 'posts', 'participations'];
+
     private SerializerInterface $serializer;
 
     public function __construct()
@@ -30,7 +33,62 @@ class CriticalSerializer implements CriticalSerializerInterface
 
     public function serialize(mixed $data, string $format = self::FORMAT, array $context = []): string
     {
-        return $this->serializer->serialize($data, $format, $this->buildContext($context));
+        $allowUngrouped = (bool) ($context[self::ALLOW_UNGROUPED] ?? false);
+        unset($context[self::ALLOW_UNGROUPED]);
+
+        // Ohne Gruppen gibt der ObjectNormalizer jeden Getter samt aller Relationen
+        // aus — so gingen geloeschte Tracks ueber Ride::$tracks hinaus (F3 der
+        // Sicherheitspruefung vom 21.12.2026). Entities werden deshalb nur noch
+        // mit ausdruecklich genannten Gruppen serialisiert.
+        if (!$allowUngrouped && empty($context[AbstractNormalizer::GROUPS]) && null !== $entity = $this->findEntity($data)) {
+            throw new UngroupedSerializationException(sprintf('Refusing to serialize %s without serialization groups.', $entity::class));
+        }
+
+        $context = $this->buildContext($context);
+
+        // Ohne Gruppen gibt der ObjectNormalizer jeden Getter aus. Personenbezogene
+        // Verknuepfungen gehen deshalb nur hinaus, wenn eine Gruppe sie ausdruecklich nennt.
+        if (empty($context[AbstractNormalizer::GROUPS])) {
+            $context[AbstractNormalizer::IGNORED_ATTRIBUTES] = [
+                ...$context[AbstractNormalizer::IGNORED_ATTRIBUTES],
+                ...self::PERSONAL_ATTRIBUTES,
+            ];
+        }
+
+        return $this->serializer->serialize($data, $format, $context);
+    }
+
+    /**
+     * Die erste Entity in $data: das Objekt selbst oder ein Element einer
+     * (verschachtelten) Liste. In andere Objekte schaut die Pruefung nicht.
+     */
+    private function findEntity(mixed $data): ?object
+    {
+        if ($data instanceof Collection) {
+            $data = $data->toArray();
+        }
+
+        if (is_object($data)) {
+            return $this->isEntity($data) ? $data : null;
+        }
+
+        if (!is_array($data)) {
+            return null;
+        }
+
+        foreach ($data as $item) {
+            if (null !== $entity = $this->findEntity($item)) {
+                return $entity;
+            }
+        }
+
+        return null;
+    }
+
+    private function isEntity(object $object): bool
+    {
+        // Auch Doctrine-Proxys (Proxies\__CG__\App\Entity\…) zaehlen.
+        return str_contains($object::class, 'App\\Entity\\');
     }
 
     public function deserialize(mixed $data, string $type, string $format = self::FORMAT, array $context = []): mixed

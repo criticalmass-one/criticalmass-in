@@ -1,4 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
+import { escapeHtml, safeUrl } from '../lib/safe_html';
 
 export default class extends Controller {
     static targets = ['input', 'results'];
@@ -91,11 +92,14 @@ export default class extends Controller {
         const html = matches.map(item => this.renderSuggestion(item)).join('');
         this.resultsTarget.innerHTML = html;
         this.resultsTarget.classList.remove('d-none');
+        // Bootstrap blendet .dropdown-menu ohne .show per display: none aus
+        this.resultsTarget.classList.add('show');
     }
 
     hideResults() {
         if (this.hasResultsTarget) {
             this.resultsTarget.classList.add('d-none');
+            this.resultsTarget.classList.remove('show');
             this.resultsTarget.innerHTML = '';
         }
     }
@@ -107,14 +111,13 @@ export default class extends Controller {
     }
 
     escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
+        return escapeHtml(text);
     }
 
     renderSuggestion(data) {
         const value = this.escapeHtml(data.value);
-        const url = encodeURI(data.url);
+        // Nur http(s) oder seitenintern, und fuer das Attribut maskiert.
+        const url = this.escapeHtml(safeUrl(data.url) ?? '#');
         let html = '<div class="search-result-item p-2">';
 
         if (data.type === 'city') {

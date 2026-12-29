@@ -3,19 +3,31 @@
 namespace App\Controller\Photo;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\City\CityVisibility;
+use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
+use App\Criticalmass\Image\PhotoManipulator\CensorAreaOutsideImageException;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulatorInterface;
+use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorageInterface;
+use App\Criticalmass\Image\PhotoPlacement\PlacementMap;
 use App\Criticalmass\Router\ObjectRouterInterface;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\Photo;
 use App\Entity\Ride;
+use App\Entity\User;
+use App\Form\Type\PhotoCensorType;
 use App\Form\Type\PhotoCoordType;
+use App\Form\Type\PhotoPositionsType;
 use App\Repository\PhotoRepository;
-use App\Repository\TrackRepository;
 use Knp\Component\Pager\PaginatorInterface;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -33,33 +45,15 @@ class PhotoManagementController extends AbstractController
         ]);
     }
 
-    public function ridelistAction(
-        Request $request,
-        PaginatorInterface $paginator,
-        PhotoRepository $photoRepository,
-        Ride $ride
-    ): Response {
-        $query = $photoRepository->buildQueryPhotosByRide($ride);
-
-        $pagination = $paginator->paginate(
-            $query,
-            $request->query->getInt('page', 1),
-            32
-        );
-
-        return $this->render('PhotoManagement/ride_list.html.twig', [
-            'ride' => $ride,
-            'pagination' => $pagination,
-        ]);
-    }
-
     #[IsGranted('edit', 'photo')]
-    #[Route('/managephotos/{id}/delete', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_delete', priority: 170)]
-    public function deleteAction(Request $request, Photo $photo, ManagerRegistry $registry): Response
+    #[Route('/managephotos/{id}/delete', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_delete', methods: ['POST'], priority: 170)]
+    public function deleteAction(Request $request, Photo $photo, ManagerRegistry $registry, PhotoVisibilityChanger $visibilityChanger): Response
     {
+        $this->denyUnlessCsrfTokenValid($request, 'photo_delete_', $photo);
         $this->saveReferer($request);
 
-        $photo->setDeleted(true);
+        // Die Liip-Fassungen raeumt PhotoVisibilityListener nach dem Flush weg.
+        $visibilityChanger->setDeleted($photo, true, $this->currentUser(), $this->isGranted('ROLE_ADMIN'));
 
         $registry->getManager()->flush();
 
@@ -72,29 +66,42 @@ class PhotoManagementController extends AbstractController
         Request $request,
         PaginatorInterface $paginator,
         Ride $ride,
-        PhotoRepository $photoRepository
+        PhotoRepository $photoRepository,
+        PhotoStorageInterface $photoStorage,
     ): Response {
         $query = $photoRepository->buildQueryPhotosByUserAndRide($this->getUser(), $ride);
 
         $pagination = $paginator->paginate(
             $query,
-            $request->query->getInt('page', 1),
+            PageNumber::fromRequest($request),
             32
         );
 
+        // Zensieren braucht die Originaldatei; fuer einen Teil des Bestands
+        // gibt es nur noch Bildfassungen.
+        $editableImages = [];
+
+        foreach ($pagination as $photo) {
+            $editableImages[$photo->getId()] = $photoStorage->exists($photo);
+        }
+
         return $this->render('PhotoManagement/manage.html.twig', [
             'ride' => $ride,
-            'pagination' => $pagination
+            'pagination' => $pagination,
+            'editableImages' => $editableImages,
         ]);
     }
 
     #[IsGranted('edit', 'photo')]
-    #[Route('/photo/{id}/toggle', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_toggle', priority: 170)]
-    public function toggleAction(Request $request, Photo $photo, ManagerRegistry $registry): Response
+    #[Route('/photo/{id}/toggle', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_toggle', methods: ['POST'], priority: 170)]
+    public function toggleAction(Request $request, Photo $photo, ManagerRegistry $registry, PhotoVisibilityChanger $visibilityChanger): Response
     {
+        $this->denyUnlessCsrfTokenValid($request, 'photo_toggle_', $photo);
         $this->saveReferer($request);
 
-        $photo->setEnabled(!$photo->getEnabled());
+        // Ein von der Moderation ausgeblendetes Foto schaltet nur die
+        // Moderation wieder ein (F25); der Changer wirft sonst eine 403.
+        $visibilityChanger->setEnabled($photo, !$photo->isEnabled(), $this->currentUser(), $this->isGranted('ROLE_ADMIN'));
 
         $registry->getManager()->flush();
 
@@ -102,12 +109,17 @@ class PhotoManagementController extends AbstractController
     }
 
     #[IsGranted('edit', 'photo')]
-    #[Route('/photo/{id}/featured', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_featured', priority: 170)]
+    #[Route('/photo/{id}/featured', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_featured', methods: ['POST'], priority: 170)]
     public function featuredPhotoAction(Request $request, Photo $photo, ManagerRegistry $registry): Response
     {
+        $this->denyUnlessCsrfTokenValid($request, 'photo_featured_', $photo);
         $this->saveReferer($request);
 
-        $photo->getRide()->setFeaturedPhoto($photo);
+        $ride = $photo->getRide();
+
+        // Der Menuepunkt heisst beim aktuellen Hauptbild "Hauptbild lösen" —
+        // bisher setzte er es nur erneut.
+        $ride->setFeaturedPhoto($ride->getFeaturedPhoto() === $photo ? null : $photo);
 
         $registry->getManager()->flush();
 
@@ -115,85 +127,179 @@ class PhotoManagementController extends AbstractController
     }
 
     #[IsGranted('edit', 'photo')]
-    #[Route('/photo/{id}/place', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_place_single', priority: 170)]
+    #[Route('/photo/{id}/place', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_place_single', methods: ['GET', 'POST'], priority: 170)]
     public function placeSingleAction(
         Request $request,
         Photo $photo,
         ObjectRouterInterface $objectRouter,
-        ManagerRegistry $registry
+        ManagerRegistry $registry,
+        PlacementMap $placementMap,
+        CityVisibility $cityVisibility,
     ): Response {
-        $form = $this->createForm(PhotoCoordType::class, $photo, [
-            'action' => $objectRouter->generate($photo, 'caldera_criticalmass_photo_place_single')
-        ]);
-
-        if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->placeSinglePostAction($request, $photo, $form, $registry);
+        // Geloeschte Fotos sehen nur Administratoren; 404 wie auf der Fotoseite.
+        if ($photo->isDeleted() && !$this->isGranted('ROLE_ADMIN')) {
+            throw $this->createNotFoundException();
         }
 
-        return $this->placeSingleGetAction($request, $photo, $form, $registry);
-    }
+        // Die Seite zeigt Tracks und Routenverlauf der Tour.
+        $cityVisibility->denyUnlessVisible($photo->getCity() ?? $photo->getRide()?->getCity());
 
-    protected function placeSingleGetAction(
-        Request $request,
-        Photo $photo,
-        FormInterface $form,
-        TrackRepository $trackRepository
-    ): Response {
-        $this->saveReferer($request);
+        $tokenId = 'photo_place_' . $photo->getId();
 
-        $track = $trackRepository->findByUserAndRide($photo->getRide(), $this->getUser());
+        $form = $this->createForm(PhotoCoordType::class, PhotoCoordType::fieldsFor($photo), [
+            'action' => $this->generateUrl('caldera_criticalmass_photo_place_single', ['id' => $photo->getId()]),
+            'csrf_token_id' => $tokenId,
+        ]);
+
+        if ($request->isMethod(Request::METHOD_POST)) {
+            // Ohne gueltiges Token eine 403, kein Formularfehler: Nichts aus
+            // der Anfrage wird dann ausgewertet.
+            $this->denyUnlessFormTokenValid($request, $form, $tokenId);
+
+            $form->handleRequest($request);
+
+            if (!$form->isSubmitted()) {
+                throw new BadRequestHttpException();
+            }
+
+            $position = $form->isValid() ? PhotoCoordType::parse($form->getData()) : null;
+
+            if (null !== $position) {
+                // Beide null entfernt die Position; das Foto fuehrt seine
+                // Geometrie selbst nach.
+                $photo
+                    ->setLatitude($position['latitude'])
+                    ->setLongitude($position['longitude']);
+
+                $registry->getManager()->flush();
+
+                $this->addFlash('success', null === $position['latitude'] ? 'Position entfernt.' : 'Position gespeichert.');
+
+                return new RedirectResponse($this->photoToolReturnUrl($photo, $objectRouter), Response::HTTP_SEE_OTHER);
+            }
+        }
 
         return $this->render('PhotoManagement/place.html.twig', [
             'photo' => $photo,
-            'track' => $track,
-            'form' => $form->createView(),
+            'form' => $form,
+            'map' => $placementMap->forPhoto($photo),
+            'returnUrl' => $this->photoToolReturnUrl($photo, $objectRouter),
         ]);
     }
 
-    protected function placeSinglePostAction(
+    #[IsGranted('ROLE_USER')]
+    #[Route('/{citySlug}/{rideIdentifier}/relocatephotos', name: 'caldera_criticalmass_photo_relocate', methods: ['GET', 'POST'], priority: 170)]
+    public function relocateAction(
         Request $request,
-        Photo $photo,
-        FormInterface $form,
-        ManagerRegistry $registry
+        Ride $ride,
+        PhotoRepository $photoRepository,
+        ObjectRouterInterface $objectRouter,
+        ManagerRegistry $registry,
+        PlacementMap $placementMap,
+        CityVisibility $cityVisibility,
     ): Response {
-        $form->handleRequest($request);
+        $user = $this->currentUser();
 
-        if ($form->isValid()) {
-            $photo = $form->getData();
-
-            $registry->getManager()->flush();
+        if (null === $user) {
+            throw $this->createAccessDeniedException();
         }
 
-        return $this->createRedirectResponseForSavedReferer($request);
-    }
+        // Die Seite zeigt Tracks und Routenverlauf der Tour.
+        $cityVisibility->denyUnlessVisible($ride->getCity());
 
-    #[IsGranted('ROLE_USER')]
-    #[Route('/{citySlug}/{rideIdentifier}/relocatephotos', name: 'caldera_criticalmass_photo_relocate', priority: 170)]
-    public function relocateAction(
-        TrackRepository $trackRepository,
-        PhotoRepository $photoRepository,
-        Ride $ride
-    ): Response {
-        $photos = $photoRepository->findPhotosByUserAndRide($this->getUser(), $ride);
+        // Wie "Fotos bearbeiten": die eigenen, nicht geloeschten Fotos dieser
+        // Tour — auch fuer Administratoren. Nur sie lassen sich hier aendern.
+        $photos = [];
 
-        $track = $trackRepository->findByUserAndRide($ride, $this->getUser());
+        foreach ($photoRepository->findPhotosByUserAndRide($user, $ride) as $photo) {
+            $photos[$photo->getId()] = $photo;
+        }
+
+        $url = $objectRouter->generate($ride, 'caldera_criticalmass_photo_relocate');
+        $tokenId = 'photo_relocate_' . $ride->getId();
+
+        $form = $this->createForm(PhotoPositionsType::class, null, [
+            'action' => $url,
+            'csrf_token_id' => $tokenId,
+        ]);
+
+        if ($request->isMethod(Request::METHOD_POST)) {
+            // Ohne gueltiges Token eine 403, kein Formularfehler: Nichts aus
+            // der Anfrage wird dann ausgewertet.
+            $this->denyUnlessFormTokenValid($request, $form, $tokenId);
+
+            $form->handleRequest($request);
+
+            if (!$form->isSubmitted()) {
+                throw new BadRequestHttpException();
+            }
+
+            $positions = $form->isValid() ? PhotoPositionsType::parse($form->getData()) : null;
+
+            if (null !== $positions) {
+                // Ganz oder gar nicht: Nennt die Liste ein Foto, das nicht zu
+                // den eigenen dieser Tour gehoert, wird nichts gespeichert —
+                // und nicht verraten, welches es war.
+                foreach ($positions as $position) {
+                    if (!isset($photos[$position['id']])) {
+                        $positions = null;
+                        $form->addError(new FormError(PhotoPositionsType::MESSAGE_INVALID));
+
+                        break;
+                    }
+                }
+            }
+
+            if (null !== $positions) {
+                // Beide null entfernt die Position; das Foto fuehrt seine
+                // Geometrie selbst nach.
+                foreach ($positions as $position) {
+                    $photos[$position['id']]
+                        ->setLatitude($position['latitude'])
+                        ->setLongitude($position['longitude']);
+                }
+
+                $registry->getManager()->flush();
+
+                $this->addFlash('success', 'Positionen gespeichert.');
+
+                return new RedirectResponse($url, Response::HTTP_SEE_OTHER);
+            }
+        }
+
+        $fields = [];
+
+        foreach ($photos as $id => $photo) {
+            $fields[$id] = PhotoCoordType::fieldsFor($photo);
+        }
 
         return $this->render('PhotoManagement/relocate.html.twig', [
             'ride' => $ride,
-            'photos' => $photos,
-            'track' => $track,
+            'photos' => array_values($photos),
+            'fields' => $fields,
+            'form' => $form,
+            'map' => $placementMap->forRide($ride),
+            'returnUrl' => $objectRouter->generate($ride, 'caldera_criticalmass_photo_manage'),
         ]);
     }
 
     #[IsGranted('edit', 'photo')]
-    #[Route('/photo/{id}/rotate', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_rotate', priority: 170)]
-    public function rotateAction(Request $request, Photo $photo, PhotoManipulatorInterface $photoManipulator): Response
-    {
+    #[Route('/photo/{id}/rotate', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_rotate', methods: ['POST'], priority: 170)]
+    public function rotateAction(
+        Request $request,
+        Photo $photo,
+        PhotoManipulatorInterface $photoManipulator,
+        #[Target] RateLimiterFactoryInterface $photoRotateLimiter,
+    ): Response {
+        $this->denyUnlessCsrfTokenValid($request, 'photo_rotate_', $photo);
+        // Gleicher teurer Pfad wie Zensieren (ganzes Bild dekodieren, alle Fassungen
+        // neu bauen), das Token ist wiederverwendbar (F31).
+        $this->throttle($photoRotateLimiter);
         $this->saveReferer($request);
 
-        // The template links pass ?direction=left|right; rotate right (clockwise)
+        // The template forms post direction=left|right; rotate right (clockwise)
         // is the default, rotate left (counter-clockwise) uses a negative angle.
-        $angle = $request->query->get('direction') === 'left' ? -90 : 90;
+        $angle = $request->request->get('direction') === 'left' ? -90 : 90;
 
         $photoManipulator
             ->open($photo)
@@ -204,58 +310,118 @@ class PhotoManagementController extends AbstractController
     }
 
     #[IsGranted('edit', 'photo')]
-    #[Route('/photo/{id}/censor', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_censor', priority: 170)]
-    #[Route('/photo/{id}/censor', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_censor_short', options: ['expose' => true], priority: 170)]
+    #[Route('/photo/{id}/censor', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_censor', methods: ['GET', 'POST'], priority: 170)]
     public function censorAction(
         Request $request,
         Photo $photo,
         PhotoManipulatorInterface $photoManipulator,
-        ?UserInterface $user = null
+        PhotoStorageInterface $photoStorage,
+        ObjectRouterInterface $objectRouter,
+        #[Target] RateLimiterFactoryInterface $photoCensorLimiter,
     ): Response {
-        if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->censorPostAction($request, $photo, $photoManipulator, $user);
+        // Geloeschte Fotos sehen nur Administratoren; 404 wie auf der Fotoseite.
+        // Ohne Originaldatei (nur noch Bildfassungen vorhanden) gibt es nichts zu bearbeiten.
+        if (($photo->isDeleted() && !$this->isGranted('ROLE_ADMIN')) || !$photoStorage->exists($photo)) {
+            throw $this->createNotFoundException();
         }
 
-        return $this->censorGetAction($photo, $photoManipulator, $user);
-    }
+        $tokenId = 'photo_censor_' . $photo->getId();
 
-    public function censorGetAction(
-        Photo $photo,
-        PhotoManipulatorInterface $photoManipulator,
-        ?UserInterface $user = null
-    ): Response {
+        $form = $this->createForm(PhotoCensorType::class, null, [
+            'action' => $this->generateUrl('caldera_criticalmass_photo_censor', ['id' => $photo->getId()]),
+            'csrf_token_id' => $tokenId,
+        ]);
+
+        if ($request->isMethod(Request::METHOD_POST)) {
+            // Ohne gueltiges Token eine 403, kein Formularfehler (F31): Nichts
+            // aus der Anfrage wird dann ausgewertet.
+            $this->denyUnlessFormTokenValid($request, $form, $tokenId);
+
+            $form->handleRequest($request);
+
+            if (!$form->isSubmitted()) {
+                throw new BadRequestHttpException();
+            }
+
+            $censor = $form->isValid() ? PhotoCensorType::parse($form->getData()) : null;
+
+            if (null !== $censor) {
+                // Zensieren dekodiert das Bild in voller Aufloesung und baut
+                // alle Fassungen neu; das Token ist wiederverwendbar (F31).
+                $this->throttle($photoCensorLimiter);
+
+                try {
+                    $photoManipulator
+                        ->open($photo)
+                        ->censor($censor['areas'], $censor['width'])
+                        ->save();
+
+                    $this->addFlash('success', 'Foto gespeichert.');
+
+                    return new RedirectResponse($this->photoToolReturnUrl($photo, $objectRouter), Response::HTTP_SEE_OTHER);
+                } catch (CensorAreaOutsideImageException) {
+                    $form->addError(new FormError(PhotoCensorType::MESSAGE_INVALID));
+                }
+            }
+        }
+
         return $this->render('PhotoManagement/censor.html.twig', [
             'photo' => $photo,
+            'form' => $form,
+            'returnUrl' => $this->photoToolReturnUrl($photo, $objectRouter),
         ]);
     }
 
-    public function censorPostAction(
-        Request $request,
-        Photo $photo,
-        PhotoManipulatorInterface $photoManipulator,
-        ?UserInterface $user = null
-    ): Response {
-        $areaDataList = json_decode($request->getContent(), true);
+    /**
+     * Wohin es nach einem Foto-Werkzeug zurueckgeht: Wer eigene Fotos einer
+     * Tour bearbeitet, kommt aus deren Fotoverwaltung und arbeitet dort weiter.
+     * Sonst (fremdes Foto, Foto ohne Tour) auf die Fotoseite.
+     */
+    private function photoToolReturnUrl(Photo $photo, ObjectRouterInterface $objectRouter): string
+    {
+        $ride = $photo->getRide();
 
-        if (!is_array($areaDataList) || 0 === count($areaDataList)) {
-            return new Response(null, Response::HTTP_BAD_REQUEST);
+        if (null !== $ride && $photo->getUser() === $this->getUser()) {
+            return $objectRouter->generate($ride, 'caldera_criticalmass_photo_manage');
         }
 
-        $displayWidth = (int) $request->query->get('width');
-
-        if ($displayWidth <= 0) {
-            return new Response(null, Response::HTTP_BAD_REQUEST);
-        }
-
-        $newFilename = $photoManipulator
-            ->open($photo)
-            ->censor($areaDataList, $displayWidth)
-            ->save();
-
-        return new Response($newFilename);
+        return $this->generateUrl('caldera_criticalmass_photo_show', ['id' => $photo->getId()]);
     }
 
-    protected function saveReferer(Request $request): string
+    /**
+     * Prueft das CSRF-Token eines Formulars, bevor das Formular die Anfrage
+     * auswertet. Die Formularpruefung selbst machte daraus nur einen
+     * Eingabefehler (422); verlangt ist eine 403.
+     */
+    private function denyUnlessFormTokenValid(Request $request, FormInterface $form, string $tokenId): void
+    {
+        $data = $request->request->all()[$form->getName()] ?? null;
+        $token = \is_array($data) && \is_string($data['_token'] ?? null) ? $data['_token'] : '';
+
+        if (!$this->isCsrfTokenValid($tokenId, $token)) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+    }
+
+    /**
+     * Foto-Aktionen laufen nur per POST mit CSRF-Token (`<intent><Foto-ID>`),
+     * damit ein eingebettetes Bild oder ein fremder Link sie nicht ausloest.
+     */
+    private function denyUnlessCsrfTokenValid(Request $request, string $intent, Photo $photo): void
+    {
+        if (!$this->isCsrfTokenValid($intent . $photo->getId(), (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+    }
+
+    private function currentUser(): ?User
+    {
+        $user = $this->getUser();
+
+        return $user instanceof User ? $user : null;
+    }
+
+    protected function saveReferer(Request $request): ?string
     {
         $referer = $request->headers->get('referer');
 

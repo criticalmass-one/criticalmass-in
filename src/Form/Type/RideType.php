@@ -2,6 +2,7 @@
 
 namespace App\Form\Type;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Entity\Ride;
 use App\Enum\RideTypeEnum;
 use Symfony\Component\Form\AbstractType;
@@ -34,7 +35,7 @@ class RideType extends AbstractType
 
         $builder
             ->add('title', TextType::class, ['required' => true])
-            ->add('description', TextareaType::class, ['required' => false])
+            ->add('description', TextareaType::class, ['required' => false, 'attr' => ['maxlength' => TextLength::DESCRIPTION]])
             ->add('dateTime', DateTimeType::class, [
                 'model_timezone' => 'UTC',
                 'view_timezone' => $timezone,
@@ -52,7 +53,7 @@ class RideType extends AbstractType
                 'required' => true,
             ]);
 
-        if (!$ride->isEnabled()) {
+        if (!$ride->isEnabled() && (!$ride->isDisabledByModeration() || $this->isAdmin())) {
             $builder->add('enabled', CheckboxType::class, ['required' => false]);
         }
 

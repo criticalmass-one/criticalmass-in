@@ -1,6 +1,5 @@
 import './bootstrap.js';
 import './scss/criticalmass.scss';
-import 'dropzone/dist/dropzone.css';
 import * as bootstrap from 'bootstrap';
 window.bootstrap = bootstrap;
 // Font Awesome als Stylesheet und Webfont, nicht als JavaScript.
@@ -22,11 +21,3 @@ import '@fortawesome/fontawesome-pro/css/regular.css';
 import '@fortawesome/fontawesome-pro/css/solid.css';
 import '@fortawesome/fontawesome-pro/css/brands.css';
 
-// Das Captcha-Widget steht auf genau einer Seite — der Anmeldung. Eifrig
-// eingebunden waren das 381 KB auf jeder anderen Seite fuer nichts.
-//
-// Die Skripte laufen mit `defer`, das Dokument ist also fertig geparst, wenn
-// diese Zeile ausgefuehrt wird; die Abfrage findet das Element zuverlaessig.
-if (document.querySelector('.frc-captcha')) {
-    import('friendly-challenge/widget');
-}

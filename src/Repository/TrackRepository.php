@@ -6,6 +6,7 @@ use App\Entity\City;
 use App\Entity\Ride;
 use App\Entity\Track;
 use App\Entity\User;
+use App\Enum\PolylineResolution;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\Query;
 use Doctrine\Persistence\ManagerRegistry;
@@ -41,6 +42,34 @@ class TrackRepository extends ServiceEntityRepository
         $result = $query->getResult();
 
         return $result;
+    }
+
+    /**
+     * Ein Track, wie ihn jeder sehen darf: gesperrte und geloeschte gelten als
+     * nicht vorhanden. Fuer alles, was ohne Berechtigungspruefung nach aussen geht.
+     */
+    public function findPublicById(int $id): ?Track
+    {
+        return $this->findOneBy(['id' => $id, 'enabled' => true, 'deleted' => false]);
+    }
+
+    /**
+     * Alle sichtbaren Tracks eines Nutzers zu einer Tour.
+     *
+     * @return list<Track>
+     */
+    public function findVisibleByUserAndRide(User $user, Ride $ride): array
+    {
+        return $this->createQueryBuilder('t')
+            ->where('t.ride = :ride')
+            ->andWhere('t.user = :user')
+            ->andWhere('t.enabled = true')
+            ->andWhere('t.deleted = false')
+            ->setParameter('ride', $ride)
+            ->setParameter('user', $user)
+            ->orderBy('t.id', 'ASC')
+            ->getQuery()
+            ->getResult();
     }
 
     public function findByUserAndRide(Ride $ride, User $user): ?Track
@@ -88,7 +117,9 @@ class TrackRepository extends ServiceEntityRepository
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('t.deleted', ':deleted'))
             ->setParameter('deleted', false)
-            ->andWhere('SIZE(t.trackPolylines) > 0');
+            ->andWhere('SIZE(t.trackPolylines) > 0')
+            // Abgeschaltete Staedte sind verborgen.
+            ->andWhere('c.enabled IS NULL OR c.enabled = true');
 
         if ($startDateTime) {
             $builder
@@ -116,6 +147,28 @@ class TrackRepository extends ServiceEntityRepository
         $result = $query->getResult();
 
         return $result;
+    }
+
+    /**
+     * Laedt die Polylinien der uebergebenen Tracks in einem Rutsch statt je
+     * Track. Der Hydrator fuellt die Collections der verwalteten Tracks.
+     *
+     * @param array<Track> $tracks
+     */
+    public function prefetchPolylines(array $tracks): void
+    {
+        if ([] === $tracks) {
+            return;
+        }
+
+        $this->createQueryBuilder('t')
+            ->select('t', 'tp')
+            ->leftJoin('t.trackPolylines', 'tp')
+            ->where('t IN (:tracks)')
+            ->setParameter('tracks', $tracks)
+            ->orderBy('tp.id', 'ASC')
+            ->getQuery()
+            ->getResult();
     }
 
     public function countByUser(User $user): int
@@ -157,6 +210,43 @@ class TrackRepository extends ServiceEntityRepository
         return $result;
     }
 
+    /**
+     * Die Linien aller sichtbaren Tracks einer Tour samt Farbe, in mittlerer
+     * Aufloesung oder der naechstbesten vorhandenen.
+     *
+     * @return list<array{polyline: string, color: string}>
+     */
+    public function findMapLinesByRide(Ride $ride): array
+    {
+        $rows = $this->createQueryBuilder('t')
+            ->select('t.id', 'p.polyline', 'u.colorRed', 'u.colorGreen', 'u.colorBlue')
+            ->addSelect('CASE WHEN p.resolution = :medium THEN 0 WHEN p.resolution = :fine THEN 1 ELSE 2 END AS HIDDEN preference')
+            ->join('t.trackPolylines', 'p')
+            ->leftJoin('t.user', 'u')
+            ->where('t.ride = :ride')
+            ->andWhere('t.enabled = true')
+            ->andWhere('t.deleted = false')
+            ->setParameter('ride', $ride)
+            ->setParameter('medium', PolylineResolution::MEDIUM->value)
+            ->setParameter('fine', PolylineResolution::FINE->value)
+            ->orderBy('t.startDateTime', 'ASC')
+            ->addOrderBy('t.id', 'ASC')
+            ->addOrderBy('preference', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+
+        $lines = [];
+
+        foreach ($rows as $row) {
+            $lines[$row['id']] ??= [
+                'polyline' => $row['polyline'],
+                'color' => sprintf('#%02x%02x%02x', $row['colorRed'] ?? 0, $row['colorGreen'] ?? 0, $row['colorBlue'] ?? 0),
+            ];
+        }
+
+        return array_values($lines);
+    }
+
     public function findByUser(User $user, bool $enabled = true, bool $deleted = false, string $order = 'DESC'): array
     {
         $query = $this->findByUserQuery($user, $enabled, $deleted, $order);
@@ -190,6 +280,36 @@ class TrackRepository extends ServiceEntityRepository
         return $builder->getQuery();
     }
 
+    /**
+     * Schmale Zeilen statt Entities: Ein Nutzer hat bis zu 300 Tracks mit
+     * zusammen 180.000 Punkten.
+     *
+     * @return list<array{rideDateTime: \DateTime|null, startDateTime: \DateTime|null, city: string|null, timezone: string|null, polyline?: string}>
+     */
+    public function findHeatmapRows(User $user, bool $withPolyline): array
+    {
+        $builder = $this->createQueryBuilder('t')
+            ->select('r.dateTime AS rideDateTime', 't.startDateTime', 'c.city', 'c.timezone')
+            ->join('t.trackPolylines', 'tp', 'WITH', 'tp.resolution = :resolution')
+            ->leftJoin('t.ride', 'r')
+            ->leftJoin('r.city', 'c')
+            ->where('t.user = :user')
+            ->andWhere('t.enabled = true')
+            ->andWhere('t.deleted = false')
+            // Leere Polylinien gibt es im Bestand (seit 02/2026 1.041 Stueck);
+            // sie zeichnen nichts und duerfen deshalb auch nicht mitzaehlen.
+            ->andWhere("tp.polyline <> ''")
+            ->setParameter('user', $user)
+            ->setParameter('resolution', PolylineResolution::MEDIUM->value)
+            ->orderBy('t.id', 'ASC');
+
+        if ($withPolyline) {
+            $builder->addSelect('tp.polyline');
+        }
+
+        return $builder->getQuery()->getArrayResult();
+    }
+
     public function countByCity(City $city): int
     {
         $builder = $this->createQueryBuilder('t');
@@ -204,6 +324,36 @@ class TrackRepository extends ServiceEntityRepository
             ->setParameter('deleted', false);
 
         return (int)$builder->getQuery()->getSingleScalarResult();
+    }
+
+    /**
+     * Tracks mit Konto, in denen noch die fruehere Kopie des Benutzernamens steht.
+     */
+    public function countStoredUsernames(): int
+    {
+        return (int) $this->getEntityManager()
+            ->createQuery('SELECT COUNT(t.id) FROM App\Entity\Track t WHERE t.username IS NOT NULL AND t.user IS NOT NULL')
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Tracks ohne Konto: Hier ist die Kopie die einzige Angabe zum Urheber.
+     */
+    public function countStoredUsernamesWithoutAccount(): int
+    {
+        return (int) $this->getEntityManager()
+            ->createQuery('SELECT COUNT(t.id) FROM App\Entity\Track t WHERE t.username IS NOT NULL AND t.user IS NULL')
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Laesst Tracks ohne Konto aus, siehe countStoredUsernamesWithoutAccount().
+     */
+    public function clearStoredUsernames(): int
+    {
+        return (int) $this->getEntityManager()
+            ->createQuery('UPDATE App\Entity\Track t SET t.username = NULL WHERE t.username IS NOT NULL AND t.user IS NOT NULL')
+            ->execute();
     }
 
     public function findByCity(City $city, string $order = 'ASC'): array

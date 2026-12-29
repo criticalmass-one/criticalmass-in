@@ -31,6 +31,14 @@ class CityCycle implements RouteableInterface
     const WEEK_FOURTH = 4;
     const WEEK_LAST = 0;
 
+    /**
+     * Gruppen fuer /api/cycles und die Zyklus-Tools: ride-list traegt Stadt und
+     * Termin, cycle ergaenzt, was der ride-generator zum Berechnen braucht.
+     * Ohne Gruppen ging die ganze Stadt samt Profilen und naechster Tour
+     * hinaus (F3 der Sicherheitspruefung vom 21.12.2026).
+     */
+    public const array API_GROUPS = ['ride-list', 'cycle'];
+
     #[Routing\RouteParameter(name: 'id')]
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
@@ -72,11 +80,13 @@ class CityCycle implements RouteableInterface
     #[Groups(['ride-list', 'api-write'])]
     protected ?string $location = null;
 
+    #[Assert\Range(min: -90, max: 90)]
     #[Assert\NotEqualTo(value: '0.0')]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'api-write'])]
     protected ?float $latitude = null;
 
+    #[Assert\Range(min: -180, max: 180)]
     #[Assert\NotEqualTo(value: '0.0')]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'api-write'])]
@@ -98,11 +108,22 @@ class CityCycle implements RouteableInterface
     #[Groups(['ride-list'])]
     protected \DateTime $createdAt;
 
+    // Die Gruppe 'cycle' ergaenzt ride-list um das, was der ride-generator
+    // aus /api/cycles liest (Rechenregel, Sondertage, Zeitstempel).
     #[ORM\Column(type: 'datetime', nullable: true)]
+    #[Groups(['cycle'])]
     protected ?\DateTime $updatedAt = null;
 
     #[ORM\Column(type: 'datetime', nullable: true)]
+    #[Groups(['cycle'])]
     protected ?\DateTime $disabledAt = null;
+
+    /**
+     * Von der Administration beendet. Das nimmt nur die Administration zurueck.
+     */
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    #[Ignore]
+    protected bool $disabledByModeration = false;
 
     #[ORM\Column(type: 'date', nullable: true)]
     #[Groups(['ride-list', 'api-write'])]
@@ -113,6 +134,7 @@ class CityCycle implements RouteableInterface
     protected ?\DateTime $validUntil = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    #[Groups(['cycle'])]
     private ?string $rideCalculatorFqcn = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
@@ -120,9 +142,11 @@ class CityCycle implements RouteableInterface
     private ?string $description = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    #[Groups(['cycle'])]
     private ?string $specialDayOfWeek = null;
 
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    #[Groups(['cycle'])]
     private ?string $specialWeekOfMonth = null;
 
     public function __construct()
@@ -287,6 +311,70 @@ class CityCycle implements RouteableInterface
     public function setDisabledAt(?\DateTime $disabledAt = null): CityCycle
     {
         $this->disabledAt = $disabledAt;
+
+        return $this;
+    }
+
+    /**
+     * Beendet den Zyklus. Er bleibt stehen, weil Touren auf ihn verweisen.
+     */
+    public function retire(): CityCycle
+    {
+        $this->validFrom ??= $this->createdAt;
+        $this->validUntil ??= new \DateTime();
+        $this->disabledAt = new \DateTime();
+
+        return $this;
+    }
+
+    #[Ignore]
+    public function isDisabledByModeration(): bool
+    {
+        return $this->disabledByModeration;
+    }
+
+    public function setDisabledByModeration(bool $disabledByModeration): CityCycle
+    {
+        $this->disabledByModeration = $disabledByModeration;
+
+        return $this;
+    }
+
+    /**
+     * Beendet und nur noch von der Administration zu aendern. Liegt ein von ihr
+     * gesetztes Enddatum noch vor uns, ist bis dahin nur das Datum selbst fest.
+     */
+    #[Ignore]
+    public function isEndedByModeration(): bool
+    {
+        $ended = null !== $this->disabledAt
+            || (null !== $this->validUntil && $this->validUntil->format('Y-m-d') <= date('Y-m-d', time()));
+
+        return $this->disabledByModeration && $ended;
+    }
+
+    #[Ignore]
+    public function hasSameEndAs(?\DateTime $validUntil): bool
+    {
+        return $this->validUntil?->format('Y-m-d') === $validUntil?->format('Y-m-d');
+    }
+
+    /**
+     * Nach einer Aenderung durch die Administration: Setzt sie ein Enddatum, auch
+     * ein kuenftiges, haelt das Kennzeichen das fest. Nimmt sie es heraus, faellt
+     * es weg. Ohne Aenderung am Enddatum bleibt es, wie es ist.
+     */
+    public function recordModeration(?\DateTime $previousValidUntil): CityCycle
+    {
+        if ($this->hasSameEndAs($previousValidUntil)) {
+            return $this;
+        }
+
+        if (null !== $this->validUntil) {
+            $this->disabledByModeration = true;
+        } elseif (null === $this->disabledAt) {
+            $this->disabledByModeration = false;
+        }
 
         return $this;
     }

@@ -1,0 +1,29 @@
+{# Karte und Filter einer persönlichen Heatmap: form, urls, title, singular, plural, counting #}
+{% set c = 'map--user-heatmap' %}
+
+<div class="user-heatmap"
+     data-controller="{{ c }}"
+     data-{{ c }}-urls-value="{{ urls|json_encode }}"
+     data-{{ c }}-counting-value="{{ counting ? 'true' : 'false' }}"
+     data-{{ c }}-singular-value="{{ singular }}"
+     data-{{ c }}-plural-value="{{ plural }}"
+     data-{{ c }}-zoom-value="6">
+    <div class="user-heatmap__map" data-{{ c }}-target="map"></div>
+
+    {{ form_start(form, {attr: {class: 'user-heatmap__filter', 'data-map--user-heatmap-target': 'filter', 'data-action': 'submit->' ~ c ~ '#submit'}}) }}
+        <div class="user-heatmap__head">
+            <h1 class="user-heatmap__title">{{ title }}</h1>
+            <span class="user-heatmap__count" data-{{ c }}-target="count" aria-live="polite"></span>
+        </div>
+
+        {% for name, action in {year: 'changeYear', city: 'changePlace', sport: 'changeFilter', from: 'changeDate', until: 'changeDate'}|filter((action, name) => form[name] is defined) %}
+            <div class="user-heatmap__field user-heatmap__field--{{ name in ['city', 'sport'] ? 'category' : name }}">
+                {{ form_label(form[name], null, {label_attr: {class: 'form-label'}}) }}
+                {{ form_widget(form[name], {attr: {
+                    'data-map--user-heatmap-target': name in ['city', 'sport'] ? 'category' : name,
+                    'data-action': 'change->' ~ c ~ '#' ~ action
+                }}) }}
+            </div>
+        {% endfor %}
+    {{ form_end(form, {render_rest: false}) }}
+</div>

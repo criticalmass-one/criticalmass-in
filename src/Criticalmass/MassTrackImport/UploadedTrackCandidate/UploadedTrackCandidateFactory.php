@@ -2,14 +2,17 @@
 
 namespace App\Criticalmass\MassTrackImport\UploadedTrackCandidate;
 
+use App\Criticalmass\Geo\PointReduction\PointCap;
+use App\Criticalmass\Geo\PointReduction\RadialDistance;
+use App\Enum\PolylineResolution;
+use App\Criticalmass\MassTrackImport\Matching\GpxTrackReader;
+use App\Criticalmass\MassTrackImport\Matching\TrackPoint;
 use App\Criticalmass\Geo\Coord\Coord;
-use App\Criticalmass\Geo\FitService\FitToGpxConverterInterface;
 use App\Criticalmass\Geo\GeoUtil\GeoUtil;
-use App\Criticalmass\Geo\GpxService\GpxServiceInterface;
+use App\Criticalmass\Geo\GpxService\TrackPointSensors;
+use App\Criticalmass\Geo\TrackFile\TrackFileNormalizer;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
-use phpGPX\Models\GpxFile;
-use phpGPX\Models\Point;
 
 /**
  * Builds a quellen-agnostic TrackImportCandidate from an uploaded GPX or FIT file.
@@ -20,11 +23,19 @@ use phpGPX\Models\Point;
  */
 class UploadedTrackCandidateFactory
 {
+    /** 01.01.2000 UTC; alles davor ist keine echte Aufzeichnung. */
+    private const int EARLIEST_RECORDING = 946684800;
+
+    public const int PREVIEW_MAX_POINTS = 5_000;
+
+    /** Uhren von Geraeten gehen auch mal falsch, Zeitzonenfehler kommen dazu. */
+    private const int FUTURE_TOLERANCE_SECONDS = 2 * 24 * 60 * 60;
+
     private const MINIMUM_POINTS = 2;
 
     public function __construct(
-        private readonly GpxServiceInterface $gpxService,
-        private readonly FitToGpxConverterInterface $fitToGpxConverter,
+        private readonly TrackFileNormalizer $trackFileNormalizer,
+        private readonly GpxTrackReader $reader,
     ) {
     }
 
@@ -33,32 +44,45 @@ class UploadedTrackCandidateFactory
      */
     public function createFromUpload(string $filePath, string $originalName, User $user): ParsedTrackUpload
     {
-        $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        $format = TrackFileFormat::detect($originalName);
 
-        if (!in_array($extension, ['gpx', 'fit'], true)) {
-            throw new \RuntimeException(sprintf('Das Dateiformat „.%s“ wird nicht unterstützt — bitte lade nur GPX- oder FIT-Dateien hoch.', $extension));
+        if (null === $format) {
+            throw new \RuntimeException(sprintf('Das Dateiformat von „%s“ wird nicht unterstützt — bitte lade GPX-, FIT- oder TCX-Dateien hoch, auch gepackt als .gz.', $originalName));
         }
 
         try {
-            $gpxFile = $extension === 'fit'
-                ? $this->fitToGpxConverter->convertFileToGpxFile($filePath)
-                : $this->gpxService->loadFromFile($filePath);
+            // Größe, entpackte Größe und Punktzahl prüft der Normalizer, bevor er parst.
+            $gpxFile = $this->trackFileNormalizer->loadGpxFile($filePath, $originalName);
         } catch (\Throwable $exception) {
-            // phpGPX and the FIT parser throw arbitrary exceptions on corrupt files;
-            // normalise them so callers only ever deal with the documented RuntimeException.
             throw new \RuntimeException(sprintf('Die Datei konnte nicht gelesen werden: %s', $exception->getMessage()), 0, $exception);
         }
 
-        $points = $this->extractUsablePoints($gpxFile);
+        TrackPointSensors::normalize($gpxFile);
+
+        if (count($gpxFile->tracks) === 0) {
+            throw new \RuntimeException('Die Datei enthält keinen Track.');
+        }
+
+        // Alle Tracks und Segmente, der Zeit nach — Geräte teilen pausierte Aufzeichnungen auf.
+        $points = $this->reader->points($gpxFile);
+
+        if (count($points) < self::MINIMUM_POINTS) {
+            throw new \RuntimeException('Der Track enthält keine verwertbaren GPS-Koordinaten mit Zeitstempeln und kann deshalb keiner Tour zugeordnet werden.');
+        }
 
         $firstPoint = $points[0];
         $lastPoint = $points[count($points) - 1];
 
-        $startTime = $firstPoint->time;
-        $endTime = $lastPoint->time;
+        // Gezeichnete oder ohne Zeit exportierte Strecken tragen Zeiten ab dem 01.01.1970.
+        if ($firstPoint->timestamp < self::EARLIEST_RECORDING) {
+            throw new \RuntimeException('Die Datei enthält keine echte Aufzeichnungszeit und lässt sich keiner Tour zuordnen — lade sie direkt bei der Tour hoch.');
+        }
 
-        if ($startTime === null || $endTime === null) {
-            throw new \RuntimeException('Der Track enthält keine Zeitstempel und kann deshalb keiner Tour zugeordnet werden.');
+        // Eine Aufzeichnung endet nicht in der Zukunft. Ein Ende Jahre voraus
+        // spannte sonst ein Zeitfenster auf, ueber das die Pruefseite bei jedem
+        // Aufruf Touren suchte (Einwand zu #1674, Fund G3).
+        if ($lastPoint->timestamp > time() + self::FUTURE_TOLERANCE_SECONDS) {
+            throw new \RuntimeException('Die Datei enthält Zeitstempel in der Zukunft und lässt sich keiner Tour zuordnen.');
         }
 
         $hash = sha1_file($filePath);
@@ -68,42 +92,21 @@ class UploadedTrackCandidateFactory
             ->setUser($user)
             ->setSource(TrackImportCandidate::CANDIDATE_SOURCE_UPLOAD)
             ->setType('Ride')
-            ->setName($originalName)
+            ->setName(mb_substr($this->reader->name($gpxFile) ?? $originalName, 0, 255))
             ->setOriginalName($originalName)
             ->setFileHash($hash !== false ? $hash : sha1($originalName))
-            ->setStartDateTime(\DateTime::createFromInterface($startTime))
-            ->setStartCoord(new Coord((float) $firstPoint->latitude, (float) $firstPoint->longitude))
-            ->setEndCoord(new Coord((float) $lastPoint->latitude, (float) $lastPoint->longitude))
-            ->setElapsedTime($endTime->getTimestamp() - $startTime->getTimestamp())
+            ->setStartDateTime((new \DateTime('@' . $firstPoint->timestamp))->setTimezone(new \DateTimeZone('UTC')))
+            ->setStartCoord(new Coord($firstPoint->latitude, $firstPoint->longitude))
+            ->setEndCoord(new Coord($lastPoint->latitude, $lastPoint->longitude))
+            ->setElapsedTime($lastPoint->timestamp - $firstPoint->timestamp)
             ->setDistance($this->calculateDistance($points))
             ->setPolyline($this->encodePolyline($points));
 
-        return new ParsedTrackUpload($candidate, $gpxFile->toXML()->saveXML());
+        return new ParsedTrackUpload($candidate, $gpxFile->toXML()->saveXML(), $points, $this->reader->sport($gpxFile));
     }
 
     /**
-     * @return list<Point>
-     */
-    private function extractUsablePoints(GpxFile $gpxFile): array
-    {
-        if (count($gpxFile->tracks) === 0) {
-            throw new \RuntimeException('Die Datei enthält keinen Track.');
-        }
-
-        $points = array_values(array_filter(
-            $gpxFile->tracks[0]->getPoints(),
-            static fn (Point $point): bool => $point->latitude !== null && $point->longitude !== null,
-        ));
-
-        if (count($points) < self::MINIMUM_POINTS) {
-            throw new \RuntimeException('Der Track enthält keine verwertbaren GPS-Koordinaten.');
-        }
-
-        return $points;
-    }
-
-    /**
-     * @param list<Point> $points
+     * @param list<TrackPoint> $points
      */
     private function calculateDistance(array $points): float
     {
@@ -112,10 +115,10 @@ class UploadedTrackCandidateFactory
 
         foreach ($points as $point) {
             $distance += GeoUtil::calculateDistanceFromCoords(
-                (float) $previous->latitude,
-                (float) $previous->longitude,
-                (float) $point->latitude,
-                (float) $point->longitude,
+                $previous->latitude,
+                $previous->longitude,
+                $point->latitude,
+                $point->longitude,
             );
             $previous = $point;
         }
@@ -124,16 +127,21 @@ class UploadedTrackCandidateFactory
     }
 
     /**
-     * @param list<Point> $points
+     * @param list<TrackPoint> $points
      */
     private function encodePolyline(array $points): string
     {
         $coordinates = [];
 
         foreach ($points as $point) {
-            $coordinates[] = [(float) $point->latitude, (float) $point->longitude];
+            $coordinates[] = [$point->latitude, $point->longitude];
         }
 
-        return \Polyline::Encode($coordinates);
+        // Nur fuer die Vorschaukarte auf der Pruefseite: ausgeduennt (10 m) und auf
+        // PREVIEW_MAX_POINTS begrenzt, statt bis zu 200.000 Punkte in die Seite zu
+        // schreiben (Fund G11).
+        $reduced = RadialDistance::reduce($coordinates, PolylineResolution::MEDIUM->tolerance());
+
+        return \Polyline::Encode(PointCap::cap($reduced, self::PREVIEW_MAX_POINTS));
     }
 }

@@ -17,7 +17,7 @@
 
             <div class="modal-body border-top pt-3">
                 <label class="form-label text-muted">Zusätzlicher Kommentar (optional)</label>
-                {{ form_widget(disableForm.disabledReasonMessage, { 'attr': { 'class': 'form-control', 'rows': 3, 'placeholder': 'z.B. weitere Details zur Absage...' }}) }}
+                {{ form_widget(disableForm.disabledReasonMessage, { 'attr': disableForm.disabledReasonMessage.vars.attr|merge({ 'class': 'form-control', 'rows': 3, 'placeholder': 'z.B. weitere Details zur Absage...' }) }) }}
             </div>
 
             <div class="modal-footer border-0">

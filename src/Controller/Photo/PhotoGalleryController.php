@@ -3,6 +3,7 @@
 namespace App\Controller\Photo;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\City;
 use App\Entity\Photo;
 use App\Entity\Ride;
@@ -12,8 +13,6 @@ use Knp\Component\Pager\PaginatorInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Core\User\UserInterface;
-use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Feature('photos')]
 class PhotoGalleryController extends AbstractController
@@ -37,7 +36,7 @@ class PhotoGalleryController extends AbstractController
 
         $pagination = $paginator->paginate(
             $query,
-            $request->query->getInt('page', 1),
+            PageNumber::fromRequest($request),
             32
         );
 
@@ -45,19 +44,6 @@ class PhotoGalleryController extends AbstractController
             'ride' => $ride,
             'pagination' => $pagination,
             'postCounts' => $photoRepository->countPostsByPhotos($pagination->getItems()),
-        ]);
-    }
-
-    #[Feature('photos')]
-    #[IsGranted('ROLE_USER')]
-    public function userlistAction(
-        PhotoRepository $photoRepository,
-        ?UserInterface $user = null
-    ): Response {
-        $result = $photoRepository->findRidesWithPhotoCounterByUser($user);
-
-        return $this->render('PhotoGallery/user_list.html.twig', [
-            'result' => $result,
         ]);
     }
 

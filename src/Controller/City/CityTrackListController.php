@@ -3,6 +3,7 @@
 namespace App\Controller\City;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\City;
 use App\Entity\Track;
 use Knp\Component\Pager\PaginatorInterface;
@@ -20,7 +21,7 @@ class CityTrackListController extends AbstractController
 
         $pagination = $paginator->paginate(
             $query,
-            $request->query->getInt('page', 1),
+            PageNumber::fromRequest($request),
             12
         );
 

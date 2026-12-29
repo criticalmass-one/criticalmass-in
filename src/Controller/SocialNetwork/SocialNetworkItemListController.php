@@ -4,6 +4,7 @@ namespace App\Controller\SocialNetwork;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedItemProviderInterface;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\City;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,7 +22,7 @@ class SocialNetworkItemListController extends AbstractController
         Request $request,
         FeedItemProviderInterface $feedItemProvider,
     ): Response {
-        $page = $request->query->getInt('page', 1);
+        $page = PageNumber::fromRequest($request);
         $items = $feedItemProvider->getFeedItemsForCity($city, $page);
 
         return $this->render('SocialNetwork/list_city_items.html.twig', [

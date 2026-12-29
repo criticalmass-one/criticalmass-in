@@ -19,21 +19,10 @@ abstract class AbstractDelegatedRouter extends AbstractRouter implements Delegat
 
     public function supports(RouteableInterface $routeable): bool
     {
-        $fqcn = $this->getFqcn();
+        $fqcn = static::getEntityFqcn();
 
         return $routeable instanceof $fqcn;
     }
 
-    protected function getFqcn(): string
-    {
-        $routerClassname = get_class($this);
-
-        preg_match('/(.*)\\\([A-Za-z].*)Router/', $routerClassname, $matches);
-
-        $entityClassName = array_pop($matches);
-
-        $fqcn = sprintf('App\\Entity\\%s', $entityClassName);
-
-        return $fqcn;
-    }
+    abstract protected static function getEntityFqcn(): string;
 }

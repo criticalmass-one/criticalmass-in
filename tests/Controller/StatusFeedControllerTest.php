@@ -150,6 +150,7 @@ class StatusFeedControllerTest extends AbstractControllerTestCase
         $this->createPost('Von testuser ' . $run, self::OTHER);
 
         $crawler = $client->request('GET', '/beitraege/cyclist');
+        self::assertResponseHeaderSame('X-Robots-Tag', 'noindex');
 
         self::assertResponseIsSuccessful();
         $text = $crawler->filter('.post-list')->text();

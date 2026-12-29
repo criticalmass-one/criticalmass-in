@@ -1,0 +1,90 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% block title %}Ausgeblendete Fotos{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.active('Ausgeblendete Fotos') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container" id="hidden-photos">
+        {{ include('Flash/_flash.html.twig') }}
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h5 class="card-title mb-0">
+                    <i class="far fa-eye-slash text-primary me-2"></i>Ausgeblendete Fotos
+                    <span class="badge bg-secondary ms-1">{{ pagination.getTotalItemCount }}</span>
+                </h5>
+                {{ form_start(filter, { attr: { class: 'd-flex align-items-center gap-2', id: 'hidden-photos-filter', 'data-controller': 'auto-submit' } }) }}
+                    {{ form_widget(filter.status, { attr: { class: 'form-select form-select-sm', 'data-action': 'change->auto-submit#submit', 'aria-label': 'Status' } }) }}
+                    <noscript><button type="submit" class="btn btn-primary btn-sm">Filtern</button></noscript>
+                {{ form_end(filter) }}
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <tbody>
+                        {% for photo in pagination %}
+                            <tr id="hidden-photo-{{ photo.id }}">
+                                <td style="width: 112px;">
+                                    {% if hasFiles[photo.id] %}
+                                        <a href="{{ object_path(photo) }}">
+                                            <img src="{{ path('caldera_criticalmass_photo_hidden_image', { id: photo.id, groesse: 'klein' }) }}"
+                                                 alt="Foto {{ photo.id }}" class="rounded" width="96" loading="lazy">
+                                        </a>
+                                    {% else %}
+                                        <span class="d-inline-flex align-items-center justify-content-center bg-light text-muted rounded" style="width: 96px; height: 72px;">
+                                            <i class="far fa-image"></i>
+                                        </span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <a href="{{ object_path(photo) }}">Foto {{ photo.id }}</a>
+                                    {% if photo.ride %}
+                                        <div class="small text-muted">
+                                            {{ photo.ride.dateTime|date('d.m.Y', photo.ride.city.timezone) }} · {{ photo.ride.title }}
+                                        </div>
+                                    {% elseif photo.city %}
+                                        <div class="small text-muted">{{ photo.city.city }}</div>
+                                    {% endif %}
+                                </td>
+                                <td class="small">{{ photo.user ? photo.user.username : '' }}</td>
+                                <td class="small text-nowrap">{{ photo.updatedAt ? photo.updatedAt|date('d.m.Y H:i') : '' }}</td>
+                                <td>
+                                    {% if photo.deleted %}
+                                        <span class="badge bg-danger">gelöscht</span>
+                                    {% else %}
+                                        <span class="badge bg-warning text-dark">deaktiviert</span>
+                                    {% endif %}
+                                    {% if not hasFiles[photo.id] %}
+                                        <span class="badge bg-light text-muted border">ohne Dateien</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    {% if hasFiles[photo.id] %}
+                                        {{ form_start(purgeForms[photo.id], { attr: {
+                                            class: 'd-inline',
+                                            'data-controller': 'confirm-submit',
+                                            'data-confirm-submit-message-value': 'Alle Bilddateien von Foto ' ~ photo.id ~ ' werden unwiderruflich gelöscht.',
+                                            'data-action': 'submit->confirm-submit#confirm',
+                                        } }) }}
+                                            {{ form_widget(purgeForms[photo.id].purge) }}
+                                        {{ form_end(purgeForms[photo.id]) }}
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr><td class="text-muted text-center py-4">Keine ausgeblendeten Fotos</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-center">
+            {{ knp_pagination_render(pagination) }}
+        </div>
+    </div>
+{% endblock %}

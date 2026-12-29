@@ -1,3 +1,6 @@
+{# Permalinks kommen aus feeds.maltehuebner.dev und damit aus fremden RSS-Feeds:
+   nur http(s) verlinken (Sicherheitsbericht F8). #}
+{% set permalink = item.feedItem.permalink|safe_url %}
 <div class="card border-0 shadow-sm mb-3">
     <div class="card-body">
         <div class="row">
@@ -6,16 +9,24 @@
             <div class="col-9 col-md-10">
                 {% if item.feedItem.title %}
                     <h5 class="mb-2">
-                        <a href="{{ item.feedItem.permalink }}" class="text-decoration-none">
+                        {% if permalink %}
+                            <a href="{{ permalink }}" class="text-decoration-none" rel="noopener nofollow ugc">
+                                {{ item.feedItem.title }}
+                            </a>
+                        {% else %}
                             {{ item.feedItem.title }}
-                        </a>
+                        {% endif %}
                     </h5>
                 {% endif %}
 
                 <p class="text-muted mb-0">
-                    <a href="{{ item.feedItem.permalink }}" class="text-decoration-none">
+                    {% if permalink %}
+                        <a href="{{ permalink }}" class="text-decoration-none" rel="noopener nofollow ugc">
+                            {{ item.feedItem.text|striptags|trim_intro }}
+                        </a>
+                    {% else %}
                         {{ item.feedItem.text|striptags|trim_intro }}
-                    </a>
+                    {% endif %}
                 </p>
             </div>
         </div>

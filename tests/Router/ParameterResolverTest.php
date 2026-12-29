@@ -1,0 +1,115 @@
+<?php declare(strict_types=1);
+
+namespace Tests\Router;
+
+use App\Criticalmass\Router\Attribute\DefaultParameter;
+use App\Criticalmass\Router\Attribute\RouteParameter;
+use App\Criticalmass\Router\DelegatedRouterManager\DelegatedRouterManager;
+use App\Criticalmass\Router\ParameterResolver\ClassParameterResolver;
+use App\Criticalmass\Router\ParameterResolver\PropertyParameterResolver;
+use App\Entity\City;
+use App\Entity\CitySlug;
+use App\Entity\Ride;
+use App\EntityInterface\RouteableInterface;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
+
+#[DefaultParameter(routeParameterName: 'citySlug', parameterName: 'app.default_city_slug')]
+final class RouteableWithDefaultParameter implements RouteableInterface
+{
+}
+
+final class RouteableWithDate implements RouteableInterface
+{
+    #[RouteParameter(name: 'year', dateFormat: 'Y')]
+    public \DateTime $when;
+
+    #[RouteParameter(name: 'day')]
+    public \DateTimeImmutable $day;
+
+    #[RouteParameter(name: 'label')]
+    public ?string $label = null;
+
+    public function __construct()
+    {
+        $this->when = new \DateTime('2024-05-31 19:00:00');
+        $this->day = new \DateTimeImmutable('2024-05-31 19:00:00');
+    }
+}
+
+final class ParameterResolverTest extends TestCase
+{
+    private function propertyResolver(): PropertyParameterResolver
+    {
+        $classResolver = new ClassParameterResolver(new ParameterBag());
+
+        return new PropertyParameterResolver(new DelegatedRouterManager(), $classResolver);
+    }
+
+    #[Test]
+    public function resolvesScalarPropertiesByRouteParameterName(): void
+    {
+        $object = new RouteableWithDate();
+        $object->label = 'hello';
+
+        self::assertSame('hello', $this->propertyResolver()->resolve($object, 'label'));
+    }
+
+    #[Test]
+    public function formatsDateTimePropertiesWithTheConfiguredFormat(): void
+    {
+        self::assertSame('2024', $this->propertyResolver()->resolve(new RouteableWithDate(), 'year'));
+    }
+
+    #[Test]
+    public function dateTimePropertiesWithoutFormatFallBackToIsoDate(): void
+    {
+        self::assertSame('2024-05-31', $this->propertyResolver()->resolve(new RouteableWithDate(), 'day'));
+    }
+
+    #[Test]
+    public function nullPropertyBecomesEmptyString(): void
+    {
+        self::assertSame('', $this->propertyResolver()->resolve(new RouteableWithDate(), 'label'));
+    }
+
+    #[Test]
+    public function unknownParameterNameResolvesToNull(): void
+    {
+        self::assertNull($this->propertyResolver()->resolve(new RouteableWithDate(), 'nope'));
+    }
+
+    #[Test]
+    public function walksNestedRouteableObjects(): void
+    {
+        $city = new City();
+        $city->setMainSlug((new CitySlug())->setSlug('hamburg')->setCity($city));
+        $ride = (new Ride())->setCity($city);
+
+        self::assertSame('hamburg', $this->propertyResolver()->resolve($ride, 'citySlug'));
+    }
+
+    #[Test]
+    public function classResolverReadsDefaultParameterFromTheParameterBag(): void
+    {
+        $resolver = new ClassParameterResolver(new ParameterBag(['app.default_city_slug' => 'hamburg']));
+
+        self::assertSame('hamburg', $resolver->resolve(new RouteableWithDefaultParameter(), 'citySlug'));
+    }
+
+    #[Test]
+    public function classResolverReturnsNullForOtherRouteParametersAndUnknownContainerParameters(): void
+    {
+        self::assertNull((new ClassParameterResolver(new ParameterBag(['app.default_city_slug' => 'hamburg'])))->resolve(new RouteableWithDefaultParameter(), 'rideDate'));
+        self::assertNull((new ClassParameterResolver(new ParameterBag()))->resolve(new RouteableWithDefaultParameter(), 'citySlug'));
+    }
+
+    #[Test]
+    public function classResolverIgnoresObjectsWithoutDefaultParameter(): void
+    {
+        $resolver = new ClassParameterResolver(new ParameterBag(['app.default_city_slug' => 'hamburg']));
+
+        self::assertNull($resolver->resolve(new RouteableWithDate(), 'citySlug'));
+    }
+}

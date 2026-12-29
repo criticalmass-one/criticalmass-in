@@ -3,6 +3,7 @@
 namespace Tests\Controller;
 
 use App\Entity\Ride;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class RideControllerTest extends AbstractControllerTestCase
 {
@@ -112,5 +113,63 @@ class RideControllerTest extends AbstractControllerTestCase
         }
 
         $this->assertNotNull($statusCode);
+    }
+
+    /**
+     * Schätzen und Absagen brauchen ein CSRF-Token und damit eine Sitzung. Gäste
+     * sehen beide Formulare nicht und bekommen deshalb auch kein Cookie.
+     */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testGuestsGetNoSessionCookieOnTheRidePage(bool $past): void
+    {
+        $client = static::createClient();
+        $client->request('GET', $this->buildRideUrl($past ? $this->getPastRide() : $this->getFirstRideForCity('hamburg')));
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('#estimate-modal');
+        self::assertSame([], $client->getResponse()->headers->getCookies());
+    }
+
+    public function testAccountsSeeTheEstimateFormOnAPastRide(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $client->request('GET', $this->buildRideUrl($this->getPastRide()));
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#estimate-modal form input[name$="[_token]"]');
+        self::assertSelectorExists('form[action$="/disable"] input[name$="[_token]"]');
+    }
+
+    public function testAccountsSeeNoEstimateFormBeforeTheRide(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $client->request('GET', $this->buildRideUrl($this->getFirstRideForCity('hamburg')));
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('#estimate-modal');
+    }
+
+    private function getPastRide(): Ride
+    {
+        $ride = static::getContainer()->get('doctrine')->getManager()->getRepository(Ride::class)
+            ->createQueryBuilder('r')
+            ->join('r.city', 'c')
+            ->join('c.mainSlug', 'cs')
+            ->where('cs.slug = :citySlug')
+            ->andWhere('r.dateTime < :now')
+            ->andWhere('r.enabled = true')
+            ->andWhere('r.slug IS NULL')
+            ->setParameter('citySlug', 'hamburg')
+            ->setParameter('now', new \DateTime('-1 day'))
+            ->orderBy('r.dateTime', 'ASC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+        self::assertInstanceOf(Ride::class, $ride);
+
+        return $ride;
     }
 }

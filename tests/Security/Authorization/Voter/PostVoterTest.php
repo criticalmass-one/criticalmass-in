@@ -2,9 +2,12 @@
 
 namespace Tests\Security\Authorization\Voter;
 
+use App\Entity\Board;
 use App\Entity\Post;
+use App\Entity\Thread;
 use App\Entity\User;
 use App\Security\Authorization\Voter\PostVoter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
@@ -65,6 +68,51 @@ class PostVoterTest extends TestCase
         self::assertSame(
             VoterInterface::ACCESS_DENIED,
             (new PostVoter())->vote($this->token(null), $post, ['edit'])
+        );
+    }
+
+    /**
+     * @return iterable<string, array{0: bool, 1: bool, 2: bool, 3: bool}>
+     */
+    public static function closedStates(): iterable
+    {
+        yield 'post withdrawn or removed' => [false, true, false, true];
+        yield 'thread withdrawn' => [true, false, false, true];
+        yield 'thread locked' => [true, true, true, true];
+        yield 'board disabled' => [true, true, false, false];
+    }
+
+    #[DataProvider('closedStates')]
+    public function testOnlyAdminsEditOnceThePostOrItsThreadIsClosed(bool $postEnabled, bool $threadEnabled, bool $locked, bool $boardEnabled): void
+    {
+        $author = $this->user();
+        $thread = (new Thread())
+            ->setBoard((new Board())->setEnabled($boardEnabled))
+            ->setEnabled($threadEnabled)
+            ->setLocked($locked);
+        $post = (new Post())->setUser($author)->setEnabled($postEnabled);
+        $post->setThread($thread);
+
+        $voter = new PostVoter();
+
+        self::assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($this->token($author), $post, ['edit']));
+        self::assertSame(
+            VoterInterface::ACCESS_GRANTED,
+            $voter->vote($this->token($this->user(['ROLE_ADMIN'])), $post, ['edit'])
+        );
+        // Zurueckziehen bleibt dem Autor in jedem dieser Zustaende erlaubt.
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($this->token($author), $post, ['delete']));
+    }
+
+    public function testAuthorMayEditInAnOpenThread(): void
+    {
+        $author = $this->user();
+        $post = (new Post())->setUser($author);
+        $post->setThread((new Thread())->setBoard(new Board()));
+
+        self::assertSame(
+            VoterInterface::ACCESS_GRANTED,
+            (new PostVoter())->vote($this->token($author), $post, ['edit'])
         );
     }
 

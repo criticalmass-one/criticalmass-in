@@ -10,6 +10,9 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 #[ORM\Entity(repositoryClass: 'App\Repository\WeatherRepository')]
 class Weather
 {
+    /** Ab hier holte der weather-fetcher auch fuer Touren ohne Treffpunkt (0/0) ein Wetter: das aus dem Golf von Guinea. */
+    private const NULL_ISLAND_SINCE = '2026-12-08';
+
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
     #[ORM\GeneratedValue(strategy: 'AUTO')]
@@ -345,5 +348,20 @@ class Weather
         $this->weatherIcon = $weatherIcon;
 
         return $this;
+    }
+
+    /**
+     * Gehoert dieses Wetter zu 0° N, 0° O statt zum Ort der Tour?
+     *
+     * Aeltere Zeilen zu Touren ohne Treffpunkt sind echt: Sie stammen von
+     * 2016 bis 2020 und galten der Stadt. Sie bleiben sichtbar.
+     */
+    #[Ignore]
+    public function isFromNullIsland(): bool
+    {
+        return 0.0 === $this->ride?->getLatitude()
+            && 0.0 === $this->ride->getLongitude()
+            && null !== $this->creationDateTime
+            && $this->creationDateTime >= new \DateTime(self::NULL_ISLAND_SINCE, new \DateTimeZone('UTC'));
     }
 }

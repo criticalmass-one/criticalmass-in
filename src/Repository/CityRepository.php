@@ -2,9 +2,11 @@
 
 namespace App\Repository;
 
+use App\Entity\BlockedCity;
 use App\Entity\City;
 use App\Entity\Region;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\Query\ResultSetMappingBuilder;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -131,6 +133,37 @@ class CityRepository extends ServiceEntityRepository
             ->addGroupBy('r3.id')
             ->getQuery()
             ->getArrayResult();
+    }
+
+    /**
+     * Nur was eine Staedtekarte zeichnet; mit Region alle Staedte darunter, bis
+     * vier Ebenen hoch. 0/0 ist in diesem Bestand ein leeres Feld, kein Ort.
+     *
+     * @return list<array{title: ?string, latitude: float, longitude: float, slug: string}>
+     */
+    public function findForMap(?Region $region = null): array
+    {
+        $builder = $this->createQueryBuilder('c')
+            ->select('c.title', 'c.latitude', 'c.longitude', 's.slug')
+            ->join('c.mainSlug', 's')
+            ->where('c.enabled = true')
+            ->andWhere('c.latitude IS NOT NULL')
+            ->andWhere('c.longitude IS NOT NULL')
+            ->andWhere('c.latitude <> 0 OR c.longitude <> 0')
+            ->orderBy('c.city', 'ASC')
+            ->addOrderBy('c.id', 'ASC');
+
+        if (null !== $region) {
+            $builder
+                ->leftJoin('c.region', 'r1')
+                ->leftJoin('r1.parent', 'r2')
+                ->leftJoin('r2.parent', 'r3')
+                ->leftJoin('r3.parent', 'r4')
+                ->andWhere('r1 = :region OR r2 = :region OR r3 = :region OR r4 = :region')
+                ->setParameter('region', $region);
+        }
+
+        return $builder->getQuery()->getArrayResult();
     }
 
     /**
@@ -347,6 +380,7 @@ class CityRepository extends ServiceEntityRepository
             ->addSelect('u')
             ->where($builder->expr()->isNotNull('c.updatedAt'))
             ->andWhere($builder->expr()->isNotNull('c.user'))
+            ->andWhere('c.enabled IS NULL OR c.enabled = true')
             ->addOrderBy('c.updatedAt', 'DESC');
 
         if ($startDateTime) {
@@ -383,6 +417,7 @@ class CityRepository extends ServiceEntityRepository
             ->addSelect('u')
             ->where($builder->expr()->isNull('c.updatedAt'))
             ->andWhere($builder->expr()->isNotNull('c.user'))
+            ->andWhere('c.enabled IS NULL OR c.enabled = true')
             ->addOrderBy('c.createdAt', 'DESC');
 
         if ($startDateTime) {
@@ -512,18 +547,57 @@ SQL;
             // vorgegebenen Kollation ohnehin schreibungsblind, PostgreSQL dagegen
             // nicht. Ohne LOWER() faende eine Suche nach "hamburg" dort nichts.
             $likeExpr = $expr->orX(
+                $expr->like('LOWER(c.city)', ':q'),
                 $expr->like('LOWER(c.title)', ':q'),
                 $expr->like('LOWER(c.description)', ':q'),
             );
             $conditions[] = $likeExpr;
-            $qb->setParameter('q', '%' . mb_strtolower($query) . '%');
+            $suchwort = mb_strtolower($query);
+            $qb->setParameter('q', '%' . $suchwort . '%');
+
+            // Wortanfang in Stadtname oder Titel vor Wortinnerem, Treffer nur in der Beschreibung zuletzt.
+            $qb
+                ->addSelect('CASE WHEN LOWER(c.city) LIKE :anfang OR LOWER(c.city) LIKE :wortanfang OR LOWER(c.title) LIKE :anfang OR LOWER(c.title) LIKE :wortanfang THEN 0 WHEN LOWER(c.city) LIKE :q OR LOWER(c.title) LIKE :q THEN 1 ELSE 2 END AS HIDDEN treffer')
+                ->setParameter('anfang', $suchwort . '%')
+                ->setParameter('wortanfang', '% ' . $suchwort . '%')
+                ->orderBy('treffer', 'ASC');
         }
 
         $qb->where(call_user_func_array([$expr, 'andX'], $conditions))
+            ->addOrderBy('c.city', 'ASC')
+            ->addOrderBy('c.id', 'ASC')
             ->setMaxResults($maxResults)
         ;
 
         return $qb->getQuery()->getResult();
     }
 
+    /**
+     * Was die Sitemap von einer Stadt braucht, ohne die Entitaeten zu laden:
+     * Hauptslug und Aenderungsdatum. Sichtbar wie bei CityVisibility (enabled
+     * NULL zaehlt als eingeschaltet), ohne gesperrte Staedte: Dort steht nur
+     * die Sperrseite.
+     *
+     * @return iterable<array{citySlug: ?string, lastmod: ?\DateTime}>
+     */
+    public function findSitemapRows(): iterable
+    {
+        $query = $this->getEntityManager()->createQuery(
+            'SELECT ms.slug AS citySlug, c.updatedAt AS updatedAt, c.createdAt AS createdAt
+             FROM ' . City::class . ' c
+             JOIN c.mainSlug ms
+             WHERE (c.enabled = true OR c.enabled IS NULL)
+               AND NOT EXISTS (SELECT b.id FROM ' . BlockedCity::class . ' b WHERE b.city = c)
+             ORDER BY ms.slug ASC, c.id ASC'
+        );
+
+        // HYDRATE_ARRAY statt HYDRATE_SCALAR: Nur so kommen die Zeiten als
+        // DateTime in UTC an und nicht als Zeichenkette.
+        foreach ($query->toIterable([], AbstractQuery::HYDRATE_ARRAY) as $row) {
+            yield [
+                'citySlug' => $row['citySlug'],
+                'lastmod' => $row['updatedAt'] ?? $row['createdAt'],
+            ];
+        }
+    }
 }

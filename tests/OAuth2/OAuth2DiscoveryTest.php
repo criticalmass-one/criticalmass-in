@@ -3,7 +3,10 @@
 namespace Tests\OAuth2;
 
 use App\OAuth2\OAuthScope;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Verifiziert die für MCP-Connectoren nötigen Discovery- und
@@ -11,6 +14,28 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class OAuth2DiscoveryTest extends WebTestCase
 {
+    /**
+     * Die Drosseln merken sich ihren Stand im Test-Cache; jede Methode beginnt
+     * mit vollen Eimern.
+     */
+    private function resetLimiters(): void
+    {
+        static::getContainer()->get('limiter.oauth2_register')->create('ip-127.0.0.1')->reset();
+        static::getContainer()->get('limiter.oauth2_register_global')->create('global')->reset();
+    }
+
+    /**
+     * @param array<string, mixed> $metadata
+     */
+    private function register(KernelBrowser $client, array $metadata): Response
+    {
+        $client->request('POST', '/oauth2/register', [], [], [
+            'CONTENT_TYPE' => 'application/json',
+        ], json_encode($metadata, JSON_THROW_ON_ERROR));
+
+        return $client->getResponse();
+    }
+
     public function testProtectedResourceMetadataIsPublic(): void
     {
         $client = static::createClient();
@@ -46,6 +71,7 @@ final class OAuth2DiscoveryTest extends WebTestCase
     public function testDynamicClientRegistrationCreatesPublicClient(): void
     {
         $client = static::createClient();
+        $this->resetLimiters();
         $client->request('POST', '/oauth2/register', [], [], [
             'CONTENT_TYPE' => 'application/json',
         ], json_encode([
@@ -68,6 +94,7 @@ final class OAuth2DiscoveryTest extends WebTestCase
     public function testDynamicClientRegistrationRejectsMissingRedirectUri(): void
     {
         $client = static::createClient();
+        $this->resetLimiters();
         $client->request('POST', '/oauth2/register', [], [], [
             'CONTENT_TYPE' => 'application/json',
         ], json_encode(['client_name' => 'Broken'], JSON_THROW_ON_ERROR));
@@ -75,5 +102,105 @@ final class OAuth2DiscoveryTest extends WebTestCase
         self::assertResponseStatusCodeSame(400);
         $data = json_decode((string) $client->getResponse()->getContent(), true);
         self::assertSame('invalid_redirect_uri', $data['error']);
+    }
+
+    /**
+     * So registriert sich Claude Code (Loopback) bzw. ein Client ohne scope:
+     * Das muss weiter gehen (Fund F5, MCP-Connectoren nicht brechen).
+     */
+    public function testLoopbackRedirectAndDefaultScopesAreAccepted(): void
+    {
+        $client = static::createClient();
+        $this->resetLimiters();
+
+        foreach (['http://localhost:33418/callback', 'http://127.0.0.1:8080/cb', 'http://[::1]:9000/cb'] as $uri) {
+            $response = $this->register($client, ['client_name' => 'Claude Code', 'redirect_uris' => [$uri]]);
+            self::assertSame(201, $response->getStatusCode(), $uri . ': ' . $response->getContent());
+
+            $data = json_decode((string) $response->getContent(), true);
+            self::assertSame(implode(' ', OAuthScope::values()), $data['scope']);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function invalidRedirectUris(): iterable
+    {
+        yield 'http to a public host' => ['http://evil.example/cb'];
+        yield 'fragment' => ['https://claude.ai/cb#frag'];
+        yield 'credentials' => ['https://claude.ai@evil.example/cb'];
+        yield 'custom scheme' => ['javascript://claude.ai/%0aalert(1)'];
+        yield 'relative' => ['/callback'];
+        yield 'not a string' => [['https://claude.ai/cb']];
+        yield 'too long' => ['https://claude.ai/' . str_repeat('a', 600)];
+        yield 'whitespace' => ['https://claude.ai/c b'];
+    }
+
+    #[DataProvider('invalidRedirectUris')]
+    public function testInvalidRedirectUrisAreRejected(mixed $uri): void
+    {
+        $client = static::createClient();
+        $this->resetLimiters();
+
+        $response = $this->register($client, ['client_name' => 'X', 'redirect_uris' => [$uri]]);
+
+        self::assertSame(400, $response->getStatusCode(), (string) $response->getContent());
+        self::assertSame('invalid_redirect_uri', json_decode((string) $response->getContent(), true)['error']);
+    }
+
+    public function testNumberOfRedirectUrisIsLimited(): void
+    {
+        $client = static::createClient();
+        $this->resetLimiters();
+
+        $uris = array_map(static fn (int $i): string => 'https://claude.ai/cb' . $i, range(1, 6));
+        $response = $this->register($client, ['redirect_uris' => $uris]);
+
+        self::assertSame(400, $response->getStatusCode());
+    }
+
+    public function testClientNameIsCleanedAndShortened(): void
+    {
+        $client = static::createClient();
+        $this->resetLimiters();
+
+        $response = $this->register($client, [
+            'client_name' => "  Claude\u{0000}\n  " . str_repeat('x', 500),
+            'redirect_uris' => ['https://claude.ai/api/mcp/auth_callback'],
+        ]);
+
+        self::assertSame(201, $response->getStatusCode(), (string) $response->getContent());
+        $name = json_decode((string) $response->getContent(), true)['client_name'];
+        self::assertStringStartsWith('Claude x', $name);
+        self::assertSame(100, mb_strlen($name));
+    }
+
+    public function testInvalidJsonIsRejected(): void
+    {
+        $client = static::createClient();
+        $this->resetLimiters();
+
+        $client->request('POST', '/oauth2/register', [], [], ['CONTENT_TYPE' => 'application/json'], '{nope');
+
+        self::assertSame(400, $client->getResponse()->getStatusCode());
+    }
+
+    public function testRegistrationIsRateLimitedPerIp(): void
+    {
+        $client = static::createClient();
+        $this->resetLimiters();
+
+        $metadata = ['client_name' => 'Flood', 'redirect_uris' => ['https://claude.ai/cb']];
+
+        for ($i = 0; $i < 20; ++$i) {
+            self::assertSame(201, $this->register($client, $metadata)->getStatusCode());
+        }
+
+        $response = $this->register($client, $metadata);
+        self::assertSame(429, $response->getStatusCode());
+        self::assertTrue($response->headers->has('Retry-After'));
+
+        $this->resetLimiters();
     }
 }

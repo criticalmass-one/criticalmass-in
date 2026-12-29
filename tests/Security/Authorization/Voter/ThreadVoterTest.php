@@ -2,10 +2,12 @@
 
 namespace Tests\Security\Authorization\Voter;
 
+use App\Entity\Board;
 use App\Entity\Post;
 use App\Entity\Thread;
 use App\Entity\User;
 use App\Security\Authorization\Voter\ThreadVoter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
@@ -47,6 +49,32 @@ class ThreadVoterTest extends TestCase
             VoterInterface::ACCESS_GRANTED,
             (new ThreadVoter())->vote($this->token($opener), $this->threadOpenedBy($opener), ['edit'])
         );
+    }
+
+    /**
+     * @return iterable<string, array{Thread}>
+     */
+    public static function closedThreads(): iterable
+    {
+        yield 'locked' => [(new Thread())->setLocked(true)];
+        yield 'withdrawn' => [(new Thread())->setEnabled(false)];
+        yield 'board disabled' => [(new Thread())->setBoard((new Board())->setEnabled(false))];
+    }
+
+    #[DataProvider('closedThreads')]
+    public function testOnlyAdminsEditTheTitleOfAClosedThread(Thread $thread): void
+    {
+        $opener = $this->user();
+        $thread->setFirstPost((new Post())->setUser($opener));
+        $voter = new ThreadVoter();
+
+        self::assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($this->token($opener), $thread, ['edit']));
+        self::assertSame(
+            VoterInterface::ACCESS_GRANTED,
+            $voter->vote($this->token($this->user(['ROLE_ADMIN'])), $thread, ['edit'])
+        );
+        // Zurueckziehen bleibt moeglich.
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($this->token($opener), $thread, ['delete']));
     }
 
     public function testSomeoneWhoOnlyRepliedMayNotEditTheTitle(): void

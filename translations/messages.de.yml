@@ -1,29 +1,9 @@
 criticalmass:
     logoname: criticalmass.in
-    brandname: criticalmass.in
 
     navigation:
-        cities:
-            cities: Städte
-            list: Städteliste
-            directory: Verzeichnis
-            calendar: Kalender
-            photos: Fotos
-            galleries: Fotogalerien
         criticalmass:
-            criticalmass: Critical Mass
-            about: Über die Critical Mass
-            faq: Häufig gestellte Fragen
-            tips: Tipps und Tricks
-            about-us: Über Caldera Critical Mass
-            caldera-faq: Häufig gestellte Fragen zu Caldera
-            help: Hilfe
             apidoc: Api-Dokumentation
-        account:
-            account: Benutzerkonto
-            profile: Dein Profil
-            logout: Abmelden
-            login: Anmelden
         search:
             search: Suche
 
@@ -73,10 +53,6 @@ hint_modal:
             title: Bist du dabei?
             text: <p>Hier kannst du als registrierter Nutzer deine Teilnahme bei der Critical Mass in %city% am %dateTime% bestätigen.</p><p>Als registrierter Nutzer kannst du in deinem Profilbereich eine Statistik mit deinen Teilnahmen und den Städten, die du besucht hast, aufrufen.</p>
 
-        location_edit_link:
-            title: Wo geht’s denn los?
-            text: <p>Bislang hat leider noch niemand den Treffpunkt für die Critical Mass in %city% am %dateTime% eingetragen. Das ist schade — als registrierter Nutzer kannst du den Treffpunkt ergänzen und anderen Interessenten helfen, an der Critical Mass teilzunehmen.</p>
-
         edit_button:
             title: Bitte mehr Details?
             text: '<p>Diese Webseite funktioniert wie Wikipedia: Jeder kann die Daten der Critical Mass in %city% ändern, korrigieren, ergänzen oder auch löschen. Du brauchst lediglich ein registriertes Benutzerkonto, um Änderungen vornehmen zu können.</p><p>Anschließend kannst du beispielsweise die Beschreibung dieser Tour editieren, den Treffpunkt ändern oder Links zu sozialen Netzwerken wie Facebook oder Twitter ergänzen.</p>'
@@ -87,15 +63,11 @@ hint_modal:
 
         track_upload_button:
             title: Tracks hochladen oder importieren
-            text: '<p>Wo ging’s denn eigentlich lang? Wenn du deine Teilnahme an der Critical Mass in %city% mit einem GPS-Tracker oder einer App wie Strava aufgezeichnet hast, kannst du deinen Track hier hochladen oder direkt importieren.</p><p>Auf einer Karte ist dann sichtbar, durch welche Straßen sich die Critical Mass bewegt hat. Sobald mehrere Tracks hochgeladen wurden, kannst du die Tour noch einmal mit unserer Timelapse ablaufen lassen.</p><p>Selbstverständlich bleibt deine Privatsphäre gewahrt: Du kannst deinen Track jederzeit löschen oder beschneiden, so dass beispielsweise dein Heimweg nicht mehr angezeigt wird.</p>'
+            text: '<p>Wo ging’s denn eigentlich lang? Wenn du deine Teilnahme an der Critical Mass in %city% mit einem GPS-Tracker oder einer App wie Strava aufgezeichnet hast, kannst du deinen Track hier hochladen oder direkt importieren.</p><p>Auf einer Karte ist dann sichtbar, durch welche Straßen sich die Critical Mass bewegt hat.</p><p>Selbstverständlich bleibt deine Privatsphäre gewahrt: Du kannst deinen Track jederzeit löschen oder beschneiden, so dass beispielsweise dein Heimweg nicht mehr angezeigt wird.</p>'
 
         estimate_add_button:
             title: Teilnehmerzahl schätzen
             text: '<p>Als angemeldeter Nutzer kannst du an dieser Stelle eine Schätzung abgeben, wie viele Radfahrer bei der Critical Mass in %city% teilgenommen haben.</p><p>Deine Schätzung wird unter anderem auf dieser Seite angezeigt und für unterschiedliche Statistiken mit einberechnet.</p>'
-
-        photo_upload_button:
-            title: Fotos hochladen
-            text: '<p>Warst du am %dateTime% bei der Critical Mass in %city% dabei und hast Fotos gemacht? Als angemeldeter Nutzer kannst du sie hier hochladen und mit allen teilen, die mitgefahren sind.</p><p>Andere Gäste können dein Fotoalbum dann durchstöbern und Kommentare schreiben.</p>'
 
     city:
         status_post_button:
@@ -115,3 +87,12 @@ hint_modal:
         post_add_button:
             title: Kommentar verfassen
             text: '<p>Gefällt dir dieses Foto? Hast du etwas lustiges während der Tour erlebt? Mit einem criticalmass.in-Benutzerkonto kannst du an dieser Stelle einen Kommentar verfassen.</p>'
+
+track_privacy:
+    hint: 'Hochgeladene Tracks sind sofort öffentlich sichtbar. Beginnt oder endet deine Aufzeichnung zu Hause, kürze Start und Ende danach unter „Bearbeiten“ → „Beschneiden“:'
+    hint_candidate: 'Übernommene Tracks sind sofort öffentlich sichtbar. Beginnt oder endet deine Aufzeichnung zu Hause, kürze Start und Ende danach unter „Bearbeiten“ → „Beschneiden“:'
+    hint_link: Meine Tracks
+    flash: 'Dein Track ist jetzt öffentlich sichtbar. Beginnt oder endet die Aufzeichnung zu Hause, kürze Start und Ende:'
+    flash_link: Track beschneiden
+    flash_list: 'Deine Tracks sind jetzt öffentlich sichtbar. Beginnt oder endet eine Aufzeichnung zu Hause, kürze Start und Ende unter „Bearbeiten“ → „Beschneiden“:'
+    flash_list_link: Meine Tracks

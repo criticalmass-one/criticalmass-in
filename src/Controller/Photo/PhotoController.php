@@ -4,14 +4,13 @@ namespace App\Controller\Photo;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\Image\ExifWrapper\ExifWrapperInterface;
+use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorageInterface;
 use App\Criticalmass\SeoPage\SeoPageInterface;
 use App\Entity\Photo;
 use App\Entity\Track;
-use App\Repository\PhotoRepository;
 use App\Repository\TrackRepository;
 use Flagception\Bundle\FlagceptionBundle\Attribute\Feature;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -24,12 +23,18 @@ class PhotoController extends AbstractController
         SeoPageInterface $seoPage,
         TrackRepository $trackRepository,
         ExifWrapperInterface $exifWrapper,
+        PhotoStorageInterface $photoStorage,
         // Stadt, Tour und Person gleich mitladen, die Seite braucht alle drei.
         #[MapEntity(expr: 'repository.findOneForShow(id)')]
         Photo $photo
     ): Response {
-        if (!$photo->isEnabled() || $photo->isDeleted()) {
-            throw $this->createAccessDeniedException();
+        // Gelöschte und deaktivierte Fotos sehen nur Administratoren, mit Hinweis.
+        $hidden = !$photo->isEnabled() || $photo->isDeleted();
+
+        // 404 wie bei einer unbekannten ID: Eine 403 verriete, welche IDs zu
+        // ausgeblendeten Fotos gehoeren (F13).
+        if ($hidden && !$this->isGranted('ROLE_ADMIN')) {
+            throw $this->createNotFoundException();
         }
 
         $city = $photo->getCity();
@@ -45,27 +50,27 @@ class PhotoController extends AbstractController
             $track = $trackRepository->findByUserAndRide($ride, $photo->getUser());
         }
 
-        $this->setSeoMetaDetails($seoPage, $photo);
+        if (!$hidden) {
+            $this->setSeoMetaDetails($seoPage, $photo);
+        }
 
-        return $this->render('Photo/show.html.twig', [
+        $response = $this->render('Photo/show.html.twig', [
             'photo' => $photo,
             'city' => $city,
             'ride' => $ride,
             'track' => $track,
+            'hidden' => $hidden,
+            // Zensieren braucht die Originaldatei; nachgesehen wird nur fuer die,
+            // die das Foto bearbeiten duerfen.
+            'canCensor' => $this->isGranted('edit', $photo) && $photoStorage->exists($photo),
         ]);
-    }
 
-    #[Route('/{citySlug}/{rideIdentifier}/ajaxphotoview', name: 'caldera_criticalmass_photo_ajaxview', priority: 170)]
-    public function ajaxphotoviewAction(
-        Request $request,
-        PhotoRepository $photoRepository
-    ): Response {
-        $photoId = $request->query->get('photoId');
+        if ($hidden) {
+            $response->setPrivate();
+            $response->headers->set('X-Robots-Tag', 'noindex');
+        }
 
-        /** @var Photo|null $photo */
-        $photo = $photoRepository->find($photoId);
-
-        return new Response(null);
+        return $response;
     }
 
     protected function setSeoMetaDetails(SeoPageInterface $seoPage, Photo $photo): void

@@ -2,6 +2,7 @@
 
 namespace App\Form\Type;
 
+use App\Criticalmass\TextParser\TextLength;
 use App\Enum\RideDisabledReasonEnum;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\EnumType;
@@ -20,6 +21,7 @@ class RideDisableType extends AbstractType
         ])
             ->add('disabledReasonMessage', TextareaType::class, [
                 'required' => false,
+                'attr' => ['maxlength' => TextLength::DESCRIPTION],
             ]);
     }
 

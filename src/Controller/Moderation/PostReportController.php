@@ -2,8 +2,11 @@
 
 namespace App\Controller\Moderation;
 
+use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Controller\AbstractController;
-use App\Criticalmass\FriendlyCaptcha\FriendlyCaptchaInterface;
+use App\Criticalmass\Captcha\CaptchaInterface;
+use App\Criticalmass\Image\HiddenPhoto\PhotoViewAccess;
+use App\Criticalmass\Mail\EmailNormalizer;
 use App\Criticalmass\Moderation\ModerationMailer;
 use App\Criticalmass\Router\PostUrlGenerator;
 use App\Entity\Post;
@@ -12,6 +15,7 @@ use App\Entity\User;
 use App\Form\Type\PostReportType;
 use App\Repository\PostReportRepository;
 use Doctrine\Persistence\ManagerRegistry;
+use Psr\Log\LoggerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,6 +28,13 @@ use Symfony\Component\Routing\Attribute\Route;
  *
  * Melden kann jeder, auch ohne Konto (Art. 16 DSA). Gaeste hinterlassen eine
  * Adresse und loesen ein Captcha.
+ *
+ * Die Adresse eines Gastes ist unbestaetigt, jede Meldung schickt ihr aber eine
+ * Mail (Sicherheitspruefung F19). Deshalb: je Adresse, Beitrag und Grund nur
+ * eine offene Meldung, Eingangsbestaetigungen je Adresse gedrosselt (report_receipt)
+ * und ohne fremden Text (ModerationMailer). Die Admins hoeren je Beitrag und
+ * Grund nur von der ersten offenen Meldung: Kommt zu einer offenen Spam-Meldung
+ * eine wegen rechtswidriger Inhalte hinzu, erfahren sie davon.
  */
 class PostReportController extends AbstractController
 {
@@ -32,8 +43,15 @@ class PostReportController extends AbstractController
         private readonly PostReportRepository $reportRepository,
         private readonly PostUrlGenerator $postUrlGenerator,
         private readonly ModerationMailer $mailer,
-        private readonly FriendlyCaptchaInterface $friendlyCaptcha,
-        #[Target] private readonly RateLimiterFactoryInterface $postReportLimiter
+        private readonly CaptchaInterface $captcha,
+        private readonly PhotoViewAccess $photoViewAccess,
+        #[Target] private readonly RateLimiterFactoryInterface $postReportLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $postReportAttemptLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $reportReceiptLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $reportReceiptGlobalLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $postReportMailLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $postReportMailSummaryLimiter,
+        private readonly LoggerInterface $logger,
     ) {
         parent::__construct($managerRegistry);
     }
@@ -43,7 +61,7 @@ class PostReportController extends AbstractController
         Request $request,
         #[MapEntity(mapping: ['postId' => 'id'])] Post $post
     ): Response {
-        if (!$post->getEnabled()) {
+        if (!$this->isVisibleHere($post)) {
             throw $this->createNotFoundException('Dieser Beitrag ist nicht mehr sichtbar.');
         }
 
@@ -69,13 +87,24 @@ class PostReportController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            if (null === $user && !$this->friendlyCaptcha->checkCaptcha($request)) {
+            // Vor dem Captcha: Jede Pruefung fragt den Captcha-Server.
+            if (null === $user && !$this->postReportAttemptLimiter->create(ClientNetwork::of($request))->consume()->isAccepted()) {
+                $this->addFlash('danger', 'Zu viele Versuche. Bitte versuche es später noch einmal.');
+
+                return $this->render('Moderation/report.html.twig', [
+                    'post' => $post,
+                    'postUrl' => $postUrl,
+                    'form' => $form,
+                ], new Response(status: Response::HTTP_TOO_MANY_REQUESTS));
+            }
+
+            if (null === $user && !$this->captcha->checkCaptcha($request)) {
                 $this->addFlash('danger', 'Die Prüfung, ob du ein Mensch bist, hat nicht geklappt. Bitte versuche es noch einmal.');
 
                 return $this->render('Moderation/report.html.twig', ['post' => $post, 'postUrl' => $postUrl, 'form' => $form]);
             }
 
-            $limiterKey = null !== $user ? 'user-' . $user->getId() : 'ip-' . $request->getClientIp();
+            $limiterKey = null !== $user ? 'user-' . $user->getId() : 'ip-' . ClientNetwork::of($request);
 
             if (!$this->postReportLimiter->create($limiterKey)->consume()->isAccepted()) {
                 $this->addFlash('danger', 'Du hast in der letzten Stunde schon viele Beiträge gemeldet. Bitte versuche es später noch einmal.');
@@ -83,15 +112,45 @@ class PostReportController extends AbstractController
                 return $this->redirect($postUrl);
             }
 
+            $guestEmail = null === $user ? (string) $report->getReporterEmail() : null;
+            $reason = $report->getReason();
+
+            if (null !== $guestEmail && null !== $reason
+                && $this->reportRepository->hasOpenGuestReportByEmail($post, $guestEmail, $reason)) {
+                // Gespeichert wird nichts, die Antwort ist dieselbe wie bei einer
+                // neuen Meldung: Die Adresse ist unbestaetigt, und wer gemeldet
+                // hat, erfaehrt niemand.
+                return $this->reportAccepted($postUrl);
+            }
+
+            $adminsKnow = null !== $reason
+                && $this->reportRepository->hasOpenReportWithReason($post, $reason);
+
             $em = $this->managerRegistry->getManager();
             $em->persist($report);
             $em->flush();
 
-            $this->mailer->reportReceived($report);
+            if (!$adminsKnow) {
+                if ($this->postReportMailLimiter->create('all')->consume()->isAccepted()) {
+                    $this->mailer->notifyAdmins($report);
+                } else {
+                    // error: Warnungen allein schreibt prod nicht ins Log (fingers_crossed).
+                    $this->logger->error('Mails ueber neue Meldungen gedrosselt', ['report' => $report->getId()]);
 
-            $this->addFlash('success', 'Danke für deine Meldung. Ein Mensch aus unserem Team schaut sich den Beitrag an.');
+                    // Stellvertretend fuer alle ausgelassenen eine Sammelmail je Stunde.
+                    if ($this->postReportMailSummaryLimiter->create('all')->consume()->isAccepted()) {
+                        $this->mailer->notifyAdminsOfFurtherReports();
+                    }
+                }
+            }
 
-            return $this->redirect($postUrl);
+            // Konten haben eine bestaetigte Adresse; die eines Gastes bekommt nur
+            // ein paar Bestaetigungen am Tag, egal wer meldet.
+            if (null === $guestEmail || $this->mayConfirmToGuest($guestEmail)) {
+                $this->mailer->confirmReceipt($report);
+            }
+
+            return $this->reportAccepted($postUrl);
         }
 
         return $this->render('Moderation/report.html.twig', [
@@ -99,5 +158,46 @@ class PostReportController extends AbstractController
             'postUrl' => $postUrl,
             'form' => $form,
         ]);
+    }
+
+    /**
+     * Oeffentlich sichtbar, oder ein Kommentar an einem Foto einer Tour mit
+     * eingeschraenktem Fotozugriff, das angemeldete Personen sehen.
+     */
+    private function isVisibleHere(Post $post): bool
+    {
+        if ($post->isPubliclyVisible()) {
+            return true;
+        }
+
+        $photo = $post->getPhoto();
+
+        return $post->getEnabled()
+            && null !== $photo
+            && $photo->isEnabled()
+            && !$photo->isDeleted()
+            && $this->photoViewAccess->mayView($photo);
+    }
+
+    private function mayConfirmToGuest(string $email): bool
+    {
+        if (!$this->reportReceiptLimiter->create(EmailNormalizer::limiterKey($email))->consume()->isAccepted()) {
+            return false;
+        }
+
+        if (!$this->reportReceiptGlobalLimiter->create('all')->consume()->isAccepted()) {
+            $this->logger->error('Eingangsbestaetigungen an Gaeste gedrosselt');
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function reportAccepted(string $postUrl): Response
+    {
+        $this->addFlash('success', 'Danke für deine Meldung. Ein Mensch aus unserem Team schaut sich den Beitrag an.');
+
+        return $this->redirect($postUrl);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Image\PhotoGps;
 
+use App\Criticalmass\Geo\CoordinatePayload;
 use PHPExif\Exif;
 
 class PhotoGps extends AbstractPhotoGps
@@ -24,7 +25,7 @@ class PhotoGps extends AbstractPhotoGps
         if ($dateTime = $this->getExifDateTime()) {
             $point = $this->gpxService->findPointAtTime($this->track, $dateTime, $this->dateTimeZone);
 
-            if ($point) {
+            if ($point && [] === CoordinatePayload::errors(['latitude' => $point->latitude, 'longitude' => $point->longitude])) {
                 $this->photo
                     ->setLatitude($point->latitude)
                     ->setLongitude($point->longitude);
@@ -61,6 +62,10 @@ class PhotoGps extends AbstractPhotoGps
                     'lat' => (float) $lat,
                     'lon' => (float) $lon,
                 ];
+            }
+
+            if ([] !== CoordinatePayload::errors(['latitude' => $gps['lat'], 'longitude' => $gps['lon']])) {
+                return null;
             }
 
             return $gps;

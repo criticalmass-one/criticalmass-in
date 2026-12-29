@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Mcp\Support\McpActor;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -17,6 +18,7 @@ abstract class AbstractWriteTool implements McpToolInterface
         protected readonly ManagerRegistry $registry,
         protected readonly CriticalSerializerInterface $serializer,
         protected readonly ValidatorInterface $validator,
+        protected readonly McpActor $actor,
     ) {
     }
 

@@ -11,7 +11,11 @@
                 </h1>
 
                 <p class="lead">
-                    Du hast leider gar keinen Kommentar eingegeben.
+                    {% if form.text.vars.value is empty %}
+                        Du hast leider gar keinen Kommentar eingegeben.
+                    {% else %}
+                        {{ form_errors(form.text) }}
+                    {% endif %}
                 </p>
             </div>
         </div>
@@ -24,32 +28,19 @@
             <div class="col-md-6 col-md-offset-3">
                 <div class="form-group{% if form_errors(form.text) %} has-error has-feedback{% endif %}">
                     <label for="" class="control-label">Dein Kommentar:</label>
-                    {{ form_widget(form.text, {'attr': {'class': 'form-control', 'rows': 10}}) }}
-                </div>
-            </div>
-        </div>
-
-        <div class="row">
-            <div class="col-md-6 col-md-offset-3">
-                <div class="form-group">
-                    <input type="checkbox" id="form-post-share-location" checked="checked"/> Wenn du diese Checkbox
-                    aktivierst, speichern wir deinen Aufenthaltsort zu deinem Kommentar, um ihn später auf einer
-                    Karte verorten zu können. Natürlich kannst du später die Koordinaten deines Kommentares
-                    entfernen.
+                    {{ form_widget(form.text, {'attr': form.text.vars.attr|merge({'class': 'form-control', 'rows': 10})}) }}
                 </div>
             </div>
         </div>
 
         {{ form_widget(form._token) }}
-        {{ form_widget(form.latitude) }}
-        {{ form_widget(form.longitude) }}
 
         <div class="row">
             <div class="col-md-6 col-md-offset-3">
                 <div class="btn-group" role="group" aria-label="...">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    <a href="{{ object_path(postable) }}" class="btn btn-secondary">
                         Abbrechen
-                    </button>
+                    </a>
                     <button type="submit" id="button-submit-post" class="btn btn-success">
                         <i class="far fa-pencil"></i>
                         Speichern

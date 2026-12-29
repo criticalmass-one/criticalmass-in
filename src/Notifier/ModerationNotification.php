@@ -2,6 +2,7 @@
 
 namespace App\Notifier;
 
+use App\Criticalmass\Mail\MailText;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Notifier\Message\EmailMessage;
@@ -33,7 +34,7 @@ class ModerationNotification extends Notification implements EmailNotificationIn
     {
         $email = (new TemplatedEmail())
             ->from(new Address($this->senderAddress, 'criticalmass.in'))
-            ->to($recipient->getEmail())
+            ->to(MailText::recipient($recipient->getEmail()))
             ->subject($this->getSubject())
             ->htmlTemplate('email/moderation.html.twig')
             ->context([

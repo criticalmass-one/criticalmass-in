@@ -4,10 +4,10 @@ namespace App\Command\Photo;
 
 use App\Entity\PhotoImportCandidate;
 use App\Repository\PhotoImportCandidateRepository;
-use Carbon\Carbon;
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\FilesystemOperator;
+use League\Flysystem\StorageAttributes;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -29,6 +29,9 @@ class PurgePhotoImportCandidatesCommand extends Command
 {
     private const DEFAULT_MAX_AGE_DAYS = 30;
 
+    /** Jüngere Dateien bleiben: Ein laufender Upload schreibt erst die Datei, dann die Zeile. */
+    private const int ORPHAN_MIN_AGE_SECONDS = 86400;
+
     public function __construct(
         private readonly ManagerRegistry $registry,
         private readonly FilesystemOperator $photoCandidateFilesystem,
@@ -49,7 +52,7 @@ class PurgePhotoImportCandidatesCommand extends Command
 
         $dryRun = (bool) $input->getOption('dry-run');
         $maxAgeDays = max(0, (int) $input->getOption('max-age'));
-        $expiredBefore = Carbon::now()->subDays($maxAgeDays);
+        $expiredBefore = (new \DateTime())->modify(sprintf('-%d days', $maxAgeDays));
 
         if ($dryRun) {
             $io->note('Dry run — nothing will be deleted.');
@@ -90,16 +93,21 @@ class PurgePhotoImportCandidatesCommand extends Command
             $reason = $candidate->isRejected() ? 'rejected' : 'expired';
             $storagePath = $candidate->getStagedFilename();
 
+            // Die Datei bleibt, solange eine andere Zeile sie braucht; danach räumt sie
+            // der Lauf über die verwaisten Dateien weg.
+            $fileShared = $repository->isStagedFileShared($candidate);
+
             $io->writeln(sprintf(
-                ' - #%d "%s" (%s, created %s)',
+                ' - #%d "%s" (%s, created %s)%s',
                 (int) $candidate->getId(),
                 (string) $candidate->getOriginalName(),
                 $reason,
                 $candidate->getCreatedAt()?->format('Y-m-d') ?? '?',
+                $fileShared ? ', file kept for another candidate' : '',
             ));
 
             if (!$dryRun) {
-                if ($storagePath !== null && $this->photoCandidateFilesystem->fileExists($storagePath)) {
+                if ($storagePath !== null && !$fileShared && $this->photoCandidateFilesystem->fileExists($storagePath)) {
                     $this->photoCandidateFilesystem->delete($storagePath);
                 }
 
@@ -125,8 +133,9 @@ class PurgePhotoImportCandidatesCommand extends Command
         $count = 0;
 
         try {
-            // Staged photos live at the storage root (filename = "<hash>.<ext>").
-            foreach ($this->photoCandidateFilesystem->listContents('', false) as $item) {
+            // Staged photos live in one directory per account ("<user>/<hash>.<ext>"),
+            // older ones at the storage root.
+            foreach ($this->photoCandidateFilesystem->listContents('', true) as $item) {
                 if (!$item->isFile()) {
                     continue;
                 }
@@ -134,6 +143,10 @@ class PurgePhotoImportCandidatesCommand extends Command
                 $path = $item->path();
 
                 if (isset($referenced[$path])) {
+                    continue;
+                }
+
+                if (!$this->isOldEnough($item)) {
                     continue;
                 }
 
@@ -156,5 +169,12 @@ class PurgePhotoImportCandidatesCommand extends Command
         }
 
         return $count;
+    }
+
+    private function isOldEnough(StorageAttributes $file): bool
+    {
+        $lastModified = $file->lastModified();
+
+        return null !== $lastModified && $lastModified <= time() - self::ORPHAN_MIN_AGE_SECONDS;
     }
 }

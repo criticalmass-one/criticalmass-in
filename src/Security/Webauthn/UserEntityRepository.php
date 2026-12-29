@@ -4,8 +4,9 @@ namespace App\Security\Webauthn;
 
 use App\Entity\User;
 use App\Repository\UserRepository;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
-use Symfony\Component\Uid\Uuid;
+use Doctrine\Persistence\ObjectManager;
 use Webauthn\Bundle\Repository\CanRegisterUserEntity;
 use Webauthn\Bundle\Repository\PublicKeyCredentialUserEntityRepositoryInterface;
 use Webauthn\PublicKeyCredentialUserEntity;
@@ -14,9 +15,12 @@ use Webauthn\PublicKeyCredentialUserEntity;
  * Übersetzt zwischen der App\Entity\User und dem, was WebAuthn einen Nutzer nennt.
  *
  * Zwei Kennungen sind dabei im Spiel und dürfen nicht verwechselt werden: der `name`
- * ist die E-Mail-Adresse, weil der Security-Provider darüber auflöst und der Passwort-
- * manager sie dem Nutzer anzeigt. Die `id` ist der User-Handle — eine eigene UUID, die
- * eine Adressänderung überlebt.
+ * ist User::getUserIdentifier() — die E-Mail-Adresse, bei Konten ohne Adresse
+ * (Facebook/Strava) `account:<Handle>` —, weil der Security-Provider darüber auflöst
+ * und der Passwortmanager ihn dem Nutzer anzeigt. Die `id` ist der User-Handle — eine
+ * eigene UUID, die eine Adressänderung überlebt. Bei der Anmeldung sucht das Bundle
+ * das Konto über den Handle und berechnet den `name` neu; bekommt ein Konto ohne
+ * Adresse später eine, bleiben seine Passkeys also gültig.
  */
 readonly class UserEntityRepository implements PublicKeyCredentialUserEntityRepositoryInterface, CanRegisterUserEntity
 {
@@ -28,7 +32,7 @@ readonly class UserEntityRepository implements PublicKeyCredentialUserEntityRepo
 
     public function findOneByUsername(string $username): ?PublicKeyCredentialUserEntity
     {
-        $user = $this->userRepository->findOneBy(['email' => $username]);
+        $user = $this->userRepository->findOneByUserIdentifier($username);
 
         return $user instanceof User ? $this->createUserEntity($user) : null;
     }
@@ -50,9 +54,12 @@ readonly class UserEntityRepository implements PublicKeyCredentialUserEntityRepo
 
     public function createUserEntity(User $user): PublicKeyCredentialUserEntity
     {
+        // Erst den Handle sichern: Bei Konten ohne Adresse steckt er im Namen.
+        $userHandle = $this->resolveUserHandle($user);
+
         return PublicKeyCredentialUserEntity::create(
-            (string) $user->getEmail(),
-            $this->resolveUserHandle($user),
+            $user->getUserIdentifier(),
+            $userHandle,
             (string) $user->getUsername(),
         );
     }
@@ -63,18 +70,27 @@ readonly class UserEntityRepository implements PublicKeyCredentialUserEntityRepo
      */
     public function resolveUserHandle(User $user): string
     {
-        $userHandle = $user->getWebauthnUserHandle();
+        $generated = null === $user->getWebauthnUserHandle();
+        $userHandle = $user->ensureWebauthnUserHandle();
+        $entityManager = $this->managerRegistry->getManager();
 
-        if (null !== $userHandle) {
-            return $userHandle;
+        if ($generated || $this->isUnsaved($entityManager, $user, $userHandle)) {
+            $entityManager->flush();
         }
 
-        $userHandle = Uuid::v4()->toRfc4122();
-
-        $user->setWebauthnUserHandle($userHandle);
-
-        $this->managerRegistry->getManager()->flush();
-
         return $userHandle;
+    }
+
+    /**
+     * Den Handle kann auch User::getUserIdentifier() eben erst erzeugt haben (Konto
+     * ohne Adresse), ohne ihn zu speichern. Dann zaehlt der Stand der Datenbank.
+     */
+    private function isUnsaved(ObjectManager $entityManager, User $user, string $userHandle): bool
+    {
+        if (!$entityManager instanceof EntityManagerInterface || !$entityManager->contains($user)) {
+            return false;
+        }
+
+        return ($entityManager->getUnitOfWork()->getOriginalEntityData($user)['webauthnUserHandle'] ?? null) !== $userHandle;
     }
 }

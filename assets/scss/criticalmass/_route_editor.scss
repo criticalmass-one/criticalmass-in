@@ -1,0 +1,330 @@
+// Der Routeneditor: Karte über die ganze Fläche, das Bedienfeld schwebt darüber.
+// Aufbau wie die persönliche Heatmap (_user_heatmap.scss); die Seite scrollt nicht.
+
+$route-editor-navbar-height: 56px;
+$route-editor-line: #14171a;
+
+.route-editor {
+    position: relative;
+    height: calc(100vh - #{$route-editor-navbar-height});
+    height: calc(100dvh - #{$route-editor-navbar-height});
+    overflow: hidden;
+}
+
+.route-editor__map {
+    position: absolute;
+    inset: 0;
+    // Eigene Ebene: Leaflets Bedienelemente reichen bis z-index 1000.
+    z-index: 0;
+    cursor: crosshair;
+
+    .leaflet-grab {
+        cursor: crosshair;
+    }
+
+    .leaflet-dragging .leaflet-grab {
+        cursor: grabbing;
+    }
+}
+
+.route-editor__panel {
+    position: absolute;
+    top: .75rem;
+    left: .75rem;
+    z-index: 1;
+    width: 19rem;
+    max-width: calc(100% - 1.5rem);
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    padding: .7rem .8rem;
+    background: rgba(#fff, .95);
+    border-radius: .5rem;
+    box-shadow: 0 2px 10px rgba(#000, .2);
+
+    .alert {
+        margin: 0;
+        padding: .4rem .6rem;
+        font-size: .85rem;
+    }
+
+    .invalid-feedback {
+        display: block;
+    }
+}
+
+.route-editor__row {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    min-width: 0;
+
+    > .form-control {
+        min-width: 0;
+    }
+}
+
+// Die Ortssuche: das Feld mit dem Knopf, darunter klappt die Liste der Vorschläge auf.
+.route-editor__search {
+    min-width: 0;
+}
+
+// Vorschläge beim Tippen (place_suggest_controller.js). Die Liste steht im Kasten unter
+// dem Feld und schiebt den Rest nach unten; sie ist nie breiter als der Kasten. Kein
+// eigenes `display`: Geschlossen ist sie über `hidden` ausgeblendet.
+.place-suggest {
+    margin: .35rem 0 0;
+    padding: 0;
+    // Fünf Einträge passen ohne Rollen; auf niedrigen Fenstern rollt die Liste.
+    max-height: min(19rem, 45vh);
+    overflow-y: auto;
+    list-style: none;
+    border: 1px solid rgba(#000, .15);
+    border-radius: .375rem;
+    background: #fff;
+}
+
+.place-suggest__option {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: .3rem .55rem;
+    font-size: .875rem;
+    line-height: 1.25;
+    cursor: pointer;
+
+    & + & {
+        border-top: 1px solid rgba(#000, .08);
+    }
+
+    &--active {
+        background: rgba(#0d6efd, .12);
+    }
+}
+
+.place-suggest__label,
+.place-suggest__detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.place-suggest__label {
+    font-weight: 600;
+}
+
+.place-suggest__detail {
+    font-size: .78rem;
+    color: #5c636a;
+}
+
+.route-editor__tools {
+    // Mit Anstieg und Abstieg passen die Zahlen nicht mehr neben die Knöpfe: Sie rutschen dann als
+    // Ganzes in die nächste Zeile, die Knöpfe bleiben links beisammen.
+    flex-wrap: wrap;
+}
+
+.route-editor__numbers {
+    display: flex;
+    gap: .6rem;
+    margin-left: auto;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+
+    // Anstieg und Abstieg stehen nur da, wenn die Route Höhen kennt.
+    > span:empty {
+        display: none;
+    }
+}
+
+// Das Laufzeichen steht in der obersten Zeile vor „Speichern“ und schiebt den Knopf nach
+// rechts. Dort ist immer Platz: Neben den Zahlen brächte es die Zeile zum Umbrechen, und
+// alles darunter spränge, sobald gerechnet wird.
+.route-editor__busy {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    color: #5c636a;
+}
+
+// Die Meldung zum Routing; ausgeblendet über `hidden`, wie ihre Knöpfe. Text und Knopf
+// brechen nie in sich um: Reicht die Breite nicht für beide, rutscht der Knopf als Ganzes
+// in die nächste Zeile.
+.route-editor__status {
+    flex-wrap: wrap;
+    padding: .3rem .5rem;
+    font-size: .875rem;
+    font-weight: 600;
+    color: #b02a37;
+    background: rgba(#dc3545, .1);
+    border-radius: .375rem;
+    white-space: nowrap;
+
+    .btn {
+        white-space: nowrap;
+    }
+}
+
+// Ein Abschnitt, der gerade gerechnet wird: Die Striche laufen — je Durchgang um
+// eine Periode des Musters (DASH in lib/route_look.js).
+.route-editor__line--working {
+    animation: route-editor-working .8s linear infinite;
+}
+
+@keyframes route-editor-working {
+    to {
+        stroke-dashoffset: -16;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .route-editor__line--working {
+        animation: none;
+    }
+}
+
+// Das Höhenprofil unter den Werkzeugen. Kein eigenes `display`: Der Controller
+// blendet das Feld über `hidden` aus, solange die Route keine Höhen hat oder der
+// Knopf in der Werkzeugzeile es ausschaltet — auch auf dem Telefon.
+.route-editor__profile {
+    min-width: 0;
+}
+
+// Stützpunkte: 32 Pixel Trefferfläche, der sichtbare Punkt darin ist kleiner.
+// Mit `.leaflet-marker-icon` davor, weil Leaflets Stylesheet erst mit der Karte nachgeladen
+// wird und sein `display: block` sonst gewinnt — der Punkt wäre dann ein schmaler Strich.
+.leaflet-marker-icon.route-editor__waypoint,
+.route-editor__waypoint {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+
+    span {
+        width: 14px;
+        height: 14px;
+        border: 3px solid $route-editor-line;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(#000, .4);
+    }
+
+    &--start span,
+    &--end span {
+        width: 18px;
+        height: 18px;
+        border-color: #fff;
+    }
+
+    &--start span {
+        background: #198754;
+    }
+
+    &--end span {
+        background: #dc3545;
+    }
+
+    // Der Treffer der Ortssuche, solange er noch kein Routenpunkt ist.
+    &--candidate {
+        cursor: pointer;
+
+        span {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 22px;
+            height: 22px;
+            border-width: 2px;
+            color: $route-editor-line;
+            font-size: 11px;
+        }
+    }
+}
+
+.route-editor__popup-frame .leaflet-popup-content {
+    margin: .5rem;
+}
+
+.route-editor__popup {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    white-space: nowrap;
+}
+
+// Der Schalter für die Heatmap im Hintergrund, auf jeder Karte mit diesem Hintergrund.
+.activity-heat-toggle {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    color: #d9480f !important;
+
+    &--off {
+        color: #adb5bd !important;
+    }
+}
+
+// Der Knopf „Route einpassen“ im Editor.
+.map-fit {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    color: #333 !important;
+
+    &--off {
+        color: #adb5bd !important;
+        cursor: default;
+    }
+}
+
+// Der Knopf „Mein Standort“ (lib/map_locate_control.js).
+.map-locate {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    color: #333 !important;
+
+    &--busy {
+        color: #1c7ed6 !important;
+
+        i {
+            animation: map-locate-busy 1s ease-in-out infinite alternate;
+        }
+    }
+
+    &--failed {
+        color: #dc3545 !important;
+    }
+}
+
+@keyframes map-locate-busy {
+    to {
+        opacity: .25;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .map-locate--busy i {
+        animation: none;
+    }
+}
+
+@media (max-width: 575px) {
+    .route-editor__panel {
+        right: .75rem;
+        width: auto;
+        gap: .35rem;
+        padding: .5rem .6rem;
+    }
+
+    // Auf dem Telefon liegt der Kasten über der halben Karte; die Liste bleibt flacher,
+    // und die Einträge sind hoch genug für den Finger.
+    .place-suggest {
+        max-height: min(13rem, 35vh);
+    }
+
+    .place-suggest__option {
+        padding: .45rem .55rem;
+    }
+}

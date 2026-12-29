@@ -1,7 +1,7 @@
 {% extends 'Template/StandardTemplate.html.twig' %}
 {% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
 
-{% block title %}{{ term ? 'Suche nach ' ~ term : 'Forum durchsuchen' }}{% endblock %}
+{% block title %}{{ term ? 'Suchergebnisse' : 'Forum durchsuchen' }}{% endblock %}
 
 {% block breadcrumb %}
     {{ breadcrumb.item('Diskussionen', path('caldera_criticalmass_board_overview')) }}

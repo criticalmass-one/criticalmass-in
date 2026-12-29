@@ -39,9 +39,17 @@ class SocialNetworkFeedItemCollector implements TimelineCollectorInterface
         );
 
         foreach ($feedItems as $feedItem) {
+            $network = $networkIdentifiers[$feedItem->getProfileId()] ?? null;
+
+            // Kein aktives Profil hier: feeds liefert es womoeglich noch, gezeigt
+            // wird es nicht.
+            if (null === $network) {
+                continue;
+            }
+
             $item = new SocialNetworkFeedItemItem();
             $item->setFeedItem($feedItem);
-            $item->setNetwork($networkIdentifiers[$feedItem->getProfileId()] ?? null);
+            $item->setNetwork($network);
 
             $dateTimeString = $item->getDateTime()->format('Y-m-d-H-i-s');
             $itemKey = $dateTimeString . '-' . $item->getUniqId();

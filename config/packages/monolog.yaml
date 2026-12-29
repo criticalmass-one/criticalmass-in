@@ -1,3 +1,7 @@
+# Gemeldete Verstoesse gegen die Content-Security-Policy (CspReportController).
+monolog:
+    channels: [ csp ]
+
 when@prod:
     monolog:
         channels:
@@ -7,7 +11,14 @@ when@prod:
                 type: fingers_crossed
                 action_level: error
                 handler: nested
-                excluded_http_codes: [400, 401, 403, 404, 405, 410]
+                excluded_http_codes: [400, 401, 403, 404, 405, 410, 429]
+                channels: ["!csp"]
+            csp:
+                type: rotating_file
+                path: "%kernel.logs_dir%/csp.log"
+                level: info
+                max_files: 14
+                channels: ["csp"]
             nested:
                 type: stream
                 path: "%kernel.logs_dir%/%kernel.environment%.log"
@@ -19,11 +30,6 @@ when@prod:
                 type:   console
                 process_psr_3_messages: false
                 channels: ["!event", "!doctrine"]
-            loggly:
-                type: loggly
-                token: '%env(LOGGLY_TOKEN)%'
-                level: error
-                tag: criticalmass-one
 
 when@test:
     monolog:

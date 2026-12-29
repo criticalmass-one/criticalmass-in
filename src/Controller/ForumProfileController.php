@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\User;
 use App\Repository\PostRepository;
 use Knp\Component\Pager\PaginatorInterface;
@@ -21,17 +22,20 @@ class ForumProfileController extends AbstractController
         Request $request,
         PaginatorInterface $paginator,
         PostRepository $postRepository,
-        #[MapEntity(mapping: ['username' => 'username'])] User $user
+        #[MapEntity(expr: 'repository.findOneByUsernameOldestFirst(username)')] User $user
     ): Response {
         $posts = $paginator->paginate(
             $postRepository->queryForumPostsByUser($user),
-            $request->query->getInt('page', 1),
+            PageNumber::fromRequest($request),
             BoardController::POSTS_PER_PAGE
         );
 
-        return $this->render('Forum/profile.html.twig', [
+        $response = $this->render('Forum/profile.html.twig', [
             'forumUser' => $user,
             'posts' => $posts,
         ]);
+        $response->headers->set('X-Robots-Tag', 'noindex');
+
+        return $response;
     }
 }

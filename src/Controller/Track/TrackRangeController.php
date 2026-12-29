@@ -7,10 +7,13 @@ use App\Criticalmass\Geo\GpxService\GpxServiceInterface;
 use App\Entity\Track;
 use App\Event\Track\TrackTrimmedEvent;
 use App\Form\Type\TrackRangeType;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -22,12 +25,16 @@ class TrackRangeController extends AbstractController
         Request $request,
         Track $track,
         GpxServiceInterface $gpxService,
-        EventDispatcherInterface $eventDispatcher
+        EventDispatcherInterface $eventDispatcher,
+        EntityManagerInterface $entityManager,
+        #[Target] RateLimiterFactoryInterface $trackEditLimiter,
     ): Response {
         $form = $this->createForm(TrackRangeType::class, $track);
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->rangePostAction($request, $track, $form, $eventDispatcher);
+            $this->throttle($trackEditLimiter);
+
+            return $this->rangePostAction($request, $track, $form, $eventDispatcher, $entityManager);
         }
 
         return $this->rangeGetAction($track, $form, $gpxService);
@@ -51,7 +58,8 @@ class TrackRangeController extends AbstractController
         Request $request,
         Track $track,
         FormInterface $form,
-        EventDispatcherInterface $eventDispatcher
+        EventDispatcherInterface $eventDispatcher,
+        EntityManagerInterface $entityManager,
     ): Response {
         $form->handleRequest($request);
 
@@ -66,7 +74,12 @@ class TrackRangeController extends AbstractController
                 ->setReviewed(true)
             ;
 
-            $eventDispatcher->dispatch(new TrackTrimmedEvent($track), TrackTrimmedEvent::NAME);
+            // Alles oder nichts: Der Subscriber flusht unterwegs mehrmals. Scheiterte
+            // ein spaeterer Schritt, war der neue Bereich schon gespeichert, Strecke,
+            // Zeiten und Polylinien aber nicht (so bei Track 2262 und 2269).
+            $entityManager->wrapInTransaction(static function () use ($eventDispatcher, $track): void {
+                $eventDispatcher->dispatch(new TrackTrimmedEvent($track), TrackTrimmedEvent::NAME);
+            });
         }
 
         return $this->redirectToRoute('caldera_criticalmass_track_list');

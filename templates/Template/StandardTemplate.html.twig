@@ -27,7 +27,7 @@
         {% for message in messages %}
             <div class="container pt-3">
                 <div class="alert alert-{{ type == 'error' ? 'danger' : type }} alert-dismissible fade show" role="alert">
-                    {{ message }}
+                    {% include 'Flash/_message.html.twig' with {'message': message} only %}
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Schlie&szlig;en"></button>
                 </div>
             </div>

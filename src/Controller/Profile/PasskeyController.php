@@ -6,6 +6,7 @@ use App\Controller\AbstractController;
 use App\Entity\User;
 use App\Entity\WebauthnCredential;
 use App\Repository\WebauthnCredentialRepository;
+use App\Security\Session\OtherDevicesSignOut;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,6 +23,11 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  */
 class PasskeyController extends AbstractController
 {
+    /**
+     * Ansehen und umbenennen auch mit Remember-me. Anlegen (/passkey/register in
+     * security.yaml) und loeschen nur mit frischer Anmeldung; ohne sie fuehren die
+     * Knoepfe ueber /login (ReauthenticateController).
+     */
     #[IsGranted('ROLE_USER')]
     #[Route(
         '/profile/passkeys',
@@ -75,6 +81,10 @@ class PasskeyController extends AbstractController
         return $this->redirectToRoute('criticalmass_user_profile_passkey_list');
     }
 
+    /**
+     * Der letzte Passkey bleibt, solange das Konto keinen anderen Anmeldeweg hat.
+     */
+    #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[IsGranted('delete', 'credential')]
     #[Route(
         '/profile/passkeys/{id}/delete',
@@ -85,15 +95,31 @@ class PasskeyController extends AbstractController
     public function deleteAction(
         Request $request,
         WebauthnCredentialRepository $credentialRepository,
-        WebauthnCredential $credential
+        OtherDevicesSignOut $otherDevicesSignOut,
+        WebauthnCredential $credential,
+        ?UserInterface $user = null
     ): Response {
         if (!$this->isCsrfTokenValid('passkey-delete-' . $credential->getId(), (string) $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Ungültiges CSRF-Token.');
         }
 
+        $account = $this->requireUser($user);
+
+        if (!$account->hasMailLogin()
+            && !$account->getFacebookId()
+            && !$account->getStravaId()
+            && $credentialRepository->countForUser($account) < 2) {
+            $this->addFlash('danger', 'Das ist dein einziger Anmeldeweg. Richte zuerst einen weiteren Passkey ein oder hinterlege eine E-Mail-Adresse, sonst kommst du nicht mehr in dein Konto.');
+
+            return $this->redirectToRoute('criticalmass_user_profile_passkey_list');
+        }
+
         $name = $credential->getName();
 
         $credentialRepository->remove($credential);
+
+        // Wer mit dem geloeschten Passkey angemeldet war, ist es danach nicht mehr.
+        $otherDevicesSignOut->signOut($account, $request);
 
         $this->addFlash('success', sprintf('Der Passkey %s wurde gelöscht.', $name));
 

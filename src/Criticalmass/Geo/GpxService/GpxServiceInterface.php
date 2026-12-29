@@ -23,6 +23,26 @@ interface GpxServiceInterface
      */
     public function getPointsInRange(Track $track): array;
 
+    /**
+     * @return Point[]
+     */
+    public function getPointsFromGpxFile(GpxFile $gpxFile): array;
+
+    /**
+     * @param Point[] $points
+     */
+    public function generatePolylineFromPoints(array $points, PolylineResolution $resolution): string;
+
+    /**
+     * @param Point[] $points
+     */
+    public function calculateDistanceFromPoints(array $points): float;
+
+    /**
+     * @param Point[] $points
+     */
+    public function generateLatLngListFromPoints(array $points, int $sampleWidth = 10): string;
+
     public function findPointAtTime(Track $track, \DateTimeInterface $dateTime, ?\DateTimeZone $timeZone = null): ?Point;
 
     public function generatePolylineAtResolution(Track $track, PolylineResolution $resolution): string;
@@ -30,8 +50,6 @@ interface GpxServiceInterface
     public function calculateDistance(Track $track): float;
 
     public function generateLatLngList(Track $track, int $sampleWidth = 10): string;
-
-    public function generateTimeLatLngList(Track $track, int $sampleWidth = 10): string;
 
     public function generateSimpleLatLngList(Track $track, int $sampleWidth = 10): string;
 

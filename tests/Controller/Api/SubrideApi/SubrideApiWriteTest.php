@@ -17,6 +17,7 @@ class SubrideApiWriteTest extends AbstractApiControllerTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->actAsOwnService();
         $this->entityManager->getConnection()->beginTransaction();
     }
 

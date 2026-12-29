@@ -1,6 +1,8 @@
 {% extends 'Template/StandardTemplate.html.twig' %}
 {% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
 
+{% block analytics %}{% endblock %}
+
 {% block title %}Track von Strava importieren{% endblock %}
 
 {% block breadcrumb %}
@@ -27,6 +29,8 @@
             Am <strong>{{ ride.dateTime.format('d.m.Y') }}</strong> hast du die folgenden Aktivitäten mit Strava
             aufgezeichnet. Bitte wähle die Aktivität aus, die du als Track importieren möchtest.
         </p>
+
+        {% include 'Track/_privacy_hint.html.twig' %}
 
         <div class="row g-3">
             {% if activities is iterable and activities|length > 0 %}

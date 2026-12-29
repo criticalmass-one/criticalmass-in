@@ -68,7 +68,7 @@ class SocialNetworkFeedItemCollectorTest extends TestCase
             ->with($start, $end)
             ->willReturn($feedItems);
 
-        $this->profileRepository->method('findNetworkIdentifiersByFeedsProfileIds')->willReturn([]);
+        $this->profileRepository->method('findNetworkIdentifiersByFeedsProfileIds')->willReturn([5 => 'mastodon']);
 
         $this->collector->setDateRange($start, $end);
         $result = $this->collector->execute();
@@ -109,8 +109,8 @@ class SocialNetworkFeedItemCollectorTest extends TestCase
 
         sort($tabNames);
 
-        // The unknown profile 9 falls back to the general news tab.
-        $this->assertSame(['facebook_page', 'instagram_profile', 'standard'], $tabNames);
+        // Profile 9 has no enabled counterpart here, its item is left out.
+        $this->assertSame(['facebook_page', 'instagram_profile'], $tabNames);
     }
 
     #[TestDox('asks the repository only once, for distinct profile ids')]

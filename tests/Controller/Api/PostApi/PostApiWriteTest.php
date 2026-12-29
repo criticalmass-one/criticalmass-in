@@ -16,6 +16,7 @@ class PostApiWriteTest extends AbstractApiControllerTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->actAsOwnService();
         $this->entityManager->getConnection()->beginTransaction();
     }
 
@@ -132,5 +133,17 @@ class PostApiWriteTest extends AbstractApiControllerTestCase
 
         $this->entityManager->clear();
         $this->assertNull($this->entityManager->getRepository(Post::class)->find($postId));
+    }
+
+    public function testCreatePostRejectsCoordinatesOutOfRange(): void
+    {
+        $city = $this->createCity();
+
+        $this->client->request('PUT', '/api/' . $city->getMainSlugString() . '/post', [], [], [
+            'CONTENT_TYPE' => 'application/json',
+        ], '{"message": "Hallo", "latitude": 1e999, "longitude": 9.99}');
+
+        $this->assertEquals(400, $this->client->getResponse()->getStatusCode());
+        $this->assertArrayHasKey('latitude', $this->getJsonResponse()['errors']);
     }
 }

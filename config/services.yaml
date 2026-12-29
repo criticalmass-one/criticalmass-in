@@ -1,9 +1,26 @@
 parameters:
-    mailer_transport: sendmail
-    mailer_host: 127.0.0.1
-    mailer_user: null
-    mailer_password: null
-    mailer_port: null
+    # 1 = geschuetzte API-Endpunkte verlangen ein freigegebenes Token.
+    # 0 = nur protokollieren, was die Sperre treffen wuerde.
+    env(API_SCOPES_ENFORCED): '0'
+    # 1 = die Content-Security-Policy gilt, 0 = Browser melden Verstoesse nur
+    # (docs/content-security-policy.md).
+    env(CSP_ENFORCE): '0'
+    env(CRITICALMAPS_URL): 'https://criticalmaps.criticalmass.one'
+    # Kartenbilder fuer Vorschauen (Timeline). Ohne Token zeigt die Timeline
+    # keine Karten; maps.jetzt wird dann gar nicht gefragt.
+    env(MAPS_JETZT_URL): 'https://maps.jetzt'
+    env(MAPS_JETZT_TOKEN): ''
+    # Routing-Dienst fuer den Routeneditor (BRouter, nur lokal erreichbar):
+    # Adresse ohne Pfad, etwa http://127.0.0.1:17777. Leer heisst: kein Dienst,
+    # der Editor zeichnet gerade Linien.
+    env(ROUTING_URL): ''
+    # Ortsvorschlaege im Suchfeld des Routeneditors (Photon): die ganze Adresse
+    # der Schnittstelle, etwa https://photon.komoot.io/api/. Leer heisst: keine
+    # Vorschlaege, das Feld sucht nur auf Enter und Knopf.
+    env(PLACE_SUGGEST_URL): ''
+    # Geheimnis fuer den ride-generator (Kopf X-API-Token), derselbe Wert wie
+    # API_AUTH_TOKEN dort. Leer heisst: Der Kopf wird nicht mitgeschickt.
+    env(CRITICALMASS_RIDE_GENERATOR_TOKEN): ''
     locale: de
     secret: '%env(APP_SECRET)%'
     kernel.secret: '%env(APP_SECRET)%'
@@ -11,15 +28,10 @@ parameters:
     # gelesen, verlangten aber Umgebungsvariablen, die es nicht gibt, und
     # nannten mit pdo_mysql eine Plattform, die so nicht mehr feststeht.
     # Die Verbindung kommt allein aus DATABASE_URL.
-    track.gap_width: 10
     strava.client_id: '%env(STRAVA_CLIENT_ID)%'
-    strava.token: '%env(STRAVA_TOKEN)%'
     strava.secret: '%env(STRAVA_SECRET)%'
     facebook.app_id: '%env(FACEBOOK_APP_ID)%'
     facebook.app_secret: '%env(FACEBOOK_APP_SECRET)%'
-    facebook.default_token: '%env(FACEBOOK_DEFAULT_TOKEN)%'
-    photo_tsv.access_key: '%env(PHOTO_TSV_ACCESS_KEY)%'
-    timeline.ttl: 60
 
     # Feed items are pulled from feeds.maltehuebner.dev and refreshed by
     # criticalmass:social-network:warm-feeds-cache every 30 minutes. The TTL has
@@ -31,8 +43,6 @@ parameters:
     # niemand ist vertrauenswuerdig, alle teilen sich das enge Kontingent.
     api.own_service_token: '%env(string:default::CRITICALMASS_API_TOKEN)%'
     notification.mail.sender_address: '%env(MAILER_SENDER)%'
-    request_listener.http_port: 80
-    request_listener.https_port: 443
     upload_destination.track: '%kernel.project_dir%/public/tracks'
     upload_destination.photo: '%kernel.project_dir%/public/photos'
     upload_destination.city_photo: '%kernel.project_dir%/public/cities'
@@ -42,9 +52,16 @@ parameters:
     # Staging für hochgeladene, noch nicht bestätigte Fotos — bewusst AUSSERHALB
     # public/ (kein Web-Root, #1395), wird bei Bestätigung/Verwerfen geleert.
     upload_destination.photo_candidate: '%kernel.project_dir%/var/photo-candidates'
-    assets_version: '%env(ASSETS_VERSION)%'
-    friendlycaptcha_api_key: '%env(FRIENDLYCAPTCHA_API_KEY)%'
-    friendlycaptcha_site_key: '%env(FRIENDLYCAPTCHA_SITE_KEY)%'
+    # Aufzeichnungen privater Aktivitaeten: ausserhalb des Web-Verzeichnisses, sie zeigen Wohnorte.
+    upload_destination.activity: '%kernel.project_dir%/var/activities'
+    # Gelöschte Fotos, nur für Administratoren sichtbar; Aufbau wie public/ (photos/, media/cache/<filter>/).
+    photo.hidden_directory: '%kernel.project_dir%/var/photos-hidden'
+    # Zaehlerstaende der Drosseln, ausserhalb von var/cache (siehe cache.rate_limiter).
+    rate_limiter.directory: '%kernel.project_dir%/var/rate_limiter/%kernel.environment%'
+    # Eigenes Captcha (captcha.maltehuebner.dev); Sitekey und Secret nur in .env.local
+    captcha_server_url: '%env(CAPTCHA_SERVER_URL)%'
+    captcha_site_key: '%env(CAPTCHA_SITE_KEY)%'
+    captcha_api_secret: '%env(CAPTCHA_API_SECRET)%'
 
 services:
     _defaults:
@@ -52,33 +69,38 @@ services:
         autoconfigure: true
         public: false
         bind:
-            $rootDirectory: '%kernel.project_dir%'
             $webRootDir: '%kernel.project_dir%/../public'
-            $gapWidth: '%track.gap_width%'
             $eigenerDienstToken: '%api.own_service_token%'
-            $facebookAppId: '%facebook.app_id%'
-            $facebookAppSecret: '%facebook.app_secret%'
-            $facebookDefaultToken: '%facebook.default_token%'
             $uploadDestinationPhoto: '%upload_destination.photo%'
             $uploadDestinationTrack: '%upload_destination.track%'
-            $uploadDestinationUserPhoto: '%upload_destination.user_photo%'
+            $hiddenPhotoDirectory: '%photo.hidden_directory%'
             $trackFilesystem: '@oneup_flysystem.flysystem_track_track_filesystem'
             $photoCandidateFilesystem: '@oneup_flysystem.flysystem_photo_candidate_filesystem'
+            $activityFilesystem: '@oneup_flysystem.flysystem_activity_filesystem'
             $stravaClientId: '%strava.client_id%'
             $stravaSecret: '%strava.secret%'
-            $cachedTimelineTtl: '%timeline.ttl%'
             $projectDirectory: '%kernel.project_dir%'
             $criticalmassRideGeneratorUrl: '%env(CRITICALMASS_RIDE_GENERATOR_URL)%'
-            $instagramScraperProxyServerAddress: '%env(INSTAGRAM_SCRAPER_PROXY_ADDRESS)%'
-            $instagramScraperProxyServerPort: '%env(INSTAGRAM_SCRAPER_PROXY_PORT)%'
+            $criticalmassRideGeneratorToken: '%env(trim:CRITICALMASS_RIDE_GENERATOR_TOKEN)%'
             cachePrefix: 'media/cache'
             $feedsApiUrl: '%env(FEEDS_API_URL)%'
+            $criticalMapsUrl: '%env(CRITICALMAPS_URL)%'
             $feedsApiToken: '%env(FEEDS_API_TOKEN)%'
             $feedsCacheTtl: '%feeds.cache_ttl%'
 
     App\:
         resource: '../src/*'
-        exclude: '../src/{DQL,Entity,Manager,Menu,Migrations,Model,Tests,UserProvider,Criticalmass/UploadValidator/UploadValidatorException}'
+        exclude:
+            - '../src/{DQL,Entity,Menu,Model}'
+            # Je Speicher eine eigene Instanz, definiert weiter unten.
+            - '../src/Criticalmass/Imagine/DataLoader/GuardedImageLoader.php'
+            # Adapter eines Cache-Pools, definiert weiter unten.
+            - '../src/Criticalmass/Activity/PrivateFilesystemAdapter.php'
+            # Legt HWIOAuthBundle selbst an, siehe config/packages/hwi_oauth.yaml.
+            - '../src/Security/OAuth/StravaResourceOwner.php'
+            - '../src/Criticalmass/Imagine/DataLoader/AccessPolicy/RegisteredImageAccessPolicy.php'
+            # Wertobjekte der Bildpruefung, keine Dienste.
+            - '../src/Criticalmass/Image/Guard/{ImageLimits,ImageInspection,UnsafeImageException,HeifSignature,ImagickResourceLimits}.php'
 
     App\Controller\:
         resource: '../src/Controller'
@@ -87,8 +109,37 @@ services:
 
     Symfony\Component\Routing\RouteCollection: ~
 
-    Sonata\SeoBundle\Seo\SeoPageInterface:
-        alias: sonata.seo.page.default
+    # Strenge Grenzen fuer neue Uploads (ImageLimits::upload()).
+    App\Criticalmass\Image\Guard\ImageBombGuard:
+        arguments:
+            $limits: null
+
+    # Defaults for the <head> of every page; controllers override per page via SeoPageInterface.
+    App\Criticalmass\SeoPage\PageMetadata:
+        arguments:
+            $title: criticalmass.in
+            $metas:
+                name:
+                    keywords: 'Critical Mass, Fotos, Tracks, Live-Tracking'
+                    description: 'criticalmass.in sammelt Fotos und Tourdaten über die Critical Mass'
+                    robots: 'index, follow'
+                property:
+                    'fb:app_id': '216780188685195'
+                    'og:type': Website
+                    'og:title': 'criticalmass.in — Critical Mass, Touren, Photos und mehr'
+                    'og:site_name': criticalmass.in
+                    'og:description': 'criticalmass.in sammelt Fotos und Tourdaten über die Critical Mass'
+                    'og:locale': de_DE
+                http-equiv:
+                    'Content-Type': 'text/html; charset=utf-8'
+                charset:
+                    UTF-8: ''
+            $htmlAttributes:
+                lang: de
+                xmlns: http://www.w3.org/1999/xhtml
+                'xmlns:og': http://opengraphprotocol.org/schema/
+                'xmlns:fb': http://www.facebook.com/2008/fbml
+            $headAttributes: []
 
     App\Criticalmass\Image\ExifWrapper\ExifWrapper:
         arguments:
@@ -112,10 +163,6 @@ services:
         arguments:
             $filesystem: '@oneup_flysystem.flysystem_photo_photo_filesystem'
 
-    App\Criticalmass\UploadValidator\TrackValidator:
-        arguments:
-            $filesystem: '@oneup_flysystem.flysystem_track_track_filesystem'
-
     App\Criticalmass\Geocoding\ReverseGeocoderInterface:
         alias: App\Criticalmass\Geocoding\CachedReverseGeocoder
 
@@ -130,6 +177,28 @@ services:
 
     App\Criticalmass\SocialNetwork\FeedsApi\FeedItemProviderInterface:
         alias: App\Criticalmass\SocialNetwork\FeedsApi\FeedItemProvider
+
+    # Eigener HTTP-Client fuer den Routing-Dienst, bewusst nicht der gemeinsame
+    # `http_client`: Der schreibt jede Adresse ins Log, und in dieser Adresse
+    # stehen die Koordinaten (oft die Haustuer). Dieser hier hat keinen Logger
+    # und taucht in keiner Aufzeichnung des Profilers auf. Denselben Client
+    # nutzen die Ortsvorschlaege (PhotonPlaceSuggester): In ihrer Adresse steht
+    # der Suchbegriff.
+    app.routing_http_client:
+        class: Symfony\Contracts\HttpClient\HttpClientInterface
+        factory: ['Symfony\Component\HttpClient\HttpClient', 'create']
+        autowire: false
+        autoconfigure: false
+
+    App\Criticalmass\PlannedRoute\Routing\BRouterClient:
+        arguments:
+            $client: '@app.routing_http_client'
+
+    App\Criticalmass\PlannedRoute\Routing\SegmentRouterInterface:
+        alias: App\Criticalmass\PlannedRoute\Routing\BRouterClient
+
+    App\Criticalmass\PlaceSuggest\PlaceSuggesterInterface:
+        alias: App\Criticalmass\PlaceSuggest\PhotonPlaceSuggester
 
     App\Criticalmass\Timeline\TimelineInterface:
         alias: App\Criticalmass\Timeline\CachedTimeline
@@ -147,6 +216,61 @@ services:
         arguments: ['@liip_imagine']
         tags:
             - { name: liip_imagine.binary.loader, loader: App\Criticalmass\Imagine\DataLoader\RemoteStreamLoader }
+
+    # Liip-Loader, die nur Dateien eines Datensatzes laden (siehe
+    # GuardedImageLoader). Jeder Filter in liip_imagine.yaml nutzt einen davon,
+    # nie den rohen *_flysystem_loader — das prueft LiipResolveBackupAccessTest,
+    # ueber Liips DataManager und die Resolve-Route, also auch die Namen im Tag.
+    App\Criticalmass\Imagine\DataLoader\AccessPolicy\PhotoImageAccessPolicy: ~
+
+    app.imagine.policy.user_photo:
+        class: App\Criticalmass\Imagine\DataLoader\AccessPolicy\RegisteredImageAccessPolicy
+        arguments: { $entityClass: App\Entity\User }
+    app.imagine.policy.city_image:
+        class: App\Criticalmass\Imagine\DataLoader\AccessPolicy\RegisteredImageAccessPolicy
+        arguments: { $entityClass: App\Entity\City }
+    app.imagine.policy.ride_image:
+        class: App\Criticalmass\Imagine\DataLoader\AccessPolicy\RegisteredImageAccessPolicy
+        arguments: { $entityClass: App\Entity\Ride }
+    app.imagine.policy.frontpage_teaser:
+        class: App\Criticalmass\Imagine\DataLoader\AccessPolicy\RegisteredImageAccessPolicy
+        arguments: { $entityClass: App\Entity\FrontpageTeaser }
+
+    app.imagine.loader.photo:
+        class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
+        arguments:
+            $inner: '@liip_imagine.binary.loader.photo_flysystem_loader'
+            $policy: '@App\Criticalmass\Imagine\DataLoader\AccessPolicy\PhotoImageAccessPolicy'
+        tags:
+            - { name: liip_imagine.binary.loader, loader: photo_guarded_loader }
+    app.imagine.loader.user_photo:
+        class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
+        arguments:
+            $inner: '@liip_imagine.binary.loader.user_photo_flysystem_loader'
+            $policy: '@app.imagine.policy.user_photo'
+        tags:
+            - { name: liip_imagine.binary.loader, loader: user_photo_guarded_loader }
+    app.imagine.loader.city_image:
+        class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
+        arguments:
+            $inner: '@liip_imagine.binary.loader.city_image_flysystem_loader'
+            $policy: '@app.imagine.policy.city_image'
+        tags:
+            - { name: liip_imagine.binary.loader, loader: city_image_guarded_loader }
+    app.imagine.loader.ride_image:
+        class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
+        arguments:
+            $inner: '@liip_imagine.binary.loader.ride_image_flysystem_loader'
+            $policy: '@app.imagine.policy.ride_image'
+        tags:
+            - { name: liip_imagine.binary.loader, loader: ride_image_guarded_loader }
+    app.imagine.loader.frontpage_teaser:
+        class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
+        arguments:
+            $inner: '@liip_imagine.binary.loader.frontpage_teaser_flysystem_loader'
+            $policy: '@app.imagine.policy.frontpage_teaser'
+        tags:
+            - { name: liip_imagine.binary.loader, loader: frontpage_teaser_guarded_loader }
 
     App\Criticalmass\Imagine\CacheResolver\RemoteCacheResolver:
         tags:
@@ -207,3 +331,56 @@ services:
         class: App\Criticalmass\Image\Filter\FastBlurFilter
         tags:
             - { name: liip_imagine.filter.loader, loader: fast_blur_filter }
+
+    # Verbrauchte Anmeldelinks (security.yaml, login_link.max_uses). Bewusst kein
+    # Pool unter var/cache: cache:clear tauscht dieses Verzeichnis bei jedem Deploy
+    # aus, ein eben eingeloester Link galt danach ein zweites Mal. Das Verzeichnis
+    # muss allen PHP-Prozessen gemeinsam sein; die Eintraege verfallen mit dem Link.
+    cache.login_link:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments:
+            $namespace: ''
+            $defaultLifetime: 600
+            $directory: '%kernel.project_dir%/var/login_link/%kernel.environment%'
+
+    # Durch Abmelden beendete Remember-me-Cookies (RememberMeFamilies). Aus demselben
+    # Grund nicht unter var/cache; die Eintraege leben so lange wie die Cookies.
+    cache.remember_me:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments:
+            $namespace: ''
+            $defaultLifetime: 31536000
+            $directory: '%kernel.project_dir%/var/remember_me/%kernel.environment%'
+
+    # Speicher fuer Auswertungen privater Aktivitaeten (Pool cache.activity_analysis).
+    # Nicht unter var/cache: Kopien dieses Verzeichnisses ueberdauern Deploys, die
+    # Eintraege darin verfielen dann nie. Nur fuer den Besitzer des Prozesses lesbar.
+    # Verfallene Eintraege raeumt `cache:pool:prune` weg.
+    cache.adapter.activity:
+        parent: cache.adapter.filesystem
+        abstract: true
+        autowire: false
+        autoconfigure: false
+        class: App\Criticalmass\Activity\PrivateFilesystemAdapter
+        arguments:
+            index_2: '%kernel.project_dir%/var/activities-cache'
+
+    # Zaehlerstaende aller Drosseln (rate_limiter.yaml), ersetzt den gleichnamigen
+    # Pool von Symfony. Aus demselben Grund wie cache.login_link nicht unter
+    # var/cache: Dort fingen Tages- und Stundengrenzen nach jedem Deploy von vorn an.
+    # Abgelaufene Eintraege raeumt nur `cache:pool:prune` weg, von selbst verschwinden
+    # sie hier nicht mehr. Der Befehl muss taeglich laufen, auch wegen des Datenschutzes:
+    # Die Dateien enthalten den Schluessel, oft eine IP-Adresse. Zuruecksetzen: `cache:pool:clear cache.rate_limiter`.
+    cache.rate_limiter:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments:
+            - ''
+            - 0
+            - '%rate_limiter.directory%'
+        tags: ['cache.pool']
+
+    # Gescheiterte Bildfassungen merken, parallele Erstaufrufe sperren (Fund G2).
+    App\Criticalmass\Imagine\Rendition\GuardedFilterService:
+        decorates: liip_imagine.service.filter
+        arguments:
+            $inner: '@.inner'

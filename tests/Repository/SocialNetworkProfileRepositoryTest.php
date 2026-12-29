@@ -56,6 +56,9 @@ class SocialNetworkProfileRepositoryTest extends KernelTestCase
     public function testFindNetworkIdentifiersByFeedsProfileIds(): void
     {
         $networkIdentifiers = $this->repository->findNetworkIdentifiersByFeedsProfileIds([9001, 9003]);
+        // Eine Zuordnung, keine Liste: Die Reihenfolge haengt davon ab, ob ein
+        // anderer Test die Zeile zwischendurch geaendert hat.
+        ksort($networkIdentifiers);
 
         $this->assertSame([9001 => 'twitter', 9003 => 'instagram_profile'], $networkIdentifiers);
     }

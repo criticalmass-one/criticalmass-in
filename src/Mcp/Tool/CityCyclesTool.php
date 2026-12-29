@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Entity\CityCycle;
 use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
 use App\Repository\CityCycleRepository;
@@ -50,6 +51,6 @@ final class CityCyclesTool implements McpToolInterface
         $city = $this->resolver->city((string) ($arguments['citySlug'] ?? ''));
         $cycles = $this->cityCycleRepository->findByCity($city);
 
-        return $this->serializer->serialize($cycles, 'json', []);
+        return $this->serializer->serialize($cycles, 'json', ['groups' => CityCycle::API_GROUPS]);
     }
 }

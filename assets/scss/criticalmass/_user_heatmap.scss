@@ -1,0 +1,104 @@
+// Die persönliche Heatmap: Karte über die ganze Fläche, Filter schweben darüber.
+
+$user-heatmap-navbar-height: 56px;
+
+.user-heatmap {
+    position: relative;
+    height: calc(100vh - #{$user-heatmap-navbar-height});
+    height: calc(100dvh - #{$user-heatmap-navbar-height});
+    overflow: hidden;
+
+    &:fullscreen {
+        height: 100%;
+    }
+}
+
+.user-heatmap__map {
+    position: absolute;
+    inset: 0;
+    // Eigene Ebene: Leaflets Bedienelemente reichen bis z-index 1000.
+    z-index: 0;
+
+    // Blasse Grundkarte, sonst gehen die Heatmap-Farben zwischen den gelben
+    // Strassen unter.
+    .leaflet-gl-layer {
+        filter: grayscale(.9) brightness(1.04);
+    }
+}
+
+.user-heatmap__filter {
+    position: absolute;
+    top: .75rem;
+    left: .75rem;
+    z-index: 1;
+    width: 17rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .6rem;
+    padding: .8rem .9rem;
+    background: rgba(#fff, .94);
+    border-radius: .5rem;
+    box-shadow: 0 2px 10px rgba(#000, .2);
+
+    .form-label {
+        margin: 0;
+        font-size: .8rem;
+        color: #6c757d;
+    }
+}
+
+.user-heatmap__head {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .5rem;
+}
+
+.user-heatmap__title {
+    font-size: 1.1rem;
+    margin: 0;
+}
+
+.user-heatmap__count {
+    font-size: .85rem;
+    color: #6c757d;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.user-heatmap__field {
+    min-width: 0;
+
+    &--year,
+    &--category {
+        grid-column: 1 / -1;
+    }
+
+    input,
+    select {
+        padding: .25rem .4rem;
+        font-size: .85rem;
+    }
+}
+
+.user-heatmap__fullscreen {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    color: #333;
+}
+
+@media (max-width: 575px) {
+    .user-heatmap__filter {
+        right: .75rem;
+        width: auto;
+        gap: .35rem .6rem;
+        padding: .55rem .7rem;
+    }
+
+    .user-heatmap__field--year:has(+ .user-heatmap__field--category),
+    .user-heatmap__field--category {
+        grid-column: auto;
+    }
+}

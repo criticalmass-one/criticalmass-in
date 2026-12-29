@@ -4,6 +4,7 @@ namespace App\Mcp\Tool;
 
 use App\Entity\Ride;
 use App\Mcp\Support\EntityResolver;
+use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -18,9 +19,10 @@ final class CreateRideTool extends AbstractWriteTool
         ManagerRegistry $registry,
         CriticalSerializerInterface $serializer,
         ValidatorInterface $validator,
+        McpActor $actor,
         private readonly EntityResolver $resolver,
     ) {
-        parent::__construct($registry, $serializer, $validator);
+        parent::__construct($registry, $serializer, $validator, $actor);
     }
 
     public function name(): string
@@ -65,7 +67,7 @@ final class CreateRideTool extends AbstractWriteTool
 
         /** @var Ride $ride */
         $ride = $this->deserialize(\is_array($arguments['ride'] ?? null) ? $arguments['ride'] : [], Ride::class);
-        $ride->setCity($city);
+        $ride->setCity($city)->setUser($this->actor->user());
 
         try {
             $dateTime = new \DateTime($rideIdentifier);

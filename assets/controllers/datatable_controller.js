@@ -11,7 +11,11 @@ import DataTable from 'datatables.net-bs5';
 export default class extends Controller {
     static values = {
         paging: { type: Boolean, default: false },
-        searching: { type: Boolean, default: false }
+        searching: { type: Boolean, default: false },
+        // Anfangssortierung im DataTables-Format, z. B. [[2, "desc"]]. Leer
+        // heisst: die Reihenfolge vom Server behalten. Ohne diese Vorgabe
+        // sortiert DataTables beim Laden nach der ersten Spalte aufsteigend.
+        order: { type: Array, default: [] }
     }
 
     // DataTables verschiebt die Tabelle in einen eigenen Rahmen. Stimulus sieht
@@ -25,7 +29,8 @@ export default class extends Controller {
 
         this.dataTable = new DataTable(this.element, {
             paging: this.pagingValue,
-            searching: this.searchingValue
+            searching: this.searchingValue,
+            order: this.orderValue
         });
     }
 

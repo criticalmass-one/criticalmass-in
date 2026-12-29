@@ -1,0 +1,34 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Route importieren{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}
+    {{ breadcrumb.item('Deine Aktivitäten', path('caldera_activity_list')) }}
+    {{ breadcrumb.item('Deine Routen', path('caldera_planned_route_list')) }}
+    {{ breadcrumb.active('Route importieren') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container main-container" id="planned-route-import">
+        <div class="row">
+            <div class="col-md-12">
+                <h1>Route importieren</h1>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                {{ form_start(form) }}
+                    {{ form_errors(form) }}
+                    {{ form_row(form.file) }}
+                    {{ form_row(form.title) }}
+                    <button type="submit" class="btn btn-primary" data-controller="submit-disabler" data-action="click->submit-disabler#disable">Importieren</button>
+                {{ form_end(form) }}
+            </div>
+        </div>
+    </div>
+{% endblock %}

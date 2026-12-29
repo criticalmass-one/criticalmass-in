@@ -12,6 +12,12 @@ use Tests\Controller\Api\AbstractApiControllerTestCase;
 #[TestDox('Ride API Write Operations')]
 class RideApiWriteTest extends AbstractApiControllerTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->actAsOwnService();
+    }
+
     #[TestDox('PUT /api/{citySlug}/{rideIdentifier} creates new ride')]
     public function testCreateRide(): void
     {
@@ -93,7 +99,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
     #[TestDox('POST /api/{citySlug}/{rideIdentifier} updates existing ride')]
     public function testUpdateRide(): void
     {
-        $rides = $this->entityManager->getRepository(Ride::class)->findAll();
+        $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
         $this->assertNotEmpty($rides);
 
         $ride = $rides[0];
@@ -123,10 +129,38 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
         $this->assertEquals($ride->getId(), $response['id']);
     }
 
+    /**
+     * F12: estimatedParticipants ist ein smallint. Werte darueber endeten als
+     * Datenbankfehler mit 500; jetzt lehnt die Validierung sie ab.
+     */
+    #[TestDox('POST /api/{citySlug}/{rideIdentifier} with estimatedParticipants beyond smallint returns 400')]
+    public function testUpdateRideWithTooManyEstimatedParticipantsReturns400(): void
+    {
+        $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
+        $this->assertNotEmpty($rides);
+
+        $ride = $rides[0];
+        $before = $ride->getEstimatedParticipants();
+
+        $this->client->request(
+            'POST',
+            sprintf('/api/%s/%s', $ride->getCity()->getMainSlugString(), $ride->getDateTime()->format('Y-m-d')),
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            json_encode(['estimated_participants' => 40000])
+        );
+
+        $this->assertResponseStatusCodeSame(400);
+
+        $this->entityManager->clear();
+        $this->assertSame($before, $this->entityManager->getRepository(Ride::class)->find($ride->getId())?->getEstimatedParticipants());
+    }
+
     #[TestDox('POST /api/{citySlug}/{rideIdentifier} returns ride matching schema')]
     public function testUpdateRideResponseSchema(): void
     {
-        $rides = $this->entityManager->getRepository(Ride::class)->findAll();
+        $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
         $this->assertNotEmpty($rides);
 
         $ride = $rides[0];
@@ -190,7 +224,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
     #[TestDox('PUT /api/{citySlug}/{date} fails when a date-based ride already exists for that day')]
     public function testCreateDuplicateDateRideReturns400(): void
     {
-        $rides = $this->entityManager->getRepository(Ride::class)->findAll();
+        $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
         $this->assertNotEmpty($rides);
 
         // Find a ride without slug (date-based ride)
@@ -226,7 +260,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
     #[TestDox('PUT /api/{citySlug}/{rideIdentifier} succeeds with slug on a day that already has a date-based ride')]
     public function testCreateSlugRideOnExistingDateSucceeds(): void
     {
-        $rides = $this->entityManager->getRepository(Ride::class)->findAll();
+        $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
         $this->assertNotEmpty($rides);
 
         // Find a ride without slug (date-based ride)
@@ -267,7 +301,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
     #[TestDox('PUT /api/{citySlug}/{rideIdentifier} allows multiple slug-based rides on the same day')]
     public function testCreateMultipleSlugRidesOnSameDateSucceeds(): void
     {
-        $rides = $this->entityManager->getRepository(Ride::class)->findAll();
+        $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
         $this->assertNotEmpty($rides);
 
         $existingRide = null;
@@ -342,10 +376,17 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
     #[TestDox('POST /api/{citySlug}/{rideIdentifier} updates ride_type on existing ride')]
     public function testUpdateRideTypeOnExistingRide(): void
     {
-        $rides = $this->entityManager->getRepository(Ride::class)->findAll();
+        $rides = $this->entityManager->getRepository(Ride::class)->findBy([], ['id' => 'ASC']);
         $this->assertNotEmpty($rides);
 
-        $ride = $rides[0];
+        // Andere Tests legen am Tag der ersten Tour weitere mit Slug an, das Datum allein
+        // waere dort nicht eindeutig.
+        $day = static fn (Ride $ride): string => $ride->getCity()->getId() . ' ' . $ride->getDateTime()->format('Y-m-d');
+        $ridesPerDay = array_count_values(array_map($day, $rides));
+        $unambiguousRides = array_values(array_filter($rides, static fn (Ride $ride): bool => 1 === $ridesPerDay[$day($ride)]));
+        $this->assertNotEmpty($unambiguousRides);
+
+        $ride = $unambiguousRides[0];
         $rideId = $ride->getId();
         $citySlug = $ride->getCity()->getMainSlugString();
         $dateString = $ride->getDateTime()->format('Y-m-d');

@@ -103,4 +103,19 @@ class SizeParameterTest extends AbstractApiControllerTestCase
             [Photo::class,],
         ];
     }
+
+    #[TestDox('Numbers outside the supported range are answered with 400, a very large size is limited.')]
+    public function testNumbersOutOfRange(): void
+    {
+        foreach (['page=9223372036854775807', 'from=9223372036854775807', 'year=2147483647', 'fromDateTime=9223372036854775807'] as $query) {
+            $this->client->request('GET', '/api/ride?' . $query);
+
+            $this->assertEquals(400, $this->client->getResponse()->getStatusCode(), $query);
+        }
+
+        $this->client->request('GET', '/api/ride?size=10000');
+
+        $this->assertEquals(200, $this->client->getResponse()->getStatusCode());
+        $this->assertGreaterThan(10, count($this->getJsonResponse()));
+    }
 }

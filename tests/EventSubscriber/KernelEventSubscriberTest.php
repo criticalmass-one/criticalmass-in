@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\HttpKernel\KernelEvents;
 
 final class KernelEventSubscriberTest extends TestCase
 {
@@ -36,5 +37,25 @@ final class KernelEventSubscriberTest extends TestCase
         );
 
         (new KernelEventSubscriber($seoPage))->onController($event);
+    }
+
+    public function testSubRequestsDoNotTouchTheCanonicalLink(): void
+    {
+        $seoPage = $this->createMock(SeoPageInterface::class);
+        $seoPage->expects(self::never())->method('setCanonicalLink');
+
+        $event = new ControllerEvent(
+            $this->createMock(HttpKernelInterface::class),
+            static fn () => null,
+            Request::create('http://criticalmass.in/_fragment'),
+            HttpKernelInterface::SUB_REQUEST,
+        );
+
+        (new KernelEventSubscriber($seoPage))->onController($event);
+    }
+
+    public function testSubscribesToControllerEvent(): void
+    {
+        self::assertSame([KernelEvents::CONTROLLER => 'onController'], KernelEventSubscriber::getSubscribedEvents());
     }
 }

@@ -20,6 +20,7 @@ export default class extends BaseMapController {
     static values = {
         ...BaseMapController.values,
         polyline: String,
+        marker: Array,
     };
 
     connect() {
@@ -38,6 +39,11 @@ export default class extends BaseMapController {
         }
 
         const line = L.polyline(latLngs, { color: '#d63384', weight: 3 }).addTo(this.map);
+
+        // Treffpunkt der vorgeschlagenen Tour, damit man sieht, ob der Track dort vorbeikam.
+        if (this.hasMarkerValue && this.markerValue.length === 2) {
+            L.circleMarker(this.markerValue, { radius: 6, color: '#198754', weight: 2, fillOpacity: 0.8 }).addTo(this.map);
+        }
 
         this.fitTo(line);
     }

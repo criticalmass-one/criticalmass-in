@@ -47,6 +47,6 @@ final class PhotoListTool extends AbstractDataQueryTool
 
     protected function groups(array $arguments): array
     {
-        return [];
+        return ['photo-details'];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\PhotoImport\PhotoCandidate;
 
+use App\Criticalmass\Geo\CoordinatePayload;
 use App\Criticalmass\Image\ExifWrapper\ExifWrapperInterface;
 use App\Criticalmass\PhotoImport\Normalizer\PhotoNormalizerInterface;
 use App\Entity\PhotoImportCandidate;
@@ -70,7 +71,9 @@ class PhotoCandidateFactory
         $candidate
             ->setUser($user)
             ->setFileHash($fileHash)
-            ->setStagedFilename(sprintf('%s.%s', $fileHash, $normalized->extension))
+            // Mit Konto im Pfad: Dieselbe Datei kann auch ein anderes Konto hochladen,
+            // und jedes verwirft oder übernimmt nur seine eigene Kopie.
+            ->setStagedFilename(sprintf('%d/%s.%s', $user->getId(), $fileHash, $normalized->extension))
             ->setOriginalName($originalName)
             ->setMimeType($normalized->mimeType)
             ->setExifCreationDate($exifDate)
@@ -97,7 +100,8 @@ class PhotoCandidateFactory
     }
 
     /**
-     * Mirrors PhotoGps: php-exif returns the GPS position as a "lat,lon" string.
+     * Mirrors PhotoGps: php-exif returns the GPS position as a "lat,lon" string,
+     * and positions out of range are dropped.
      *
      * @return array{0: float, 1: float}|null
      */
@@ -108,6 +112,10 @@ class PhotoCandidateFactory
         }
 
         [$lat, $lon] = explode(',', $gps);
+
+        if ([] !== CoordinatePayload::errors(['latitude' => (float) $lat, 'longitude' => (float) $lon])) {
+            return null;
+        }
 
         return [(float) $lat, (float) $lon];
     }

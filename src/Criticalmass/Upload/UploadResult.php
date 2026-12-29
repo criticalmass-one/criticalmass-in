@@ -16,11 +16,15 @@ final readonly class UploadResult
     public const STATUS_PARKED = 'parked';
     public const STATUS_STAGED = 'staged';
     public const STATUS_DUPLICATE = 'duplicate';
+    /** Nicht gespeichert: keine Tour in der Nähe oder keine Radfahrt. */
+    public const STATUS_SKIPPED = 'skipped';
 
     public function __construct(
         public string $kind,
         public string $status,
         public string $message,
+        /** Größe der abgelegten Datei; 0, wenn nichts gespeichert wurde. */
+        public int $storedBytes = 0,
     ) {
     }
 }

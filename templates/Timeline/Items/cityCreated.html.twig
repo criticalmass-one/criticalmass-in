@@ -19,19 +19,11 @@
                     </a>
                 </h5>
 
-                <div class="rounded overflow-hidden"
-                     id="map-{{ item.uniqId }}"
-                     data-controller="map--map"
-                     style="height: 150px;"
-                     data-map--map-center-latitude-value="{{ item.city.latitude }}"
-                     data-map--map-center-longitude-value="{{ item.city.longitude }}"
-                     data-map--map-zoom-value="13"
-                     data-map--map-lock-map-value="true"
-                     data-map--map-marker-latitude-value="{{ item.city.latitude }}"
-                     data-map--map-marker-longitude-value="{{ item.city.longitude }}"
-                     data-map--map-marker-type-value="city"
-                     data-map--map-vector-value="false">
-                </div>
+                {{ include('Timeline/_includes/static_map.html.twig', {
+                    mapUrl: static_map_marker(item.city.latitude, item.city.longitude, 'building', constant('App\\Criticalmass\\StaticMap\\StaticMapUrlGenerator::CITY_COLOR')),
+                    link: object_path(item.city),
+                    alt: item.cityName,
+                }) }}
             </div>
         </div>
     </div>

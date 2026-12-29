@@ -2,6 +2,9 @@
 
 namespace App\Controller\Api;
 
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use App\Security\ApiToken\ApiTokenAuthenticator;
+use App\Entity\User;
 use App\Controller\AbstractController;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -82,5 +85,46 @@ abstract class BaseController extends AbstractController
         ];
 
         return new JsonResponse($response);
+    }
+
+    /**
+     * Das Konto hinter dem API-Token, null bei den eigenen Diensten.
+     */
+    protected function apiTokenUser(): ?User
+    {
+        $user = $this->getUser();
+
+        return $user instanceof User && $this->isGranted(ApiTokenAuthenticator::ROLE) ? $user : null;
+    }
+
+    /**
+     * Mit einem API-Token laesst sich nur Eigenes aendern. Das gilt auch fuer
+     * Tokens von Administratoren, deren Rollen nicht auf das Token uebergehen.
+     */
+    protected function denyForeignObject(?User $owner): void
+    {
+        $user = $this->apiTokenUser();
+
+        if (null !== $user && $user->getId() !== $owner?->getId()) {
+            throw new AccessDeniedHttpException('This object belongs to another account.');
+        }
+    }
+
+    /**
+     * Felder, die nur eigene Dienste setzen duerfen.
+     *
+     * @param array<mixed> $payload
+     */
+    protected function denyServiceFields(array $payload, string ...$fields): void
+    {
+        if (null === $this->apiTokenUser()) {
+            return;
+        }
+
+        foreach ($fields as $field) {
+            if (array_key_exists($field, $payload)) {
+                throw new AccessDeniedHttpException(sprintf('The field "%s" is not available for API tokens.', $field));
+            }
+        }
     }
 }

@@ -57,10 +57,16 @@ class ProfilePhotoEventSubscriber implements EventSubscriberInterface
 
     protected function createProfilePhoto(User $user): void
     {
+        $formerFilename = $user->getImageName();
+
         $this->profilePhotoGenerator
             ->setUser($user)
             ->generate();
 
         $this->registry->getManager()->flush();
+
+        if (null !== $formerFilename && '' !== $formerFilename) {
+            $this->profilePhotoGenerator->discard($formerFilename);
+        }
     }
 }

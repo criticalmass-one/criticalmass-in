@@ -31,7 +31,7 @@ class CorsHeaderTest extends AbstractApiControllerTestCase
         $this->client->request('GET', '/api/hamburg');
 
         $this->assertResponseIsSuccessful();
-        $this->assertEquals('Content-Type', $this->client->getResponse()->headers->get('Access-Control-Allow-Headers'));
+        $this->assertEquals('Content-Type, Authorization', $this->client->getResponse()->headers->get('Access-Control-Allow-Headers'));
     }
 
     #[TestDox('Non-API routes do not contain CORS headers')]

@@ -3,6 +3,9 @@
 namespace App\Controller\Upload;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\Geo\TrackFile\TrackFileLimits;
+use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\TrackFileFormat;
+use App\Criticalmass\Upload\Quota\UploadQuota;
 use App\Criticalmass\Upload\UploadDispatcherInterface;
 use App\Entity\User;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -35,6 +38,7 @@ class UnifiedUploadController extends AbstractController
         Request $request,
         UploadDispatcherInterface $uploadDispatcher,
         #[Target] RateLimiterFactoryInterface $uploadLimiter,
+        UploadQuota $uploadQuota,
         #[CurrentUser] ?User $user = null,
     ): JsonResponse {
         if (!$this->isCsrfTokenValid('unified_upload', (string) $request->request->get('_token'))) {
@@ -62,6 +66,16 @@ class UnifiedUploadController extends AbstractController
             return $this->statusResponse('error', $uploadedFile->getErrorMessage(), Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
+        // Tracks: dieselbe Grenze wie auf der Tourseite, bevor irgendetwas gelesen wird.
+        // Gepackte Dateien prüft der Normalizer zusätzlich beim Entpacken.
+        if (null !== TrackFileFormat::detect($uploadedFile->getClientOriginalName()) && $uploadedFile->getSize() > TrackFileLimits::MAX_UPLOAD_BYTES) {
+            return $this->statusResponse('error', TrackFileLimits::tooLargeMessage(TrackFileLimits::MAX_UPLOAD_BYTES), Response::HTTP_REQUEST_ENTITY_TOO_LARGE);
+        }
+
+        if ($uploadQuota->isExhausted($user, (int) $uploadedFile->getSize())) {
+            return $this->statusResponse('error', UploadQuota::MESSAGE_EXHAUSTED, Response::HTTP_TOO_MANY_REQUESTS);
+        }
+
         try {
             $result = $uploadDispatcher->dispatch(
                 $uploadedFile->getPathname(),
@@ -70,6 +84,10 @@ class UnifiedUploadController extends AbstractController
             );
         } catch (\RuntimeException $exception) {
             return $this->statusResponse('error', $exception->getMessage(), Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        if ($result->storedBytes > 0) {
+            $uploadQuota->record($user, $result->storedBytes);
         }
 
         return new JsonResponse([

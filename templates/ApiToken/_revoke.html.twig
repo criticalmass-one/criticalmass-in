@@ -1,0 +1,8 @@
+{{ form_start(form, { attr: {
+    class: 'd-inline',
+    'data-controller': 'confirm-submit',
+    'data-confirm-submit-message-value': 'Das API-Token „' ~ apiToken.name ~ '“ funktioniert danach nicht mehr.',
+    'data-action': 'submit->confirm-submit#confirm',
+} }) }}
+    {{ form_widget(form.revoke) }}
+{{ form_end(form) }}

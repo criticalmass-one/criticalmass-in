@@ -1,7 +1,8 @@
 import QueryMapController from './query_map_controller';
 import L from 'leaflet';
-import Handlebars from 'handlebars';
 import '@maplibre/maplibre-gl-leaflet';
+import { MAP_STYLE_URL, RASTER_TILE_URL } from '../../lib/map_sources';
+import { compileTemplate } from '../../lib/mini_template';
 
 // Erst holen, wenn wirklich eine Karte im Dokument steht. Ohne diese Zeile
 // landet die gesamte Kartenmaschine im Startbuendel und wird auf JEDER Seite
@@ -44,10 +45,10 @@ export default class extends QueryMapController {
 
         if (this.vectorValue) {
             this._glLayer = L.maplibreGL({
-                style: 'https://tiles.openfreemap.org/styles/liberty',
+                style: MAP_STYLE_URL,
             }).addTo(this.map);
         } else {
-            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            L.tileLayer(RASTER_TILE_URL, {
                 attribution: '&copy; OpenStreetMap contributors',
                 maxZoom: 19
             }).addTo(this.map);
@@ -89,17 +90,16 @@ export default class extends QueryMapController {
     }
 
     async loadAndRender() {
-        const url = this.apiQueryValue || this.element.dataset.apiQuery;
-        if (!url) {
+        if (!this.dataUrlValue) {
             return;
         }
 
         let json;
 
         try {
-            json = await this.loadJson(url);
+            json = await this.loadJson(this.dataUrlValue);
         } catch (e) {
-            console.warn('[explore-map] API-Request fehlgeschlagen', e);
+            console.warn('[explore-map] Kartendaten nicht geladen', e);
             return;
         }
 
@@ -110,7 +110,7 @@ export default class extends QueryMapController {
         }
 
         const group = L.featureGroup();
-        const icon = this.getIconForType(this.apiTypeValue);
+        const icon = this.getIconForType(this.markerTypeValue);
         const popupTemplate = this.getPopupTemplate();
 
         for (const item of this.items) {
@@ -179,7 +179,7 @@ export default class extends QueryMapController {
         }
 
         const tpl = el.innerHTML.trim();
-        return tpl ? Handlebars.compile(tpl) : null;
+        return tpl ? compileTemplate(tpl) : null;
     }
 
     updateCounter(count) {

@@ -9,6 +9,18 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class FeedsApiClient implements FeedsApiClientInterface
 {
+    /**
+     * Ohne eigene Grenze wartete eine Anfrage bis zum default_socket_timeout
+     * (60 s), und jede Seitenansicht mit Beitraegen hielt so lange einen
+     * FPM-Prozess fest (Fund G13). Lesende Abrufe stecken in Seitenaufrufen
+     * und bekommen deshalb eine kurze Gesamtdauer; Schreibende (Profile
+     * anlegen, laeuft in Befehlen) nur die Wartegrenze. Befehle wie das
+     * Vorwaermen des Caches duerfen laenger lesen.
+     */
+    public const float IDLE_TIMEOUT = 10.0;
+    public const float WEB_READ_MAX_DURATION = 5.0;
+    public const float CLI_READ_MAX_DURATION = 60.0;
+
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         private readonly string $feedsApiUrl,
@@ -54,7 +66,14 @@ class FeedsApiClient implements FeedsApiClientInterface
 
     public function deleteProfile(int $feedsProfileId): void
     {
-        $this->request('DELETE', sprintf('/api/profiles/%d', $feedsProfileId));
+        try {
+            $this->request('DELETE', sprintf('/api/profiles/%d', $feedsProfileId));
+        } catch (\RuntimeException $exception) {
+            // Schon geloest, etwa von einem frueheren Versuch.
+            if (404 !== $exception->getCode()) {
+                throw $exception;
+            }
+        }
     }
 
     public function getProfile(int $feedsProfileId): ?Profile
@@ -156,6 +175,7 @@ class FeedsApiClient implements FeedsApiClientInterface
     private function request(string $method, string $path, ?array $body = null, array $queryParams = []): ?array
     {
         $options = [
+            'timeout' => self::IDLE_TIMEOUT,
             'headers' => [
                 'Authorization' => sprintf('Bearer %s', $this->feedsApiToken),
                 'Accept' => 'application/ld+json',
@@ -165,6 +185,10 @@ class FeedsApiClient implements FeedsApiClientInterface
 
         if ($body !== null) {
             $options['json'] = $body;
+        }
+
+        if ('GET' === $method) {
+            $options['max_duration'] = 'cli' === \PHP_SAPI ? self::CLI_READ_MAX_DURATION : self::WEB_READ_MAX_DURATION;
         }
 
         $url = rtrim($this->feedsApiUrl, '/') . $path;
@@ -181,7 +205,7 @@ class FeedsApiClient implements FeedsApiClientInterface
         }
 
         if ($statusCode >= 400) {
-            throw new \RuntimeException(sprintf('Feeds API returned status %d for %s %s', $statusCode, $method, $path));
+            throw new \RuntimeException(sprintf('Feeds API returned status %d for %s %s', $statusCode, $method, $path), $statusCode);
         }
 
         return $response->toArray();

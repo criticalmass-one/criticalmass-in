@@ -93,17 +93,26 @@ class Builder extends AbstractBuilder
             $menu['Benutzerkonto']->addChild('Profilfarbe wählen', ['route' => 'criticalmass_user_profile_color']);
             $menu['Benutzerkonto']->addChild('Tourübersicht', ['route' => 'criticalmass_user_participation_list']);
             $menu['Benutzerkonto']->addChild('Deine Tracks', ['route' => 'caldera_criticalmass_track_list']);
+
+            if ($this->getUser()?->hasRole('ROLE_ACTIVITIES')) {
+                $menu['Benutzerkonto']->addChild('Deine Aktivitäten', ['route' => 'caldera_activity_list']);
+            }
             $menu['Benutzerkonto']->addChild('Tracks & Fotos hochladen', ['route' => 'caldera_criticalmass_unified_upload']);
             $menu['Benutzerkonto']->addChild('Deine Fotos', ['route' => 'caldera_criticalmass_photo_user_list']);
 
             if ($this->getUser()?->hasRole('ROLE_ADMIN')) {
                 $menu['Benutzerkonto']->addChild('Gemeldete Beiträge', ['route' => 'caldera_criticalmass_moderation_reports']);
+                $menu['Benutzerkonto']->addChild('Ausgeblendete Fotos', ['route' => 'caldera_criticalmass_moderation_hidden_photos']);
+                $menu['Benutzerkonto']->addChild('API-Tokens', ['route' => 'caldera_criticalmass_moderation_api_tokens']);
             }
 
             $menu['Benutzerkonto']->addChild('divider2', ['attributes' => ['class' => 'dropdown-divider-wrapper']]);
 
+            // Abmelden geht nur per POST mit CSRF-Token (security.yaml); das
+            // Menue-Template rendert den Eintrag deshalb als Formular.
             $menu['Benutzerkonto']
-                ->addChild('Abmelden', ['route' => 'logout']);
+                ->addChild('Abmelden', ['route' => 'logout'])
+                ->setExtra('post_csrf_token_id', 'logout');
         } else {
             $menu
                 ->addChild('Anmelden', ['route' => 'login']);

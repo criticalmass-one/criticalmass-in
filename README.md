@@ -59,11 +59,6 @@ Eine Webplattform zur Koordination und Dokumentation von Critical-Mass-Fahrradto
 - `zip`
 - `pdo_mysql`
 
-### Optional (für vollständige Funktionalität)
-- **Redis**: Caching und Sessions
-- **RabbitMQ**: Asynchrone Verarbeitung (View-Counting, Track-Import)
-- **Memcached**: Alternatives Caching
-
 ## Lokale Entwicklung
 
 ### 1. Repository klonen
@@ -83,8 +78,6 @@ docker-compose up -d
 
 Dies startet:
 - **MariaDB** auf Port 8002 (extern) / 3306 (intern)
-- **Redis** für Caching
-- **Memcached** für Caching
 - **Mailcatcher** für E-Mail-Tests (Web-UI auf Port 1080)
 
 ### 3. Umgebungsvariablen konfigurieren
@@ -160,20 +153,6 @@ FACEBOOK_APP_SECRET=your_app_secret
 
 STRAVA_CLIENT_ID=your_client_id
 STRAVA_SECRET=your_secret
-```
-
-### RabbitMQ
-
-Für asynchrone Verarbeitung:
-
-```env
-RABBITMQ_URL=amqp://guest:guest@localhost:5672
-```
-
-### Redis
-
-```env
-REDIS_URL=redis://localhost:6379
 ```
 
 ## Tests
@@ -261,6 +240,10 @@ Die REST-API ist unter `/api/` verfügbar. Eine interaktive Dokumentation (Swagg
 http://localhost:8000/api/doc
 ```
 
+Mit `API_SCOPES_ENFORCED=1` verlangen alle Endpunkte ein Token (`Authorization: Bearer …`, bei nur lesenden Tokens auch `?token=…`). Frei bleibt nur
+`GET /api/ride` mit `centerLatitude`, `centerLongitude`, `radius` (höchstens 20), `year` und `month`, wahlweise `extended`,
+mit gekürzten Tourdaten.
+
 ### API-Endpunkte (Auswahl)
 
 | Methode | Endpunkt | Beschreibung |
@@ -289,8 +272,6 @@ http://localhost:8000/api/doc
 
 ### Infrastruktur
 - **MariaDB/MySQL** - Datenbank
-- **Redis** - Caching
-- **RabbitMQ** - Message Queue
 - **Docker** - Containerisierung
 
 ## Lizenz

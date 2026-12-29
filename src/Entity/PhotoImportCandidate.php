@@ -33,7 +33,7 @@ class PhotoImportCandidate
     #[ORM\Column(type: 'string', length: 40)]
     protected ?string $fileHash = null;
 
-    /** Path in the photo-candidate staging filesystem (e.g. "<hash>.jpg"). */
+    /** Path in the photo-candidate staging filesystem ("<user>/<hash>.jpg", older rows "<hash>.jpg"). */
     #[ORM\Column(type: 'string', length: 255)]
     protected ?string $stagedFilename = null;
 

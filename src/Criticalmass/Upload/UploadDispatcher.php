@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Upload;
 
+use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\TrackFileFormat;
 use App\Criticalmass\Upload\Handler\PhotoUploadHandler;
 use App\Criticalmass\Upload\Handler\TrackUploadHandler;
 use App\Entity\User;
@@ -13,7 +14,6 @@ use App\Entity\User;
  */
 class UploadDispatcher implements UploadDispatcherInterface
 {
-    private const TRACK_EXTENSIONS = ['gpx', 'fit'];
     private const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'];
 
     public function __construct(
@@ -26,7 +26,7 @@ class UploadDispatcher implements UploadDispatcherInterface
     {
         $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
 
-        if (in_array($extension, self::TRACK_EXTENSIONS, true)) {
+        if (null !== TrackFileFormat::detect($originalName)) {
             return $this->trackUploadHandler->handle($filePath, $originalName, $user);
         }
 
@@ -35,7 +35,7 @@ class UploadDispatcher implements UploadDispatcherInterface
         }
 
         throw new \RuntimeException(sprintf(
-            'Das Dateiformat „.%s“ wird nicht unterstützt — erlaubt sind GPX-/FIT-Tracks und Bilddateien (JPG, PNG, WebP, GIF, HEIC).',
+            'Das Dateiformat „.%s“ wird nicht unterstützt — erlaubt sind GPX-/FIT-/TCX-Tracks (auch als .gz) und Bilddateien (JPG, PNG, WebP, GIF, HEIC).',
             $extension,
         ));
     }

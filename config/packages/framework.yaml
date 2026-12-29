@@ -1,3 +1,10 @@
+parameters:
+    # Hostnamen, unter denen die Seite antwortet, durch Kommas getrennt; jeder
+    # andere bekommt 400. Leer = jeder Name. Lokal und im Test gilt keine Liste
+    # (siehe unten), in Produktion diese Vorgabe, solange TRUSTED_HOSTS nichts
+    # anderes sagt.
+    env(TRUSTED_HOSTS): 'criticalmass.in,www.criticalmass.in,criticalmass.one,www.criticalmass.one'
+
 framework:
     secret: '%env(APP_SECRET)%'
     #default_locale: en
@@ -9,7 +16,10 @@ framework:
     # Default leer = keinem Proxy vertrauen; echte Proxy-IPs/-Ranges per ENV
     # TRUSTED_PROXIES je Deployment setzen (z. B. "127.0.0.1,10.0.0.0/8").
     trusted_proxies: '%env(TRUSTED_PROXIES)%'
-    trusted_headers: [ 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port' ]
+    # Host und Port kommen aus der Host-Kopfzeile, die der Proxy unveraendert
+    # weiterreicht, nicht aus X-Forwarded-Host/-Port.
+    trusted_headers: [ 'x-forwarded-for', 'x-forwarded-proto' ]
+    trusted_hosts: '%env(host_patterns:TRUSTED_HOSTS)%'
 
     #esi: true
     #fragments: true
@@ -22,6 +32,56 @@ framework:
                 adapter: cache.adapter.filesystem
             doctrine.result_cache_pool:
                 adapter: cache.adapter.filesystem
+
+            # Antworten von Nominatim, auch die leeren. Jeder unbekannte Pfad
+            # auf criticalmass.in fragt dort nach einer Stadt; ohne Gedaechtnis
+            # fragt derselbe Unsinn jedes Mal neu nach. Eine Woche ist
+            # reichlich: Staedte ziehen nicht um.
+            cache.nominatim:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 604800
+
+            # Ortsvorschlaege des Routeneditors (PhotonPlaceSuggester): dieselbe
+            # Anfrage geht zehn Minuten lang nicht noch einmal an den Dienst. Der
+            # Schluessel ist ein HMAC, die Treffer stehen verschluesselt im Eintrag;
+            # Abgelaufenes raeumt die naechste neue Anfrage weg.
+            cache.place_suggest:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 600
+
+            # Adressen der Kartenbilder von maps.jetzt (StaticMapUrlGenerator).
+            cache.static_map:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 2592000
+
+            # Linien des Routen-Overlays je Stadt, Jahr und Quelle. Die Seite
+            # ist anonym und lud bei jedem Aufruf alle Tracks einer Stadt samt
+            # Polylinien (Fund G11). Eine Stunde, wie der Browser-Cache.
+            # Mit Tags: RouteOverlayCacheInvalidator leert eine Stadt, sobald
+            # sich einer ihrer Tracks aendert (geloescht, deaktiviert, neu).
+            cache.route_overlay:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 3600
+                tags: true
+
+            # Bildfassungen, deren Berechnung gescheitert ist (Bildbombe, von
+            # ImageMagick abgelehnt). Ohne dieses Gedaechtnis rechnete jede
+            # Anfrage an die oeffentliche Resolve-Route neu (Fund G2).
+            cache.image_failures:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 86400
+
+            # Vorschaubilder der Upload-Kandidaten auf der Pruefseite (Fund
+            # G10): einmal berechnet statt bei jedem Aufruf.
+            cache.candidate_preview:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 86400
+
+            # Auswertungen privater Aktivitaeten (Puls, Leistung). Eigener
+            # Speicherort ausserhalb von var/cache, siehe services.yaml.
+            cache.activity_analysis:
+                adapter: cache.adapter.activity
+                default_lifetime: 2592000
 
     translator: { fallbacks: [de] }
     form: ~
@@ -38,18 +98,51 @@ framework:
         cookie_secure: auto
         cookie_httponly: true
         cookie_samesite: lax
+        # Bewusst KEINE gc_*-Werte: Auf server2 raeumt ein Cron (03:17, crontab
+        # criticalmass_one) die Sitzungsdateien nach sieben Tagen ab, PHP selbst
+        # laeuft mit session.gc_probability = 0. Ein GC im Request wuerde ein
+        # Verzeichnis mit mehreren Hunderttausend Dateien bei jedem hundertsten
+        # Aufruf durchsuchen und dem Cron doppelt Konkurrenz machen.
     fragments:
         path: /_fragment
     http_method_override: true
     assets:
-        #version: '%assets_version%'
         json_manifest_path: '%kernel.project_dir%/public/build/manifest.json'
     router:
         strict_requirements: ~
 
+when@prod:
+    framework:
+        session:
+            # Produktion laeuft ausschliesslich ueber HTTPS. `auto` haengt an
+            # Request::isSecure() und liefert hinter einem TLS-terminierenden
+            # Proxy ohne passende TRUSTED_PROXIES ein Cookie ohne Secure-Flag.
+            cookie_secure: true
+
+when@dev:
+    parameters:
+        env(TRUSTED_HOSTS): ''
+
 when@test:
+    parameters:
+        env(TRUSTED_HOSTS): ''
     framework:
         test: true
+        # Zwischenspeicher, die sonst Laeufe ueberdauern und Tests von der
+        # Vorgeschichte abhaengig machten.
+        cache:
+            pools:
+                cache.route_overlay:
+                    adapter: cache.adapter.array
+                    tags: true
+                cache.image_failures:
+                    adapter: cache.adapter.array
+                cache.candidate_preview:
+                    adapter: cache.adapter.array
+                cache.activity_analysis:
+                    adapter: cache.adapter.array
+                cache.place_suggest:
+                    adapter: cache.adapter.array
         session:
             storage_factory_id: session.storage.factory.mock_file
         profiler: { enabled: true, collect: false }

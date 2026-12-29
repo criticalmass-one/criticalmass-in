@@ -1,0 +1,116 @@
+<?php declare(strict_types=1);
+
+namespace App\EventListener;
+
+use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
+use App\Entity\Photo;
+use App\Entity\Ride;
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
+use Doctrine\ORM\Event\OnFlushEventArgs;
+use Doctrine\ORM\Event\PostFlushEventArgs;
+use Doctrine\ORM\Events;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\Console\ConsoleEvents;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpKernel\KernelEvents;
+
+/**
+ * Raeumt die oeffentlichen Liip-Fassungen eines Fotos weg, sobald es nicht
+ * mehr oeffentlich ist, und holt sie zurueck, wenn es wieder oeffentlich wird.
+ *
+ * Bewusst an Doctrine statt an einzelne Controller gehaengt: Fotos werden
+ * ueber die Fotoverwaltung, die Moderation, die API, MCP-Werkzeuge und
+ * Konsolenbefehle ein- und ausgeblendet. Jeder Weg setzt nur Flags und ruft
+ * flush() — genau dort greift dieser Listener, auch fuer kuenftige Wege (F16).
+ *
+ * Ein Resolve-Aufruf, der die Zugriffspruefung kurz vor dem Flush bestanden
+ * hat, kann seine Fassung erst nach dem Verschieben ablegen. Deshalb laeuft
+ * fuer ausgeblendete Fotos nach dem Senden der Antwort ein zweiter Durchgang.
+ */
+#[AsDoctrineListener(event: Events::onFlush)]
+#[AsDoctrineListener(event: Events::postFlush)]
+#[AsEventListener(event: KernelEvents::TERMINATE, method: 'sweepAgain')]
+#[AsEventListener(event: ConsoleEvents::TERMINATE, method: 'sweepAgain')]
+class PhotoVisibilityListener
+{
+    private const array PHOTO_FIELDS = ['enabled', 'deleted', 'ride', 'imageName', 'backupName'];
+
+    /** @var array<int, Photo> */
+    private array $pending = [];
+
+    /** @var array<int, Photo> */
+    private array $concealed = [];
+
+    public function __construct(
+        private readonly HiddenPhotoCache $hiddenPhotoCache,
+        private readonly LoggerInterface $logger,
+    ) {
+    }
+
+    public function onFlush(OnFlushEventArgs $args): void
+    {
+        $unitOfWork = $args->getObjectManager()->getUnitOfWork();
+
+        foreach ($unitOfWork->getScheduledEntityUpdates() as $entity) {
+            if ($entity instanceof Photo && null !== $entity->getId()) {
+                $changeSet = $unitOfWork->getEntityChangeSet($entity);
+
+                if ([] !== array_intersect(self::PHOTO_FIELDS, array_keys($changeSet))) {
+                    $this->pending[spl_object_id($entity)] = $entity;
+                }
+            }
+
+            if ($entity instanceof Ride && array_key_exists('restrictedPhotoAccess', $unitOfWork->getEntityChangeSet($entity))) {
+                foreach ($entity->getPhotos() as $photo) {
+                    if ($photo instanceof Photo) {
+                        $this->pending[spl_object_id($photo)] = $photo;
+                    }
+                }
+            }
+        }
+    }
+
+    public function postFlush(PostFlushEventArgs $args): void
+    {
+        $photos = $this->pending;
+        $this->pending = [];
+
+        foreach ($photos as $key => $photo) {
+            $this->apply($photo);
+
+            if (!$photo->isPubliclyVisible()) {
+                $this->concealed[$key] = $photo;
+            }
+        }
+    }
+
+    public function sweepAgain(): void
+    {
+        $photos = $this->concealed;
+        $this->concealed = [];
+
+        foreach ($photos as $photo) {
+            if (!$photo->isPubliclyVisible()) {
+                $this->apply($photo);
+            }
+        }
+    }
+
+    private function apply(Photo $photo): void
+    {
+        try {
+            if ($photo->isPubliclyVisible()) {
+                $this->hiddenPhotoCache->reveal($photo);
+            } else {
+                $this->hiddenPhotoCache->conceal($photo);
+            }
+        } catch (\Throwable $exception) {
+            // Das Ausblenden selbst ist gespeichert; die Dateien raeumt
+            // criticalmass:photos:conceal-renditions nach.
+            $this->logger->error('Photo renditions could not be updated after a visibility change', [
+                'photo' => $photo->getId(),
+                'exception' => $exception,
+            ]);
+        }
+    }
+}

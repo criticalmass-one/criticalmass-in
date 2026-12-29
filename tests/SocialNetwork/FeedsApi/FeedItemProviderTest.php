@@ -217,7 +217,7 @@ class FeedItemProviderTest extends TestCase
 
         $this->cache->expects($this->once())
             ->method('get')
-            ->with('feeds_city_5_page_1', $this->anything())
+            ->with(sprintf('feeds_city_5_%s_page_1', md5('10')), $this->anything())
             ->willReturn([$this->createFeedItem(1, '2026-03-15T10:00:00+01:00')]);
 
         $items = $this->provider->getFeedItemsForCity($this->createCity(5), 1);

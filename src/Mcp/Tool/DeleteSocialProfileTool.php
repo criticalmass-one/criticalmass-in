@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileReleaser;
 use App\Entity\SocialNetworkProfile;
 use App\OAuth2\OAuthScope;
 use Doctrine\Persistence\ManagerRegistry;
@@ -14,6 +15,7 @@ final class DeleteSocialProfileTool implements McpToolInterface
 {
     public function __construct(
         private readonly ManagerRegistry $registry,
+        private readonly FeedsProfileReleaser $feedsProfileReleaser,
     ) {
     }
 
@@ -24,7 +26,7 @@ final class DeleteSocialProfileTool implements McpToolInterface
 
     public function description(): string
     {
-        return 'Löscht ein Social-Network-Profil (per ID) samt seiner Feed-Items.';
+        return 'Schaltet ein Social-Network-Profil ab (per ID) und löst es bei feeds. Gelöscht wird es nicht.';
     }
 
     public function inputSchema(): array
@@ -56,11 +58,9 @@ final class DeleteSocialProfileTool implements McpToolInterface
             throw new McpToolException(sprintf('Kein Social-Network-Profil mit der ID %d gefunden.', (int) $arguments['profileId']));
         }
 
-        $id = $profile->getId();
-
-        $manager->remove($profile);
+        $this->feedsProfileReleaser->disable($profile);
         $manager->flush();
 
-        return json_encode(['status' => 'ok', 'deletedProfileId' => $id], JSON_THROW_ON_ERROR);
+        return json_encode(['status' => 'ok', 'disabledProfileId' => $profile->getId()], JSON_THROW_ON_ERROR);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Form\Type;
 
+use App\Criticalmass\TextParser\TextLength;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -13,6 +14,7 @@ class PostType extends AbstractType
         $builder
             ->add('text', TextareaType::class, [
                     'required' => false,
+                    'attr' => ['maxlength' => TextLength::POST],
             ])
         ;
     }

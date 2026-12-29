@@ -90,6 +90,7 @@ final class SetWeatherTool implements McpToolInterface
 
         return json_encode([
             'status' => 'ok',
+            'id' => $weather->getId(),
             'ride' => $ride->getTitle() ?? $ride->getDateTime()?->format('Y-m-d'),
         ], JSON_THROW_ON_ERROR);
     }

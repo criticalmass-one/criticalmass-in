@@ -3,6 +3,7 @@
 namespace App\Controller\Mcp;
 
 use App\Mcp\McpServer;
+use App\OAuth2\OAuthScope;
 use League\Bundle\OAuth2ServerBundle\Security\Authentication\Token\OAuth2Token;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -65,7 +66,22 @@ final class McpController extends AbstractController
     {
         $token = $this->security->getToken();
 
-        return $token instanceof OAuth2Token ? $token->getScopes() : [];
+        if (!$token instanceof OAuth2Token) {
+            return [];
+        }
+
+        $scopes = $token->getScopes();
+
+        if ($this->security->isGranted('ROLE_ADMIN')) {
+            return $scopes;
+        }
+
+        // Die Schreib-Werkzeuge pruefen nicht, wem ein Objekt gehoert; die
+        // Zustimmung des Nutzers allein darf dafuer nicht genuegen.
+        return array_values(array_filter(
+            $scopes,
+            static fn (string $scope): bool => false === (OAuthScope::tryFrom($scope)?->isWrite() ?? true),
+        ));
     }
 
     /**
