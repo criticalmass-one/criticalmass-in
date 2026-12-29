@@ -13,12 +13,15 @@
         <h1>{{ isNew ? 'Tour in ' ~ city.city ~ ' eintragen' : 'Tour bearbeiten' }}</h1>
     </header>
 
-    {% if isNew and city.cycles|length > 0 %}
+    {% set today = 'now'|date('Y-m-d', city.timezone) %}
+    {% set cycles = isNew ? city.cycles|filter(cycle => not cycle.disabledAt and (not cycle.validUntil or cycle.validUntil|date('Y-m-d', 'UTC') >= today)) : [] %}
+    {% if cycles|length > 0 %}
         <section class="cm-card cm-pad cm-form-cycles">
+            <h2 class="cm-adm-h">Automatisch angelegte Touren</h2>
             <ul class="cm-list">
-                {% for cycle in city.cycles %}
+                {% for cycle in cycles %}
                     <li>
-                        am {{ ('cycle.event_date.month_week.' ~ cycle.weekOfMonth)|trans }} {{ ('cycle.event_date.day.' ~ cycle.dayOfWeek)|trans }}{% if cycle.time %} um {{ cycle.time|date('H:i', 'UTC') }} Uhr{% endif %}{% if cycle.location %}, {{ cycle.location }}{% endif %}
+                        {% include 'v2/CityCycle/_rule.html.twig' with { cycle: cycle } %}{% if cycle.time %} um {{ cycle.time|date('H:i', 'UTC') }} Uhr{% endif %}{% if cycle.location %}, {{ cycle.location }}{% endif %}
                     </li>
                 {% endfor %}
             </ul>
@@ -82,6 +85,7 @@
                         <svg width="16" height="16" aria-hidden="true"><use href="#i-search"/></svg>
                     </button>
                 </div>
+                {{ form_errors(form.location) }}
             </div>
 
             <div class="cm-form-map"
@@ -102,7 +106,10 @@
 
         <fieldset>
             <legend>Beschreibung</legend>
-            {{ form_widget(form.description, { attr: { rows: 5, 'aria-label': 'Beschreibung' } }) }}
+            <div class="mb-3">
+                {{ form_widget(form.description, { attr: { rows: 5, 'aria-label': 'Beschreibung' } }) }}
+                {{ form_errors(form.description) }}
+            </div>
         </fieldset>
 
         <div class="cm-form-submit">

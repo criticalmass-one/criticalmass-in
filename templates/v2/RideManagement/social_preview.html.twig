@@ -23,8 +23,10 @@
 
         <fieldset>
             <legend>Beschreibung</legend>
-            {{ form_widget(form.socialDescription, { attr: { rows: 4, 'aria-label': 'Beschreibung' } }) }}
-            {{ form_errors(form.socialDescription) }}
+            <div class="mb-3">
+                {{ form_widget(form.socialDescription, { attr: { rows: 4, 'aria-label': 'Beschreibung' } }) }}
+                {{ form_errors(form.socialDescription) }}
+            </div>
         </fieldset>
 
         <div class="cm-form-submit">

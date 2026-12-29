@@ -38,7 +38,7 @@
     </section>
 
     <form method="post" class="cm-adm-foot" action="{{ object_path(cityCycle, 'caldera_criticalmass_citycycle_execute_persist') }}">
-        <input type="hidden" name="_token" value="{{ csrf_token('citycycle_execute') }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('citycycle_execute_' ~ cityCycle.id) }}">
         <input type="hidden" name="fromDate" value="{{ executeable.fromDate|date('U') }}">
         <input type="hidden" name="untilDate" value="{{ executeable.untilDate|date('U') }}">
 

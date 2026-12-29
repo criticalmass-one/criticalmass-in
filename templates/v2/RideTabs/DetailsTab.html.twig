@@ -3,17 +3,18 @@
         Über diese Tour
         <span class="cm-sect-act">
             {% if app.user %}
-                {% if not ride.enabled %}
+                {% if not ride.enabled and is_granted('enable', ride) %}
                     <form method="post" action="{{ object_path(ride, 'caldera_criticalmass_ride_enable') }}">
                         <input type="hidden" name="_token" value="{{ csrf_token('ride_enable_' ~ ride.id) }}">
                         <button type="submit" class="cm-btn">Aktivieren</button>
                     </form>
-                {% else %}
+                {% elseif ride.enabled %}
                     <a class="cm-btn" href="{{ object_path(ride, 'caldera_criticalmass_ride_edit') }}">Bearbeiten</a>
                 {% endif %}
                 <span class="dropdown">
-                    <button type="button" class="cm-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" >Mehr</button>
+                    <button type="button" class="cm-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Mehr</button>
                     <ul class="dropdown-menu dropdown-menu-end cm-menu">
+                        <li><a class="dropdown-item" href="{{ object_path(ride, 'caldera_criticalmass_ride_route') }}">Routenverlauf</a></li>
                         <li><a class="dropdown-item" href="{{ object_path(ride, 'criticalmass_socialnetwork_ride_list') }}">Soziale Netzwerke</a></li>
                         <li><a class="dropdown-item" href="{{ object_path(ride, 'caldera_criticalmass_ride_socialpreview') }}">Social-Media-Vorschau</a></li>
                         {% if ride.enabled %}
@@ -26,7 +27,7 @@
                 <button type="button" class="cm-btn"
                         data-controller="hint-modal"
                         data-modal-hint-title="{{ 'hint_modal.ride.edit_button.title'|trans }}"
-                        data-modal-hint-text="{{ 'hint_modal.ride.edit_button.text'|trans({'%city%': ride.city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
+                        data-modal-hint-text="{{ 'hint_modal.ride.edit_button.text'|hint_trans({'%city%': ride.city.city, '%dateTime%': ride.dateTime|date('d.m.Y', ride.city.timezone)}) }}"
                         data-modal-hint-size="md">Bearbeiten</button>
             {% endif %}
         </span>
@@ -62,11 +63,11 @@
         </div>
     {% endif %}
 
-    {% if socialNetworkProfiles|length > 0 %}
+    {% set linkedProfiles = socialNetworkProfiles|filter(profile => profile.safeUrl and getNetwork(profile.network)) %}
+    {% if linkedProfiles is not empty %}
         <p class="cm-source">
-            {% for profile in socialNetworkProfiles %}
-                {% set network = getNetwork(profile.network) %}
-                {% if network %}<a href="{{ profile.identifier }}" target="_blank" rel="noopener">{{ network.name }}</a>{{ not loop.last ? ', ' }}{% endif %}
+            {% for profile in linkedProfiles %}
+                <a href="{{ profile.safeUrl }}" target="_blank" rel="noopener nofollow ugc">{{ getNetwork(profile.network).name }}</a>{{ not loop.last ? ', ' }}
             {% endfor %}
         </p>
     {% endif %}

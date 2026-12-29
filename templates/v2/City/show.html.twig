@@ -30,13 +30,14 @@
                             <ul class="dropdown-menu cm-menu">
                                 <li><a class="dropdown-item" href="{{ object_path(city, 'caldera_criticalmass_citycycle_list') }}">Turnus verwalten</a></li>
                                 <li><a class="dropdown-item" href="{{ object_path(city, 'criticalmass_socialnetwork_city_list') }}">Soziale Netzwerke verwalten</a></li>
+                                <li><a class="dropdown-item" href="{{ object_path(city, 'caldera_criticalmass_city_embed') }}">Einbinden</a></li>
                             </ul>
                         </div>
                     {% else %}
                         <button type="button" class="cm-btn"
                                 data-controller="hint-modal"
                                 data-modal-hint-title="{{ 'hint_modal.city.options_button.title'|trans }}"
-                                data-modal-hint-text="{{ 'hint_modal.city.options_button.text'|trans({'%city%': city.city}) }}"
+                                data-modal-hint-text="{{ 'hint_modal.city.options_button.text'|hint_trans({'%city%': city.city}) }}"
                                 data-modal-hint-size="md">Optionen</button>
                     {% endif %}
                 </div>
@@ -81,7 +82,7 @@
                 <h2>Fotos aus {{ city.city }} <a href="{{ object_path(city, 'caldera_criticalmass_city_listgalleries') }}">Alle Galerien</a></h2>
                 <div class="cm-thumbgrid">
                     {% for photo in photos %}
-                        <a href="{{ object_path(photo) }}"><img src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}" alt="" loading="lazy"></a>
+                        <a href="{{ object_path(photo) }}"><img src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}" alt="Foto aus {{ city.city }}" loading="lazy"></a>
                     {% endfor %}
                 </div>
             </section>
@@ -92,13 +93,13 @@
                 <h2>
                     Beiträge{% if statusPosts|length > 0 %} <span class="cm-cnt">{{ statusPosts|length }}</span>{% endif %}
                     <span class="cm-sect-act">
-                        {% if app.user %}
+                        {% if app.user and city.enabled %}
                             <button type="button" class="cm-btn" data-bs-toggle="modal" data-bs-target="#modal-add-post">Beitrag schreiben</button>
-                        {% else %}
+                        {% elseif city.enabled %}
                             <button type="button" class="cm-btn"
                                     data-controller="hint-modal"
                                     data-modal-hint-title="{{ 'hint_modal.city.status_post_button.title'|trans }}"
-                                    data-modal-hint-text="{{ 'hint_modal.city.status_post_button.text'|trans({'%city%': city.city}) }}"
+                                    data-modal-hint-text="{{ 'hint_modal.city.status_post_button.text'|hint_trans({'%city%': city.city}) }}"
                                     data-modal-hint-size="md">Beitrag schreiben</button>
                         {% endif %}
                     </span>
@@ -114,7 +115,7 @@
                 {% endif %}
             </section>
 
-            {% if app.user %}
+            {% if app.user and city.enabled %}
                 {{ render(controller('App\\Controller\\PostController::writeCityAction', { 'id': city.id })) }}
             {% endif %}
         {% endif %}

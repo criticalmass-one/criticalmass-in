@@ -1,0 +1,28 @@
+{% extends 'v2/Layout/standard.html.twig' %}
+
+{% block title %}Schätzung bearbeiten{% endblock %}
+
+{% block content %}
+    <header class="cm-page-head">
+        <div class="cm-crumb">
+            <a href="{{ object_path(ride.city) }}">{{ ride.city.city }}</a> / <a href="{{ object_path(ride) }}">{{ ride.title }}</a>
+        </div>
+        <h1>Schätzung bearbeiten</h1>
+    </header>
+
+    {{ form_start(form, { attr: { class: 'cm-card cm-form' } }) }}
+        {{ form_errors(form) }}
+
+        <fieldset>
+            <div class="cm-form-row">
+                {{ form_row(form.estimatedParticipants, { label: 'Teilnehmer' }) }}
+                {{ form_row(form.dateTime, { label: 'Zeitpunkt der Schätzung' }) }}
+            </div>
+        </fieldset>
+
+        <div class="cm-form-submit">
+            <a class="cm-btn" href="{{ object_path(ride) }}">Abbrechen</a>
+            <button type="submit" class="cm-btn cm-btn-go">Speichern</button>
+        </div>
+    {{ form_end(form) }}
+{% endblock %}

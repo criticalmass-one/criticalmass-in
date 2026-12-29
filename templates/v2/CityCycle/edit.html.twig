@@ -48,8 +48,8 @@
             <legend>Gültigkeit</legend>
 
             <div class="cm-form-row">
-                {{ form_row(form.validFrom, { label: 'Gültig ab' }) }}
-                {{ form_row(form.validUntil, { label: 'Gültig bis' }) }}
+                {{ form_row(form.validFrom, { label: 'Gültig ab', type: 'date' }) }}
+                {{ form_row(form.validUntil, { label: 'Gültig bis', type: 'date' }) }}
             </div>
         </fieldset>
 

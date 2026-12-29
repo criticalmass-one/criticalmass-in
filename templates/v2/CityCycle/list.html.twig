@@ -37,13 +37,17 @@
                         </div>
                         {% if not cycle.disabledAt %}
                             <div class="cm-adm-acts">
-                                <a class="cm-btn" href="{{ object_path(cycle, 'caldera_criticalmass_citycycle_edit') }}">Bearbeiten</a>
+                                {% if is_granted('edit', cycle) %}
+                                    <a class="cm-btn" href="{{ object_path(cycle, 'caldera_criticalmass_citycycle_edit') }}">Bearbeiten</a>
+                                {% endif %}
                                 <a class="cm-btn" href="{{ object_path(cycle, 'caldera_criticalmass_citycycle_ride_list') }}">Touren</a>
-                                <a class="cm-btn" href="{{ object_path(cycle, 'caldera_criticalmass_citycycle_execute') }}">Auslösen</a>
-                                <form method="post" action="{{ object_path(cycle, 'caldera_criticalmass_citycycle_disable') }}">
-                                    <input type="hidden" name="_token" value="{{ csrf_token('citycycle_disable_' ~ cycle.id) }}">
-                                    <button type="submit" class="cm-btn">Deaktivieren</button>
-                                </form>
+                                {% if is_granted('edit', cycle) %}
+                                    <a class="cm-btn" href="{{ object_path(cycle, 'caldera_criticalmass_citycycle_execute') }}">Auslösen</a>
+                                    <form method="post" action="{{ object_path(cycle, 'caldera_criticalmass_citycycle_disable') }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('citycycle_disable_' ~ cycle.id) }}">
+                                        <button type="submit" class="cm-btn">Deaktivieren</button>
+                                    </form>
+                                {% endif %}
                             </div>
                         {% endif %}
                     </li>

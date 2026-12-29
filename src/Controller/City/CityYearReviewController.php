@@ -48,6 +48,8 @@ class CityYearReviewController extends AbstractController
         ]);
         $response->setPublic();
         $response->setMaxAge(self::MAX_AGE);
+        // Page frame and design depend on the visitor's cookies.
+        $response->setVary('Cookie');
 
         return $response;
     }
