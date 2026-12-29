@@ -22,7 +22,7 @@
             <p>Zu {{ city.city }} gibt es noch keine Critical Mass in unserer Datenbank.</p>
             <a class="cm-btn cm-btn-go" href="{{ path('caldera_criticalmass_city_add_slug', { citySlug: citySlug }) }}">{{ city.city }} hinzufügen</a>
         {% else %}
-            <p>Zu <code>{{ citySlug }}</code> haben wir keine Stadt gefunden.</p>
+            <p>Zu <b>{{ citySlug }}</b> haben wir keine Stadt gefunden.</p>
             <a class="cm-btn cm-btn-go" href="{{ path('caldera_criticalmass_region_world') }}">Zum Verzeichnis</a>
         {% endif %}
     </section>

@@ -2,8 +2,8 @@
 {% set profileLinks %}
     {% for profile in socialNetworkProfiles %}
         {% set network = getNetwork(profile.network) %}
-        {% if network %}
-            <a class="cm-kv" href="{{ profile.identifier }}" target="_blank" rel="noopener"><b>{{ network.name }}</b><span>{{ profile.identifier|replace({'https://': '', 'http://': '', 'www.': ''})|trim('/')|split('/')|last }}</span></a>
+        {% if network and profile.safeUrl %}
+            <a class="cm-kv" href="{{ profile.safeUrl }}" target="_blank" rel="noopener nofollow ugc"><b>{{ network.name }}</b><span>{{ profile.identifier|replace({'https://': '', 'http://': '', 'www.': ''})|trim('/')|split('/')|last }}</span></a>
         {% endif %}
     {% endfor %}
 {% endset %}

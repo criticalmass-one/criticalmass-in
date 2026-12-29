@@ -13,7 +13,7 @@
             {% endif %}
         </h2>
         {% if rides|length > 0 %}
-            {% include 'v2/City/Includes/_ride_table.html.twig' with { rides: rides } %}
+            {% include 'v2/City/Includes/_ride_table.html.twig' with { rides: rides, sortable: true } %}
         {% else %}
             <p class="cm-empty">Für {{ city.city }} sind noch keine Touren eingetragen.</p>
         {% endif %}

@@ -13,7 +13,11 @@
                     <li>
                         <div class="cm-adm-main">
                             <b>{{ network ? network.name : profile.network }}</b>
-                            <a href="{{ profile.identifier }}" rel="noopener">{{ profile.identifier }}</a>
+                            {% if profile.safeUrl %}
+                                <a href="{{ profile.safeUrl }}" target="_blank" rel="noopener nofollow ugc">{{ profile.identifier }}</a>
+                            {% else %}
+                                <span>{{ profile.identifier }} (keine gültige Adresse)</span>
+                            {% endif %}
                         </div>
                         <div class="cm-adm-acts">
                             <a class="cm-btn" href="{{ path('criticalmass_socialnetwork_edit', { id: profile.id }) }}">Bearbeiten</a>

@@ -112,7 +112,7 @@ class CityController extends AbstractController
             'city' => $city,
             'currentRide' => $rideRepository->findCurrentRideForCity($city),
             // Only v2/City/show.html.twig reads this list, the old page does not need the query
-            'rides' => $designChoice->isV2() ? $rideRepository->findRidesForCity($city, 'DESC', 6) : [],
+            'rides' => $designChoice->isV2() ? $rideRepository->findRidesForCity($city, 'DESC', 6, onlyEnabled: true) : [],
             'nearCities' => $cityRepository->findNearCities($city),
             'locations' => $locationRepository->findLocationsByCity($city),
             'photos' => $photoRepository->findSomePhotos(8, $city),
