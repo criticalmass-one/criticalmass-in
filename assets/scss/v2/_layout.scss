@@ -96,21 +96,59 @@ body.cm-v2 {
   }
 }
 
-.cm-me {
+.cm-me-wrap {
   margin-top: auto;
+  min-width: 0;
+
+  .dropdown-menu {
+    min-width: 100%;
+    max-height: 80dvh;
+    overflow-y: auto;
+
+    form {
+      margin: 0;
+      border-top: 1px solid var(--cm-line-soft);
+    }
+
+    .dropdown-item.is-active {
+      font-weight: 700;
+    }
+  }
+}
+
+.cm-me {
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
   padding: 8px;
+  border: 0;
+  border-radius: var(--cm-r-s);
+  background: none;
   font-weight: 600;
   color: var(--cm-ink);
-  text-decoration: none;
+  text-align: left;
   min-width: 0;
 
-  span {
+  &:hover,
+  &.show {
+    background: var(--cm-hover);
+  }
+
+  span:last-child {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+.cm-side-switch {
+  margin: 6px 8px 0;
+  font-size: .82rem;
+  color: var(--cm-dim);
+
+  .cm-upload + & {
+    margin-top: auto;
   }
 }
 
@@ -139,6 +177,100 @@ body.cm-v2 {
   p {
     margin: 0 0 6px;
   }
+}
+
+// Aufzaehlung aus den Listenpunkten des Fusszeilen-Controllers
+.cm-foot-line {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+
+  ul {
+    display: inline;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: inline;
+
+    &:not(:last-child)::after {
+      content: ",";
+    }
+  }
+}
+
+// Die Vorlage laesst Leerraum um den Link, der sonst vor dem Komma stuende.
+.cm-foot-short li {
+  display: inline-flex;
+}
+
+// Menue auf schmalen Bildschirmen
+.cm-menu.offcanvas {
+  --bs-offcanvas-width: min(320px, 88vw);
+  --bs-offcanvas-bg: var(--cm-card);
+}
+
+.cm-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--cm-line);
+}
+
+.cm-menu-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 8px calc(16px + env(safe-area-inset-bottom));
+
+  nav a,
+  .cm-menu-list > a,
+  .cm-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 8px;
+    border: 0;
+    background: none;
+    font-weight: 500;
+    color: var(--cm-text);
+    text-align: left;
+    text-decoration: none;
+
+    &.is-active {
+      font-weight: 700;
+      color: var(--cm-ink);
+    }
+  }
+
+  svg {
+    flex: none;
+    stroke: currentColor;
+  }
+}
+
+.cm-menu-list {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cm-line);
+
+  form {
+    margin: 0;
+  }
+
+  .cm-link-btn {
+    padding: 9px 8px;
+  }
+}
+
+.cm-menu-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cm-ink);
+  line-height: 0;
 }
 
 // Mobil

@@ -11,5 +11,8 @@
                 {% include 'v2/Layout/_avatar.html.twig' with { user: app.user, small: true } %}
             </a>
         {% endif %}
+        <button type="button" class="cm-menu-btn" data-bs-toggle="offcanvas" data-bs-target="#cm-menu" aria-controls="cm-menu" aria-label="Menü">
+            <svg width="23" height="23" aria-hidden="true"><use href="#i-menu"/></svg>
+        </button>
     </span>
 </header>

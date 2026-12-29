@@ -9,6 +9,7 @@
     {% set items = items|merge([{ route: 'caldera_criticalmass_photo_examplegallery', label: 'Fotos', icon: 'i-photo', active: route starts with 'caldera_criticalmass_photo' or route starts with 'caldera_criticalmass_gallery' }]) %}
 {% endif %}
 {% set items = items|merge([{ route: 'caldera_criticalmass_board_overview', label: 'Forum', icon: 'i-forum', active: route starts with 'caldera_criticalmass_board' or route starts with 'caldera_criticalmass_forum' or route == 'caldera_criticalmass_post_edit' }]) %}
+{% set items = items|merge([{ route: 'caldera_criticalmass_statistic_overview', label: 'Statistik', icon: 'i-count', active: route starts with 'caldera_criticalmass_statistic' and route != 'caldera_criticalmass_statistic_city' }]) %}
 {% if feature('status_posts') %}
     {% set items = items|merge([{ route: 'caldera_criticalmass_status_feed', label: 'Beiträge', icon: 'i-note', active: route starts with 'caldera_criticalmass_status' }]) %}
 {% endif %}

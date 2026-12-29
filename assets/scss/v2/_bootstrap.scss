@@ -26,6 +26,7 @@ $enable-shadows: false;
 $box-shadow: none;
 $box-shadow-sm: none;
 
+$code-color: $cm-text;
 $btn-font-weight: 600;
 $input-border-color: $cm-line;
 // Deaktivierte Felder (Turnus-Formular) sichtbar vom Rest absetzen.
@@ -34,7 +35,9 @@ $input-disabled-color: $cm-dim;
 $input-disabled-border-color: $cm-line;
 $card-border-color: $cm-line;
 $card-border-radius: $cm-r;
+$card-bg: $cm-card;
 $card-cap-bg: $cm-card;
+$dropdown-bg: $cm-card;
 $dropdown-border-color: $cm-line;
 $dropdown-border-radius: $cm-r-s;
 $alert-border-radius: $cm-r-s;
@@ -67,6 +70,7 @@ $breadcrumb-divider: quote("/");
 @import "../../../node_modules/bootstrap/scss/list-group";
 @import "../../../node_modules/bootstrap/scss/close";
 @import "../../../node_modules/bootstrap/scss/modal";
+@import "../../../node_modules/bootstrap/scss/offcanvas";
 @import "../../../node_modules/bootstrap/scss/tooltip";
 @import "../../../node_modules/bootstrap/scss/popover";
 @import "../../../node_modules/bootstrap/scss/spinners";
