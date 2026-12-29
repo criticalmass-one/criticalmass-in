@@ -4,9 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+    changedPositions,
     formatCoord,
     fromFields,
     hasPosition,
+    insertIndex,
     isValidPosition,
     nudge,
     positionAt,
@@ -141,4 +143,73 @@ test('keyboard steps stay on the globe and need a position', () => {
     assert.deepEqual(nudge({ latitude: 89.9999, longitude: 10 }, 0, 1, 0.001), { latitude: 90, longitude: 10 });
     assert.equal(nudge({ latitude: 10, longitude: 179.9995 }, 1, 0, 0.001).longitude < -179, true);
     assert.equal(nudge(null, 1, 0, 0.001), null);
+});
+
+test('only photos with a changed position are sent', () => {
+    const initial = [
+        { id: 1, latitude: 53.5611, longitude: 9.9895 },
+        { id: 2, latitude: 53.552, longitude: 9.993 },
+        { id: 3, latitude: null, longitude: null },
+        { id: 4, latitude: null, longitude: null },
+        { id: 5, latitude: 53.5, longitude: 10 },
+    ];
+    const current = [
+        { id: 1, latitude: 53.5611, longitude: 9.9895 },
+        { id: 2, latitude: 53.56, longitude: 9.99 },
+        { id: 3, latitude: 53.57, longitude: 9.98 },
+        { id: 4, latitude: null, longitude: null },
+        { id: 5, latitude: null, longitude: null },
+    ];
+
+    assert.deepEqual(changedPositions(initial, current), [
+        { id: 2, latitude: 53.56, longitude: 9.99 },
+        { id: 3, latitude: 53.57, longitude: 9.98 },
+        { id: 5, latitude: null, longitude: null },
+    ]);
+    assert.deepEqual(changedPositions(initial, initial), []);
+    assert.deepEqual(changedPositions([], []), []);
+});
+
+test('a photo moved back to where it was is not sent', () => {
+    const initial = [{ id: 7, latitude: 53.56112345678, longitude: 9.98954321 }];
+
+    // Die gespeicherte Position hat mehr Stellen, als die Karte schreibt.
+    assert.deepEqual(changedPositions(initial, [{ id: 7, latitude: 53.561123, longitude: 9.989543 }]), []);
+    assert.deepEqual(changedPositions(initial, [{ id: 7, latitude: 53.561124, longitude: 9.989543 }]), [
+        { id: 7, latitude: 53.561124, longitude: 9.989543 },
+    ]);
+});
+
+test('what is sent is rounded and never zero', () => {
+    const initial = [{ id: 1, latitude: null, longitude: null }, { id: 2, latitude: 0, longitude: 0 }];
+
+    assert.deepEqual(changedPositions(initial, [{ id: 1, latitude: 0.0000004, longitude: 10.123456789 }]), [
+        { id: 1, latitude: 0.000001, longitude: 10.123457 },
+    ]);
+    // 0/0 ist der Platzhalter fuer "keine Position": nichts geaendert.
+    assert.deepEqual(changedPositions(initial, [{ id: 2, latitude: null, longitude: null }]), []);
+    // Unbrauchbares gilt als "keine Position".
+    assert.deepEqual(changedPositions([{ id: 3, latitude: 50, longitude: 8 }], [{ id: 3, latitude: 95, longitude: 8 }]), [
+        { id: 3, latitude: null, longitude: null },
+    ]);
+});
+
+test('unknown, repeated and broken ids are left out', () => {
+    const initial = [{ id: 1, latitude: null, longitude: null }];
+    const moved = { latitude: 53.5, longitude: 10 };
+
+    assert.deepEqual(changedPositions(initial, [{ id: 9, ...moved }]), []);
+    assert.deepEqual(changedPositions(initial, [{ id: '1', ...moved }]), []);
+    assert.deepEqual(changedPositions(initial, [{ id: 1.5, ...moved }]), []);
+    assert.deepEqual(changedPositions(initial, [{ id: 0, ...moved }]), []);
+    assert.deepEqual(changedPositions(initial, [{ id: 1, ...moved }, { id: 1, latitude: 48, longitude: 11 }]), [
+        { id: 1, latitude: 53.5, longitude: 10 },
+    ]);
+});
+
+test('list entries keep their order when they move between lists', () => {
+    assert.equal(insertIndex([], 3), 0);
+    assert.equal(insertIndex([1, 2, 5], 3), 2);
+    assert.equal(insertIndex([4, 5], 3), 0);
+    assert.equal(insertIndex([1, 2], 3), 2);
 });

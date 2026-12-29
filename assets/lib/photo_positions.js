@@ -112,3 +112,51 @@ export function nudge(position, dx, dy, step) {
 
     return positionAt(position.latitude + dy * step, position.longitude + (dx * step) / stretch);
 }
+
+/**
+ * Was beim Verorten mehrerer Fotos gespeichert wird: nur die Fotos, deren
+ * Position sich geaendert hat, in der Form, die der Server annimmt. Ein Foto
+ * ohne Position traegt zweimal null.
+ *
+ * @param {Array<{id: number, latitude: ?number, longitude: ?number}>} initial
+ * @param {Array<{id: number, latitude: ?number, longitude: ?number}>} current
+ * @returns {Array<{id: number, latitude: ?number, longitude: ?number}>}
+ */
+export function changedPositions(initial, current) {
+    const before = new Map(initial.map((photo) => [photo.id, photo]));
+    const seen = new Set();
+    const changed = [];
+
+    for (const photo of current) {
+        if (!Number.isSafeInteger(photo.id) || photo.id <= 0 || seen.has(photo.id) || !before.has(photo.id)) {
+            continue;
+        }
+
+        seen.add(photo.id);
+
+        if (samePosition(before.get(photo.id), photo)) {
+            continue;
+        }
+
+        // Ueber positionAt(), damit nie eine 0 und nie mehr als sechs Stellen hinausgehen.
+        const position = hasPosition(photo) ? positionAt(photo.latitude, photo.longitude) : null;
+
+        changed.push({
+            id: photo.id,
+            latitude: position ? position.latitude : null,
+            longitude: position ? position.longitude : null,
+        });
+    }
+
+    return changed;
+}
+
+/**
+ * Wo ein Eintrag in einer nach Reihenfolge sortierten Liste einzufuegen ist:
+ * der Index des ersten Eintrags mit groesserer Ordnungszahl, sonst die Laenge.
+ */
+export function insertIndex(orders, order) {
+    const index = orders.findIndex((other) => other > order);
+
+    return index === -1 ? orders.length : index;
+}
