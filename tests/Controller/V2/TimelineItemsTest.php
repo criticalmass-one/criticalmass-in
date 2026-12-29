@@ -82,6 +82,16 @@ final class TimelineItemsTest extends AbstractV2TestCase
         self::assertContains($matches[1], $urls);
     }
 
+    public function testForumPreviewDoesNotEscapeTheTextTwice(): void
+    {
+        $html = $this->render('v2/Timeline/_includes/preview.html.twig', ['text' => 'Licht & "Technik" **fett** 1 < 2 &lt;script&gt;alert(1)&lt;/script&gt;']);
+        $text = html_entity_decode(strip_tags($html), \ENT_QUOTES | \ENT_HTML5);
+
+        self::assertStringContainsString('Licht & "Technik" fett 1 < 2 <script>', $text);
+        self::assertStringNotContainsString('<script', $html);
+        self::assertStringNotContainsString('&amp;amp;', $html);
+    }
+
     public function testTeaserButtonsLinkOnlySafeAddresses(): void
     {
         $teaser = (new FrontpageTeaser())->setHeadline('Teaserprobe')->setText('Text')->setPosition(1)
