@@ -11,6 +11,9 @@
                 label: 'Wie viele sind bei der Critical Mass in ' ~ ride.city.city ~ ' am ' ~ ride.dateTime|format_datetime(pattern="d. MMMM yyyy", timezone=ride.city.timezone) ~ ' mitgefahren?',
                 attr: { inputmode: 'numeric', autocomplete: 'off' }
             }) }}
+            {% if not app.user %}
+                {% include 'Captcha/_widget.html.twig' %}
+            {% endif %}
             <button class="cm-btn cm-btn-go cm-big" type="submit">Absenden</button>
         {{ form_end(estimateForm) }}
     </section>
