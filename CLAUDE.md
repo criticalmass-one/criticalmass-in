@@ -232,6 +232,8 @@ Everything is confirmed on **one review page** at `/upload/review` (`UnifiedRevi
 
 **Frontend note:** the uploader is **Uppy** (`assets/controllers/unified_upload_controller.js`), no Compressor plugin so image EXIF survives. The `@uppy/*` packages are declared in `package.json`, but `package-lock.json` is **frozen** — `webpack`/`@babel/core` are not declared deps and survive only via the committed lock, so any re-resolution (`npm install`/`yarn install`) breaks the tree; use `npm ci`, and regenerate the lock deliberately when adding frontend deps. Frontend assets are **not** built in CI.
 
+**What a track file is, is decided by its content** (`Geo/TrackFile/TrackFileContent`), not by name or MIME type: finfo reports FIT as `application/octet-stream` like any other binary and some GPX as `text/html`. The name only picks the pipeline (track or photo) and is the fallback when the content is unknown. Stored tracks are always `<uniqid>.gpx` (`Upload/Naming/TrackFileNamer`).
+
 ### Aktivitäten (private Aufzeichnungen, später caldera.cc)
 
 Seit 12/2026 können Nutzer **alle** eigenen Aufzeichnungen ablegen, nicht nur die einer Critical Mass — als Ersatz für das, was Strava über seine API nicht mehr hergibt. Der Bereich soll später unter dem Namen **caldera.cc** laufen (selbe App, selbe Konten, zweite Adresse mit eigenem Rahmen; Entscheidung des Nutzers vom 16.12.2026). **Vorerst nur für Konten mit `ROLE_ACTIVITIES`** (`bin/console criticalmass:user:role <konto> ROLE_ACTIVITIES`).

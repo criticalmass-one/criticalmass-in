@@ -43,6 +43,6 @@ vich_uploader:
     track_file:
       uri_prefix: ''
       upload_destination: oneup_flysystem.flysystem_track_track_filesystem
-      namer: vich_uploader.namer_uniqid
+      namer: App\Criticalmass\Upload\Naming\TrackFileNamer
       delete_on_remove: true
       delete_on_update: true

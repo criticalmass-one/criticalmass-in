@@ -655,4 +655,42 @@ class TrackUploadControllerTest extends AbstractControllerTestCase
         $this->assertEquals($trackCountBefore, $this->countTracksForRide($ride->getId()));
         $this->assertEquals($filesBefore, glob($trackDirectory . '/*') ?: [], 'The stored file is removed again.');
     }
+
+    /**
+     * #1395: Der MIME-Typ sagt bei Track-Dateien nichts — dieses GPX hält finfo für HTML.
+     * Gespeichert wird immer unter .gpx, nie unter einer aus dem Inhalt geratenen Endung.
+     */
+    public function testGpxThatLooksLikeHtmlIsAcceptedAndStoredAsGpx(): void
+    {
+        $path = $this->generateGpxFile(53.55, 9.99, '2024-06-01T19:00:00Z');
+        $gpx = (string) preg_replace(['/^<\?xml[^>]*\?>\s*/', '/(<gpx[^>]*>)/'], ['', '$1<!-- <html><body> -->'], (string) file_get_contents($path));
+        @unlink($path);
+
+        self::assertSame('text/html', (new \finfo(\FILEINFO_MIME_TYPE))->buffer($gpx));
+
+        [$client, $ride, $trackCountBefore] = $this->submitNamedFile($gpx, 'ride.gpx');
+
+        $this->assertEquals(302, $client->getResponse()->getStatusCode());
+        $this->assertEquals($trackCountBefore + 1, $this->countTracksForRide($ride->getId()));
+        $this->assertMatchesRegularExpression('/^[a-f0-9]+\.gpx$/', (string) $this->getNewestTrackForRide($ride->getId())->getTrackFilename());
+    }
+
+    public function testFitFileNamedGpxIsReadAsFit(): void
+    {
+        $fitContent = (string) file_get_contents(__DIR__ . '/../Criticalmass/Geo/FitService/fixtures/road-cycling.fit');
+
+        [$client, $ride, $trackCountBefore] = $this->submitNamedFile($fitContent, 'ride.gpx');
+
+        $this->assertEquals(302, $client->getResponse()->getStatusCode());
+        $this->assertEquals($trackCountBefore + 1, $this->countTracksForRide($ride->getId()));
+        $this->assertEquals(Track::TRACK_SOURCE_FIT, $this->getNewestTrackForRide($ride->getId())->getSource());
+    }
+
+    public function testBinaryFileIsRejected(): void
+    {
+        [$client, $ride, $trackCountBefore] = $this->submitNamedFile("\x7FELF" . random_bytes(500), 'ride.gpx');
+
+        $this->assertNotEquals(302, $client->getResponse()->getStatusCode());
+        $this->assertEquals($trackCountBefore, $this->countTracksForRide($ride->getId()));
+    }
 }
