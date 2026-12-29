@@ -59,18 +59,6 @@
             "config/packages/flagception.yaml"
         ]
     },
-    "fresh/doctrine-enum-bundle": {
-        "version": "7.3",
-        "recipe": {
-            "repo": "github.com/symfony/recipes-contrib",
-            "branch": "main",
-            "version": "6.0",
-            "ref": "fab86661c13bc12e4f14f706c86af09912d55bfb"
-        },
-        "files": [
-            "src/DBAL/Types/.gitignore"
-        ]
-    },
     "hwi/oauth-bundle": {
         "version": "2.5",
         "recipe": {
@@ -368,21 +356,6 @@
         },
         "files": [
             "config/packages/csrf_protection.yaml"
-        ]
-    },
-    "symfony/stimulus-bundle": {
-        "version": "2.36",
-        "recipe": {
-            "repo": "github.com/symfony/recipes",
-            "branch": "main",
-            "version": "2.25",
-            "ref": "9b51a69079f3629061dfe0e5d7e20f5a9b20752c"
-        },
-        "files": [
-            "assets/controllers.json",
-            "assets/controllers/csrf_protection_controller.js",
-            "assets/controllers/hello_controller.js",
-            "assets/stimulus_bootstrap.js"
         ]
     },
     "symfony/translation": {

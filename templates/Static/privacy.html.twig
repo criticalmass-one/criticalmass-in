@@ -1,6 +1,12 @@
 {% extends 'Template/StandardTemplate.html.twig' %}
 {% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
 
+{# Die einzige Datenschutzerklärung. Die frühere zweite Seite „Deine persönlichen
+   Daten“ (/content/gdpr) ist hier aufgegangen und leitet hierher um
+   (StaticController). Der Text beschreibt, was der Code und der Server
+   tatsächlich tun: Ändert sich dort etwas (neue Anmeldeart, neuer Dienst,
+   andere Frist), gehört die Änderung im selben Zug hierher. #}
+
 {% block title %}Datenschutzerklärung{% endblock %}
 
 {% block breadcrumb %}
@@ -10,24 +16,28 @@
 {% block content %}
 <div class="container">
     <div class="row">
-        <div class="col-md-10 offset-md-1">
+        <div class="col-md-8">
             <h2>
                 Datenschutzerklärung
             </h2>
-        </div>
-    </div>
 
-    <div class="row">
-        <div class="col-md-10 offset-md-1">
+            <p class="lead">
+                Hier erfährst du, welche Daten criticalmass.in von dir verarbeitet, wozu und wie lange.
+            </p>
+
             <div class="card border-0 shadow-sm mb-4">
                 <div class="card-body">
                     <p>
-                        Diese Datenschutzerklärung klärt Sie über die Art, den Umfang und Zweck der Verarbeitung von personenbezogenen Daten (nachfolgend kurz „Daten") innerhalb unseres Onlineangebotes und der mit ihm verbundenen Webseiten, Funktionen und Inhalte sowie externen Onlinepräsenzen, wie z.B. unser Social Media Profile auf. (nachfolgend gemeinsam bezeichnet als „Onlineangebot"). Im Hinblick auf die verwendeten Begrifflichkeiten, wie z.B. „Verarbeitung" oder „Verantwortlicher" verweisen wir auf die Definitionen im Art. 4 der Datenschutzgrundverordnung (DSGVO).
+                        Stand: Dezember 2026
                     </p>
 
-                    <h3>
-                        Verantwortlicher
+                    <h3 id="verantwortlicher">
+                        <i class="far fa-id-card me-2 text-muted"></i>Verantwortlicher
                     </h3>
+
+                    <p>
+                        criticalmass.in ist ein privat betriebenes, kostenloses Projekt. Die Seite ist unter criticalmass.in und criticalmass.one erreichbar. Verantwortlich für die Verarbeitung deiner Daten bin ich:
+                    </p>
 
                     <p>
                         Malte Hübner
@@ -43,326 +53,758 @@
                         E-Mail: <a href="mailto:maltehuebner@gmx.org">maltehuebner@gmx.org</a>
                     </p>
 
-                    <h3>
-                        Arten der verarbeiteten Daten
+                    <p>
+                        Anfragen zum Datenschutz, auch Auskunfts- und Löschanfragen, schickst du bitte an diese E-Mail-Adresse.
+                    </p>
+
+                    <h3 id="kurzfassung">
+                        <i class="far fa-tasks me-2 text-muted"></i>Das Wichtigste in Kürze
                     </h3>
 
                     <ul>
                         <li>
-                            Bestandsdaten (z.B., Namen, Adressen).
+                            Die Seite läuft auf einem Server in Deutschland. Auf demselben Server laufen die Datenbank, der E-Mail-Versand, die Reichweitenmessung, der Spam-Schutz und der Kartendienst.
                         </li>
                         <li>
-                            Kontaktdaten (z.B., E-Mail, Telefonnummern).
+                            Beim Aufruf einer Seite lädt dein Browser nichts von Servern anderer Unternehmen: keine Schriftarten, keine Skripte, keine Werbung. Karten kommen über meinen eigenen Kartendienst maps.jetzt.
                         </li>
                         <li>
-                            Inhaltsdaten (z.B., Texteingaben, Fotografien, Videos).
+                            Lesen kannst du ohne Benutzerkonto. Ein Konto brauchst du erst, wenn du etwas beiträgst, zum Beispiel Fotos, Tracks, Kommentare oder Änderungen an Städten und Touren.
                         </li>
                         <li>
-                            Nutzungsdaten (z.B., besuchte Webseiten, Interesse an Inhalten, Zugriffszeiten).
+                            Was du beiträgst, ist öffentlich: Fotos, Tracks, Kommentare und Forenbeiträge erscheinen mit deinem Benutzernamen und sind über Suchmaschinen auffindbar. Wähle deshalb einen Benutzernamen, der nichts über dich verrät.
                         </li>
                         <li>
-                            Meta-/Kommunikationsdaten (z.B., Geräte-Informationen, IP-Adressen).
+                            Facebook und Strava erfahren nur dann etwas, wenn du dich über einen der beiden Dienste anmeldest. Beide verarbeiten Daten auch in den USA.
+                        </li>
+                        <li>
+                            Ich verkaufe keine Daten und nutze sie nicht für Werbung.
                         </li>
                     </ul>
 
-                    <h3>
-                        Kategorien betroffener Personen
+                    <h3 id="aufruf">
+                        <i class="far fa-server me-2 text-muted"></i>Aufruf der Website
+                    </h3>
+
+                    <h4>
+                        Server-Protokolle
+                    </h4>
+
+                    <p>
+                        Bei jedem Seitenaufruf speichert der Webserver in einer Protokolldatei: deine vollständige IP-Adresse, Datum und Uhrzeit, die aufgerufene Adresse, die zuvor besuchte Seite (Referrer) und die Kennung deines Browsers (User-Agent). Ich brauche diese Daten, um die Seite stabil zu betreiben, Fehler zu finden und Angriffe abzuwehren. Rechtsgrundlage ist mein berechtigtes Interesse daran (Art. 6 Abs. 1 lit. f DSGVO). Die Protokolle werden täglich gewechselt und nach 7 Tagen gelöscht.
+                    </p>
+
+                    <p>
+                        Diese Erklärung gilt auch für die beiden Nebendienste <code>activity.criticalmass.one</code> (Aktivitätswerte der Städte) und <code>criticalmaps.criticalmass.one</code> (Programmierschnittstelle zu den Tourspuren). Beide zeigen nur Daten zu Städten und Touren, haben keine Anmeldung, setzen keine Cookies und messen keine Reichweite. Ihre Server-Protokolle haben denselben Inhalt wie oben und werden ebenfalls täglich gewechselt und nach 7 Tagen gelöscht.
+                    </p>
+
+                    <p>
+                        Die Verbindung zu criticalmass.in ist immer verschlüsselt (HTTPS).
+                    </p>
+
+                    <h4>
+                        Schutz vor Überlastung und Missbrauch
+                    </h4>
+
+                    <p>
+                        Damit niemand die Seite mit Anfragen überlastet oder Formulare massenhaft abschickt, zählt die Anwendung bestimmte Vorgänge je IP-Adresse oder je Netz, aus dem die Anfrage kommt, zum Beispiel Anmeldeversuche, Kommentare, Meldungen und Abrufe von Kartendaten. Diese Zählerstände werden gelöscht, sobald sie abgelaufen sind, spätestens nach 7 Tagen. Rechtsgrundlage ist mein berechtigtes Interesse an einem sicheren Betrieb (Art. 6 Abs. 1 lit. f DSGVO).
+                    </p>
+
+                    <h4>
+                        Hoster
+                    </h4>
+
+                    <p>
+                        Der Server steht bei der manitu GmbH, Welvertstraße 2, 66606 St. Wendel, Deutschland. Ich verwalte den Server selbst; manitu stellt Technik und Netz bereit und verarbeitet Daten dabei nur in meinem Auftrag. Mit manitu besteht ein Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO).
+                    </p>
+
+                    <h3 id="cookies">
+                        <i class="far fa-cookie-bite me-2 text-muted"></i>Cookies und Browser-Speicher
                     </h3>
 
                     <p>
-                        Besucher und Nutzer des Onlineangebotes (Nachfolgend bezeichnen wir die betroffenen Personen zusammenfassend auch als „Nutzer").
+                        Solange du nur liest, setzt criticalmass.in kein Cookie. Cookies entstehen erst, wenn du die Anmeldeseite oder ein Formular öffnest oder angemeldet bist. Alle stammen von criticalmass.in selbst:
                     </p>
-
-                    <h3>
-                        Zweck der Verarbeitung
-                    </h3>
 
                     <ul>
                         <li>
-                            Zurverfügungstellung des Onlineangebotes, seiner Funktionen und  Inhalte.
+                            <strong>PHPSESSID</strong>: ordnet deine Seitenaufrufe einer Sitzung zu, damit Formulare gegen Missbrauch durch fremde Seiten geschützt sind und du angemeldet bleibst. Es gilt, bis du den Browser schließt. Die zugehörigen Sitzungsdaten auf dem Server werden gelöscht, wenn sie 7 Tage lang nicht benutzt wurden.
                         </li>
                         <li>
-                            Beantwortung von Kontaktanfragen und Kommunikation mit Nutzern.
+                            <strong>REMEMBERME</strong>: nur wenn du bei der Anmeldung „Eingeloggt bleiben“ wählst. Es meldet dich beim nächsten Besuch wieder an und gilt ein Jahr. Beim Abmelden wird es gelöscht.
                         </li>
                         <li>
-                            Sicherheitsmaßnahmen.
-                        </li>
-                        <li>
-                            Reichweitenmessung/Marketing
+                            <strong>mtm_consent_removed</strong>: nur wenn du unten der Reichweitenmessung widersprichst. Es merkt sich deinen Widerspruch.
                         </li>
                     </ul>
 
-                    <h3>
-                        Verwendete Begrifflichkeiten
+                    <p>
+                        Der Routenplaner für freigeschaltete Konten legt außerdem einen ungespeicherten Entwurf im Sitzungsspeicher deines Browsers ab (sessionStorage, Einträge „criticalmass.route.draft.…“), damit er ein versehentliches Neuladen übersteht. Er verschwindet, wenn du die Route speicherst, sie über den Zurück-Pfeil verwirfst oder den Tab schließt. Stellt dein Browser einen geschlossenen Tab wieder her, kann er den Entwurf mit zurückbringen. Schaltest du dort oder in der Ansicht einer Route deine Heatmap als Kartenhintergrund aus oder wieder ein, merkt sich dein Browser diese Wahl dauerhaft in seinem lokalen Speicher (localStorage, Eintrag „criticalmass.route.heatmap“), ebenso, ob das Höhenprofil eingeblendet ist („criticalmass.route.profile“). Gespeichert wird nur „an“ oder „aus“; die Einträge bleiben, bis du die Daten der Website in deinem Browser löschst, und werden nicht an den Server übertragen.
+                    </p>
+
+                    <p>
+                        Diese Cookies und Einträge sind für die Anmeldung, für die Sicherheit der Formulare und für die von dir gewählte Funktion unbedingt erforderlich und brauchen deshalb keine Einwilligung (§ 25 Abs. 2 Nr. 2 TDDDG). Cookies von Dritten und Cookies zur Auswertung deines Verhaltens gibt es nicht, deshalb gibt es auch kein Cookie-Banner.
+                    </p>
+
+                    <h3 id="dein-profil">
+                        <i class="far fa-user me-2 text-muted"></i>Benutzerkonto
                     </h3>
 
                     <p>
-                        „Personenbezogene Daten" sind alle Informationen, die sich auf eine identifizierte oder identifizierbare natürliche Person (im Folgenden „betroffene Person") beziehen; als identifizierbar wird eine natürliche Person angesehen, die direkt oder indirekt, insbesondere mittels Zuordnung zu einer Kennung wie einem Namen, zu einer Kennnummer, zu Standortdaten, zu einer Online-Kennung (z.B. Cookie) oder zu einem oder mehreren besonderen Merkmalen identifiziert werden kann, die Ausdruck der physischen, physiologischen, genetischen, psychischen, wirtschaftlichen, kulturellen oder sozialen Identität dieser natürlichen Person sind.
+                        Ein Benutzerkonto entsteht automatisch, wenn du dich zum ersten Mal anmeldest. Kennwörter gibt es bei criticalmass.in nicht. Zu deinem Konto speichere ich:
+                    </p>
+
+                    <ul>
+                        <li>
+                            deinen Benutzernamen (öffentlich sichtbar, frei wählbar und jederzeit änderbar),
+                        </li>
+                        <li>
+                            deine E-Mail-Adresse, sofern du eine angegeben hast oder sie bei der Anmeldung über Facebook übernommen wurde (nicht öffentlich),
+                        </li>
+                        <li>
+                            den Zeitpunkt, zu dem das Konto angelegt wurde, und den deiner letzten Anmeldung,
+                        </li>
+                        <li>
+                            deine Profilfarbe, mit der zum Beispiel deine Tracks auf Karten gezeichnet werden, und dein Profilfoto, wenn du eines hochlädst,
+                        </li>
+                        <li>
+                            deine Einstellungen, etwa ob du E-Mails zu Forenbeiträgen bekommen möchtest,
+                        </li>
+                        <li>
+                            deine Passkeys sowie die Kennung deines Facebook- oder Strava-Kontos, wenn du diese Anmeldewege nutzt (siehe unten).
+                        </li>
+                    </ul>
+
+                    <p>
+                        Rechtsgrundlage ist das Nutzungsverhältnis, das mit der Anmeldung zustande kommt (Art. 6 Abs. 1 lit. b DSGVO). Alles, was criticalmass.in zu deinem Konto gespeichert hat, kannst du dir unter <a href="{{ path('criticalmass_user_data_export') }}">Datenexport</a> als Datei herunterladen.
+                    </p>
+
+                    <h3 id="anmeldung">
+                        <i class="far fa-key me-2 text-muted"></i>Anmeldung
+                    </h3>
+
+                    <h4>
+                        Anmeldelink per E-Mail
+                    </h4>
+
+                    <p>
+                        Du gibst deine E-Mail-Adresse ein und bekommst einen Link zugeschickt, der zehn Minuten lang und genau einmal gilt. Die E-Mail verschickt mein Server selbst, ohne Versanddienst. Gibt es zu der Adresse noch kein Konto, wird es beim Einlösen des Links angelegt. Das Formular ist durch ein Captcha geschützt (siehe <a href="#captcha">Spam-Schutz</a>).
+                    </p>
+
+                    <h4>
+                        Passkey
+                    </h4>
+
+                    <p>
+                        In deinem Konto kannst du Passkeys einrichten und dich dann per Fingerabdruck, Gesichtserkennung oder Geräte-PIN anmelden. Fingerabdruck und Gesicht prüft dein Gerät; sie verlassen es nicht. Ich speichere je Passkey nur den öffentlichen Schlüssel, eine Kennung, den Namen, den du ihm gibst, und technische Angaben zum Schlüssel. Du kannst Passkeys in deinem Konto jederzeit löschen.
+                    </p>
+
+                    <h4 id="login-soziale-netzwerke">
+                        Facebook und Strava
+                    </h4>
+
+                    <p>
+                        Die Anmeldung über Facebook oder Strava ist freiwillig. Solange du keinen der beiden Knöpfe anklickst, wird nichts von dort geladen und nichts dorthin übermittelt. Klickst du einen an, wirst du zum Anbieter weitergeleitet und meldest dich dort an. Der Anbieter erfährt dabei, dass du dich bei criticalmass.in anmeldest, und erhält die üblichen Verbindungsdaten deines Browsers, unter anderem deine IP-Adresse. Stimmst du dort zu, erhält criticalmass.in:
+                    </p>
+
+                    <ul>
+                        <li>
+                            <strong>Facebook</strong> (Meta Platforms Ireland Limited, Dublin, Irland): die Kennung deines Facebook-Kontos, deinen dort hinterlegten Namen und deine E-Mail-Adresse. <a href="https://www.facebook.com/privacy/policy/">Datenschutzrichtlinie von Meta</a>
+                        </li>
+                        <li>
+                            <strong>Strava</strong> (Strava, Inc., San Francisco, USA): die Kennung deines Strava-Kontos und deinen dort hinterlegten Namen. <a href="https://www.strava.com/legal/privacy">Datenschutzerklärung von Strava</a>
+                        </li>
+                    </ul>
+
+                    <p>
+                        In deinem Konto speichere ich davon die Kennung beim Anbieter und den Zugriffsschlüssel, den der Anbieter bei der Anmeldung ausstellt. Der Name wird beim Anlegen des Kontos als Benutzername vorgeschlagen, die E-Mail-Adresse wird nur von Facebook übernommen. Weitere Daten, etwa Freundeslisten oder Aktivitäten, ruft criticalmass.in nicht ab und sendet auch nichts an Facebook oder Strava. Der frühere Import von Tracks aus Strava ist abgeschaltet.
                     </p>
 
                     <p>
-                        „Verarbeitung" ist jeder mit oder ohne Hilfe automatisierter Verfahren ausgeführten Vorgang oder jede solche Vorgangsreihe im Zusammenhang mit personenbezogenen Daten. Der Begriff reicht weit und umfasst praktisch jeden Umgang mit Daten.
+                        Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO: Die Verarbeitung ist nötig, um die von dir gewählte Art der Anmeldung durchzuführen. Wie Facebook und Strava die Anmeldung für eigene Zwecke auswerten, bestimmen diese Unternehmen selbst.
                     </p>
 
                     <p>
-                        Als „Verantwortlicher" wird die natürliche oder juristische Person, Behörde, Einrichtung oder andere Stelle, die allein oder gemeinsam mit anderen über die Zwecke und Mittel der Verarbeitung von personenbezogenen Daten entscheidet, bezeichnet.
+                        <strong>Übermittlung in die USA:</strong> Strava hat seinen Sitz in den USA und verarbeitet deine Daten dort. Meta kann Daten an die Muttergesellschaft Meta Platforms, Inc. in den USA übermitteln; diese ist unter dem EU-US Data Privacy Framework zertifiziert (Liste des US-Handelsministeriums: <a href="https://www.dataprivacyframework.gov/">www.dataprivacyframework.gov</a>), für solche Unternehmen hat die EU-Kommission am 10. Juli 2023 ein angemessenes Datenschutzniveau festgestellt (Art. 45 DSGVO). Ob Strava dort ebenfalls zertifiziert ist und welche Garantien Strava sonst nutzt, steht in der Datenschutzerklärung von Strava.
                     </p>
 
-                    <h3>
-                        Maßgebliche Rechtsgrundlagen
+                    <p>
+                        Die Anmeldung über Facebook und Strava läuft aus. Im Mitgliederbereich kannst du einen Passkey einrichten oder eine E-Mail-Adresse hinterlegen und die Verbindung danach trennen. Kennung und Zugriffsschlüssel des Anbieters werden dabei aus deinem Konto gelöscht.
+                    </p>
+
+                    <h3 id="fotos">
+                        <i class="far fa-images me-2 text-muted"></i>Fotos
                     </h3>
 
                     <p>
-                        Nach Maßgabe des Art. 13 DSGVO teilen wir Ihnen die Rechtsgrundlagen unserer Datenverarbeitungen mit. Sofern die Rechtsgrundlage in der Datenschutzerklärung nicht genannt wird, gilt Folgendes: Die Rechtsgrundlage für die Einholung von Einwilligungen ist Art. 6 Abs. 1 lit. a und Art. 7 DSGVO, die Rechtsgrundlage für die Verarbeitung zur Erfüllung unserer Leistungen und Durchführung vertraglicher Maßnahmen sowie Beantwortung von Anfragen ist Art. 6 Abs. 1 lit. b DSGVO, die Rechtsgrundlage für die Verarbeitung zur Erfüllung unserer rechtlichen Verpflichtungen ist Art. 6 Abs. 1 lit. c DSGVO, und die Rechtsgrundlage für die Verarbeitung zur Wahrung unserer berechtigten Interessen ist Art. 6 Abs. 1 lit. f DSGVO. Für den Fall, dass lebenswichtige Interessen der betroffenen Person oder einer anderen natürlichen Person eine Verarbeitung personenbezogener Daten erforderlich machen, dient Art. 6 Abs. 1 lit. d DSGVO als Rechtsgrundlage.
+                        Als angemeldeter Nutzer kannst du Fotos zu Touren hochladen. Sie sind für alle Besucher sichtbar, auch ohne Anmeldung, und erscheinen mit deinem Benutzernamen auf der Tourseite und in der Zeitleiste auf der Startseite.
                     </p>
 
-                    <h3>
-                        Zusammenarbeit mit Auftragsverarbeitern und Dritten
+                    <p>
+                        Ich speichere die Originaldatei und lese aus ihr die Aufnahmedaten aus: Aufnahmezeitpunkt, Kamera, Belichtung, Blende, ISO-Wert, Brennweite und, falls vorhanden, den Aufnahmeort. Enthält das Foto keinen Ort, du hast aber einen Track zu dieser Tour hochgeladen, wird der Aufnahmeort aus Zeitpunkt und Track berechnet. Der Ort dient dazu, das Foto der richtigen Tour zuzuordnen und auf der Karte der Tour zu zeigen.
+                    </p>
+
+                    <p>
+                        Unter <a href="{{ path('caldera_criticalmass_photo_user_list') }}">Meine Fotos</a> kannst du Fotos ausblenden oder löschen. Ein gelöschtes Foto wird sofort nicht mehr angezeigt. Datei und Aufnahmedaten bleiben danach zunächst auf dem Server gespeichert; möchtest du, dass sie endgültig entfernt werden, schreib mir eine E-Mail.
+                    </p>
+
+                    <p>
+                        Lade nur Fotos hoch, die du veröffentlichen darfst. Bist du auf einem Foto zu sehen und möchtest das nicht, schreib mir eine E-Mail mit der Adresse des Fotos; ich kümmere mich dann darum.
+                    </p>
+
+                    <p>
+                        Rechtsgrundlage ist das Nutzungsverhältnis (Art. 6 Abs. 1 lit. b DSGVO), gegenüber abgebildeten Personen mein berechtigtes Interesse und das der Hochladenden an der Dokumentation der Touren (Art. 6 Abs. 1 lit. f DSGVO).
+                    </p>
+
+                    <h3 id="tracks">
+                        <i class="far fa-route me-2 text-muted"></i>Tracks
                     </h3>
 
                     <p>
-                        Sofern wir im Rahmen unserer Verarbeitung Daten gegenüber anderen Personen und Unternehmen (Auftragsverarbeitern oder Dritten) offenbaren, sie an diese übermitteln oder ihnen sonst Zugriff auf die Daten gewähren, erfolgt dies nur auf Grundlage einer gesetzlichen Erlaubnis (z.B. wenn eine Übermittlung der Daten an Dritte, wie an Zahlungsdienstleister, gem. Art. 6 Abs. 1 lit. b DSGVO zur Vertragserfüllung erforderlich ist), Sie eingewilligt haben, eine rechtliche Verpflichtung dies vorsieht oder auf Grundlage unserer berechtigten Interessen (z.B. beim Einsatz von Beauftragten, Webhostern, etc.).
+                        Ein Track ist die Aufzeichnung einer gefahrenen Strecke: eine Liste von Koordinaten mit Zeitstempeln. Aus ihr lässt sich ablesen, wann du wo warst. Du kannst Tracks als GPX- oder FIT-Datei hochladen.
                     </p>
 
                     <p>
-                        Sofern wir Dritte mit der Verarbeitung von Daten auf Grundlage eines sog. „Auftragsverarbeitungsvertrages" beauftragen, geschieht dies auf Grundlage des Art. 28 DSGVO.
+                        <strong>Hochgeladene Tracks sind sofort öffentlich sichtbar</strong>, mit deinem Benutzernamen, auf der Karte der Tour, in der Zeitleiste und in Heatmaps. Beginnt oder endet deine Aufzeichnung zu Hause, kürze Anfang und Ende. Das geht unter <a href="{{ path('caldera_criticalmass_track_list') }}">Meine Tracks</a>; dort kannst du einen Track auch ausblenden oder löschen.
                     </p>
 
-                    <h3>
-                        Übermittlungen in Drittländer
+                    <p>
+                        Ich speichere die hochgeladene Datei, den daraus gelesenen Streckenverlauf, Start- und Endzeit und die Länge. Aus Tracks berechnet criticalmass.in Länge und Dauer einer Tour. Ein gelöschter Track wird sofort nicht mehr angezeigt und nicht mehr mitgerechnet. Datei und Streckenverlauf bleiben danach zunächst auf dem Server gespeichert; möchtest du, dass sie endgültig entfernt werden, schreib mir eine E-Mail.
+                    </p>
+
+                    <p>
+                        Hochgeladene Track-Dateien, die du innerhalb von 30 Tagen keiner Tour zugeordnet hast, werden gelöscht. Rechtsgrundlage ist das Nutzungsverhältnis (Art. 6 Abs. 1 lit. b DSGVO).
+                    </p>
+
+                    <h3 id="routen">
+                        <i class="far fa-directions me-2 text-muted"></i>Routen
                     </h3>
 
                     <p>
-                        Sofern wir Daten in einem Drittland (d.h. außerhalb der Europäischen Union (EU) oder des Europäischen Wirtschaftsraums (EWR)) verarbeiten oder dies im Rahmen der Inanspruchnahme von Diensten Dritter oder Offenlegung, bzw. Übermittlung von Daten an Dritte geschieht, erfolgt dies nur, wenn es zur Erfüllung unserer (vor)vertraglichen Pflichten, auf Grundlage Ihrer Einwilligung, aufgrund einer rechtlichen Verpflichtung oder auf Grundlage unserer berechtigten Interessen geschieht. Vorbehaltlich gesetzlicher oder vertraglicher Erlaubnisse, verarbeiten oder lassen wir die Daten in einem Drittland nur beim Vorliegen der besonderen Voraussetzungen der Art. 44 ff. DSGVO verarbeiten. D.h. die Verarbeitung erfolgt z.B. auf Grundlage besonderer Garantien, wie der offiziell anerkannten Feststellung eines der EU entsprechenden Datenschutzniveaus (z.B. für die USA durch das „Privacy Shield") oder Beachtung offiziell anerkannter spezieller vertraglicher Verpflichtungen (so genannte „Standardvertragsklauseln").
+                        Eine Route ist ein geplanter Weg ohne Zeitangaben, im Unterschied zu einem Track also keine Aufzeichnung.
                     </p>
 
-                    <h3>
-                        Rechte der betroffenen Personen
+                    <p>
+                        <strong>Routenverlauf einer Tour:</strong> Als angemeldeter Nutzer kannst du an eine Tour einen Routenverlauf anhängen, etwa aus einer GPX-Datei. Ich speichere den Verlauf mit Höhenangaben, die Länge, den Zeitpunkt und dein Benutzerkonto; die hochgeladene Datei selbst bewahre ich nicht auf. Der Verlauf ist samt Anfang und Ende für alle Besucher sichtbar und lässt sich als GPX-Datei herunterladen. Wer ihn angehängt hat, wird nicht angezeigt. Jeder angemeldete Nutzer kann ihn ersetzen oder entfernen. Er wird dann sofort nicht mehr angezeigt und lässt sich nicht mehr herunterladen. Ersetzt oder entfernst du deinen eigenen Verlauf, wird er sofort gelöscht; beim Entfernen werden auch deine früheren Verläufe an dieser Tour gelöscht. Ersetzt oder entfernt ihn ein anderer Nutzer oder die Administration, wird er erst nach rund 30 Tagen gelöscht, damit sich Missbrauch rückgängig machen lässt. Länge, Anstieg und Zeitpunkte bleiben gespeichert, ebenso, welche Benutzerkonten ihn angehängt und ersetzt oder entfernt haben.
+                    </p>
+
+                    <p>
+                        <strong>Private Routen:</strong> Wenn dein Konto für private Routen freigeschaltet ist, speichere ich zu jeder Route Namen, Verlauf mit Höhenangaben, Wegpunkte, Länge und den Zeitpunkt der letzten Änderung. Diese Routen siehst nur du. Sie bleiben gespeichert, bis du sie löschst; gelöschte Routen werden aus der Datenbank entfernt.
+                    </p>
+
+                    <h4 id="routenplaner">
+                        Routenplaner
+                    </h4>
+
+                    <p>
+                        Private Routen zeichnest du im Routenplaner auf der Karte. Dabei geschieht Folgendes:
+                    </p>
+
+                    <p>
+                        <strong>Berechnung der Strecke:</strong> Schon während du zeichnest, schickt dein Browser die Punkte, zwischen denen ein Weg gesucht wird, mit dem gewählten Radtyp und der Streckenführung an criticalmass.in, nicht erst beim Speichern. Den Weg berechnet die freie Software <a href="https://brouter.de/">BRouter</a>, die ich auf demselben Server selbst betreibe. Die Punkte gehen an keinen Dritten und werden dabei weder gespeichert noch protokolliert.
+                    </p>
+
+                    <p>
+                        <strong>Ortsvorschläge beim Tippen:</strong> Ab drei Zeichen im Suchfeld schickt dein Browser den eingegebenen Text und die Mitte des Kartenausschnitts, gerundet auf rund einen Kilometer, an criticalmass.in. Mein Server fragt damit den Suchdienst <a href="https://photon.komoot.io/">Photon</a> der komoot GmbH, der Orte in den Daten von OpenStreetMap sucht. Photon sieht nur meinen Server, nicht deine IP-Adresse und nicht dein Benutzerkonto. Die Treffer verwendet mein Server zehn Minuten lang wieder; abgelaufene Treffer werden mit der nächsten neuen Suchanfrage gelöscht, spätestens in der folgenden Nacht. Sie sind verschlüsselt und ohne Bezug zu deinem Konto abgelegt. Suchtext und Kartenmitte stehen in keinem Protokoll.
+                    </p>
+
+                    <p>
+                        <strong>Ortssuche:</strong> Löst du die Suche mit der Eingabetaste oder dem Suchknopf aus, geht der Suchtext stattdessen über maps.jetzt an Nominatim (siehe <a href="#landkarten">Landkarten und Ortssuche</a>).
+                    </p>
+
+                    <p>
+                        <strong>Standort:</strong> Der Standortknopf fragt deinen Browser nach deiner Position, wenn du es ihm erlaubst, und stellt die Karte darauf ein. Die Position selbst bleibt in deinem Browser. Die Karte lädt danach die Kartenbilder für diesen Ausschnitt, und Ortsvorschläge nennen dem Suchdienst dessen gerundete Mitte.
+                    </p>
+
+                    <p>
+                        <strong>Schutz vor Überlastung:</strong> Mein Server zählt je Benutzerkonto, wie viele Berechnungen und Ortsvorschläge du in kurzer Zeit abrufst. Gezählt wird nur die Anzahl, nicht der Inhalt.
+                    </p>
+
+                    <p>
+                        <strong>Gespeicherte Routen:</strong> Zu einer Route speichere ich außerdem dein Benutzerkonto, Radtyp, Streckenführung, Anstieg, den Zeitpunkt des Anlegens und ob sie gezeichnet oder aus einer Datei eingelesen wurde.
+                    </p>
+
+                    <p>
+                        Rechtsgrundlage ist das Nutzungsverhältnis (Art. 6 Abs. 1 lit. b DSGVO).
+                    </p>
+
+                    <h3 id="teilnahmen">
+                        <i class="far fa-calendar-plus me-2 text-muted"></i>Teilnahmen und Schätzungen
                     </h3>
 
                     <p>
-                        Sie haben das Recht, eine Bestätigung darüber zu verlangen, ob betreffende Daten verarbeitet werden und auf Auskunft über diese Daten sowie auf weitere Informationen und Kopie der Daten entsprechend Art. 15 DSGVO.
+                        Auf der Seite einer Tour kannst du angeben, ob du mitfährst. Gespeichert werden die Tour, dein Konto, deine Antwort und der Zeitpunkt. Daraus entsteht die Zahl der Zusagen auf der Tourseite und <a href="{{ path('criticalmass_user_participation_list') }}">deine eigene Statistik</a>, in welchen Städten und Monaten du dabei warst. Dort kannst du jede Teilnahme ändern oder löschen.
                     </p>
 
                     <p>
-                        Sie haben entsprechend. Art. 16 DSGVO das Recht, die Vervollständigung der Sie betreffenden Daten oder die Berichtigung der Sie betreffenden unrichtigen Daten zu verlangen.
+                        Zu jeder Tour kannst du außerdem schätzen, wie viele Menschen mitgefahren sind. Mit Benutzerkonto wird die Schätzung mit deinem Konto verknüpft. Ohne Konto werden nur die Zahl und der Zeitpunkt gespeichert; das Formular dafür ist durch ein Captcha geschützt (siehe <a href="#captcha">Spam-Schutz</a>). Aus allen Schätzungen wird ein Mittelwert gebildet und an der Tour angezeigt.
                     </p>
 
                     <p>
-                        Sie haben nach Maßgabe des Art. 17 DSGVO das Recht zu verlangen, dass betreffende Daten unverzüglich gelöscht werden, bzw. alternativ nach Maßgabe des Art. 18 DSGVO eine Einschränkung der Verarbeitung der Daten zu verlangen.
+                        Rechtsgrundlage ist das Nutzungsverhältnis (Art. 6 Abs. 1 lit. b DSGVO), bei Schätzungen ohne Konto mein berechtigtes Interesse an möglichst vollständigen Angaben zu den Touren (Art. 6 Abs. 1 lit. f DSGVO).
                     </p>
 
-                    <p>
-                        Sie haben das Recht zu verlangen, dass die Sie betreffenden Daten, die Sie uns bereitgestellt haben nach Maßgabe des Art. 20 DSGVO zu erhalten und deren Übermittlung an andere Verantwortliche zu fordern.
-                    </p>
-
-                    <p>
-                        Sie haben ferner gem. Art. 77 DSGVO das Recht, eine Beschwerde bei der zuständigen Aufsichtsbehörde einzureichen.
-                    </p>
-
-                    <h3>
-                        Widerrufsrecht
+                    <h3 id="staedte-touren-zubringertouren">
+                        <i class="far fa-map-marker-alt me-2 text-muted"></i>Städte, Touren und Social-Media-Profile
                     </h3>
 
                     <p>
-                        Sie haben das Recht, erteilte Einwilligungen gem. Art. 7 Abs. 3 DSGVO mit Wirkung für die Zukunft zu widerrufen.
+                        criticalmass.in funktioniert ähnlich wie Wikipedia: Jeder angemeldete Nutzer kann Städte, Touren und Zubringertouren anlegen und ändern und Social-Media-Profile lokaler Gruppen eintragen. Zu jedem dieser Einträge speichere ich, welches Konto ihn angelegt und zuletzt geändert hat, und wann. Neue Einträge und Änderungen erscheinen mit deinem Benutzernamen in der Zeitleiste auf der Startseite. So lassen sich Fehler und Vandalismus nachvollziehen und zurücknehmen (Art. 6 Abs. 1 lit. f DSGVO).
                     </p>
 
-                    <h3>
-                        Widerspruchsrecht
+                    <h3 id="diskussionsforum">
+                        <i class="far fa-comments me-2 text-muted"></i>Kommentare und Diskussionsforum
                     </h3>
 
                     <p>
-                        Sie können der künftigen Verarbeitung der Sie betreffenden Daten nach Maßgabe des Art. 21 DSGVO jederzeit widersprechen. Der Widerspruch kann insbesondere gegen die Verarbeitung für Zwecke der Direktwerbung erfolgen.
+                        Als angemeldeter Nutzer kannst du Touren und Fotos kommentieren und im Diskussionsforum schreiben. Deine Beiträge erscheinen mit Benutzernamen, Profilfoto und Zeitpunkt, sind ohne Anmeldung lesbar, stehen in der Zeitleiste auf der Startseite und können von Suchmaschinen erfasst werden. Schreib deshalb nichts über dich oder andere, das nicht öffentlich werden soll. Eine IP-Adresse speichert criticalmass.in zu Beiträgen nicht.
                     </p>
 
-                    <h3>
-                        Cookies und Widerspruchsrecht bei Direktwerbung
+                    <p>
+                        Wenn du Forenbeiträge abonnierst, bekommst du bei neuen Beiträgen eine E-Mail. Das Abo und die E-Mails kannst du in deinem Konto abschalten.
+                    </p>
+
+                    <p>
+                        Rechtsgrundlage ist das Nutzungsverhältnis (Art. 6 Abs. 1 lit. b DSGVO).
+                    </p>
+
+                    <h4 id="meldungen">
+                        Beiträge melden
+                    </h4>
+
+                    <p>
+                        Jeden Beitrag kannst du melden, auch ohne Benutzerkonto. Gespeichert werden der gemeldete Beitrag, der Grund, deine Erläuterung, der Zeitpunkt und dein Konto. Meldest du ohne Konto, gibst du eine E-Mail-Adresse an und löst ein Captcha. Ich brauche die Adresse, um dir mitzuteilen, wie über die Meldung entschieden wurde. Sie wird 30 Tage nach der Entscheidung gelöscht; die Meldung selbst und die Entscheidung bleiben gespeichert. Wird ein Beitrag entfernt, erfährt die Autorin oder der Autor die Begründung. Rechtsgrundlage ist meine gesetzliche Pflicht, Meldungen entgegenzunehmen und zu bescheiden (Art. 6 Abs. 1 lit. c DSGVO in Verbindung mit Art. 16 und 17 des Digital Services Act).
+                    </p>
+
+                    <h3 id="captcha">
+                        <i class="far fa-shield-alt me-2 text-muted"></i>Spam-Schutz (Captcha)
                     </h3>
 
                     <p>
-                        Als „Cookies" werden kleine Dateien bezeichnet, die auf Rechnern der Nutzer gespeichert werden. Innerhalb der Cookies können unterschiedliche Angaben gespeichert werden. Ein Cookie dient primär dazu, die Angaben zu einem Nutzer (bzw. dem Gerät auf dem das Cookie gespeichert ist) während oder auch nach seinem Besuch innerhalb eines Onlineangebotes zu speichern. Als temporäre Cookies, bzw. „Session-Cookies" oder „transiente Cookies", werden Cookies bezeichnet, die gelöscht werden, nachdem ein Nutzer ein Onlineangebot verlässt und seinen Browser schließt. In einem solchen Cookie kann z.B. der Inhalt eines Warenkorbs in einem Onlineshop oder ein Login-Staus gespeichert werden. Als „permanent" oder „persistent" werden Cookies bezeichnet, die auch nach dem Schließen des Browsers gespeichert bleiben. So kann z.B. der Login-Status gespeichert werden, wenn die Nutzer diese nach mehreren Tagen aufsuchen. Ebenso können in einem solchen Cookie die Interessen der Nutzer gespeichert werden, die für Reichweitenmessung oder Marketingzwecke verwendet werden. Als „Third-Party-Cookie" werden Cookies bezeichnet, die von anderen Anbietern als dem Verantwortlichen, der das Onlineangebot betreibt, angeboten werden (andernfalls, wenn es nur dessen Cookies sind spricht man von „First-Party Cookies").
+                        Drei Formulare sind durch ein Captcha gegen automatisierte Eingaben geschützt: die Anmeldung per E-Mail-Link, das Melden von Beiträgen ohne Benutzerkonto und die Schätzung der Teilnehmerzahl ohne Benutzerkonto. Ich betreibe den Captcha-Dienst selbst (captcha.maltehuebner.dev), auf demselben Server in Deutschland wie criticalmass.in.
+                    </p>
+
+                    <h4>
+                        Ablauf
+                    </h4>
+
+                    <p>
+                        Sobald du das Formular bedienst, ruft dein Browser eine kleine Rechenaufgabe vom Captcha-Server ab und löst sie im Hintergrund. Du musst nichts anklicken oder eingeben. Beim Absenden prüft criticalmass.in die Lösung dort und übermittelt dazu deine IP-Adresse und die Kennung deines Browsers, damit der Captcha-Server die Prüfung dem Captcha zuordnen kann. Der Inhalt des Formulars, etwa deine E-Mail-Adresse, wird nicht an den Captcha-Server übermittelt.
+                    </p>
+
+                    <h4>
+                        Gespeicherte Daten
+                    </h4>
+
+                    <p>
+                        Um Missbrauch zu erkennen und abzuwehren, speichert der Captcha-Server zu jedem Captcha:
+                    </p>
+
+                    <ul>
+                        <li>
+                            deine IP-Adresse,
+                        </li>
+                        <li>
+                            den vollständigen User-Agent deines Browsers (Browser, Version, Betriebssystem) und deine bevorzugte Sprache,
+                        </li>
+                        <li>
+                            die Seite, auf der das Formular eingebunden ist,
+                        </li>
+                        <li>
+                            die Zeitpunkte von Abruf und Prüfung und das Ergebnis der Prüfung,
+                        </li>
+                        <li>
+                            technische Messwerte wie Lade- und Rechendauer und die Zahl der Prozessorkerne deines Geräts.
+                        </li>
+                    </ul>
+
+                    <h4>
+                        Risikobewertung
+                    </h4>
+
+                    <p>
+                        Der Captcha-Server schätzt außerdem automatisiert ein, wie wahrscheinlich eine Anfrage von einem Programm statt von einem Menschen stammt. Dazu wertet er aus:
+                    </p>
+
+                    <ul>
+                        <li>
+                            die von deinem Browser gesendeten Kopfzeilen,
+                        </li>
+                        <li>
+                            ob deine IP-Adresse zu einem Rechenzentrum oder zum Tor-Netz gehört (anhand öffentlicher Listen),
+                        </li>
+                        <li>
+                            wie oft von deiner IP-Adresse Captchas abgerufen wurden oder Prüfungen fehlschlugen,
+                        </li>
+                        <li>
+                            ob sich IP-Adresse oder Browser-Kennung zwischen Abruf und Absenden geändert haben,
+                        </li>
+                        <li>
+                            technische Merkmale, die das Captcha in deinem Browser ausliest und mitsendet: Bildschirm- und Fenstergröße, Pixeldichte, Zeitzone, Spracheinstellungen, Plattform, Grafikkarte (WebGL-Renderer), Zahl der Prozessorkerne, ungefähre Größe des Arbeitsspeichers, Zahl der Browser-Plugins, Touch-Fähigkeit, ob Cookies erlaubt sind und ob der Browser automatisiert gesteuert wird oder Browserfunktionen verändert wurden,
+                        </li>
+                        <li>
+                            wie oft du bis zum Absenden die Maus bewegt, geklickt, getippt, Text eingefügt, gescrollt oder den Bildschirm berührt hast, sowie eine statistische Zusammenfassung des Ablaufs (zum Beispiel zurückgelegte Mausstrecke, durchschnittlicher Abstand zwischen Tastendrücken).
+                        </li>
+                    </ul>
+
+                    <p>
+                        Welche Tasten du drückst, was du eintippst und wohin du klickst, wird nicht erfasst. Aus den Merkmalen bildet der Captcha-Server kurze Prüfwerte (Hashes), um auffällige Wiederholungen über verschiedene IP-Adressen hinweg zu erkennen. Das Ergebnis ist eine Punktzahl mit einer Einstufung (Mensch, verdächtig, Bot), die zusammen mit den ausgewerteten Merkmalen gespeichert wird.
                     </p>
 
                     <p>
-                        Wir können temporäre und permanente Cookies einsetzen und klären hierüber im Rahmen unserer Datenschutzerklärung auf.
+                        Ich setze diese Bewertung zur Abwehr ein: Stuft sie eine Anfrage als automatisiert ein, kann die Anfrage abgelehnt werden. Wurdest du irrtümlich abgewiesen, schreib mir eine E-Mail an <a href="mailto:maltehuebner@gmx.org">maltehuebner@gmx.org</a>; ich prüfe den Fall dann persönlich.
+                    </p>
+
+                    <h4>
+                        Rechtsgrundlage und Löschung
+                    </h4>
+
+                    <p>
+                        Rechtsgrundlage ist mein berechtigtes Interesse, automatisierte Anmeldeversuche, Meldungen, Schätzungen und sonstigen Missbrauch abzuwehren (Art. 6 Abs. 1 lit. f DSGVO). Das Abrufen und Lösen der Rechenaufgabe und das Auslesen der genannten Gerätemerkmale in deinem Browser sind für den Schutz des von dir genutzten Formulars unbedingt erforderlich, weil die Risikobewertung darauf beruht (§ 25 Abs. 2 Nr. 2 TDDDG).
                     </p>
 
                     <p>
-                        Falls die Nutzer nicht möchten, dass Cookies auf ihrem Rechner gespeichert werden, werden sie gebeten die entsprechende Option in den Systemeinstellungen ihres Browsers zu deaktivieren. Gespeicherte Cookies können in den Systemeinstellungen des Browsers gelöscht werden. Der Ausschluss von Cookies kann zu Funktionseinschränkungen dieses Onlineangebotes führen.
+                        Das Captcha setzt keine Cookies. Die Daten werden nicht für Werbung genutzt und nicht an Dritte übermittelt. Sie werden nach 30 Tagen gelöscht.
                     </p>
 
-                    <p>
-                        Ein genereller Widerspruch gegen den Einsatz der zu Zwecken des Onlinemarketing eingesetzten Cookies kann bei einer Vielzahl der Dienste, vor allem im Fall des Trackings, über die US-amerikanische Seite <a href="http://www.aboutads.info/choices/">http://www.aboutads.info/choices/</a> oder die EU-Seite <a href="http://www.youronlinechoices.com/">http://www.youronlinechoices.com/</a> erklärt werden. Des Weiteren kann die Speicherung von Cookies mittels deren Abschaltung in den Einstellungen des Browsers erreicht werden. Bitte beachten Sie, dass dann gegebenenfalls nicht alle Funktionen dieses Onlineangebotes genutzt werden können.
-                    </p>
-
-                    <h3>
-                        Löschung von Daten
+                    <h3 id="landkarten">
+                        <i class="far fa-map me-2 text-muted"></i>Landkarten und Ortssuche
                     </h3>
 
                     <p>
-                        Die von uns verarbeiteten Daten werden nach Maßgabe der Art. 17 und 18 DSGVO gelöscht oder in ihrer Verarbeitung eingeschränkt. Sofern nicht im Rahmen dieser Datenschutzerklärung ausdrücklich angegeben, werden die bei uns gespeicherten Daten gelöscht, sobald sie für ihre Zweckbestimmung nicht mehr erforderlich sind und der Löschung keine gesetzlichen Aufbewahrungspflichten entgegenstehen. Sofern die Daten nicht gelöscht werden, weil sie für andere und gesetzlich zulässige Zwecke erforderlich sind, wird deren Verarbeitung eingeschränkt. D.h. die Daten werden gesperrt und nicht für andere Zwecke verarbeitet. Das gilt z.B. für Daten, die aus handels- oder steuerrechtlichen Gründen aufbewahrt werden müssen.
+                        Die Karten auf criticalmass.in beruhen auf den Daten von <a href="https://www.openstreetmap.org/">OpenStreetMap</a>. Die Kartenbilder und Kartendaten stammen von <a href="https://openfreemap.org/">OpenFreeMap</a> und von den Kachelservern von OpenStreetMap, die Ortssuche vom OpenStreetMap-Suchdienst Nominatim.
                     </p>
 
                     <p>
-                        Nach gesetzlichen Vorgaben in Deutschland erfolgt die Aufbewahrung insbesondere für 6 Jahre gemäß § 257 Abs. 1 HGB (Handelsbücher, Inventare, Eröffnungsbilanzen, Jahresabschlüsse, Handelsbriefe, Buchungsbelege, etc.) sowie für 10 Jahre gemäß § 147 Abs. 1 AO (Bücher, Aufzeichnungen, Lageberichte, Buchungsbelege, Handels- und Geschäftsbriefe, Für Besteuerung relevante Unterlagen, etc.).
+                        Dein Browser ruft keinen dieser Dienste direkt auf. Alle Karten und Suchanfragen laufen über meinen eigenen Kartendienst <code>maps.jetzt</code>, der auf demselben Server in Deutschland läuft wie criticalmass.in. Er holt die Karten bei OpenFreeMap und OpenStreetMap ab und reicht sie an dich weiter. Diese Dienste sehen dabei nur meinen Server: Sie erfahren weder deine IP-Adresse noch, wer sich welchen Kartenausschnitt ansieht. Bei einer Ortssuche geht der Suchbegriff über maps.jetzt an Nominatim, ebenfalls ohne deine IP-Adresse. Nur die Ortsvorschläge im <a href="#routenplaner">Routenplaner</a> kommen von einem anderen Dienst.
                     </p>
 
                     <p>
-                        Nach gesetzlichen Vorgaben in Österreich erfolgt die Aufbewahrung insbesondere für 7 J gemäß § 132 Abs. 1 BAO (Buchhaltungsunterlagen, Belege/Rechnungen, Konten, Belege, Geschäftspapiere, Aufstellung der Einnahmen und Ausgaben, etc.), für 22 Jahre im Zusammenhang mit Grundstücken und für 10 Jahre bei Unterlagen im Zusammenhang mit elektronisch erbrachten Leistungen, Telekommunikations-, Rundfunk- und Fernsehleistungen, die an Nichtunternehmer in EU-Mitgliedstaaten erbracht werden und für die der Mini-One-Stop-Shop (MOSS) in Anspruch genommen wird.
+                        maps.jetzt führt über die Abrufe von Karten und über Ortssuchen kein Protokoll. Die kleinen Kartenbilder in der Zeitleiste erzeugt maps.jetzt selbst. Rechtsgrundlage ist mein berechtigtes Interesse, Karten anzuzeigen, ohne dass Dritte dein Leseverhalten sehen (Art. 6 Abs. 1 lit. f DSGVO).
                     </p>
 
-                    <h3>
-                        Hosting
+                    <h3 id="tracking">
+                        <i class="far fa-chart-line me-2 text-muted"></i>Reichweitenmessung (Matomo)
                     </h3>
 
                     <p>
-                        Die von uns in Anspruch genommenen Hosting-Leistungen dienen der Zurverfügungstellung der folgenden Leistungen: Infrastruktur- und Plattformdienstleistungen, Rechenkapazität, Speicherplatz und Datenbankdienste, Sicherheitsleistungen sowie technische Wartungsleistungen, die wir zum Zwecke des Betriebs dieses Onlineangebotes einsetzen.
+                        Zugriffe auf criticalmass.in werden mit der Open-Source-Software <a href="https://matomo.org">Matomo</a> gemessen, um ein ungefähres Bild davon zu bekommen, welche Städte und Touren aufgerufen werden. Matomo betreibe ich selbst unter <code>matomo.caldera.cc</code>, auf demselben Server in Deutschland; die Daten gehen nicht an Dritte.
                     </p>
 
                     <p>
-                        Hierbei verarbeiten wir, bzw. unser Hostinganbieter Bestandsdaten, Kontaktdaten, Inhaltsdaten, Vertragsdaten, Nutzungsdaten, Meta- und Kommunikationsdaten von Kunden, Interessenten und Besuchern dieses Onlineangebotes auf Grundlage unserer berechtigten Interessen an einer effizienten und sicheren Zurverfügungstellung dieses Onlineangebotes gem. Art. 6 Abs. 1 lit. f DSGVO i.V.m. Art. 28 DSGVO (Abschluss Auftragsverarbeitungsvertrag).
-                    </p>
-
-                    <h3>
-                        Erhebung von Zugriffsdaten und Logfiles
-                    </h3>
-
-                    <p>
-                        Wir, bzw. unser Hostinganbieter, erhebt auf Grundlage unserer berechtigten Interessen im Sinne des Art. 6 Abs. 1 lit. f. DSGVO Daten über jeden Zugriff auf den Server, auf dem sich dieser Dienst befindet (sogenannte Serverlogfiles). Zu den Zugriffsdaten gehören Name der abgerufenen Webseite, Datei, Datum und Uhrzeit des Abrufs, übertragene Datenmenge, Meldung über erfolgreichen Abruf, Browsertyp nebst Version, das Betriebssystem des Nutzers, Referrer URL (die zuvor besuchte Seite), IP-Adresse und der anfragende Provider.
+                        Die Messung kommt ohne Cookies aus. Deine IP-Adresse wird vor der Speicherung um die letzten beiden Oktette gekürzt. Erfasst werden die aufgerufenen Seiten und deren Ladezeit, angeklickte externe Links und Downloads, die verweisende Seite (Referrer), dein Browsertyp und deine ungefähre Herkunftsregion. Adressen werden ohne Parameter übermittelt, Suchbegriffe also nicht. Merkmale deines Gerätes wie Bildschirmauflösung oder Browser-Plugins werden nicht ausgelesen. In deinem Benutzerkonto, bei deinen Aufzeichnungen und bei der Bestätigung eines Anmeldelinks wird nicht gemessen. Die gekürzten Messdaten bleiben ohne feste Frist gespeichert.
                     </p>
 
                     <p>
-                        Logfile-Informationen werden aus Sicherheitsgründen (z.B. zur Aufklärung von Missbrauchs- oder Betrugshandlungen) für die Dauer von maximal 7 Tagen gespeichert und danach gelöscht. Daten, deren weitere Aufbewahrung zu Beweiszwecken erforderlich ist, sind bis zur endgültigen Klärung des jeweiligen Vorfalls von der Löschung ausgenommen.
-                    </p>
-
-                    <h3>
-                        Registrierfunktion
-                    </h3>
-
-                    <p>
-                        Nutzer können optional ein Nutzerkonto anlegen. Im Rahmen der Registrierung werden die erforderlichen Pflichtangaben den Nutzern mitgeteilt. Die im Rahmen der Registrierung eingegebenen Daten werden für die Zwecke der Nutzung des Angebotes verwendet. Die Nutzer können über angebots- oder registrierungsrelevante Informationen, wie Änderungen des Angebotsumfangs oder technische Umstände per E-Mail informiert werden. Wenn Nutzer ihr Nutzerkonto gekündigt haben, werden deren Daten im Hinblick auf das Nutzerkonto gelöscht, vorbehaltlich deren Aufbewahrung ist aus handels- oder steuerrechtlichen Gründen entspr. Art. 6 Abs. 1 lit. c DSGVO notwendig. Es obliegt den Nutzern, ihre Daten bei erfolgter Kündigung vor dem Vertragsende zu sichern. Wir sind berechtigt, sämtliche während der Vertragsdauer gespeicherten Daten des Nutzers unwiederbringlich zu löschen.
-                    </p>
-
-                    <p>
-                        Im Rahmen der Inanspruchnahme unserer Regsitrierungs- und Anmeldefunktionen sowie der Nutzung der Nutzerkontos, speichern wird die IP-Adresse und den Zeitpunkt der jeweiligen Nutzerhandlung. Die Speicherung erfolgt auf Grundlage unserer berechtigten Interessen, als auch der Nutzer an Schutz vor Missbrauch und sonstiger unbefugter Nutzung. Eine Weitergabe dieser Daten an Dritte erfolgt grundsätzlich nicht, außer sie ist zur Verfolgung unserer Ansprüche erforderlich oder es besteht hierzu besteht eine gesetzliche Verpflichtung gem. Art. 6 Abs. 1 lit. c DSGVO. Die IP-Adressen werden spätestens nach 7 Tagen anonymisiert oder gelöscht.
-                    </p>
-
-                    <h3>
-                        Kontaktaufnahme
-                    </h3>
-
-                    <p>
-                        Bei der Kontaktaufnahme mit uns (z.B. per Kontaktformular, E-Mail, Telefon oder via sozialer Medien) werden die Angaben des Nutzers zur Bearbeitung der Kontaktanfrage und deren Abwicklung gem. Art. 6 Abs. 1 lit. b) DSGVO verarbeitet. Die Angaben der Nutzer können in einem Customer-Relationship-Management System ("CRM System") oder vergleichbarer Anfragenorganisation gespeichert werden.
-                    </p>
-
-                    <p>
-                        Wir löschen die Anfragen, sofern diese nicht mehr erforderlich sind. Wir überprüfen die Erforderlichkeit alle zwei Jahre; Ferner gelten die gesetzlichen Archivierungspflichten.
-                    </p>
-
-                    <h3>
-                        Kommentare und Beiträge
-                    </h3>
-
-                    <p>
-                        Wenn Nutzer Kommentare oder sonstige Beiträge hinterlassen, werden ihre IP-Adressen auf Grundlage unserer berechtigten Interessen im Sinne des Art. 6 Abs. 1 lit. f. DSGVO für 7 Tage gespeichert. Das erfolgt zu unserer Sicherheit, falls jemand in Kommentaren und Beiträgen widerrechtliche Inhalte hinterlässt (Beleidigungen, verbotene politische Propaganda, etc.). In diesem Fall können wir selbst für den Kommentar oder Beitrag belangt werden und sind daher an der Identität des Verfassers interessiert.
-                    </p>
-
-                    <h3>
-                        Kommentarabonnements
-                    </h3>
-
-                    <p>
-                        Die Nachfolgekommentare können durch Nutzer mit deren Einwilligung gem. Art. 6 Abs. 1 lit. a DSGVO abonniert werden. Die Nutzer erhalten eine Bestätigungsemail, um zu überprüfen, ob sie der Inhaber der eingegebenen Emailadresse sind. Nutzer können laufende Kommentarabonnements jederzeit abbestellen. Die Bestätigungsemail wird Hinweise zu den Widerrufsmöglichkeiten enthalten.
-                    </p>
-
-                    <h3>
-                        Newsletter
-                    </h3>
-
-                    <p>
-                        Mit den nachfolgenden Hinweisen informieren wir Sie über die Inhalte unseres Newsletters sowie das Anmelde-, Versand- und das statistische Auswertungsverfahren sowie Ihre Widerspruchsrechte auf. Indem Sie unseren Newsletter abonnieren, erklären Sie sich mit dem Empfang und den beschriebenen Verfahren einverstanden.
-                    </p>
-
-                    <p>
-                        Inhalt des Newsletters: Wir versenden Newsletter, E-Mails und weitere elektronische Benachrichtigungen mit werblichen Informationen (nachfolgend „Newsletter") nur mit der Einwilligung der Empfänger oder einer gesetzlichen Erlaubnis. Sofern im Rahmen einer Anmeldung zum Newsletter dessen Inhalte konkret umschrieben werden, sind sie für die Einwilligung der Nutzer maßgeblich. Im Übrigen enthalten unsere Newsletter Informationen zu unseren Leistungen und uns.
-                    </p>
-
-                    <p>
-                        Double-Opt-In und Protokollierung: Die Anmeldung zu unserem Newsletter erfolgt in einem sog. Double-Opt-In-Verfahren. D.h. Sie erhalten nach der Anmeldung eine E-Mail, in der Sie um die Bestätigung Ihrer Anmeldung gebeten werden. Diese Bestätigung ist notwendig, damit sich niemand mit fremden E-Mailadressen anmelden kann. Die Anmeldungen zum Newsletter werden protokolliert, um den Anmeldeprozess entsprechend den rechtlichen Anforderungen nachweisen zu können. Hierzu gehört die Speicherung des Anmelde- und des Bestätigungszeitpunkts, als auch der IP-Adresse. Ebenso werden die Änderungen Ihrer bei dem Versanddienstleister gespeicherten Daten protokolliert.
-                    </p>
-
-                    <p>
-                        Anmeldedaten: Um sich für den Newsletter anzumelden, reicht es aus, wenn Sie Ihre E-Mailadresse angeben. Optional bitten wir Sie einen Namen, zwecks persönlicher Ansprache im Newsletters anzugeben.
-                    </p>
-
-                    <p>
-                        Deutschland: Der Versand des Newsletters und die mit ihm verbundene Erfolgsmessung erfolgt auf Grundlage
-                        einer Einwilligung der Empfänger gem. Art. 6 Abs. 1 lit. a, Art. 7 DSGVO i.V.m § 7 Abs. 2 Nr. 3 UWG bzw.
-                        auf Grundlage der gesetzlichen Erlaubnis gem. § 7 Abs. 3 UWG.
-                    </p>
-
-                    <p>
-                        Die Protokollierung des Anmeldeverfahrens erfolgt auf Grundlage unserer berechtigten Interessen gem.
-                        Art. 6 Abs. 1 lit. f DSGVO. Unser Interesse richtet sich auf den Einsatz eines nutzerfreundlichen sowie
-                        sicheren Newslettersystems, das sowohl unseren geschäftlichen Interessen dient, als auch den Erwartungen
-                        der Nutzer entspricht und uns ferner den Nachweis von Einwilligungen erlaubt.
-                    </p>
-
-                    <p>
-                        Sie können den Empfang unseres Newsletters jederzeit kündigen, d.h. Ihre Einwilligungen widerrufen.
-                        Einen Link zur Kündigung des Newsletters finden Sie am Ende eines jeden Newsletters. Wir können die
-                        ausgetragenen E-Mailadressen bis zu drei Jahren auf Grundlage unserer berechtigten Interessen speichern
-                        bevor wir sie für Zwecke des Newsletterversandes löschen, um eine ehemals gegebene Einwilligung
-                        nachweisen zu können. Die Verarbeitung dieser Daten wird auf den Zweck einer möglichen Abwehr von
-                        Ansprüchen beschränkt. Ein individueller Löschungsantrag ist jederzeit möglich, sofern zugleich das
-                        ehemalige Bestehen einer Einwilligung bestätigt wird.
-                    </p>
-
-                    <h3>
-                        Spam-Schutz (Captcha)
-                    </h3>
-
-                    <p>
-                        Die Anmeldung per E-Mail-Link und das Melden von Beiträgen ohne Nutzerkonto sind durch ein <strong>selbst betriebenes Captcha</strong> gegen automatisierten Missbrauch geschützt. Ihr Browser ruft dazu beim Laden des Formulars eine kleine Rechenaufgabe von unserem Captcha-Server (<code>captcha.maltehuebner.dev</code>) ab und löst sie im Hintergrund; beim Absenden prüfen wir die Lösung dort.
-                    </p>
-
-                    <p>
-                        Um Missbrauch zu erkennen und zu prüfen, wie gut der Schutz funktioniert, speichert der Captcha-Server zu jedem Captcha: Ihre <strong>IP-Adresse</strong>, den vollständigen <strong>User-Agent</strong> Ihres Browsers (Browser, Version, Betriebssystem), Ihre bevorzugte Sprache, die Seite, auf der das Formular eingebunden ist, die Zeitpunkte von Abruf und Prüfung, das Ergebnis der Prüfung sowie technische Messwerte wie Lade- und Rechendauer und die Zahl der Prozessorkerne Ihres Geräts. Beim Absenden übermitteln wir Ihre IP-Adresse und Ihren User-Agent zusätzlich an den Captcha-Server, damit er die Prüfung dem Captcha zuordnen kann. Der Inhalt des Formulars, etwa Ihre E-Mail-Adresse, wird nicht an den Captcha-Server übermittelt.
-                    </p>
-
-                    <p>
-                        Zusätzlich schätzt der Captcha-Server automatisiert ein, wie wahrscheinlich eine Anfrage von einem Programm statt von einem Menschen stammt (<strong>Risikobewertung</strong>). Dazu wertet er aus: die von Ihrem Browser gesendeten Kopfzeilen (u. a. Browserkennung, Sprache, Herkunft der Anfrage), ob Ihre IP-Adresse zu einem Rechenzentrum oder zum Tor-Netz gehört (anhand öffentlicher Listen), wie oft von Ihrer IP-Adresse Captchas abgerufen wurden oder Prüfungen fehlschlugen, und ob sich IP-Adresse oder Browserkennung zwischen Abruf und Absenden geändert haben. Außerdem liest das Captcha in Ihrem Browser folgende Merkmale aus und sendet sie mit: Bildschirm- und Fenstergröße, Pixeldichte, Zeitzone, Zahl der eingestellten Sprachen, Plattform, Grafikkarte (WebGL-Renderer), Zahl der Prozessorkerne und ungefähre Größe des Arbeitsspeichers, Zahl der Browser-Plugins, Touch-Fähigkeit, eingestellte Hauptsprache, ob Cookies erlaubt sind und ob der Browser automatisiert gesteuert wird oder Browserfunktionen verändert wurden. Es zählt außerdem, <em>wie oft</em> Sie bis zum Absenden die Maus bewegt, geklickt, getippt, Text eingefügt, gescrollt oder den Bildschirm berührt haben, und fasst den Ablauf statistisch zusammen: zurückgelegte Mausstrecke, wie gerade die Mausbewegungen verlaufen und wie stark ihre Geschwindigkeit schwankt, durchschnittlicher Abstand zwischen zwei Tastendrücken und dessen Schwankung, wie lange die Seite im Hintergrund war und ob das Fenster beim Absenden aktiv war. Welche Tasten Sie drücken, was Sie eintippen und wohin Sie klicken, wird nicht erfasst. Aus den Browsermerkmalen und aus der Zusammenfassung der Interaktionen bildet der Captcha-Server jeweils einen kurzen Prüfwert (Hash). Damit erkennt er, ob dieselben Merkmale auffällig oft von verschiedenen IP-Adressen kommen, ob hinter einer IP-Adresse auffällig viele verschiedene Geräte stecken oder ob ein Bewegungsablauf exakt wiederholt wird. Das Ergebnis ist eine Punktzahl mit einer Einstufung (Mensch, verdächtig, Bot), die zusammen mit den ausgewerteten Merkmalen gespeichert wird. Sie führt derzeit nicht dazu, dass ein Formular abgelehnt wird. Das Auslesen dieser Merkmale aus Ihrem Endgerät ist für den Schutz des von Ihnen genutzten Formulars unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG).
-                    </p>
-
-                    <p>
-                        Der Captcha-Server wird von uns selbst auf einem eigenen Server in Deutschland betrieben. Es werden keine Cookies gesetzt, die Daten werden nicht für Werbung genutzt und nicht an Dritte übermittelt. Rechtsgrundlage ist unser berechtigtes Interesse an der Abwehr von Missbrauch (Art. 6 Abs. 1 lit. f DSGVO). Die Daten werden gelöscht, sobald sie für diesen Zweck nicht mehr erforderlich sind; eine feste Löschfrist ist derzeit nicht festgelegt.
-                    </p>
-
-                    <h3>
-                        Reichweitenmessung (Matomo)
-                    </h3>
-
-                    <p>
-                        Wir setzen zur statistischen Auswertung der Besucherzugriffe die Open-Source-Software <a href="https://matomo.org">Matomo</a> ein. Matomo wird von uns selbst auf einem eigenen Server in Deutschland betrieben (<code>matomo.caldera.cc</code>); eine Weitergabe von Daten an Dritte findet nicht statt.
-                    </p>
-
-                    <p>
-                        Die Reichweitenmessung erfolgt cookielos, es werden also keine Cookies auf Ihrem Gerät gespeichert. IP-Adressen werden vor der Speicherung um die letzten beiden Oktette gekürzt und damit anonymisiert, so dass ein Rückschluss auf einzelne Nutzer nicht möglich ist. Erfasst werden die aufgerufenen Seiten (z.B. welche Städte oder Touren aufgerufen werden) und deren Ladezeit, angeklickte externe Links und Downloads, die verweisende Seite (Referrer), der Browsertyp sowie die ungefähre Herkunftsregion. Adressen werden ohne Parameter übermittelt, Suchbegriffe also nicht. Merkmale Ihres Gerätes wie Bildschirmauflösung oder Browser-Plugins werden nicht ausgelesen. In Ihrem Benutzerkonto, bei Ihren Aufzeichnungen und bei der Bestätigung eines Anmeldelinks findet keine Reichweitenmessung statt.
-                    </p>
-
-                    <p>
-                        Rechtsgrundlage der Verarbeitung ist Art. 6 Abs. 1 lit. f DSGVO auf Grundlage unseres berechtigten Interesses an der statistischen Auswertung der Nutzung unseres Onlineangebotes. Die „Do-Not-Track"-Einstellung Ihres Browsers wird respektiert. Darüber hinaus können Sie der Erfassung über das folgende Opt-Out-Widget widersprechen:
+                        Rechtsgrundlage ist mein berechtigtes Interesse an einer statistischen Auswertung der Nutzung (Art. 6 Abs. 1 lit. f DSGVO). Die „Do Not Track“-Einstellung deines Browsers wird beachtet. Außerdem kannst du der Messung hier widersprechen:
                     </p>
 
                     <div id="matomo-opt-out"></div>
                     <script src="{{ asset('js/matomo-opt-out.js') }}?v=1" defer></script>
 
-                    <p class="mb-0">
-                        <a href="https://datenschutz-generator.de">
-                            Erstellt mit Datenschutz-Generator.de von RA Dr. Thomas Schwenke
-                        </a>
+                    <h3 id="e-mails">
+                        <i class="far fa-envelope me-2 text-muted"></i>E-Mails
+                    </h3>
+
+                    <p>
+                        criticalmass.in verschickt E-Mails nur aus diesen Anlässen: Anmeldelinks, die Bestätigung einer neuen E-Mail-Adresse, Benachrichtigungen über abonnierte Forenbeiträge und Mitteilungen zu Meldungen und Moderationsentscheidungen. Einen Newsletter gibt es nicht. Die E-Mails verschickt mein Server selbst, ohne Versanddienst. Rechtsgrundlage ist das Nutzungsverhältnis (Art. 6 Abs. 1 lit. b DSGVO), bei Meldungen die oben genannte gesetzliche Pflicht.
                     </p>
+
+                    <p>
+                        Wenn du mir eine E-Mail schreibst, verarbeite ich deine Adresse und den Inhalt der Nachricht, um dein Anliegen zu bearbeiten (Art. 6 Abs. 1 lit. f DSGVO; bei Anliegen zu deinem Benutzerkonto Art. 6 Abs. 1 lit. b DSGVO). Meine Kontaktadresse ist ein Postfach bei GMX (1&amp;1 Mail &amp; Media GmbH, Deutschland). Ein Kontaktformular gibt es nicht.
+                    </p>
+
+                    <h3 id="api">
+                        <i class="far fa-plug me-2 text-muted"></i>API-Tokens und verbundene Apps
+                    </h3>
+
+                    <p>
+                        Wer die Programmierschnittstelle nutzen möchte, beantragt in seinem Konto ein <a href="{{ path('criticalmass_user_profile_api_token_list') }}">API-Token</a>. Gespeichert werden der Name und der Zweck, den du angibst, die beantragten und freigegebenen Rechte, die Zeitpunkte von Antrag, Entscheidung, letzter Nutzung und Widerruf sowie ein Prüfwert des Tokens, nicht das Token selbst. Zu jedem Zugriff mit einem Token wird protokolliert: Zeitpunkt, Methode, Pfad ohne Parameter, Ergebnis, Dauer und die gekürzte IP-Adresse (bei IPv4 ohne das letzte Oktett). So lassen sich Fehler und Missbrauch einem Token zuordnen (Art. 6 Abs. 1 lit. f DSGVO). Dieses Protokoll bleibt ohne feste Frist gespeichert.
+                    </p>
+
+                    <p>
+                        Apps, denen du über die Anmeldung bei criticalmass.in Zugriff gibst, findest du unter <a href="{{ path('criticalmass_user_profile_connected_apps') }}">Verbundene Apps</a>. Dort kannst du den Zugriff jederzeit widerrufen. Schreibt eine solche App in deinem Namen, wird protokolliert, welches Konto über welche App wann was geändert hat.
+                    </p>
+
+                    <h3 id="fremde-daten">
+                        <i class="far fa-rss me-2 text-muted"></i>Daten aus anderen Quellen
+                    </h3>
+
+                    <h4>
+                        Beiträge aus sozialen Netzwerken
+                    </h4>
+
+                    <p>
+                        Zu Städten und Touren sind Social-Media-Profile lokaler Critical-Mass-Gruppen eingetragen. Öffentliche Beiträge dieser Profile ruft mein eigener Dienst <code>feeds.maltehuebner.dev</code> ab, der auf demselben Server läuft; criticalmass.in zeigt davon Titel und Text mit einem Link zum Original. Dein Browser lädt dabei nichts von den sozialen Netzwerken. Rechtsgrundlage ist mein berechtigtes Interesse, auf die Ankündigungen und Berichte der lokalen Gruppen hinzuweisen (Art. 6 Abs. 1 lit. f DSGVO). Betrifft dich ein solcher Beitrag und soll er hier nicht erscheinen, schreib mir eine E-Mail.
+                    </p>
+
+                    <h4 id="critical-maps">
+                        Positionsdaten aus Critical Maps
+                    </h4>
+
+                    <p>
+                        Die App <a href="https://www.criticalmaps.net/">Critical Maps</a> ist ein eigenständiges Projekt, das ich nicht betreibe. Wer sie während einer Tour benutzt, teilt seine Position öffentlich mit allen anderen Nutzern der App. Ein eigener Dienst von criticalmass.in ruft diesen öffentlichen Stand jede Minute ab und speichert ihn: die Kennung, die Critical Maps dem Gerät gibt, die Position und den Zeitpunkt. Namen, Konten oder IP-Adressen sind nicht dabei.
+                    </p>
+
+                    <p>
+                        Daraus wird für jede Tour auf criticalmass.in berechnet, ob eine Gruppe von Geräten gemeinsam vom Treffpunkt losgefahren ist und welchen Weg sie genommen hat. Veröffentlicht werden nur die Zahl der Geräte und der gemeinsame Weg der Gruppe, und der nur, wenn an jeder Stelle mindestens drei Geräte dabei waren. Wege einzelner Geräte werden nicht veröffentlicht. Zu den erkannten Gruppen wird das Gerät nur als Prüfwert gespeichert, der für jede Tour anders ist.
+                    </p>
+
+                    <p>
+                        Rechtsgrundlage ist mein berechtigtes Interesse, den Verlauf von Touren zu dokumentieren (Art. 6 Abs. 1 lit. f DSGVO). Für die abgerufenen Positionen gibt es derzeit noch keine feste Löschfrist. Du kannst der Verarbeitung widersprechen; weil ich die Gerätekennung keiner Person zuordnen kann, brauche ich dafür Ort und Zeit der Fahrt.
+                    </p>
+
+                    <h3 id="datensicherung">
+                        <i class="far fa-hdd me-2 text-muted"></i>Datensicherung
+                    </h3>
+
+                    <p>
+                        Damit bei einem Defekt nichts verloren geht, wird die Datenbank täglich gesichert; diese Sicherungen bleiben 7 Tage auf dem Server. Zusätzlich wird der Server auf ein eigenes, verschlüsseltes Speichergerät bei mir zu Hause in Deutschland gesichert. Andere Unternehmen sind daran nicht beteiligt. Daten, die auf criticalmass.in bereits gelöscht sind, können in diesen Sicherungen noch eine Zeit lang enthalten sein. Rechtsgrundlage ist mein berechtigtes Interesse an der Sicherheit und Wiederherstellbarkeit der Daten (Art. 6 Abs. 1 lit. f DSGVO).
+                    </p>
+
+                    <h3 id="empfaenger">
+                        <i class="far fa-share-square me-2 text-muted"></i>Empfänger
+                    </h3>
+
+                    <p>
+                        Daten erhalten nur:
+                    </p>
+
+                    <ul>
+                        <li>
+                            die manitu GmbH als Hoster (siehe <a href="#aufruf">Aufruf der Website</a>),
+                        </li>
+                        <li>
+                            GMX, wenn du mir eine E-Mail schreibst, und dein eigener E-Mail-Anbieter, wenn criticalmass.in dir E-Mails sendet,
+                        </li>
+                        <li>
+                            Meta oder Strava, wenn du dich darüber anmeldest (siehe <a href="#anmeldung">Anmeldung</a>),
+                        </li>
+                        <li>
+                            die komoot GmbH, wenn du im Routenplaner nach Orten suchst: den Suchtext und die gerundete Kartenmitte, ohne IP-Adresse und Benutzerkonto (siehe <a href="#routenplaner">Routenplaner</a>),
+                        </li>
+                        <li>
+                            Behörden und Gerichte, wenn ich gesetzlich dazu verpflichtet bin.
+                        </li>
+                    </ul>
+
+                    <p>
+                        Was du öffentlich beiträgst, kann jeder lesen, auch über die Programmierschnittstelle.
+                    </p>
+
+                    <h3 id="speicherdauer">
+                        <i class="far fa-clock me-2 text-muted"></i>Speicherdauer und Löschung des Kontos
+                    </h3>
+
+                    <ul>
+                        <li>
+                            Server-Protokolle: 7 Tage.
+                        </li>
+                        <li>
+                            Zählerstände zum Schutz vor Überlastung: höchstens 7 Tage.
+                        </li>
+                        <li>
+                            Sitzungsdaten auf dem Server: 7 Tage nach der letzten Nutzung.
+                        </li>
+                        <li>
+                            Captcha-Daten: 30 Tage.
+                        </li>
+                        <li>
+                            E-Mail-Adresse zu einer Meldung ohne Benutzerkonto: 30 Tage nach der Entscheidung.
+                        </li>
+                        <li>
+                            Hochgeladene, keiner Tour zugeordnete Track-Dateien: 30 Tage.
+                        </li>
+                        <li>
+                            Von anderen ersetzte oder entfernte Routenverläufe: rund 30 Tage.
+                        </li>
+                        <li>
+                            Tägliche Datenbanksicherungen auf dem Server: 7 Tage.
+                        </li>
+                        <li>
+                            Benutzerkonto, Fotos, Tracks, Routen, Teilnahmen, Schätzungen, Kommentare und Forenbeiträge: ohne feste Frist, solange das Konto besteht oder bis du sie löschst.
+                        </li>
+                        <li>
+                            Messdaten der Reichweitenmessung, Zugriffsprotokoll der API-Tokens und Positionsdaten aus Critical Maps: derzeit ohne feste Frist.
+                        </li>
+                    </ul>
+
+                    <h4 id="konto-loeschen">
+                        Konto löschen
+                    </h4>
+
+                    <p>
+                        Eine Funktion, mit der du dein Konto selbst löschst, gibt es noch nicht. Schreib mir dazu eine E-Mail an <a href="mailto:maltehuebner@gmx.org">maltehuebner@gmx.org</a>, am besten von der Adresse, die in deinem Konto hinterlegt ist. Ich lösche dann das Konto mit E-Mail-Adresse, Passkeys, den Verknüpfungen zu Facebook und Strava und Profilfoto und entferne deine Fotos und Tracks.
+                    </p>
+
+                    <p>
+                        Kommentare und Forenbeiträge bleiben stehen, damit Diskussionen verständlich bleiben; sie erscheinen dann ohne deinen Benutzernamen und ohne dein Profilfoto. Auch Städte und Touren, die du angelegt oder geändert hast, und deine Schätzungen bleiben ohne Bezug zu deinem Namen erhalten. Dafür stütze ich mich auf mein berechtigtes Interesse und das der anderen Nutzer an vollständigen Daten und nachvollziehbaren Diskussionen (Art. 6 Abs. 1 lit. f DSGVO). Deine gesetzlichen Rechte im Einzelfall bleiben unberührt, zum Beispiel wenn es um einzelne Beiträge mit persönlichen Angaben geht.
+                    </p>
+
+                    <h3 id="rechte">
+                        <i class="far fa-balance-scale me-2 text-muted"></i>Deine Rechte
+                    </h3>
+
+                    <p>
+                        Du hast mir gegenüber folgende Rechte:
+                    </p>
+
+                    <ul>
+                        <li>
+                            <strong>Auskunft</strong> darüber, welche Daten ich über dich verarbeite, und eine Kopie dieser Daten (Art. 15 DSGVO). Das meiste bekommst du sofort über den <a href="{{ path('criticalmass_user_data_export') }}">Datenexport</a> in deinem Konto.
+                        </li>
+                        <li>
+                            <strong>Berichtigung</strong> unrichtiger Daten (Art. 16 DSGVO). Vieles kannst du in deinem Konto selbst ändern.
+                        </li>
+                        <li>
+                            <strong>Löschung</strong> (Art. 17 DSGVO). Was für dein Konto und deine Beiträge gilt, steht unter <a href="#konto-loeschen">Konto löschen</a>.
+                        </li>
+                        <li>
+                            <strong>Einschränkung der Verarbeitung</strong> (Art. 18 DSGVO), zum Beispiel solange geprüft wird, ob Daten richtig sind oder ob ein Widerspruch berechtigt ist.
+                        </li>
+                        <li>
+                            <strong>Datenübertragbarkeit</strong>: Daten, die du mir bereitgestellt hast und die ich auf Grundlage des Nutzungsverhältnisses verarbeite, erhältst du in einem gängigen, maschinenlesbaren Format (Art. 20 DSGVO).
+                        </li>
+                        <li>
+                            <strong>Widerruf einer Einwilligung</strong> mit Wirkung für die Zukunft (Art. 7 Abs. 3 DSGVO), soweit eine Verarbeitung auf deiner Einwilligung beruht.
+                        </li>
+                    </ul>
+
+                    <p>
+                        Eine E-Mail an <a href="mailto:maltehuebner@gmx.org">maltehuebner@gmx.org</a> genügt. Ich antworte innerhalb eines Monats.
+                    </p>
+
+                    <h4 id="widerspruch">
+                        Widerspruchsrecht (Art. 21 DSGVO)
+                    </h4>
+
+                    <p>
+                        <strong>Soweit ich deine Daten auf Grundlage eines berechtigten Interesses verarbeite (Art. 6 Abs. 1 lit. f DSGVO), kannst du dieser Verarbeitung jederzeit aus Gründen widersprechen, die sich aus deiner besonderen Situation ergeben. Ich verarbeite die Daten dann nicht weiter, es sei denn, es gibt zwingende schutzwürdige Gründe, die deine Interessen überwiegen, oder die Verarbeitung dient der Geltendmachung, Ausübung oder Verteidigung von Rechtsansprüchen.</strong>
+                    </p>
+
+                    <p>
+                        Das betrifft insbesondere die Server-Protokolle, den Schutz vor Überlastung, das Captcha, die Reichweitenmessung, die Karten, das Zugriffsprotokoll der API-Tokens, die Beiträge aus sozialen Netzwerken, die Positionsdaten aus Critical Maps, das Fortbestehen deiner Beiträge nach Löschung des Kontos und die Datensicherung.
+                    </p>
+
+                    <h4 id="beschwerde">
+                        Beschwerde bei einer Aufsichtsbehörde
+                    </h4>
+
+                    <p>
+                        Du kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren, wenn du meinst, dass ich deine Daten rechtswidrig verarbeite (Art. 77 DSGVO). Für mich zuständig ist:
+                    </p>
+
+                    <p>
+                        <strong>Der Landesbeauftragte für den Datenschutz Niedersachsen</strong>
+                        <br />
+                        Prinzenstraße 5, 30159 Hannover
+                        <br />
+                        Telefon: 0511 120-4500
+                        <br />
+                        E-Mail: <a href="mailto:poststelle@lfd.niedersachsen.de">poststelle@lfd.niedersachsen.de</a>
+                        <br />
+                        Website: <a href="https://www.lfd.niedersachsen.de/">www.lfd.niedersachsen.de</a>
+                    </p>
+
+                    <p>
+                        Du kannst dich auch an die Aufsichtsbehörde an deinem Wohnort oder Arbeitsplatz wenden.
+                    </p>
+
+                    <h3 id="sonstiges">
+                        <i class="far fa-info-circle me-2 text-muted"></i>Automatisierte Entscheidungen, Pflichtangaben, Änderungen
+                    </h3>
+
+                    <p>
+                        Eine ausschließlich automatisierte Entscheidung mit rechtlicher oder ähnlich erheblicher Wirkung (Art. 22 DSGVO) findet nicht statt. Die Risikobewertung des Captchas kann zwar dazu führen, dass eine Anfrage abgelehnt wird. Das hat aber keine rechtliche oder ähnlich erhebliche Wirkung: Die Seite bleibt lesbar, und eine E-Mail an mich genügt, damit ich den Fall persönlich prüfe.
+                    </p>
+
+                    <p>
+                        Du bist weder gesetzlich noch vertraglich verpflichtet, mir Daten bereitzustellen. Ohne Anmeldung kannst du aber nichts beitragen.
+                    </p>
+
+                    <p class="mb-0">
+                        Wenn sich an criticalmass.in etwas ändert, das die Verarbeitung deiner Daten betrifft, passe ich diese Erklärung an. Es gilt die Fassung mit dem oben genannten Stand.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0 h6">
+                        <i class="far fa-list me-2"></i>Inhalt
+                    </h5>
+                </div>
+                <div class="card-body p-0">
+                    <nav class="nav nav-pills flex-column">
+                        <a class="nav-link" href="#verantwortlicher">
+                            <i class="far fa-id-card me-2 text-muted"></i>Verantwortlicher
+                        </a>
+                        <a class="nav-link" href="#kurzfassung">
+                            <i class="far fa-tasks me-2 text-muted"></i>Das Wichtigste in Kürze
+                        </a>
+                        <a class="nav-link" href="#aufruf">
+                            <i class="far fa-server me-2 text-muted"></i>Aufruf der Website
+                        </a>
+                        <a class="nav-link" href="#cookies">
+                            <i class="far fa-cookie-bite me-2 text-muted"></i>Cookies
+                        </a>
+                        <a class="nav-link" href="#dein-profil">
+                            <i class="far fa-user me-2 text-muted"></i>Benutzerkonto
+                        </a>
+                        <a class="nav-link" href="#anmeldung">
+                            <i class="far fa-key me-2 text-muted"></i>Anmeldung
+                        </a>
+                        <a class="nav-link" href="#fotos">
+                            <i class="far fa-images me-2 text-muted"></i>Fotos
+                        </a>
+                        <a class="nav-link" href="#tracks">
+                            <i class="far fa-route me-2 text-muted"></i>Tracks
+                        </a>
+                        <a class="nav-link" href="#routen">
+                            <i class="far fa-directions me-2 text-muted"></i>Routen
+                        </a>
+                        <a class="nav-link" href="#teilnahmen">
+                            <i class="far fa-calendar-plus me-2 text-muted"></i>Teilnahmen und Schätzungen
+                        </a>
+                        <a class="nav-link" href="#staedte-touren-zubringertouren">
+                            <i class="far fa-map-marker-alt me-2 text-muted"></i>Städte und Touren
+                        </a>
+                        <a class="nav-link" href="#diskussionsforum">
+                            <i class="far fa-comments me-2 text-muted"></i>Kommentare und Forum
+                        </a>
+                        <a class="nav-link" href="#captcha">
+                            <i class="far fa-shield-alt me-2 text-muted"></i>Spam-Schutz (Captcha)
+                        </a>
+                        <a class="nav-link" href="#landkarten">
+                            <i class="far fa-map me-2 text-muted"></i>Landkarten
+                        </a>
+                        <a class="nav-link" href="#tracking">
+                            <i class="far fa-chart-line me-2 text-muted"></i>Reichweitenmessung
+                        </a>
+                        <a class="nav-link" href="#e-mails">
+                            <i class="far fa-envelope me-2 text-muted"></i>E-Mails
+                        </a>
+                        <a class="nav-link" href="#api">
+                            <i class="far fa-plug me-2 text-muted"></i>API-Tokens und Apps
+                        </a>
+                        <a class="nav-link" href="#fremde-daten">
+                            <i class="far fa-rss me-2 text-muted"></i>Daten aus anderen Quellen
+                        </a>
+                        <a class="nav-link" href="#datensicherung">
+                            <i class="far fa-hdd me-2 text-muted"></i>Datensicherung
+                        </a>
+                        <a class="nav-link" href="#empfaenger">
+                            <i class="far fa-share-square me-2 text-muted"></i>Empfänger
+                        </a>
+                        <a class="nav-link" href="#speicherdauer">
+                            <i class="far fa-clock me-2 text-muted"></i>Speicherdauer und Löschung
+                        </a>
+                        <a class="nav-link" href="#rechte">
+                            <i class="far fa-balance-scale me-2 text-muted"></i>Deine Rechte
+                        </a>
+                    </nav>
                 </div>
             </div>
         </div>

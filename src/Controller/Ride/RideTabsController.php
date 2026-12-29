@@ -9,7 +9,6 @@ use App\Entity\RideEstimate;
 use App\Entity\Subride;
 use App\Entity\Track;
 use App\Form\Type\RideDisableType;
-use App\Repository\PhotoRepository;
 use App\Repository\RideEstimateRepository;
 use App\Repository\SocialNetworkProfileRepository;
 use App\Repository\SubrideRepository;
@@ -18,21 +17,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 class RideTabsController extends AbstractController
 {
-    public function renderPhotosTabAction(
-        PhotoRepository $photoRepository,
-        Ride $ride
-    ): Response {
-        // Wie Galerie und Einzelansicht: Fotos einer Tour mit eingeschraenktem
-        // Fotozugriff nur fuer angemeldete Personen (F27).
-        $photos = $ride->getRestrictedPhotoAccess() && !$this->getUser() ? [] : $photoRepository->findPhotosByRide($ride);
-
-        return $this->render('RideTabs/GalleryTab.html.twig', [
-            'ride' => $ride,
-            'photos' => $photos,
-            'dateTime' => new \DateTime(),
-        ]);
-    }
-
     /**
      * @param list<Track>|null $tracks bereits von RideController geladen, sonst wird hier abgefragt
      */
@@ -70,14 +54,6 @@ class RideTabsController extends AbstractController
         return $this->render('RideTabs/SubridesTab.html.twig', [
             'ride' => $ride,
             'subrides' => $subrides,
-            'dateTime' => new \DateTime(),
-        ]);
-    }
-
-    public function renderStatisticTabAction(Ride $ride): Response
-    {
-        return $this->render('RideTabs/StatisticTab.html.twig', [
-            'ride' => $ride,
             'dateTime' => new \DateTime(),
         ]);
     }

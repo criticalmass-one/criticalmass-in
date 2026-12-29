@@ -91,7 +91,7 @@ class ParticipationControllerTest extends AbstractControllerTestCase
         $this->assertEquals(302, $client->getResponse()->getStatusCode());
     }
 
-    private function postParticipation(KernelBrowser $client, Ride $ride, string $status): void
+    private function postParticipation(KernelBrowser $client, Ride $ride, string $status, int $expectedStatusCode = 302): void
     {
         $client->request('GET', $this->buildRideUrl($ride));
         $session = $client->getRequest()->getSession();
@@ -99,7 +99,7 @@ class ParticipationControllerTest extends AbstractControllerTestCase
         $session->save();
 
         $client->request('POST', $this->buildRideUrl($ride) . '/participation/' . $status, ['_token' => 'test_csrf_token']);
-        $this->assertEquals(302, $client->getResponse()->getStatusCode());
+        $this->assertEquals($expectedStatusCode, $client->getResponse()->getStatusCode());
     }
 
     private function em(): EntityManagerInterface
@@ -246,5 +246,16 @@ class ParticipationControllerTest extends AbstractControllerTestCase
         yield 'yes' => ['yes', ['no']];
         yield 'maybe' => ['maybe', ['no']];
         yield 'no' => ['no', []];
+    }
+
+    public function testUnknownStatusIsRejected(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $ride = $this->createRide();
+
+        $this->postParticipation($client, $ride, 'vielleicht', 400);
+
+        $this->assertCount(0, $this->participationsOf($ride));
     }
 }

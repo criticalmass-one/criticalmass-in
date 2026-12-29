@@ -15,6 +15,11 @@ class StaticController extends AbstractController
     )]
     public function displayStaticContentAction(string $slug): Response
     {
+        // „Deine persönlichen Daten“ ist in der Datenschutzerklärung aufgegangen.
+        if ('gdpr' === $slug) {
+            return $this->redirectToRoute('caldera_criticalmass_static_display', ['slug' => 'privacy'], Response::HTTP_MOVED_PERMANENTLY);
+        }
+
         $templateName = sprintf('Static/%s.html.twig', $slug);
 
         try {
