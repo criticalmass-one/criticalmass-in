@@ -128,12 +128,30 @@
     },
     "repositories": [
         {
-            "type": "vcs",
-            "url": "https://github.com/maltehuebner/StravaPHP.git"
-        },
-        {
-            "type": "vcs",
-            "url": "https://github.com/maltehuebner/time-ago-in-words.git"
+            "type": "package",
+            "package": {
+                "name": "salavert/time-ago-in-words",
+                "version": "1.8.0",
+                "type": "library",
+                "license": "MIT",
+                "source": {
+                    "type": "git",
+                    "url": "https://github.com/maltehuebner/time-ago-in-words.git",
+                    "reference": "aaff0ef4733096d7117c969d907212e9cbc96cf2"
+                },
+                "dist": {
+                    "type": "zip",
+                    "url": "https://api.github.com/repos/maltehuebner/time-ago-in-words/zipball/aaff0ef4733096d7117c969d907212e9cbc96cf2",
+                    "reference": "aaff0ef4733096d7117c969d907212e9cbc96cf2"
+                },
+                "require": {
+                    "php": ">7.1",
+                    "twig/twig": "^3.0"
+                },
+                "autoload": {
+                    "psr-4": { "Salavert\\Twig\\Extension\\": "src/Salavert/Twig/Extension/" }
+                }
+            }
         }
     ]
 }

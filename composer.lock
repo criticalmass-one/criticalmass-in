@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2722aaa86f37e38291bb8770bfe271aa",
+    "content-hash": "5e1c2ec8356498fea154965b22c03049",
     "packages": [
         {
             "name": "beberlei/doctrineextensions",
@@ -5708,7 +5708,7 @@
         },
         {
             "name": "salavert/time-ago-in-words",
-            "version": "1.8",
+            "version": "1.8.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/maltehuebner/time-ago-in-words.git",
@@ -5717,56 +5717,21 @@
             "dist": {
                 "type": "zip",
                 "url": "https://api.github.com/repos/maltehuebner/time-ago-in-words/zipball/aaff0ef4733096d7117c969d907212e9cbc96cf2",
-                "reference": "aaff0ef4733096d7117c969d907212e9cbc96cf2",
-                "shasum": ""
+                "reference": "aaff0ef4733096d7117c969d907212e9cbc96cf2"
             },
             "require": {
                 "php": ">7.1",
                 "twig/twig": "^3.0"
             },
-            "require-dev": {
-                "phpunit/phpunit": "^7.0",
-                "symfony/symfony": ">4.0"
-            },
             "type": "library",
-            "extra": {
-                "branch-alias": {
-                    "dev-master": "1.x-dev"
-                }
-            },
             "autoload": {
                 "psr-4": {
                     "Salavert\\Twig\\Extension\\": "src/Salavert/Twig/Extension/"
                 }
             },
-            "autoload-dev": {
-                "psr-4": {
-                    "Salavert\\Tests\\": "tests/"
-                }
-            },
             "license": [
                 "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Jose Salavert",
-                    "email": "salavert@gmail.com",
-                    "homepage": "http://www.josesalavert.com"
-                }
-            ],
-            "description": "Time ago Twig extension where you can easily convert a datetime or timestamp to a distance of time in words.",
-            "homepage": "http://github.com/salavert/time-ago-in-words",
-            "keywords": [
-                "distance of time",
-                "time",
-                "time ago",
-                "time ago in words",
-                "twig"
-            ],
-            "support": {
-                "source": "https://github.com/maltehuebner/time-ago-in-words/tree/1.8"
-            },
-            "time": "2022-10-31T11:33:11+00:00"
+            ]
         },
         {
             "name": "sibyx/phpgpx",
