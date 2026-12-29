@@ -19,18 +19,31 @@ class RegionRepository extends ServiceEntityRepository
      * Brotkrumenpfad und der RegionRouter sonst Stufe fuer Stufe nachladen.
      * Einige Slugs sind doppelt vergeben; ORDER BY r.id trifft dieselbe Region wie
      * bisher findOneBySlug() (dort ohne Sortierung, faktisch die kleinste id).
+     *
+     * @param string|null $parentSlug Slug der Elternregion aus der Adresse. Er entscheidet zwischen
+     *                                gleichnamigen Regionen (Georgia in den USA und in Asien), schliesst
+     *                                aber keine aus: Adressen mit falschem Elternteil gelten weiter.
      */
-    public function findOneBySlugWithParents(string $slug): ?Region
+    public function findOneBySlugWithParents(string $slug, ?string $parentSlug = null): ?Region
     {
-        return $this->createQueryBuilder('r')
+        $builder = $this->createQueryBuilder('r')
             ->addSelect('p1', 'p2', 'p3')
             ->leftJoin('r.parent', 'p1')
             ->leftJoin('p1.parent', 'p2')
             ->leftJoin('p2.parent', 'p3')
             ->where('r.slug = :slug')
             ->setParameter('slug', $slug)
-            ->orderBy('r.id', 'ASC')
-            ->setMaxResults(1)
+            ->setMaxResults(1);
+
+        if (null !== $parentSlug) {
+            $builder
+                ->addSelect('CASE WHEN p1.slug = :parentSlug THEN 0 ELSE 1 END AS HIDDEN parentRank')
+                ->setParameter('parentSlug', $parentSlug)
+                ->orderBy('parentRank', 'ASC');
+        }
+
+        return $builder
+            ->addOrderBy('r.id', 'ASC')
             ->getQuery()
             ->getOneOrNullResult();
     }

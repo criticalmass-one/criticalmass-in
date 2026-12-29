@@ -51,7 +51,11 @@ class CityManagementController extends AbstractController
             $region = $city?->getRegion();
             $region = null !== $region && $newCityCheck->acceptsCities($region) ? $region : null;
         } else {
-            $region = $newCityCheck->findRegion((string) ($slug3 ?? $slug2 ?? $slug1));
+            $region = match (true) {
+                null !== $slug3 => $newCityCheck->findRegion($slug3, $slug2),
+                null !== $slug2 => $newCityCheck->findRegion($slug2, $slug1),
+                default => $newCityCheck->findRegion((string) $slug1),
+            };
         }
 
         if (null === $region) {

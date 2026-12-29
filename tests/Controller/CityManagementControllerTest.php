@@ -267,6 +267,48 @@ class CityManagementControllerTest extends AbstractControllerTestCase
         }
     }
 
+    /**
+     * Zwei Regionen mit demselben Slug: Der Elternteil in der Adresse entscheidet, sonst
+     * landete die Stadt in der aelteren der beiden (oder das Formular antwortete mit 404).
+     */
+    public function testTheParentInTheAddressDecidesBetweenRegionsWithTheSameSlug(): void
+    {
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $em->getConnection()->beginTransaction();
+
+        try {
+            $regions = $em->getRepository(Region::class);
+            $europe = $regions->findOneBy(['slug' => 'europe']);
+            $germany = $regions->findOneBy(['slug' => 'germany']);
+            $em->persist((new Region())->setName('Georgia im Land')->setSlug('georgia')->setParent($germany));
+            $em->flush();
+            $country = (new Region())->setName('Georgia als Land')->setSlug('georgia')->setParent($europe);
+            $em->persist($country);
+            $em->flush();
+            $countryId = (string) $country->getId();
+            $em->clear();
+
+            $crawler = $client->request('GET', '/world/europe/georgia');
+            $this->assertStringContainsString('Georgia als Land', $crawler->filter('h1')->text());
+
+            $form = $client->click($crawler->filter('a[href="/world/europe/georgia/addcity"]')->link())->selectButton('Speichern')->form();
+            $this->assertSame($countryId, $form['city[region]']->getValue());
+
+            $em->clear();
+            $crawler = $client->request('GET', '/world/europe/germany/georgia');
+            $this->assertStringContainsString('Georgia im Land', $crawler->filter('h1')->text());
+
+            // Ein falscher Elternteil fuehrte schon bisher zur Region und tut es weiter.
+            $client->request('GET', '/world/europe/france/bayern');
+            $this->assertResponseIsSuccessful();
+        } finally {
+            $em->getConnection()->rollBack();
+        }
+    }
+
     #[DataProvider('pathsWithoutRegion')]
     public function testAddingACityWithoutAUsableRegionIsNotFound(string $path): void
     {

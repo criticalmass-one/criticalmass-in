@@ -29,9 +29,9 @@ class RegionController extends AbstractController
         $region = null;
 
         if ($slug1 && $slug2 && $slug3) {
-            $region = $regionRepository->findOneBySlugWithParents($slug3);
+            $region = $regionRepository->findOneBySlugWithParents($slug3, $slug2);
         } elseif ($slug1 && $slug2) {
-            $region = $regionRepository->findOneBySlugWithParents($slug2);
+            $region = $regionRepository->findOneBySlugWithParents($slug2, $slug1);
         } elseif ($slug1) {
             $region = $regionRepository->findOneBySlugWithParents($slug1);
         } else {

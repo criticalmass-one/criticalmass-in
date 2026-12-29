@@ -457,6 +457,8 @@ Unterregionen hat, im Land selbst (`NewCityCheck::acceptsCities()`; als Abfrage 
 Bekommt ein Land später Regionen, bleiben seine Städte am Land, bis jemand sie umhängt; das Formular bietet die
 bisherige Region weiter an. Den Link zum Formular baut
 `object_path(region, 'caldera_criticalmass_city_add')` für jede Tiefe.
+Einige Regions-Slugs sind doppelt vergeben: Auf der Webseite entscheidet der Elternteil in der Adresse, API und MCP
+kennen nur den Slug und nehmen die Region mit der kleinsten ID.
 
 ### Ride generation from city cycles
 

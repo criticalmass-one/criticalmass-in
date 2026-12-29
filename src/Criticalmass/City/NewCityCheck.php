@@ -21,9 +21,9 @@ class NewCityCheck
     /**
      * Eine Region, in der Staedte angelegt werden duerfen, sonst null.
      */
-    public function findRegion(string $slug): ?Region
+    public function findRegion(string $slug, ?string $parentSlug = null): ?Region
     {
-        $region = $this->regionRepository->findOneBySlugWithParents($slug);
+        $region = $this->regionRepository->findOneBySlugWithParents($slug, $parentSlug);
 
         return null !== $region && $this->acceptsCities($region) ? $region : null;
     }
