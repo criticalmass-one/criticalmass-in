@@ -8,7 +8,3 @@ import '@fortawesome/fontawesome-pro/css/fontawesome.css';
 import '@fortawesome/fontawesome-pro/css/regular.css';
 import '@fortawesome/fontawesome-pro/css/solid.css';
 import '@fortawesome/fontawesome-pro/css/brands.css';
-
-if (document.querySelector('.frc-captcha')) {
-    import('friendly-challenge/widget');
-}

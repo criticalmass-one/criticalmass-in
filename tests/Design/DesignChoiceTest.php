@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
 
 final class DesignChoiceTest extends TestCase
 {
-    private function choice(bool $flag, ?Request $request, ?User $user = null): DesignChoice
+    private function choice(bool $flag, ?Request $request, ?User $user = null, string $default = DesignChoice::V1): DesignChoice
     {
         $requestStack = new RequestStack();
 
@@ -28,7 +28,7 @@ final class DesignChoiceTest extends TestCase
             fn (string $name): bool => DesignChoice::FEATURE === $name && $flag
         );
 
-        return new DesignChoice($requestStack, $security, $featureManager);
+        return new DesignChoice($requestStack, $security, $featureManager, $default);
     }
 
     private function requestWithCookie(?string $value): Request
@@ -91,5 +91,16 @@ final class DesignChoiceTest extends TestCase
         $requestStack->pop();
         $requestStack->push($this->requestWithCookie('v1'));
         self::assertFalse($choice->isV2());
+    }
+
+    public function testDefaultAppliesOnlyWithoutAChoice(): void
+    {
+        $optedOut = (new User())->setDesignV2(false);
+
+        self::assertTrue($this->choice(true, $this->requestWithCookie(null), null, DesignChoice::V2)->isV2());
+        self::assertTrue($this->choice(true, $this->requestWithCookie('quatsch'), new User(), DesignChoice::V2)->isV2());
+        self::assertFalse($this->choice(true, $this->requestWithCookie('v1'), null, DesignChoice::V2)->isV2());
+        self::assertFalse($this->choice(true, $this->requestWithCookie('v2'), $optedOut, DesignChoice::V2)->isV2());
+        self::assertFalse($this->choice(false, $this->requestWithCookie(null), null, DesignChoice::V2)->isV2());
     }
 }
