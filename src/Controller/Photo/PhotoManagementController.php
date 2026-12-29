@@ -3,24 +3,30 @@
 namespace App\Controller\Photo;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\City\CityVisibility;
 use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
-use App\Criticalmass\Image\PhotoManipulator\CensorAreaList;
+use App\Criticalmass\Image\PhotoManipulator\CensorAreaOutsideImageException;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulatorInterface;
+use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorageInterface;
+use App\Criticalmass\Image\PhotoPlacement\PlacementMap;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Util\PageNumber;
 use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Entity\User;
+use App\Form\Type\PhotoCensorType;
 use App\Form\Type\PhotoCoordType;
+use App\Form\Type\PhotoPositionsType;
 use App\Repository\PhotoRepository;
-use App\Repository\TrackRepository;
 use Knp\Component\Pager\PaginatorInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\User\UserInterface;
@@ -60,7 +66,8 @@ class PhotoManagementController extends AbstractController
         Request $request,
         PaginatorInterface $paginator,
         Ride $ride,
-        PhotoRepository $photoRepository
+        PhotoRepository $photoRepository,
+        PhotoStorageInterface $photoStorage,
     ): Response {
         $query = $photoRepository->buildQueryPhotosByUserAndRide($this->getUser(), $ride);
 
@@ -70,9 +77,18 @@ class PhotoManagementController extends AbstractController
             32
         );
 
+        // Zensieren braucht die Originaldatei; fuer einen Teil des Bestands
+        // gibt es nur noch Bildfassungen.
+        $editableImages = [];
+
+        foreach ($pagination as $photo) {
+            $editableImages[$photo->getId()] = $photoStorage->exists($photo);
+        }
+
         return $this->render('PhotoManagement/manage.html.twig', [
             'ride' => $ride,
-            'pagination' => $pagination
+            'pagination' => $pagination,
+            'editableImages' => $editableImages,
         ]);
     }
 
@@ -111,74 +127,159 @@ class PhotoManagementController extends AbstractController
     }
 
     #[IsGranted('edit', 'photo')]
-    #[Route('/photo/{id}/place', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_place_single', priority: 170)]
+    #[Route('/photo/{id}/place', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_place_single', methods: ['GET', 'POST'], priority: 170)]
     public function placeSingleAction(
         Request $request,
         Photo $photo,
         ObjectRouterInterface $objectRouter,
         ManagerRegistry $registry,
-        TrackRepository $trackRepository
+        PlacementMap $placementMap,
+        CityVisibility $cityVisibility,
     ): Response {
-        $form = $this->createForm(PhotoCoordType::class, $photo, [
-            'action' => $objectRouter->generate($photo, 'caldera_criticalmass_photo_place_single')
-        ]);
-
-        if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->placeSinglePostAction($request, $photo, $form, $registry);
+        // Geloeschte Fotos sehen nur Administratoren; 404 wie auf der Fotoseite.
+        if ($photo->isDeleted() && !$this->isGranted('ROLE_ADMIN')) {
+            throw $this->createNotFoundException();
         }
 
-        return $this->placeSingleGetAction($request, $photo, $form, $trackRepository);
-    }
+        // Die Seite zeigt Tracks und Routenverlauf der Tour.
+        $cityVisibility->denyUnlessVisible($photo->getCity() ?? $photo->getRide()?->getCity());
 
-    protected function placeSingleGetAction(
-        Request $request,
-        Photo $photo,
-        FormInterface $form,
-        TrackRepository $trackRepository
-    ): Response {
-        $this->saveReferer($request);
+        $tokenId = 'photo_place_' . $photo->getId();
 
-        $track = $trackRepository->findByUserAndRide($photo->getRide(), $this->getUser());
+        $form = $this->createForm(PhotoCoordType::class, PhotoCoordType::fieldsFor($photo), [
+            'action' => $this->generateUrl('caldera_criticalmass_photo_place_single', ['id' => $photo->getId()]),
+            'csrf_token_id' => $tokenId,
+        ]);
+
+        if ($request->isMethod(Request::METHOD_POST)) {
+            // Ohne gueltiges Token eine 403, kein Formularfehler: Nichts aus
+            // der Anfrage wird dann ausgewertet.
+            $this->denyUnlessFormTokenValid($request, $form, $tokenId);
+
+            $form->handleRequest($request);
+
+            if (!$form->isSubmitted()) {
+                throw new BadRequestHttpException();
+            }
+
+            $position = $form->isValid() ? PhotoCoordType::parse($form->getData()) : null;
+
+            if (null !== $position) {
+                // Beide null entfernt die Position; das Foto fuehrt seine
+                // Geometrie selbst nach.
+                $photo
+                    ->setLatitude($position['latitude'])
+                    ->setLongitude($position['longitude']);
+
+                $registry->getManager()->flush();
+
+                $this->addFlash('success', null === $position['latitude'] ? 'Position entfernt.' : 'Position gespeichert.');
+
+                return new RedirectResponse($this->photoToolReturnUrl($photo, $objectRouter), Response::HTTP_SEE_OTHER);
+            }
+        }
 
         return $this->render('PhotoManagement/place.html.twig', [
             'photo' => $photo,
-            'track' => $track,
-            'form' => $form->createView(),
+            'form' => $form,
+            'map' => $placementMap->forPhoto($photo),
+            'returnUrl' => $this->photoToolReturnUrl($photo, $objectRouter),
         ]);
     }
 
-    protected function placeSinglePostAction(
+    #[IsGranted('ROLE_USER')]
+    #[Route('/{citySlug}/{rideIdentifier}/relocatephotos', name: 'caldera_criticalmass_photo_relocate', methods: ['GET', 'POST'], priority: 170)]
+    public function relocateAction(
         Request $request,
-        Photo $photo,
-        FormInterface $form,
-        ManagerRegistry $registry
+        Ride $ride,
+        PhotoRepository $photoRepository,
+        ObjectRouterInterface $objectRouter,
+        ManagerRegistry $registry,
+        PlacementMap $placementMap,
+        CityVisibility $cityVisibility,
     ): Response {
-        $form->handleRequest($request);
+        $user = $this->currentUser();
 
-        if ($form->isValid()) {
-            $photo = $form->getData();
-
-            $registry->getManager()->flush();
+        if (null === $user) {
+            throw $this->createAccessDeniedException();
         }
 
-        return $this->createRedirectResponseForSavedReferer($request);
-    }
+        // Die Seite zeigt Tracks und Routenverlauf der Tour.
+        $cityVisibility->denyUnlessVisible($ride->getCity());
 
-    #[IsGranted('ROLE_USER')]
-    #[Route('/{citySlug}/{rideIdentifier}/relocatephotos', name: 'caldera_criticalmass_photo_relocate', priority: 170)]
-    public function relocateAction(
-        TrackRepository $trackRepository,
-        PhotoRepository $photoRepository,
-        Ride $ride
-    ): Response {
-        $photos = $photoRepository->findPhotosByUserAndRide($this->getUser(), $ride);
+        // Wie "Fotos bearbeiten": die eigenen, nicht geloeschten Fotos dieser
+        // Tour — auch fuer Administratoren. Nur sie lassen sich hier aendern.
+        $photos = [];
 
-        $track = $trackRepository->findByUserAndRide($ride, $this->getUser());
+        foreach ($photoRepository->findPhotosByUserAndRide($user, $ride) as $photo) {
+            $photos[$photo->getId()] = $photo;
+        }
+
+        $url = $objectRouter->generate($ride, 'caldera_criticalmass_photo_relocate');
+        $tokenId = 'photo_relocate_' . $ride->getId();
+
+        $form = $this->createForm(PhotoPositionsType::class, null, [
+            'action' => $url,
+            'csrf_token_id' => $tokenId,
+        ]);
+
+        if ($request->isMethod(Request::METHOD_POST)) {
+            // Ohne gueltiges Token eine 403, kein Formularfehler: Nichts aus
+            // der Anfrage wird dann ausgewertet.
+            $this->denyUnlessFormTokenValid($request, $form, $tokenId);
+
+            $form->handleRequest($request);
+
+            if (!$form->isSubmitted()) {
+                throw new BadRequestHttpException();
+            }
+
+            $positions = $form->isValid() ? PhotoPositionsType::parse($form->getData()) : null;
+
+            if (null !== $positions) {
+                // Ganz oder gar nicht: Nennt die Liste ein Foto, das nicht zu
+                // den eigenen dieser Tour gehoert, wird nichts gespeichert —
+                // und nicht verraten, welches es war.
+                foreach ($positions as $position) {
+                    if (!isset($photos[$position['id']])) {
+                        $positions = null;
+                        $form->addError(new FormError(PhotoPositionsType::MESSAGE_INVALID));
+
+                        break;
+                    }
+                }
+            }
+
+            if (null !== $positions) {
+                // Beide null entfernt die Position; das Foto fuehrt seine
+                // Geometrie selbst nach.
+                foreach ($positions as $position) {
+                    $photos[$position['id']]
+                        ->setLatitude($position['latitude'])
+                        ->setLongitude($position['longitude']);
+                }
+
+                $registry->getManager()->flush();
+
+                $this->addFlash('success', 'Positionen gespeichert.');
+
+                return new RedirectResponse($url, Response::HTTP_SEE_OTHER);
+            }
+        }
+
+        $fields = [];
+
+        foreach ($photos as $id => $photo) {
+            $fields[$id] = PhotoCoordType::fieldsFor($photo);
+        }
 
         return $this->render('PhotoManagement/relocate.html.twig', [
             'ride' => $ride,
-            'photos' => $photos,
-            'track' => $track,
+            'photos' => array_values($photos),
+            'fields' => $fields,
+            'form' => $form,
+            'map' => $placementMap->forRide($ride),
+            'returnUrl' => $objectRouter->generate($ride, 'caldera_criticalmass_photo_manage'),
         ]);
     }
 
@@ -209,69 +310,97 @@ class PhotoManagementController extends AbstractController
     }
 
     #[IsGranted('edit', 'photo')]
-    #[Route('/photo/{id}/censor', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_censor', priority: 170)]
-    #[Route('/photo/{id}/censor', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_censor_short', options: ['expose' => true], priority: 170)]
+    #[Route('/photo/{id}/censor', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_censor', methods: ['GET', 'POST'], priority: 170)]
     public function censorAction(
         Request $request,
         Photo $photo,
         PhotoManipulatorInterface $photoManipulator,
+        PhotoStorageInterface $photoStorage,
+        ObjectRouterInterface $objectRouter,
         #[Target] RateLimiterFactoryInterface $photoCensorLimiter,
-        ?UserInterface $user = null
     ): Response {
-        if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->censorPostAction($request, $photo, $photoManipulator, $photoCensorLimiter, $user);
+        // Geloeschte Fotos sehen nur Administratoren; 404 wie auf der Fotoseite.
+        // Ohne Originaldatei (nur noch Bildfassungen vorhanden) gibt es nichts zu bearbeiten.
+        if (($photo->isDeleted() && !$this->isGranted('ROLE_ADMIN')) || !$photoStorage->exists($photo)) {
+            throw $this->createNotFoundException();
         }
 
-        return $this->censorGetAction($photo, $photoManipulator, $user);
-    }
+        $tokenId = 'photo_censor_' . $photo->getId();
 
-    public function censorGetAction(
-        Photo $photo,
-        PhotoManipulatorInterface $photoManipulator,
-        ?UserInterface $user = null
-    ): Response {
+        $form = $this->createForm(PhotoCensorType::class, null, [
+            'action' => $this->generateUrl('caldera_criticalmass_photo_censor', ['id' => $photo->getId()]),
+            'csrf_token_id' => $tokenId,
+        ]);
+
+        if ($request->isMethod(Request::METHOD_POST)) {
+            // Ohne gueltiges Token eine 403, kein Formularfehler (F31): Nichts
+            // aus der Anfrage wird dann ausgewertet.
+            $this->denyUnlessFormTokenValid($request, $form, $tokenId);
+
+            $form->handleRequest($request);
+
+            if (!$form->isSubmitted()) {
+                throw new BadRequestHttpException();
+            }
+
+            $censor = $form->isValid() ? PhotoCensorType::parse($form->getData()) : null;
+
+            if (null !== $censor) {
+                // Zensieren dekodiert das Bild in voller Aufloesung und baut
+                // alle Fassungen neu; das Token ist wiederverwendbar (F31).
+                $this->throttle($photoCensorLimiter);
+
+                try {
+                    $photoManipulator
+                        ->open($photo)
+                        ->censor($censor['areas'], $censor['width'])
+                        ->save();
+
+                    $this->addFlash('success', 'Foto gespeichert.');
+
+                    return new RedirectResponse($this->photoToolReturnUrl($photo, $objectRouter), Response::HTTP_SEE_OTHER);
+                } catch (CensorAreaOutsideImageException) {
+                    $form->addError(new FormError(PhotoCensorType::MESSAGE_INVALID));
+                }
+            }
+        }
+
         return $this->render('PhotoManagement/censor.html.twig', [
             'photo' => $photo,
+            'form' => $form,
+            'returnUrl' => $this->photoToolReturnUrl($photo, $objectRouter),
         ]);
     }
 
-    public function censorPostAction(
-        Request $request,
-        Photo $photo,
-        PhotoManipulatorInterface $photoManipulator,
-        RateLimiterFactoryInterface $photoCensorLimiter,
-        ?UserInterface $user = null
-    ): Response {
-        // Der Koerper ist JSON, das Token kommt deshalb als Kopfzeile oder in der
-        // Adresse (F31). Ohne Token loeste jede Seite derselben Site das Zensieren aus.
-        $token = (string) ($request->headers->get('X-CSRF-Token') ?? $request->query->get('_token', ''));
+    /**
+     * Wohin es nach einem Foto-Werkzeug zurueckgeht: Wer eigene Fotos einer
+     * Tour bearbeitet, kommt aus deren Fotoverwaltung und arbeitet dort weiter.
+     * Sonst (fremdes Foto, Foto ohne Tour) auf die Fotoseite.
+     */
+    private function photoToolReturnUrl(Photo $photo, ObjectRouterInterface $objectRouter): string
+    {
+        $ride = $photo->getRide();
 
-        if (!$this->isCsrfTokenValid('photo_censor_' . $photo->getId(), $token)) {
+        if (null !== $ride && $photo->getUser() === $this->getUser()) {
+            return $objectRouter->generate($ride, 'caldera_criticalmass_photo_manage');
+        }
+
+        return $this->generateUrl('caldera_criticalmass_photo_show', ['id' => $photo->getId()]);
+    }
+
+    /**
+     * Prueft das CSRF-Token eines Formulars, bevor das Formular die Anfrage
+     * auswertet. Die Formularpruefung selbst machte daraus nur einen
+     * Eingabefehler (422); verlangt ist eine 403.
+     */
+    private function denyUnlessFormTokenValid(Request $request, FormInterface $form, string $tokenId): void
+    {
+        $data = $request->request->all()[$form->getName()] ?? null;
+        $token = \is_array($data) && \is_string($data['_token'] ?? null) ? $data['_token'] : '';
+
+        if (!$this->isCsrfTokenValid($tokenId, $token)) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
-
-        $displayWidth = $request->query->getInt('width');
-
-        try {
-            $areaDataList = json_decode($request->getContent(), true, 4, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            return new Response(null, Response::HTTP_BAD_REQUEST);
-        }
-
-        $areas = CensorAreaList::parse($areaDataList, $displayWidth);
-
-        if (null === $areas) {
-            return new Response(null, Response::HTTP_BAD_REQUEST);
-        }
-
-        $this->throttle($photoCensorLimiter);
-
-        $newFilename = $photoManipulator
-            ->open($photo)
-            ->censor($areas, $displayWidth)
-            ->save();
-
-        return new Response($newFilename);
     }
 
     /**

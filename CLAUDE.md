@@ -376,6 +376,38 @@ nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu f
 - `/api/photo` und MCP `list_photos` filtern eingeschränkte Touren in der Abfrage (`PublicPhotoQuery`), nicht
   danach — sonst stimmen `size` und das Blättern nicht.
 
+### Foto-Werkzeuge: Zensieren, Verorten, Fotos einer Tour verorten
+
+Drei Seiten im `PhotoManagementController`, alle im alten Rahmen (v2-Fassungen fehlen), erreichbar aus „Fotos
+bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt ist, wer das Foto bearbeiten darf
+(`PhotoVoter`: Eigentümer oder `ROLE_ADMIN`); die Sammelseite zeigt und ändert **nur eigene** Fotos, auch für Admins.
+
+- **Gemeinsames Muster:** ein FormType mit versteckten Feldern, die ein Stimulus-Controller füllt; normaler POST. Das
+  CSRF-Token wird **vor** `handleRequest()` geprüft (`denyUnlessFormTokenValid()`), damit ein fehlendes Token 403 ergibt
+  und kein Formularfehler; kaputte Eingaben sind 422. Kennungen: `photo_censor_<Foto>`, `photo_place_<Foto>`,
+  `photo_relocate_<Tour>`. Kein FormType hat eine `data_class` — geschrieben wird erst, wenn `parse()` alles angenommen hat.
+- **Zensieren** (`/photo/{id}/censor`, `PhotoCensorType`, `photo_censor_controller.js`, Logik in
+  `assets/lib/censor_areas.js`): Flächen in Bildpunkten der gezeigten Fassung plus deren Breite. `PhotoManipulator::censor()`
+  legt je Fläche ein deckendes Mosaik aus höchstens 5 × 5 einfarbigen Kacheln und entfernt die Metadaten (`strip()`, sonst
+  bliebe das EXIF-Vorschaubild unzensiert); nur die Drehkennung kommt als einziger EXIF-Eintrag zurück, weil kleine
+  Originale unverkleinert samt Kennung ausgeliefert werden. Das Editorbild trägt `image-orientation: none`, weil der Server
+  in rohen Bildpunkten rechnet. Umgerechnet wird über die Breite; eine Fläche bis an den unteren Rand der Fassung wird bis
+  zur letzten Bildzeile gezogen. Das Kreuz entfernt nur beim Antippen (ein Ziehen dort verschiebt). Begrenzer `photo_censor`.
+- **`PhotoStorage::save()` vergibt bei jedem Speichern einen neuen Dateinamen** (gilt auch fürs Drehen), sonst lieferte
+  nginx die alte Fassung weiter aus. Die abgelöste Datei wird zur Sicherung, wenn es noch keine gibt; sonst wird sie samt
+  Fassungen entfernt, außer ein anderer Datensatz trägt den Namen. Die Sicherung des Originals bleibt immer.
+  Die Fassungen des alten Namens werden **vor** dem Flush entfernt (scheitert das, wird nichts gespeichert) und danach
+  noch zweimal ohne Ausnahme (`removeStaleRenditions()`: je Filter einzeln, der Rest wandert ins private Verzeichnis).
+- **Verorten** (`/photo/{id}/place`, `PhotoCoordType`, `map/photo_place_controller.js`) und **Fotos einer Tour verorten**
+  (`/{stadt}/{tour}/relocatephotos`, `PhotoPositionsType` mit **einem** JSON-Feld der geänderten Fotos,
+  `PhotoPositionList`, `map/photo_relocate_controller.js`). Eine Liste, die ein Foto nennt, das nicht auf der Seite steht
+  (fremd, andere Tour, gelöscht), wird ganz abgelehnt. `PlacementMap` liefert die Linien: nur, was die Tourseite ohnehin
+  zeigt. **Exakt 0 in Breite oder Länge gilt überall als „keine Position“** (wie `Photo::punktNachfuehren()`), im PHP
+  wie in `assets/lib/photo_positions.js`; die Karte schreibt deshalb nie eine 0. Positionen werden nicht geloggt.
+- **Tests ohne Bilddateien:** Funktionstests ersetzen `PhotoStorageInterface` durch `FakePhotoStorage` und den
+  Manipulator durch `RecordingPhotoManipulator` (`tests/Controller/Photo/Double/`); kein Test schreibt nach
+  `public/photos` oder `public/media/cache`. Die JS-Logik hat Tests unter `tests/js/*.test.mjs` (`node --test`).
+
 ### Abgeschaltete Städte, Touren, Zyklen und Profile
 
 - **Stadt** (`City::enabled = false`): nur für Administration und eigene Dienste erreichbar, sonst 404.

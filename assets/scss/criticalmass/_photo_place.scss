@@ -1,0 +1,12 @@
+// Foto verorten: die Karte, auf der die Position gesetzt wird.
+
+.photo-place__map {
+  height: 60vh;
+  min-height: 320px;
+  border-radius: var(--bs-border-radius);
+}
+
+// Die ganze Karte ist die Flaeche, auf die man klickt, um den Marker zu setzen.
+.photo-place__map.leaflet-container {
+  cursor: crosshair;
+}

@@ -92,6 +92,19 @@
             {% endif %}
         </dl>
 
+        {% if is_granted('edit', photo) %}
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                {% if canCensor|default(false) %}
+                    <a href="{{ path('caldera_criticalmass_photo_censor', { id: photo.id }) }}" class="btn btn-outline-secondary btn-sm">
+                        <i class="far fa-user-secret me-1"></i> Zensieren
+                    </a>
+                {% endif %}
+                <a href="{{ path('caldera_criticalmass_photo_place_single', { id: photo.id }) }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="far fa-map-marker-alt me-1"></i> Verorten
+                </a>
+            </div>
+        {% endif %}
+
         {% if is_granted('ROLE_PHOTO_DOWNLOAD') and photo.enabled and not photo.deleted %}
             <a href="{{ path('caldera_criticalmass_photo_download', { id: photo.id }) }}" class="btn btn-primary btn-sm">
                 <i class="far fa-download me-1"></i> Foto herunterladen

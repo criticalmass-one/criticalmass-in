@@ -397,21 +397,9 @@ parameters:
 			path: src/Controller/Photo/PhotoManagementController.php
 
 		-
-			message: '#^Parameter \#1 \$user of method App\\Repository\\PhotoRepository\:\:findPhotosByUserAndRide\(\) expects App\\Entity\\User, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Controller/Photo/PhotoManagementController.php
-
-		-
 			message: '#^Parameter \#1 \$user of method App\\Repository\\PhotoRepository\:\:findRidesWithPhotoCounterByUser\(\) expects App\\Entity\\User, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
 			identifier: argument.type
 			count: 1
-			path: src/Controller/Photo/PhotoManagementController.php
-
-		-
-			message: '#^Parameter \#2 \$user of method App\\Repository\\TrackRepository\:\:findByUserAndRide\(\) expects App\\Entity\\User, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
-			identifier: argument.type
-			count: 2
 			path: src/Controller/Photo/PhotoManagementController.php
 
 		-
@@ -839,18 +827,6 @@ parameters:
 			identifier: missingType.iterableValue
 			count: 1
 			path: src/Criticalmass/Image/PhotoGps/PhotoGps.php
-
-		-
-			message: '#^Method App\\Criticalmass\\Image\\PhotoManipulator\\PhotoManipulator\:\:censor\(\) has parameter \$areaDataList with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Criticalmass/Image/PhotoManipulator/PhotoManipulator.php
-
-		-
-			message: '#^Method App\\Criticalmass\\Image\\PhotoManipulator\\PhotoManipulatorInterface\:\:censor\(\) has parameter \$areaDataList with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Criticalmass/Image/PhotoManipulator/PhotoManipulatorInterface.php
 
 		-
 			message: '#^Method App\\Criticalmass\\Image\\PhotoUploader\\PhotoUploader\:\:getAddedPhotoList\(\) return type has no value type specified in iterable type array\.$#'
@@ -2729,12 +2705,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: src/Factory/SocialNetworkProfile/SocialNetworkProfileFactory.php
-
-		-
-			message: '#^Method App\\Form\\Type\\PhotoCoordType\:\:getName\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/Form/Type/PhotoCoordType.php
 
 		-
 			message: '#^Method App\\Form\\Type\\SocialNetworkProfileType\:\:getNetworkList\(\) return type has no value type specified in iterable type array\.$#'

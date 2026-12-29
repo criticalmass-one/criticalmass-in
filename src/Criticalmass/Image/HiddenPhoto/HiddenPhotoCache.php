@@ -89,6 +89,33 @@ class HiddenPhotoCache
     }
 
     /**
+     * Raeumt die oeffentlichen Fassungen eines abgeloesten Dateinamens weg,
+     * die sich nicht loeschen liessen: Sie werden ins private Verzeichnis
+     * verschoben. Traegt ein oeffentliches Foto den Namen als aktuelles Bild,
+     * duerfen sie liegen bleiben.
+     *
+     * @return list<string> Dateien, die weiterhin oeffentlich liegen, obwohl sie es nicht duerften
+     */
+    public function concealStaleName(string $name): array
+    {
+        if (null === self::safeName($name) || $this->isCurrentImageOfAPublicPhoto($name, null)) {
+            return [];
+        }
+
+        foreach ($this->renditions($this->publicRoot(), $name) as $filter => $source) {
+            $this->move($source, $this->renditionPath($this->hiddenRoot(), $filter, $name));
+        }
+
+        $left = array_values($this->renditions($this->publicRoot(), $name));
+
+        if ([] !== $left) {
+            $this->logger->critical('Outdated photo renditions are still public and could neither be removed nor moved', ['files' => $left]);
+        }
+
+        return $left;
+    }
+
+    /**
      * Verschiebt eine einzelne oeffentliche Fassung ins private Verzeichnis,
      * ohne Rueckfrage an die Datenbank — der Aufrufer hat geprueft, dass kein
      * oeffentliches Foto diesen Namen traegt.
@@ -225,7 +252,18 @@ class HiddenPhotoCache
      */
     public function discardPrivateRenditions(Photo $photo): int
     {
-        $name = self::safeName($photo->getImageName());
+        return $this->discardPrivateRenditionsOfName((string) $photo->getImageName(), $photo);
+    }
+
+    /**
+     * Entfernt die privaten Fassungen eines Dateinamens, dessen Datei gerade
+     * neu geschrieben oder geloescht wurde.
+     *
+     * @return int Anzahl geloeschter Dateien
+     */
+    public function discardPrivateRenditionsOfName(string $name, ?Photo $photo = null): int
+    {
+        $name = self::safeName($name);
 
         if (null === $name) {
             return 0;
@@ -237,7 +275,7 @@ class HiddenPhotoCache
             if (@unlink($file)) {
                 ++$removed;
             } else {
-                $this->logger->error('Outdated private photo rendition could not be removed', ['photo' => $photo->getId(), 'file' => $file]);
+                $this->logger->error('Outdated private photo rendition could not be removed', ['photo' => $photo?->getId(), 'file' => $file]);
             }
         }
 

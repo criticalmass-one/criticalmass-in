@@ -3,6 +3,7 @@
 namespace App\Criticalmass\Image\PhotoManipulator\Storage;
 
 use App\Criticalmass\Image\PhotoManipulator\Cache\PhotoCacheInterface;
+use Imagine\Image\ImagineInterface;
 use League\Flysystem\FilesystemOperator;
 use Doctrine\Persistence\ManagerRegistry;
 use Vich\UploaderBundle\Templating\Helper\UploaderHelper;
@@ -13,7 +14,8 @@ abstract class AbstractPhotoStorage implements PhotoStorageInterface
         protected UploaderHelper $uploaderHelper,
         protected PhotoCacheInterface $photoCache,
         protected ManagerRegistry $registry,
-        protected FilesystemOperator $filesystem
+        protected FilesystemOperator $filesystem,
+        protected ImagineInterface $imagine,
     ) {
     }
 }

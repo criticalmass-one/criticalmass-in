@@ -4,6 +4,7 @@ namespace App\Controller\Photo;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\Image\ExifWrapper\ExifWrapperInterface;
+use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorageInterface;
 use App\Criticalmass\SeoPage\SeoPageInterface;
 use App\Entity\Photo;
 use App\Entity\Track;
@@ -22,6 +23,7 @@ class PhotoController extends AbstractController
         SeoPageInterface $seoPage,
         TrackRepository $trackRepository,
         ExifWrapperInterface $exifWrapper,
+        PhotoStorageInterface $photoStorage,
         // Stadt, Tour und Person gleich mitladen, die Seite braucht alle drei.
         #[MapEntity(expr: 'repository.findOneForShow(id)')]
         Photo $photo
@@ -58,6 +60,9 @@ class PhotoController extends AbstractController
             'ride' => $ride,
             'track' => $track,
             'hidden' => $hidden,
+            // Zensieren braucht die Originaldatei; nachgesehen wird nur fuer die,
+            // die das Foto bearbeiten duerfen.
+            'canCensor' => $this->isGranted('edit', $photo) && $photoStorage->exists($photo),
         ]);
 
         if ($hidden) {

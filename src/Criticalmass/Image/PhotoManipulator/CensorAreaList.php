@@ -6,7 +6,8 @@ namespace App\Criticalmass\Image\PhotoManipulator;
  * Prueft die Bereiche, die ein Foto unkenntlich machen sollen (F31).
  *
  * Jeder Bereich kopiert das ganze Bild einmal; eine unbegrenzte Liste band den
- * Server beliebig lange. Koordinaten beziehen sich auf die angezeigte Breite.
+ * Server beliebig lange. Koordinaten beziehen sich auf die uebergebene Breite
+ * (die des Bildes, auf dem die Flaechen markiert wurden).
  */
 final class CensorAreaList
 {
