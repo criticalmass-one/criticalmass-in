@@ -37,11 +37,16 @@ final class StripMetadataPostProcessorTest extends KernelTestCase
         $manager = self::getContainer()->get('liip_imagine.filter.manager');
         self::assertInstanceOf(FilterManager::class, $manager);
 
-        foreach (array_keys($this->filters()) as $filter) {
+        foreach ($this->filters() as $filter => $config) {
+            // public/images ist nicht versioniert und fehlt in der CI.
+            $overrides = isset($config['filters']['watermark_image'])
+                ? ['filters' => ['watermark_image' => ['image' => './assets/images/watermark/criticalmass.png']]]
+                : [];
+
             // Kleiner als jede Zielgroesse, und groesser als die meisten.
             foreach ([[40, 30], [1000, 700]] as [$width, $height]) {
                 $source = ImageWithMetadata::jpeg(6, false, $width, $height);
-                $content = $manager->applyFilter(new Binary($source, 'image/jpeg', 'jpeg'), $filter)->getContent();
+                $content = $manager->applyFilter(new Binary($source, 'image/jpeg', 'jpeg'), $filter, $overrides)->getContent();
                 $exif = exif_read_data('data://image/jpeg;base64,' . base64_encode($content), null, true);
                 $sections = array_diff_key(\is_array($exif) ? $exif : [], ['FILE' => true, 'COMPUTED' => true]);
 
