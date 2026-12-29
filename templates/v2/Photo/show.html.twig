@@ -15,6 +15,12 @@
         {% endif %}
     </div>
 
+    {% if hidden|default(false) %}
+        <div class="cm-flash cm-flash-danger" role="alert">
+            <span>{% if photo.deleted %}Dieses Foto wurde gelöscht.{% else %}Dieses Foto ist deaktiviert.{% endif %} Nur Administratoren sehen es. <a class="cm-pp-link" href="{{ path('caldera_criticalmass_moderation_hidden_photos') }}">Alle ausgeblendeten Fotos</a></span>
+        </div>
+    {% endif %}
+
     {% set photoNav %}
         <nav class="cm-photo-nav" aria-label="Fotos">
             {% if previousPhoto %}<a href="{{ object_path(previousPhoto) }}" rel="prev">Voriges Foto</a>{% else %}<span>Voriges Foto</span>{% endif %}
@@ -26,7 +32,7 @@
 
     {% if not app.user and photo.user and photo.user.blurGalleries %}
         <div class="cm-card cm-photo-view cm-photo-locked">
-            <img id="photo" src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_blurred') }}" alt="">
+            <img id="photo" src="{{ photo_image_url(photo, 'gallery_photo_blurred') }}" alt="Foto{% if photo.user %} von {{ photo.user.username }}{% endif %}">
             <div class="cm-photo-gate">
                 <div class="cm-box">
                     <h3>Bitte melde dich an</h3>
@@ -37,14 +43,14 @@
         </div>
     {% else %}
         <div class="cm-card cm-photo-view">
-            <img id="photo" src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_standard') }}" alt="">
+            <img id="photo" src="{{ hidden|default(false) ? path('caldera_criticalmass_photo_hidden_image', { id: photo.id }) : photo_image_url(photo, 'gallery_photo_standard') }}" alt="Foto{% if photo.user %} von {{ photo.user.username }}{% endif %}">
         </div>
     {% endif %}
 
     <section class="cm-card cm-sect">
         <h2>
             Details
-            {% if is_granted('ROLE_PHOTO_DOWNLOAD') %}
+            {% if is_granted('ROLE_PHOTO_DOWNLOAD') and photo.enabled and not photo.deleted %}
                 <span class="cm-sect-act"><a class="cm-btn" href="{{ path('caldera_criticalmass_photo_download', { id: photo.id }) }}">Foto herunterladen</a></span>
             {% endif %}
         </h2>
@@ -78,6 +84,15 @@
             {% endif %}
         </dl>
 
+        {% if is_granted('edit', photo) %}
+            <div class="cm-btn-row cm-pp-tools">
+                {% if canCensor|default(false) %}
+                    <a class="cm-btn" href="{{ path('caldera_criticalmass_photo_censor', { id: photo.id }) }}">Zensieren</a>
+                {% endif %}
+                <a class="cm-btn" href="{{ path('caldera_criticalmass_photo_place_single', { id: photo.id }) }}">Verorten</a>
+            </div>
+        {% endif %}
+
         {% if photo.hasCoordinates() %}
             <div id="map-{{ photo.id }}"
                  class="cm-mini-map"
@@ -100,21 +115,24 @@
     <section class="cm-card cm-sect" id="comments">
         <h2>
             Kommentare{% if posts|length > 0 %} <span class="cm-cnt">{{ posts|length }}</span>{% endif %}
-            <span class="cm-sect-act">
-                {% if app.user %}
-                    <button type="button" class="cm-btn" data-bs-toggle="modal" data-bs-target="#modal-add-post">Kommentar schreiben</button>
-                {% else %}
-                    <button type="button" class="cm-btn"
-                            data-controller="hint-modal"
-                            data-modal-hint-title="{{ 'hint_modal.photo.post_add_button.title'|trans }}"
-                            {# Ohne Tour kommen Stadt und Datum vom Foto selbst. #}
-                            data-modal-hint-text="{{ 'hint_modal.photo.post_add_button.text'|trans({
-                                '%city%': photo.city ? photo.city.city : '',
-                                '%dateTime%': (photo.ride ? photo.ride.dateTime : photo.exifCreationDate)|date('d.m.Y')
-                            }) }}"
-                            data-modal-hint-size="md">Kommentar schreiben</button>
-                {% endif %}
-            </span>
+            {# Ausgeblendete Fotos und Fotos abgeschalteter Staedte nehmen keine Kommentare an. #}
+            {% if photo.openForPosts %}
+                <span class="cm-sect-act">
+                    {% if app.user %}
+                        <button type="button" class="cm-btn" data-bs-toggle="modal" data-bs-target="#modal-add-post">Kommentar schreiben</button>
+                    {% else %}
+                        <button type="button" class="cm-btn"
+                                data-controller="hint-modal"
+                                data-modal-hint-title="{{ 'hint_modal.photo.post_add_button.title'|trans }}"
+                                {# Ohne Tour kommen Stadt und Datum vom Foto selbst. #}
+                                data-modal-hint-text="{{ 'hint_modal.photo.post_add_button.text'|hint_trans({
+                                    '%city%': photo.city ? photo.city.city : '',
+                                    '%dateTime%': (photo.ride ? photo.ride.dateTime : photo.exifCreationDate)|date('d.m.Y', zone)
+                                }) }}"
+                                data-modal-hint-size="md">Kommentar schreiben</button>
+                    {% endif %}
+                </span>
+            {% endif %}
         </h2>
 
         {% if posts|length > 0 %}
@@ -128,7 +146,7 @@
         {% endif %}
     </section>
 
-    {% if app.user %}
+    {% if app.user and photo.openForPosts %}
         {{ render(controller('App\\Controller\\PostController::writePhotoAction', { 'id': photo.id, 'noButton': true })) }}
     {% endif %}
 

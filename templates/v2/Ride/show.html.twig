@@ -166,9 +166,8 @@
                     {% if photos|default([]) is not empty and (app.user or not ride.restrictedPhotoAccess) %}
                         <div class="cm-pics">
                             {% for photo in photos|slice(0, 6) %}
-                                {% set blurred = not app.user and photo.user and photo.user.blurGalleries %}
                                 <a href="{{ object_path(photo) }}" aria-label="Foto {{ loop.index }}"{% if loop.first %} class="cm-lead"{% endif %}>
-                                    <img src="{{ photo_image_url(photo, loop.first ? (blurred ? 'gallery_photo_blurred' : 'gallery_photo_standard') : 'gallery_photo_thumb') }}" alt="" loading="lazy">
+                                    {% include 'v2/Photo/_image.html.twig' with { photo: photo, large: loop.first, guest: app.user is null } only %}
                                 </a>
                             {% endfor %}
                         </div>

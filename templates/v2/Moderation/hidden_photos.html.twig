@@ -1,0 +1,54 @@
+{% extends 'v2/Layout/standard.html.twig' %}
+
+{% block title %}Ausgeblendete Fotos{% endblock %}
+
+{% block content %}
+    <div class="cm-forum-head cm-pp-hidden-head">
+        <h1>Ausgeblendete Fotos <span class="cm-pp-count">{{ pagination.totalItemCount }}</span></h1>
+        {{ form_start(filter, { attr: { id: 'hidden-photos-filter', 'data-controller': 'auto-submit' } }) }}
+            {{ form_widget(filter.status, { attr: { 'data-action': 'change->auto-submit#submit', 'aria-label': 'Status' } }) }}
+            <noscript><button type="submit" class="cm-btn">Filtern</button></noscript>
+        {{ form_end(filter) }}
+    </div>
+
+    <section class="cm-card" id="hidden-photos">
+        <ul class="cm-pp-hidden">
+            {% for photo in pagination %}
+                <li id="hidden-photo-{{ photo.id }}">
+                    {% if hasFiles[photo.id] %}
+                        <a class="cm-pp-hidden-pic" href="{{ object_path(photo) }}"><img src="{{ path('caldera_criticalmass_photo_hidden_image', { id: photo.id, groesse: 'klein' }) }}" alt="Foto {{ photo.id }}" loading="lazy"></a>
+                    {% else %}
+                        <span class="cm-pp-hidden-pic">ohne Dateien</span>
+                    {% endif %}
+                    <div class="cm-pp-hidden-main">
+                        <a href="{{ object_path(photo) }}"><b>Foto {{ photo.id }}</b></a>
+                        {% if photo.ride %}
+                            <span>{{ photo.ride.title }}, {{ photo.ride.dateTime|date('d.m.Y', photo.ride.city.timezone) }}</span>
+                        {% elseif photo.city %}
+                            <span>{{ photo.city.city }}</span>
+                        {% endif %}
+                        {% if photo.user %}<span>{{ photo.user.username }}</span>{% endif %}
+                        <span><b>{{ photo.deleted ? 'gelöscht' : 'deaktiviert' }}</b>{% if photo.updatedAt %}, {{ photo.updatedAt|date('d.m.Y H:i') }}{% endif %}</span>
+                    </div>
+                    {% if hasFiles[photo.id] %}
+                        {{ form_start(purgeForms[photo.id], { attr: {
+                            'data-controller': 'confirm-submit',
+                            'data-confirm-submit-message-value': 'Alle Bilddateien von Foto ' ~ photo.id ~ ' werden unwiderruflich gelöscht.',
+                            'data-action': 'submit->confirm-submit#confirm',
+                        } }) }}
+                            {{ form_widget(purgeForms[photo.id].purge, { attr: { class: 'cm-btn' } }) }}
+                        {{ form_end(purgeForms[photo.id]) }}
+                    {% endif %}
+                </li>
+            {% else %}
+                <li class="cm-dim">Keine ausgeblendeten Fotos.</li>
+            {% endfor %}
+        </ul>
+    </section>
+
+    {% include 'v2/City/Includes/_pagenav.html.twig' with { pagination: pagination } %}
+{% endblock %}
+
+{% block rail %}
+    {% include 'v2/Moderation/_rail.html.twig' %}
+{% endblock %}

@@ -39,7 +39,7 @@
                     <dt class="col-5">Start</dt>
                     <dd class="col-7">{{ candidate.startDateTime|date('d.m.Y H:i') }}&nbsp;Uhr</dd>
                     <dt class="col-5">Distanz</dt>
-                    <dd class="col-7">{{ (candidate.distance / 1000)|number_format(1, ',', '.') }}&nbsp;km</dd>
+                    <dd class="col-7">{{ candidate.distance|number_format(1, ',', '.') }}&nbsp;km</dd>
                     {% if suggestion %}
                         {% if suggestion.meetingPointDistance is not null and suggestion.meetingPointTime %}
                             <dt class="col-5">{{ suggestion.cityCenter ? 'Stadtmitte' : 'Treffpunkt' }}</dt>

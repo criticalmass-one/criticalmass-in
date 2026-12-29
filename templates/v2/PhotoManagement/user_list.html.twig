@@ -1,6 +1,8 @@
 {% extends 'v2/Layout/standard.html.twig' %}
 
-{% block title %}Fotos sortieren{% endblock %}
+{% block analytics %}{% endblock %}
+
+{% block title %}Deine Fotos{% endblock %}
 
 {% block content %}
     <div class="cm-page-head">
@@ -15,7 +17,7 @@
                     {% set ride = row[0] %}
                     {% set counter = row[1] %}
                     <tr>
-                        <td class="d">{{ ride.dateTime.format('d.m.Y') }}</td>
+                        <td class="d">{{ ride.dateTime|date('d.m.Y', ride.city.timezone) }}</td>
                         <td class="t">
                             <a href="{{ object_path(ride) }}">{{ ride.title }}</a>
                             <span><a href="{{ object_path(ride.city) }}">{{ ride.city.city }}</a></span>

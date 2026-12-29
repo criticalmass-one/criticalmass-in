@@ -5,6 +5,15 @@
 
 {% block title %}Fotos bearbeiten{% endblock %}
 
+{# Der Controller liest Token und Richtung direkt aus dem Request, ein FormType existiert nicht. #}
+{% macro action(photo, name, label, fields = {}) %}
+    <form method="post" action="{{ object_path(photo, 'caldera_criticalmass_photo_' ~ name) }}">
+        <input type="hidden" name="_token" value="{{ csrf_token('photo_' ~ name ~ '_' ~ photo.id) }}">
+        {% for field, value in fields %}<input type="hidden" name="{{ field }}" value="{{ value }}">{% endfor %}
+        <button type="submit" class="dropdown-item">{{ label }}</button>
+    </form>
+{% endmacro %}
+
 {% block content %}
     <div class="cm-crumb-link">
         <a href="{{ object_path(city) }}">{{ city.city }}</a> / <a href="{{ object_path(ride) }}">{{ ride.dateTime|format_datetime(pattern="d. MMMM yyyy", timezone=zone) }}</a>
@@ -16,6 +25,9 @@
             <p>{{ ride.title }}, {{ pagination.totalItemCount }} {{ pagination.totalItemCount == 1 ? 'Foto' : 'Fotos' }}</p>
         </div>
         <div class="cm-btn-row">
+            {% if pagination.totalItemCount > 0 %}
+                <a class="cm-btn" href="{{ object_path(ride, 'caldera_criticalmass_photo_relocate') }}">Fotos verorten</a>
+            {% endif %}
             <a class="cm-btn cm-btn-go" href="{{ object_path(ride, 'caldera_criticalmass_gallery_legacy_photos_upload_ride') }}">Weitere Fotos hochladen</a>
         </div>
     </div>
@@ -27,7 +39,7 @@
             {% for photo in pagination %}
                 {% set featured = photo.ride.featuredPhoto == photo %}
                 <figure class="cm-card{{ photo.enabled ? '' : ' is-off' }}">
-                    {% set thumb %}<img src="{{ vich_uploader_asset(photo, 'imageFile')|imagine_filter('gallery_photo_thumb') }}" alt="" loading="lazy">{% endset %}
+                    {% set thumb %}<img src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}" alt="Foto {{ photo.id }}" loading="lazy">{% endset %}
                     {% if photo.enabled %}
                         <a href="{{ object_path(photo) }}">{{ thumb }}</a>
                     {% else %}
@@ -41,13 +53,19 @@
                         <div class="dropdown">
                             <button type="button" class="cm-btn" data-bs-toggle="dropdown" aria-expanded="false">Bearbeiten</button>
                             <ul class="dropdown-menu dropdown-menu-end">
-                                <li><a class="dropdown-item" href="{{ object_path(photo, 'caldera_criticalmass_photo_toggle') }}">{{ photo.enabled ? 'Deaktivieren' : 'Aktivieren' }}</a></li>
-                                <li><a class="dropdown-item" href="{{ object_path(photo, 'caldera_criticalmass_photo_featured') }}">{{ featured ? 'Hauptbild lösen' : 'Hauptbild festlegen' }}</a></li>
+                                {% if photo.enabled or not photo.hiddenByModeration or is_granted('ROLE_ADMIN') %}
+                                    <li>{{ _self.action(photo, 'toggle', photo.enabled ? 'Deaktivieren' : 'Aktivieren') }}</li>
+                                {% endif %}
+                                <li>{{ _self.action(photo, 'featured', featured ? 'Hauptbild lösen' : 'Hauptbild festlegen') }}</li>
                                 <li><hr class="dropdown-divider"></li>
-                                <li><a class="dropdown-item" href="{{ object_path(photo, 'caldera_criticalmass_photo_rotate') }}?direction=left">Nach links drehen</a></li>
-                                <li><a class="dropdown-item" href="{{ object_path(photo, 'caldera_criticalmass_photo_rotate') }}?direction=right">Nach rechts drehen</a></li>
+                                <li>{{ _self.action(photo, 'rotate', 'Nach links drehen', { direction: 'left' }) }}</li>
+                                <li>{{ _self.action(photo, 'rotate', 'Nach rechts drehen', { direction: 'right' }) }}</li>
+                                {% if editableImages[photo.id] ?? false %}
+                                    <li><a class="dropdown-item" href="{{ path('caldera_criticalmass_photo_censor', { id: photo.id }) }}">Zensieren</a></li>
+                                {% endif %}
+                                <li><a class="dropdown-item" href="{{ path('caldera_criticalmass_photo_place_single', { id: photo.id }) }}">Verorten</a></li>
                                 <li><hr class="dropdown-divider"></li>
-                                <li><a class="dropdown-item" href="{{ object_path(photo, 'caldera_criticalmass_photo_delete') }}">Löschen</a></li>
+                                <li>{{ _self.action(photo, 'delete', 'Löschen') }}</li>
                             </ul>
                         </div>
                     </figcaption>

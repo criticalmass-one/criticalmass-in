@@ -31,6 +31,7 @@
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
                         </div>
                         <div class="modal-body">
+                            {{ form_label(form.text, isStatus ? 'Dein Beitrag' : 'Dein Kommentar', { label_attr: { class: 'visually-hidden' } }) }}
                             {% include 'v2/Board/_editor.html.twig' with {
                                 field: form.text,
                                 editorId: 'markdown-editor-reply',
