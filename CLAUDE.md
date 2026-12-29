@@ -461,6 +461,13 @@ Weil jedes Konto alles ändern darf, schreibt eine Aktion **nur per POST mit gü
 `isCsrfTokenValid()`). `WikiEditProtectionTest` prüft das für Städte, Touren, Mini-Masses und Zyklen gegen die Tabellen;
 neue schreibende Aktionen dort eintragen.
 
+### Teilnahmen
+
+Je Konto und Tour gibt es eine Zeile (`participation_user_ride_unique`); `ParticipationManager` lässt gleichzeitige
+Anfragen eines Kontos nacheinander laufen. Zusagen und „vielleicht“ gehen nur, wenn `Ride::acceptsParticipation()`
+wahr ist: Tour nicht abgesagt und höchstens `Ride::PARTICIPATION_DAYS_AFTER_RIDE` (14) Tage her. Absagen und Löschen
+geht immer. Ausgenommen ist die Zusage, die beim Hochladen eines Tracks entsteht. Bestehende Teilnahmen bleiben.
+
 ### Ride generation from city cycles
 
 Rides are not entered by hand — they are generated from `CityCycle` recurrence patterns by

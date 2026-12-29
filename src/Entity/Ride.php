@@ -52,6 +52,9 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     /** Dazu mit `extended` die Stadt. */
     public const string PUBLIC_EXTENDED_LIST_GROUP = 'public-extended-ride-list';
 
+    /** So lange nach dem Beginn laesst sich eine Teilnahme noch nachtragen. */
+    public const int PARTICIPATION_DAYS_AFTER_RIDE = 14;
+
     #[DataQuery\Sortable]
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
@@ -1037,6 +1040,18 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function isEnabled(): bool
     {
         return $this->enabled;
+    }
+
+    /**
+     * Zusagen und "vielleicht" gibt es nur zu Touren, die stattfinden, und nur bis
+     * PARTICIPATION_DAYS_AFTER_RIDE Tage nach dem Beginn: Die Zusagen der letzten
+     * Monate gehen in den Aktivitaetswert der Stadt ein. Absagen geht immer.
+     */
+    public function acceptsParticipation(): bool
+    {
+        return $this->enabled
+            && null !== $this->dateTime
+            && time() <= $this->dateTime->getTimestamp() + self::PARTICIPATION_DAYS_AFTER_RIDE * 86400;
     }
 
     #[Ignore]
