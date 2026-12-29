@@ -163,6 +163,60 @@ class HiddenPhotoCacheTest extends TestCase
         self::assertFileExists($this->hiddenPath('gallery_photo_thumb', 'backup.jpg'));
     }
 
+    /**
+     * Nach dem Bearbeiten traegt kein Datensatz den alten Namen mehr. Was von
+     * ihm noch oeffentlich liegt, zeigt den Stand davor und muss weg.
+     */
+    public function testStaleNameIsMovedOutOfThePublicCacheInEveryFilter(): void
+    {
+        $this->publicFile('gallery_photo_thumb', 'former.jpg', 'thumb');
+        $this->publicFile('gallery_photo_standard', 'former.jpg', 'standard');
+        $this->publicFile('gallery_photo_large', 'former.jpg', 'large');
+        $this->publicFile('gallery_photo_blurred', 'former.jpg', 'blurred');
+        $this->publicFile('gallery_photo_thumb', 'other.jpg', 'other');
+
+        self::assertSame([], $this->cache()->concealStaleName('former.jpg'));
+
+        foreach (['thumb', 'standard', 'large', 'blurred'] as $filter) {
+            self::assertFileDoesNotExist($this->publicPath('gallery_photo_' . $filter, 'former.jpg'));
+            self::assertStringEqualsFile($this->hiddenPath('gallery_photo_' . $filter, 'former.jpg'), $filter);
+        }
+
+        self::assertFileExists($this->publicPath('gallery_photo_thumb', 'other.jpg'));
+    }
+
+    public function testStaleNameThatAnotherPublicPhotoCarriesStaysPublic(): void
+    {
+        $this->photosInDatabase[] = $this->photo('shared.jpg', null, enabled: true, id: 2);
+        $this->publicFile('gallery_photo_thumb', 'shared.jpg', 'public photo');
+
+        self::assertSame([], $this->cache()->concealStaleName('shared.jpg'));
+        self::assertFileExists($this->publicPath('gallery_photo_thumb', 'shared.jpg'));
+        self::assertSame([], $this->cache()->concealStaleName('../shared.jpg'));
+    }
+
+    public function testStaleRenditionThatCannotBeMovedIsReported(): void
+    {
+        if (\function_exists('posix_geteuid') && 0 === posix_geteuid()) {
+            self::markTestSkipped('root ignores directory permissions.');
+        }
+
+        $this->publicFile('gallery_photo_thumb', 'former.jpg', 'thumb');
+        $this->publicFile('gallery_photo_standard', 'former.jpg', 'standard');
+        $locked = \dirname($this->publicPath('gallery_photo_thumb', 'former.jpg'));
+        chmod($locked, 0555);
+
+        try {
+            $left = $this->cache()->concealStaleName('former.jpg');
+        } finally {
+            chmod($locked, 0777);
+        }
+
+        self::assertSame([$this->publicPath('gallery_photo_thumb', 'former.jpg')], $left);
+        self::assertFileDoesNotExist($this->publicPath('gallery_photo_standard', 'former.jpg'), 'Die uebrigen Fassungen sind trotzdem weg.');
+        self::assertStringEqualsFile($this->hiddenPath('gallery_photo_standard', 'former.jpg'), 'standard');
+    }
+
     public function testStorePrivateRenditionWritesBelowTheHiddenDirectory(): void
     {
         $path = $this->cache()->storePrivateRendition('gallery_photo_thumb', 'current.jpg', 'content');

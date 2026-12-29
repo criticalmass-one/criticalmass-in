@@ -89,6 +89,33 @@ class HiddenPhotoCache
     }
 
     /**
+     * Raeumt die oeffentlichen Fassungen eines abgeloesten Dateinamens weg,
+     * die sich nicht loeschen liessen: Sie werden ins private Verzeichnis
+     * verschoben. Traegt ein oeffentliches Foto den Namen als aktuelles Bild,
+     * duerfen sie liegen bleiben.
+     *
+     * @return list<string> Dateien, die weiterhin oeffentlich liegen, obwohl sie es nicht duerften
+     */
+    public function concealStaleName(string $name): array
+    {
+        if (null === self::safeName($name) || $this->isCurrentImageOfAPublicPhoto($name, null)) {
+            return [];
+        }
+
+        foreach ($this->renditions($this->publicRoot(), $name) as $filter => $source) {
+            $this->move($source, $this->renditionPath($this->hiddenRoot(), $filter, $name));
+        }
+
+        $left = array_values($this->renditions($this->publicRoot(), $name));
+
+        if ([] !== $left) {
+            $this->logger->critical('Outdated photo renditions are still public and could neither be removed nor moved', ['files' => $left]);
+        }
+
+        return $left;
+    }
+
+    /**
      * Verschiebt eine einzelne oeffentliche Fassung ins private Verzeichnis,
      * ohne Rueckfrage an die Datenbank — der Aufrufer hat geprueft, dass kein
      * oeffentliches Foto diesen Namen traegt.

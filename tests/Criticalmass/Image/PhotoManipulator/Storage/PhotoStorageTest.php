@@ -41,6 +41,8 @@ class PhotoStorageTest extends TestCase
 
     private ?\Closure $onFlush = null;
 
+    private ?\Closure $onClearPath = null;
+
     protected function setUp(): void
     {
         $this->directory = sprintf('%s/cm-photo-storage-%s', sys_get_temp_dir(), bin2hex(random_bytes(6)));
@@ -68,13 +70,15 @@ class PhotoStorageTest extends TestCase
         self::assertSame('jpeg-bytes', $this->get($newName));
         self::assertSame([
             'write:' . $newName,
+            // Vor dem Flush, damit ein Fehler dabei nichts Halbes hinterlaesst.
+            'clearPath:/original.jpg',
             'flush',
-            'clearPath:/original.jpg',
-            'recache:' . $newName,
             // Nach dem Flush lehnt die Zugriffspruefung den alten Namen ab;
-            // ein zweites Loeschen raeumt Fassungen weg, die ein laufender
-            // Resolve-Aufruf inzwischen abgelegt hat.
-            'clearPath:/original.jpg',
+            // zwei weitere Durchgaenge raeumen Fassungen weg, die ein
+            // laufender Resolve-Aufruf inzwischen abgelegt hat.
+            'stale:/original.jpg',
+            'recache:' . $newName,
+            'stale:/original.jpg',
         ], $this->events);
     }
 
@@ -132,10 +136,11 @@ class PhotoStorageTest extends TestCase
         self::assertSame('jpeg-bytes', $this->get($newName));
         self::assertSame([
             'write:' . $newName,
+            'clearPath:/edited.jpg',
             'flush',
-            'clearPath:/edited.jpg',
+            'stale:/edited.jpg',
             'recache:' . $newName,
-            'clearPath:/edited.jpg',
+            'stale:/edited.jpg',
             'clearPrivate:/edited.jpg',
         ], $this->events);
         self::assertSame([$newName, 'original.jpg'], $this->files());
@@ -215,7 +220,56 @@ class PhotoStorageTest extends TestCase
         self::assertSame('original.jpg', $photo->getBackupName());
         self::assertSame($updatedBefore, $photo->getUpdatedAt());
         self::assertSame(['edited.jpg', 'original.jpg'], $this->files());
-        self::assertNotContains('clearPath:/edited.jpg', $this->events);
+        self::assertNotContains('stale:/edited.jpg', $this->events);
+        self::assertNotContains('clearPrivate:/edited.jpg', $this->events);
+    }
+
+    /**
+     * Eine alte Fassung laesst sich nicht loeschen (etwa fremder Besitzer):
+     * Dann wird nichts gespeichert. Nach dem Flush kennte kein Datensatz den
+     * alten Namen mehr, die unbearbeiteten Fassungen blieben oeffentlich
+     * liegen, und ein neuer Versuch faende sie nicht.
+     */
+    public function testRenditionThatCannotBeRemovedLeavesThePhotoUntouched(): void
+    {
+        $this->put('edited.jpg', 'edited');
+        $this->put('original.jpg', 'original');
+        $photo = $this->photo('edited.jpg', 'original.jpg');
+        $updatedBefore = $photo->getUpdatedAt();
+
+        $this->onClearPath = static function (): void {
+            throw new \RuntimeException('Failed to remove file');
+        };
+
+        try {
+            $this->createStorage()->save($photo, $this->image());
+            self::fail('Der Fehler muss durchschlagen.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Failed to remove file', $exception->getMessage());
+        }
+
+        self::assertSame('edited.jpg', $photo->getImageName());
+        self::assertSame('original.jpg', $photo->getBackupName());
+        self::assertSame($updatedBefore, $photo->getUpdatedAt());
+        self::assertSame(['edited.jpg', 'original.jpg'], $this->files(), 'Die neue Datei ist wieder weg.');
+        self::assertNotContains('flush', $this->events);
+        self::assertNotContains('recache:edited.jpg', $this->events);
+    }
+
+    /**
+     * Nach dem Flush darf ein Fehler beim Wegraeumen das Speichern nicht mehr
+     * abbrechen: Sonst bliebe die abgeloeste Datei ohne Datensatz liegen.
+     */
+    public function testEveryCleanupStepRunsAfterTheFlush(): void
+    {
+        $this->put('edited.jpg', 'edited');
+        $this->put('original.jpg', 'original');
+        $photo = $this->photo('edited.jpg', 'original.jpg');
+
+        $newName = $this->createStorage()->save($photo, $this->image());
+
+        self::assertSame(['stale:/edited.jpg', 'recache:' . $newName, 'stale:/edited.jpg', 'clearPrivate:/edited.jpg'], \array_slice($this->events, 3));
+        self::assertSame([$newName, 'original.jpg'], $this->files());
     }
 
     public function testExistsTellsWhetherTheImageFileIsThere(): void
@@ -265,7 +319,17 @@ class PhotoStorageTest extends TestCase
 
         $cache = $this->createMock(PhotoCacheInterface::class);
         $cache->method('clearCachedPath')->willReturnCallback(function (string $path) use ($cache) {
+            if (null !== $this->onClearPath) {
+                ($this->onClearPath)();
+            }
+
             $this->events[] = 'clearPath:' . $path;
+            unset($this->cached[$path]);
+
+            return $cache;
+        });
+        $cache->method('removeStaleRenditions')->willReturnCallback(function (string $path) use ($cache) {
+            $this->events[] = 'stale:' . $path;
             unset($this->cached[$path]);
 
             return $cache;

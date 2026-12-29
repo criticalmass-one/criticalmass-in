@@ -28,7 +28,8 @@ class PhotoStorage extends AbstractPhotoStorage
      * aus, unter dem alten Namen saehen Browser also weiter das Bild von
      * vorher.
      *
-     * Reihenfolge: erst kodieren und schreiben, dann den Namen speichern. Der
+     * Reihenfolge: erst kodieren und schreiben, dann die alten Fassungen
+     * entfernen, dann den Namen speichern. Der
      * neue Name ist zufaellig und vor dem Flush fuer keine Zugriffspruefung
      * ladbar; scheitert das Schreiben, zeigt das Foto weiter auf die bisherige
      * Datei.
@@ -50,6 +51,13 @@ class PhotoStorage extends AbstractPhotoStorage
         $formerBecomesBackup = !$formerBackupName || !$this->fileExists($formerBackupName);
 
         try {
+            // Die Fassungen unter dem bisherigen Namen zeigen den Stand von
+            // vorher und liegen oeffentlich unter media/cache. Lassen sie sich
+            // nicht entfernen, wird nichts gespeichert: Nach dem Flush kennte
+            // kein Datensatz den alten Namen mehr, und ein neuer Versuch
+            // raeumte sie nicht mehr weg.
+            $this->photoCache->clearCachedPath($formerPath);
+
             if ($formerBecomesBackup) {
                 $photo->setBackupName($formerName);
             }
@@ -74,17 +82,18 @@ class PhotoStorage extends AbstractPhotoStorage
             throw $exception;
         }
 
-        // Die Fassungen unter dem bisherigen Namen zeigen den Stand von vorher
-        // und liegen oeffentlich unter media/cache. Seit dem Flush lehnt die
-        // Zugriffspruefung den alten Namen ab, es entsteht also keine neue.
-        $this->photoCache->clearCachedPath($formerPath);
+        // Bis zum Flush bestand der alte Name die Zugriffspruefung, eine
+        // Fassung kann also inzwischen neu entstanden sein. Ab hier ohne
+        // Ausnahme: Das Foto ist gespeichert, und was sich nicht loeschen
+        // laesst, wird aus dem oeffentlichen Verzeichnis verschoben.
+        $this->photoCache->removeStaleRenditions($formerPath);
 
         $this->photoCache->recachePhoto($photo);
 
         // Ein Resolve-Aufruf, der die Zugriffspruefung noch vor dem Flush
-        // bestanden hat, kann seine Fassung erst nach dem ersten Loeschen
-        // ablegen — ein zweites Loeschen raeumt den Nachzuegler weg.
-        $this->photoCache->clearCachedPath($formerPath);
+        // bestanden hat, kann seine Fassung erst nach dem Loeschen ablegen —
+        // ein weiteres Loeschen raeumt den Nachzuegler weg.
+        $this->photoCache->removeStaleRenditions($formerPath);
 
         if (!$formerBecomesBackup && $formerName !== $formerBackupName && '' !== $formerName) {
             $this->removeSupersededImage($formerName, $formerPath);

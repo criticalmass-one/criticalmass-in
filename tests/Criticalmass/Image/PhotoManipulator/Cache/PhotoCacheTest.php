@@ -5,6 +5,9 @@ namespace Tests\Criticalmass\Image\PhotoManipulator\Cache;
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
 use App\Criticalmass\Image\PhotoManipulator\Cache\PhotoCache;
 use App\Entity\Photo;
+use App\Repository\PhotoRepository;
+use Psr\Log\NullLogger;
+use Symfony\Component\Filesystem\Filesystem;
 use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
@@ -177,6 +180,79 @@ class PhotoCacheTest extends TestCase
         $hiddenPhotoCache->expects(self::once())->method('discardPrivateRenditions')->with($photo);
 
         (new PhotoCache($this->createUploaderHelper('/public.jpg'), $this->createMock(CacheManager::class), $filterService, $hiddenPhotoCache))->recachePhoto($photo);
+    }
+
+    /**
+     * Liip bricht beim ersten Fehler ab. Die Fassungen der uebrigen Filter
+     * zeigten dann weiter den Stand vor dem Zensieren — oeffentlich.
+     */
+    public function testStaleRenditionsAreRemovedFilterByFilterWhenOneCannotBeDeleted(): void
+    {
+        $calls = [];
+
+        $cacheManager = $this->createMock(CacheManager::class);
+        $cacheManager->method('remove')->willReturnCallback(function ($paths, $filters = null) use (&$calls): void {
+            $calls[] = $filters ?? 'all';
+
+            if (null === $filters || 'gallery_photo_thumb' === $filters) {
+                throw new \RuntimeException('Failed to remove file');
+            }
+        });
+
+        $hiddenPhotoCache = $this->createMock(HiddenPhotoCache::class);
+        $hiddenPhotoCache->expects(self::once())->method('concealStaleName')->with('former.jpg')->willReturn([]);
+
+        $photoCache = new PhotoCache($this->createUploaderHelper(null), $cacheManager, $this->createMock(FilterService::class), $hiddenPhotoCache);
+
+        self::assertSame($photoCache, $photoCache->removeStaleRenditions('/photos/former.jpg'));
+        self::assertSame(['all', 'gallery_photo_thumb', 'gallery_photo_standard', 'gallery_photo_large'], $calls);
+    }
+
+    /**
+     * Nachgestellt mit echten Dateien: Die erste Fassung laesst sich nicht
+     * loeschen, Liip gibt auf. Danach darf keine Fassung des alten Namens
+     * mehr oeffentlich liegen.
+     */
+    public function testNoStaleRenditionStaysPublicWhenLiipGivesUp(): void
+    {
+        $root = sys_get_temp_dir() . '/photo-cache-test-' . bin2hex(random_bytes(6));
+        $filters = ['gallery_photo_thumb', 'gallery_photo_standard', 'gallery_photo_large'];
+
+        foreach ($filters as $filter) {
+            mkdir(sprintf('%s/project/public/media/cache/%s', $root, $filter), 0777, true);
+            file_put_contents(sprintf('%s/project/public/media/cache/%s/former.jpg', $root, $filter), 'uncensored');
+        }
+
+        $cacheManager = $this->createMock(CacheManager::class);
+        $cacheManager->method('remove')->willThrowException(new \RuntimeException('Failed to remove file'));
+
+        $repository = $this->createStub(PhotoRepository::class);
+        $repository->method('findBy')->willReturn([]);
+
+        $hiddenPhotoCache = new HiddenPhotoCache($root . '/hidden', $root . '/project', $repository, new NullLogger());
+
+        try {
+            (new PhotoCache($this->createUploaderHelper(null), $cacheManager, $this->createMock(FilterService::class), $hiddenPhotoCache))
+                ->removeStaleRenditions('/photos/former.jpg');
+
+            self::assertSame([], glob($root . '/project/public/media/cache/*/former.jpg'));
+            self::assertCount(3, glob($root . '/hidden/media/cache/*/former.jpg') ?: []);
+        } finally {
+            (new Filesystem())->remove($root);
+        }
+    }
+
+    public function testStaleRenditionsOfAnEmptyPathAreNeverRemoved(): void
+    {
+        $cacheManager = $this->createMock(CacheManager::class);
+        $cacheManager->expects(self::never())->method('remove');
+
+        $hiddenPhotoCache = $this->createMock(HiddenPhotoCache::class);
+        $hiddenPhotoCache->expects(self::never())->method('concealStaleName');
+
+        $photoCache = new PhotoCache($this->createUploaderHelper(null), $cacheManager, $this->createMock(FilterService::class), $hiddenPhotoCache);
+        $photoCache->removeStaleRenditions('');
+        $photoCache->removeStaleRenditions('/');
     }
 
     public function testClearPrivateRenditionsPassesOnlyTheFileName(): void

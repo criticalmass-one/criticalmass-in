@@ -79,6 +79,32 @@ class PhotoCache extends AbstractPhotoCache
         return $this;
     }
 
+    public function removeStaleRenditions(string $path): PhotoCacheInterface
+    {
+        if ('' === trim($path, '/')) {
+            return $this;
+        }
+
+        try {
+            $this->cacheManager->remove($path);
+        } catch (\Throwable) {
+            // Liip bricht beim ersten Fehler ab; die Fassungen der uebrigen
+            // Filter laegen dann weiter oeffentlich unter media/cache.
+            foreach (self::PHOTO_FILTERS as $filter) {
+                try {
+                    $this->cacheManager->remove($path, $filter);
+                } catch (\Throwable) {
+                    // Was sich nicht loeschen laesst, wird unten verschoben.
+                }
+            }
+        }
+
+        // Auch ohne Fehler: Was jetzt noch liegt, gehoert nicht mehr dorthin.
+        $this->hiddenPhotoCache?->concealStaleName(basename($path));
+
+        return $this;
+    }
+
     public function clearPrivateRenditions(string $path): PhotoCacheInterface
     {
         $this->hiddenPhotoCache?->discardPrivateRenditionsOfName(basename($path));

@@ -17,6 +17,14 @@ interface PhotoCacheInterface
     public function clearCachedPath(string $path): PhotoCacheInterface;
 
     /**
+     * Wie clearCachedPath(), aber ohne Ausnahme: Laesst sich eine Fassung
+     * nicht loeschen, werden trotzdem alle uebrigen bearbeitet, und was
+     * liegen bleibt, wandert ins private Verzeichnis. Fuer den Zeitpunkt, an
+     * dem der Datensatz den Pfad schon nicht mehr traegt.
+     */
+    public function removeStaleRenditions(string $path): PhotoCacheInterface;
+
+    /**
      * Entfernt die privaten Fassungen (ausserhalb von public/) eines Pfades,
      * dessen Datei gerade geloescht wird.
      */
