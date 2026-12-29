@@ -75,7 +75,7 @@ class TrackTimeController extends AbstractController
             /** @var Track $newTrack */
             $newTrack = $form->getData();
 
-            $interval = $newTrack->getStartDateTime()->diff($oldDateTime);
+            $interval = $oldDateTime->diff($newTrack->getStartDateTime());
 
             $gpxService->shiftTimeAndSave($newTrack, $interval);
 

@@ -136,10 +136,22 @@ class TrackToolsTest extends AbstractControllerTestCase
             self::assertSelectorExists('#track_range_latLngList');
             self::assertSelectorExists('#track_range_startPoint');
 
-            $client->request('GET', $this->path($track, 'caldera_criticalmass_track_time'));
+            $crawler = $client->request('GET', $this->path($track, 'caldera_criticalmass_track_time'));
             $this->assertV2Page('Zeit anpassen');
             self::assertSelectorExists('input[name="form[startDate]"]');
             self::assertSelectorExists('input[name="form[startTime]"]');
+
+            // Der Track beginnt danach zur eingegebenen Zeit, nicht um denselben Abstand davor.
+            $timeForm = $crawler->filter('form.cm-form')->form();
+            $timeForm['form[startDate]'] = '2026-03-10';
+            $timeForm['form[startTime]'] = '19:15';
+            $client->submit($timeForm);
+            self::assertResponseRedirects('/track/list');
+
+            $crawler = $client->request('GET', $this->path($track, 'caldera_criticalmass_track_time'));
+            $timeForm = $crawler->filter('form.cm-form')->form();
+            self::assertSame('2026-03-10', $timeForm['form[startDate]']->getValue());
+            self::assertSame('19:15', $timeForm['form[startTime]']->getValue());
         } finally {
             @unlink($gpx);
 
