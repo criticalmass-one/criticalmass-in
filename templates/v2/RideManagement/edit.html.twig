@@ -13,12 +13,15 @@
         <h1>{{ isNew ? 'Tour in ' ~ city.city ~ ' eintragen' : 'Tour bearbeiten' }}</h1>
     </header>
 
-    {% if isNew and city.cycles|length > 0 %}
+    {% set today = 'now'|date('Y-m-d', city.timezone) %}
+    {% set cycles = isNew ? city.cycles|filter(cycle => not cycle.disabledAt and (not cycle.validUntil or cycle.validUntil|date('Y-m-d', 'UTC') >= today)) : [] %}
+    {% if cycles|length > 0 %}
         <section class="cm-card cm-pad cm-form-cycles">
+            <h2 class="cm-adm-h">Automatisch angelegte Touren</h2>
             <ul class="cm-list">
-                {% for cycle in city.cycles %}
+                {% for cycle in cycles %}
                     <li>
-                        am {{ ('cycle.event_date.month_week.' ~ cycle.weekOfMonth)|trans }} {{ ('cycle.event_date.day.' ~ cycle.dayOfWeek)|trans }}{% if cycle.time %} um {{ cycle.time|date('H:i', 'UTC') }} Uhr{% endif %}{% if cycle.location %}, {{ cycle.location }}{% endif %}
+                        {% include 'v2/CityCycle/_rule.html.twig' with { cycle: cycle } %}{% if cycle.time %} um {{ cycle.time|date('H:i', 'UTC') }} Uhr{% endif %}{% if cycle.location %}, {{ cycle.location }}{% endif %}
                     </li>
                 {% endfor %}
             </ul>

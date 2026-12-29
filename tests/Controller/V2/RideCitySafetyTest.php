@@ -513,4 +513,88 @@ class RideCitySafetyTest extends AbstractControllerTestCase
     {
         self::assertStringContainsString('/map/regions/', $this->get('/world/europe/germany')->filter('[data-controller="map--query-map"]')->outerHtml());
     }
+
+    /** 23:30 UTC is the next day in Berlin, but the ride's address uses the UTC date and the page shows the city's date. */
+    public function testLateRideAbroadKeepsItsAddressAndLocalDate(): void
+    {
+        $this->hamburg()->setTimezone('America/New_York');
+        $ride = $this->ride('2019-03-29 23:30:00')->setSlug(null);
+        $this->save($ride);
+
+        $crawler = $this->get('/hamburg/2019-03-29');
+
+        self::assertSame('2019-03-29T19:30:00-04:00', $crawler->filter('[itemprop="startDate"]')->attr('content'));
+        self::assertStringContainsString('29. März 2019, 19:30 Uhr', $crawler->filter('.cm-ride-when')->text());
+
+        $dataUrl = (string) $crawler->filter('[data-map--ride-map-data-url-value]')->attr('data-map--ride-map-data-url-value');
+        self::assertSame('/hamburg/2019-03-29/mapdata', $dataUrl);
+        $this->client->request('GET', $dataUrl);
+        self::assertResponseIsSuccessful();
+    }
+
+    public function testMiniMassesAreCopiedToALateRideAbroad(): void
+    {
+        $this->hamburg()->setTimezone('America/New_York');
+        $oldRide = $this->ride('2019-02-22 23:30:00')->setSlug(null);
+        $newRide = $this->ride('2019-03-29 23:30:00')->setSlug(null);
+        $this->save($oldRide, $newRide, (new Subride())->setRide($oldRide)->setTitle('Zubringer')->setDateTime(new \DateTime('2019-02-22 18:15:00')));
+        $newRideId = $newRide->getId();
+        $this->loginAs($this->client, self::USER);
+
+        $this->client->submit($this->get('/hamburg/2019-03-29/preparecopysubrides')->selectButton('Kopieren')->form());
+
+        self::assertResponseRedirects('/hamburg/2019-03-29');
+        $copy = $this->em()->getRepository(Subride::class)->findOneBy(['ride' => $newRideId]);
+        self::assertInstanceOf(Subride::class, $copy);
+        self::assertSame('2019-03-29 18:15', $copy->getDateTime()?->format('Y-m-d H:i'));
+    }
+
+    public function testAddRidePageListsOnlyCurrentCycles(): void
+    {
+        $cycle = static fn (string $location): CityCycle => (new CityCycle())
+            ->setDayOfWeek(5)
+            ->setWeekOfMonth(0)
+            ->setLatitude(53.5)
+            ->setLongitude(10.0)
+            ->setLocation($location)
+            ->setTime(new \DateTime('19:00'));
+        $city = $this->hamburg();
+        $this->save(
+            $cycle('Laufender Treffpunkt')->setCity($city)->setValidUntil(new \DateTime('+2 days')),
+            $cycle('Abgelaufener Treffpunkt')->setCity($city)->setValidUntil(new \DateTime('-2 days')),
+            $cycle('Deaktivierter Treffpunkt')->setCity($city)->setDisabledAt(new \DateTime()),
+        );
+        $this->loginAs($this->client, self::USER);
+
+        $text = $this->get('/hamburg/add-ride')->filter('.cm-form-cycles')->text();
+
+        self::assertStringContainsString('Laufender Treffpunkt', $text);
+        self::assertStringNotContainsString('Abgelaufener Treffpunkt', $text);
+        self::assertStringNotContainsString('Deaktivierter Treffpunkt', $text);
+    }
+
+    public function testCycleValidityUsesDateFields(): void
+    {
+        $this->loginAs($this->client, self::USER);
+
+        self::assertCount(2, $this->get('/hamburg/cycles/add')->filter('input[type="date"][name^="city_cycle[valid"]'));
+    }
+
+    public function testCancelDialogNamesTheReasonsInGerman(): void
+    {
+        $ride = $this->ride();
+        $this->loginAs($this->client, self::USER);
+
+        $dialog = $this->get($this->path($ride))->filter('#disable-modal');
+
+        self::assertStringContainsString('Diese Tour wurde abgesagt', $dialog->text());
+        self::assertStringNotContainsString('CANCELLED', $dialog->text());
+
+        $form = $dialog->selectButton('Tour deaktivieren')->form();
+        $form['ride_disable[disabledReason]'] = RideDisabledReasonEnum::CANCELLED_WEATHER->value;
+        $this->client->submit($form);
+
+        $reason = $this->get($this->path($ride))->filter('#ride-disabled-reason')->text();
+        self::assertStringContainsString('witterungsbedingt', $reason);
+    }
 }

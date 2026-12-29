@@ -28,8 +28,8 @@
                 <h1 itemprop="name">{{ ride.title }}</h1>
                 <p class="cm-ride-when">
                     {% if ride.dateTime %}
-                        <span itemprop="startDate" content="{{ ride.dateTime|date('Y-m-d\\TH:i') }}">{% if is_today(ride.dateTime, zone) %}Heute, {% endif %}{{ ride.dateTime|format_datetime(pattern="EEEE, d. MMMM yyyy", timezone=zone) }}, {{ ride.dateTime|date('H:i', zone) }} Uhr</span>
-                        <meta itemprop="endDate" content="{{ date_time_add(ride.dateTime, 'PT2H')|date('Y-m-d\\TH:i') }}">
+                        <span itemprop="startDate" content="{{ ride.dateTime|date('c', zone) }}">{% if is_today(ride.dateTime, zone) %}Heute, {% endif %}{{ ride.dateTime|format_datetime(pattern="EEEE, d. MMMM yyyy", timezone=zone) }}, {{ ride.dateTime|date('H:i', zone) }} Uhr</span>
+                        <meta itemprop="endDate" content="{{ date_time_add(ride.dateTime, 'PT2H')|date('c', zone) }}">
                     {% else %}
                         Uhrzeit unbekannt
                     {% endif %}
@@ -73,7 +73,7 @@
                             <button type="button" class="cm-btn"
                                     data-controller="hint-modal"
                                     data-modal-hint-title="{{ 'hint_modal.ride.estimate_add_button.title'|trans }}"
-                                    data-modal-hint-text="{{ 'hint_modal.ride.estimate_add_button.text'|hint_trans({'%city%': city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
+                                    data-modal-hint-text="{{ 'hint_modal.ride.estimate_add_button.text'|hint_trans({'%city%': city.city, '%dateTime%': ride.dateTime|date('d.m.Y', zone)}) }}"
                                     data-modal-hint-size="md">Teilnehmer schätzen</button>
                         {% endif %}
                     {% endif %}
@@ -100,7 +100,7 @@
         <section class="cm-card cm-route">
             <div class="cm-route-map" data-controller="map-expand" data-map-expand-target="container">
                 <div data-controller="map--ride-map"
-                     data-map--ride-map-data-url-value="{{ path('caldera_criticalmass_ride_map_data', { citySlug: city.mainSlugString, rideIdentifier: ride.slug|default(ride.dateTime|date('Y-m-d')) }) }}"
+                     data-map--ride-map-data-url-value="{{ path('caldera_criticalmass_ride_map_data', { citySlug: city.mainSlugString, rideIdentifier: ride.slug|default(ride.dateTime|date('Y-m-d', 'UTC')) }) }}"
                      {% if ride.latitude and ride.longitude %}
                          data-map--ride-map-latitude-value="{{ ride.latitude }}"
                          data-map--ride-map-longitude-value="{{ ride.longitude }}"
@@ -167,7 +167,7 @@
                         <div class="cm-pics">
                             {% for photo in photos|slice(0, 6) %}
                                 {% set blurred = not app.user and photo.user and photo.user.blurGalleries %}
-                                <a href="{{ object_path(photo) }}"{% if loop.first %} class="cm-lead"{% endif %}>
+                                <a href="{{ object_path(photo) }}" aria-label="Foto {{ loop.index }}"{% if loop.first %} class="cm-lead"{% endif %}>
                                     <img src="{{ photo_image_url(photo, loop.first ? (blurred ? 'gallery_photo_blurred' : 'gallery_photo_standard') : 'gallery_photo_thumb') }}" alt="" loading="lazy">
                                 </a>
                             {% endfor %}
@@ -190,7 +190,7 @@
                             <button type="button" class="cm-link-btn cm-more"
                                     data-controller="hint-modal"
                                     data-modal-hint-title="{{ 'hint_modal.gallery.photo_upload_button.title'|trans }}"
-                                    data-modal-hint-text="{{ 'hint_modal.gallery.photo_upload_button.text'|hint_trans({'%city%': city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
+                                    data-modal-hint-text="{{ 'hint_modal.gallery.photo_upload_button.text'|hint_trans({'%city%': city.city, '%dateTime%': ride.dateTime|date('d.m.Y', zone)}) }}"
                                     data-modal-hint-size="md">Fotos hochladen</button>
                         {% endif %}
                     </div>

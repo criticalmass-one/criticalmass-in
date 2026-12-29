@@ -39,7 +39,7 @@
 
         <div class="cm-btn-row cm-tt-actions">
             <a class="cm-btn" href="{{ object_path(newRide) }}">Abbrechen</a>
-            <form method="post" action="{{ object_path(oldRide, 'caldera_criticalmass_subride_copy', { newDate: newRide.dateTime|date('Y-m-d') }) }}">
+            <form method="post" action="{{ object_path(oldRide, 'caldera_criticalmass_subride_copy', { newDate: newRide.dateTime|date('Y-m-d', 'UTC') }) }}">
                 <input type="hidden" name="_token" value="{{ csrf_token('subride_copy_' ~ oldRide.id) }}">
                 <button type="submit" class="cm-btn cm-btn-go">Kopieren</button>
             </form>

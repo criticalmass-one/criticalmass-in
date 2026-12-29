@@ -531,6 +531,7 @@ a.cm-kv:hover {
 
 .cm-modal {
   .modal-content {
+    background: var(--cm-card);
     border-radius: var(--cm-r);
     border-color: var(--cm-line);
   }
@@ -538,6 +539,16 @@ a.cm-kv:hover {
   .modal-title {
     font-size: 1.05rem;
     font-weight: 700;
+  }
+
+  legend.form-label {
+    float: none;
+    font-size: inherit;
+    font-weight: 600;
+  }
+
+  .form-check-input:not(:checked) {
+    border-color: var(--cm-dim);
   }
 
   .form-control,
@@ -1005,6 +1016,13 @@ a.cm-kv:hover {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 0 16px;
+}
+
+// Same colour as the track's line on the map above.
+.cm-track-color {
+  flex: none;
+  width: 16px;
+  height: 4px;
 }
 
 .cm-tbl-acts {

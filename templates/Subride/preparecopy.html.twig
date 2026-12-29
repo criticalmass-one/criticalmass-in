@@ -62,7 +62,7 @@
                         Kopieren</button>
                 </div>
                 {# Das Formular steht neben der Knopfgruppe: .btn-group gestaltet nur direkte .btn-Kinder. #}
-                <form id="subride-copy-form" method="post" action="{{ object_path(oldRide, 'caldera_criticalmass_subride_copy', { newDate: newRide.dateTime|date('Y-m-d') }) }}">
+                <form id="subride-copy-form" method="post" action="{{ object_path(oldRide, 'caldera_criticalmass_subride_copy', { newDate: newRide.dateTime|date('Y-m-d', 'UTC') }) }}">
                     <input type="hidden" name="_token" value="{{ csrf_token('subride_copy_' ~ oldRide.id) }}">
                 </form>
             </div>

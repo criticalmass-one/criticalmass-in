@@ -46,6 +46,6 @@
     <button type="button" class="cm-btn cm-btn-go"
             data-controller="hint-modal"
             data-modal-hint-title="{{ 'hint_modal.ride.participation_button.title'|trans }}"
-            data-modal-hint-text="{{ 'hint_modal.ride.participation_button.text'|hint_trans({'%city%': ride.city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
+            data-modal-hint-text="{{ 'hint_modal.ride.participation_button.text'|hint_trans({'%city%': ride.city.city, '%dateTime%': ride.dateTime|date('d.m.Y', ride.city.timezone)}) }}"
             data-modal-hint-size="md">{{ pastRide ? 'Teilgenommen?' : 'Dabei?' }}</button>
 {% endif %}

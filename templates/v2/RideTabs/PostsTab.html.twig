@@ -9,7 +9,7 @@
                 <button type="button" class="cm-btn"
                         data-controller="hint-modal"
                         data-modal-hint-title="{{ 'hint_modal.ride.post_write_button.title'|trans }}"
-                        data-modal-hint-text="{{ 'hint_modal.ride.post_write_button.text'|hint_trans({'%city%': ride.city.city, '%dateTime%': ride.dateTime|date('d.m.Y')}) }}"
+                        data-modal-hint-text="{{ 'hint_modal.ride.post_write_button.text'|hint_trans({'%city%': ride.city.city, '%dateTime%': ride.dateTime|date('d.m.Y', ride.city.timezone)}) }}"
                         data-modal-hint-size="md">Kommentar schreiben</button>
             {% endif %}
         </span>

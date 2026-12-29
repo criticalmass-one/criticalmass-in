@@ -15,6 +15,7 @@ class RideDisableType extends AbstractType
     {
         $builder->add('disabledReason', EnumType::class, [
             'class' => RideDisabledReasonEnum::class,
+            'choice_label' => static fn (RideDisabledReasonEnum $reason): string => ucfirst($reason->label()),
             'required' => true,
             'expanded' => true,
             'multiple' => false,
