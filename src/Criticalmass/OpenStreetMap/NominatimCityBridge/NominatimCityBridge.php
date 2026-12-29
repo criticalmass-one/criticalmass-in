@@ -187,7 +187,7 @@ class NominatimCityBridge extends AbstractNominatimCityBridge
      */
     protected function createCity(array $result): ?City
     {
-        $state = $result['address']['state'] ?? null;
+        $state = $result['address']['state'] ?? $this->getCityStateFromResult($result);
         $region = $state !== null ? $this->doctrine->getRepository(Region::class)->findOneByName($state) : null;
 
         $cityName = $this->getCityNameFromResult($result);
@@ -208,10 +208,28 @@ class NominatimCityBridge extends AbstractNominatimCityBridge
     }
 
     /**
+     * Stadtstaaten wie Berlin, Hamburg oder Wien nennt Nominatim ohne "state": Dort ist
+     * die Stadt selbst die oberste Verwaltungseinheit und traegt deren ISO-Kennung.
+     *
+     * @param array<string, mixed> $result
+     */
+    private function getCityStateFromResult(array $result): ?string
+    {
+        return isset($result['address']['ISO3166-2-lvl4']) ? $result['address']['city'] ?? null : null;
+    }
+
+    /**
      * @param array<string, mixed> $result
      */
     protected function getCityNameFromResult(array $result): ?string
     {
+        // Wer nach einem Stadtteil sucht, meint ihn und nicht die Stadt, in der er liegt.
+        $type = $result['addresstype'] ?? null;
+
+        if (in_array($type, ['borough', 'city_district', 'suburb'], true) && isset($result['address'][$type])) {
+            return $result['address'][$type];
+        }
+
         $propertyOrder = ['city', 'town', 'village', 'suburb'];
 
         foreach ($propertyOrder as $property) {

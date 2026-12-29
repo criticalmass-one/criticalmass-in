@@ -19,13 +19,28 @@ class NewCityCheck
     }
 
     /**
-     * Ohne Region samt Land und Kontinent laesst sich eine Stadt auf der Webseite nicht bearbeiten.
+     * Eine Region, in der Staedte angelegt werden duerfen, sonst null.
      */
     public function findRegion(string $slug): ?Region
     {
         $region = $this->regionRepository->findOneBySlugWithParents($slug);
 
-        return null === $region?->getParent()?->getParent()?->getParent() ? null : $region;
+        return null !== $region && $this->acceptsCities($region) ? $region : null;
+    }
+
+    /**
+     * Staedte gehoeren in die unterste Ebene: in ein Bundesland oder, wo ein Land im
+     * Verzeichnis keine Unterregionen hat, in das Land selbst. Die Welt nimmt keine auf.
+     * Dieselbe Regel steht als Abfrage in RegionRepository::createCityRegionQueryBuilder().
+     */
+    public function acceptsCities(Region $region): bool
+    {
+        if (null === $region->getParent()) {
+            return false;
+        }
+
+        return null !== $region->getParent()->getParent()?->getParent()
+            || 0 === $this->regionRepository->countChildren($region);
     }
 
     /**

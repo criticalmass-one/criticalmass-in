@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\Region;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 class RegionRepository extends ServiceEntityRepository
@@ -47,6 +48,31 @@ class RegionRepository extends ServiceEntityRepository
         $query = $builder->getQuery();
 
         return $query->getResult();
+    }
+
+    /**
+     * Die Regionen, in denen Staedte liegen duerfen (NewCityCheck::acceptsCities()).
+     *
+     * @param Region|null $current Region der bearbeiteten Stadt. Sie bleibt immer waehlbar, sonst
+     *                             zoege die Stadt beim Speichern still in die erste Region der Liste um.
+     */
+    public function createCityRegionQueryBuilder(?Region $current = null): QueryBuilder
+    {
+        $builder = $this->createQueryBuilder('region')
+            ->join('region.parent', 'region2')
+            ->leftJoin('region2.parent', 'region3')
+            ->where('region3.parent IS NOT NULL')
+            ->orWhere(sprintf('NOT EXISTS (SELECT child.id FROM %s child WHERE child.parent = region)', Region::class))
+            ->orderBy('region2.name', 'ASC')
+            ->addOrderBy('region.name', 'ASC');
+
+        if (null !== $current) {
+            $builder
+                ->orWhere('region = :current')
+                ->setParameter('current', $current);
+        }
+
+        return $builder;
     }
 
     public function countChildren(Region $region): int

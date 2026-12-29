@@ -449,6 +449,15 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
 - **Track**: Wird er ausgeblendet, gelöscht oder beschnitten, entfernt `TrackMapImageListener` sein Kartenbild bei
   maps.jetzt; 15 Minuten lang wird es nicht neu bestellt (länger als die Timeline im Cache liegt).
 
+### Regionen neuer Städte
+
+Eine Stadt liegt in der untersten Ebene des Verzeichnisses: in einem Bundesland oder, wenn ein Land dort keine
+Unterregionen hat, im Land selbst (`NewCityCheck::acceptsCities()`; als Abfrage für das Formular in
+`RegionRepository::createCityRegionQueryBuilder()`, beide zusammen ändern). Die Regel gilt für Webseite, API und MCP.
+Bekommt ein Land später Regionen, bleiben seine Städte am Land, bis jemand sie umhängt; das Formular bietet die
+bisherige Region weiter an. Den Link zum Formular baut
+`object_path(region, 'caldera_criticalmass_city_add')` für jede Tiefe.
+
 ### Ride generation from city cycles
 
 Rides are not entered by hand — they are generated from `CityCycle` recurrence patterns by

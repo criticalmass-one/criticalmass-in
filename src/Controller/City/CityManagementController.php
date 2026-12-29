@@ -3,6 +3,7 @@
 namespace App\Controller\City;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\City\NewCityCheck;
 use App\Criticalmass\CitySlug\Handler\CitySlugHandler;
 use App\Criticalmass\OpenStreetMap\NominatimCityBridge\NominatimCityBridge;
 use App\Criticalmass\Router\ObjectRouterInterface;
@@ -13,8 +14,6 @@ use App\Event\City\CityCreatedEvent;
 use App\Event\City\CityUpdatedEvent;
 use App\Factory\City\CityFactoryInterface;
 use App\Form\Type\CityType;
-use App\Repository\RegionRepository;
-use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -26,11 +25,14 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class CityManagementController extends AbstractController
 {
     #[IsGranted('ROLE_USER')]
+    // Vorrang vor den Regionsseiten (140), die "addcity" sonst fuer eine Region hielten.
+    #[Route('/world/{slug1}/addcity', name: 'caldera_criticalmass_city_add_region_1', priority: 150)]
+    #[Route('/world/{slug1}/{slug2}/addcity', name: 'caldera_criticalmass_city_add_region_2', priority: 150)]
     #[Route('/world/{slug1}/{slug2}/{slug3}/addcity', name: 'caldera_criticalmass_city_add', priority: 95)]
     #[Route('/{citySlug}/add', name: 'caldera_criticalmass_city_add_slug', priority: 95)]
     public function addAction(
         Request $request,
-        ManagerRegistry $managerRegistry,
+        NewCityCheck $newCityCheck,
         NominatimCityBridge $nominatimCityBridge,
         EventDispatcherInterface $eventDispatcher,
         ObjectRouterInterface $objectRouter,
@@ -42,12 +44,21 @@ class CityManagementController extends AbstractController
         ?string $slug3 = null,
         ?string $citySlug = null
     ): Response {
-        $regionRepository = $managerRegistry->getRepository(Region::class);
-        $region = $this->getRegion($nominatimCityBridge, $regionRepository, $slug3, $citySlug);
+        $city = null;
 
         if ($citySlug) {
             $city = $nominatimCityBridge->lookupCity($citySlug);
+            $region = $city?->getRegion();
+            $region = null !== $region && $newCityCheck->acceptsCities($region) ? $region : null;
         } else {
+            $region = $newCityCheck->findRegion((string) ($slug3 ?? $slug2 ?? $slug1));
+        }
+
+        if (null === $region) {
+            throw $this->createNotFoundException('Region not found');
+        }
+
+        if (null === $city) {
             $cityFactory
                 ->withUser($user)
                 ->withRegion($region);
@@ -56,7 +67,7 @@ class CityManagementController extends AbstractController
         }
 
         $form = $this->createForm(CityType::class, $city, [
-            'action' => $this->generateUrl('caldera_criticalmass_city_add', $this->getRegionSlugParameterArray($region)),
+            'action' => $objectRouter->generate($region, 'caldera_criticalmass_city_add'),
         ]);
 
         if (Request::METHOD_POST == $request->getMethod()) {
@@ -212,35 +223,5 @@ class CityManagementController extends AbstractController
         }
 
         return $response;
-    }
-
-    protected function getRegion(
-        NominatimCityBridge $nominatimCityBridge,
-        RegionRepository $regionRepository,
-        ?string $regionSlug = null,
-        ?string $citySlug = null
-    ): ?Region {
-        if ($regionSlug) {
-            return $regionRepository->findOneBySlug($regionSlug);
-        }
-
-        if ($citySlug) {
-            $city = $nominatimCityBridge->lookupCity($citySlug);
-
-            if ($city) {
-                return $city->getRegion();
-            }
-        }
-
-        return null;
-    }
-
-    protected function getRegionSlugParameterArray(Region $region): array
-    {
-        return [
-            'slug1' => $region->getParent()->getParent()->getSlug(),
-            'slug2' => $region->getParent()->getSlug(),
-            'slug3' => $region->getSlug(),
-        ];
     }
 }
