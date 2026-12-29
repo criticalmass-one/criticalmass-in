@@ -2,9 +2,12 @@
 
 namespace Tests\Controller;
 
+use App\Criticalmass\SocialNetwork\FeedsApi\Dto\Network;
+use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Entity\City;
 use App\Entity\CityCycle;
 use App\Entity\Ride;
+use App\Entity\SocialNetworkProfile;
 use App\Entity\Subride;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,6 +31,7 @@ class WikiEditProtectionTest extends AbstractControllerTestCase
     private Ride $ride;
     private Subride $subride;
     private CityCycle $cycle;
+    private SocialNetworkProfile $profile;
 
     protected function setUp(): void
     {
@@ -37,6 +41,12 @@ class WikiEditProtectionTest extends AbstractControllerTestCase
         $this->connection()->beginTransaction();
 
         static::getContainer()->set('http_client', new MockHttpClient(static fn (): MockResponse => new MockResponse('[]')));
+        $network = new Network(1, 'homepage', 'Homepage', 'far fa-globe', '#ffffff', '#000000', '#^https?://#');
+        $networkManager = $this->createStub(NetworkManagerInterface::class);
+        $networkManager->method('getNetworkList')->willReturn(['homepage' => $network]);
+        $networkManager->method('hasNetwork')->willReturn(true);
+        $networkManager->method('getNetwork')->willReturn($network);
+        static::getContainer()->set(NetworkManagerInterface::class, $networkManager);
 
         $city = $this->em()->getRepository(City::class)
             ->createQueryBuilder('c')
@@ -66,7 +76,14 @@ class WikiEditProtectionTest extends AbstractControllerTestCase
             ->setDateTime(new \DateTime('1993-09-24 17:00:00', new \DateTimeZone('UTC')));
         $this->em()->persist($this->ride);
         $this->em()->persist($this->subride);
+        $this->profile = (new SocialNetworkProfile())
+            ->setCity($city)
+            ->setIdentifier('https://example.org/alt')
+            ->setNetwork('homepage')
+            ->setCreatedAt(new \DateTime())
+            ->setEnabled(true);
         $this->em()->persist($target);
+        $this->em()->persist($this->profile);
         $this->em()->flush();
 
         $cycle = $this->em()->getRepository(CityCycle::class)->findOneBy(['city' => $city, 'disabledAt' => null]);
@@ -74,7 +91,10 @@ class WikiEditProtectionTest extends AbstractControllerTestCase
         $this->cycle = $cycle;
 
         $this->loginAs($this->client, self::USER);
-        static::getContainer()->get('limiter.cycle_execute')->create('user-' . $this->getUser(self::USER)->getId())->reset();
+        foreach (['cycle_execute', 'socialnetwork_add', 'socialnetwork_change'] as $limiter) {
+            static::getContainer()->get('limiter.' . $limiter)->create('user-' . $this->getUser(self::USER)->getId())->reset();
+        }
+
         $this->em()->clear();
     }
 
@@ -103,6 +123,7 @@ class WikiEditProtectionTest extends AbstractControllerTestCase
             '{ride}' => '/hamburg/1993-08-27',
             '{subride}' => (string) $this->subride->getId(),
             '{cycle}' => (string) $this->cycle->getId(),
+            '{profile}' => (string) $this->profile->getId(),
         ]);
     }
 
@@ -166,6 +187,9 @@ class WikiEditProtectionTest extends AbstractControllerTestCase
         yield 'edit subride' => ['{ride}/editsubride/{subride}', 'subride', ['subride[title]' => 'Umbenannt']];
         yield 'add cycle' => ['/hamburg/cycles/add', 'city_cycle', ['city_cycle[location]' => 'Neuer Treffpunkt']];
         yield 'edit cycle' => ['/hamburg/cycles/{cycle}/edit', 'city_cycle', ['city_cycle[location]' => 'Neuer Treffpunkt']];
+        yield 'add city profile' => ['/hamburg/socialnetwork/add', 'social_network_profile_add', ['social_network_profile_add[identifier]' => 'https://example.org/wiki', 'social_network_profile_add[network]' => 'homepage']];
+        yield 'add ride profile' => ['{ride}/socialnetwork/add', 'social_network_profile_add', ['social_network_profile_add[identifier]' => 'https://example.org/wiki', 'social_network_profile_add[network]' => 'homepage']];
+        yield 'edit profile' => ['/socialnetwork/{profile}/edit', 'social_network_profile_edit', ['social_network_profile_edit[identifier]' => 'https://example.org/wiki', 'social_network_profile_edit[network]' => 'homepage']];
         yield 'cancel ride' => ['{ride}', 'ride_disable', []];
     }
 

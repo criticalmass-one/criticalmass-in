@@ -147,6 +147,24 @@ class CityCycleExecuteControllerTest extends AbstractControllerTestCase
         self::assertSame(2, $this->generatorCalls, 'Vorschau und Speichern fragen je einmal den Generator.');
     }
 
+    public function testPersistNeedsPostAndAValidToken(): void
+    {
+        $client = $this->client();
+        $cycle = $this->cycle('hamburg');
+
+        $form = $this->preview($client, 'hamburg', $cycle)->filter('form[action*="execute-persist"]')->form();
+        $callsAfterPreview = $this->generatorCalls;
+        $target = sprintf('/hamburg/cycles/%d/execute', $cycle->getId());
+
+        $client->request('GET', $form->getUri(), $form->getPhpValues());
+        $this->assertResponseRedirects($target);
+
+        $client->request('POST', $form->getUri(), ['_token' => 'falsch'] + $form->getPhpValues());
+        $this->assertResponseRedirects($target);
+
+        self::assertSame($callsAfterPreview, $this->generatorCalls);
+    }
+
     /**
      * F9: Der Speichern-Schritt nahm Zeitstempel ungeprueft an. fromDate=1 und ein
      * Ende im Jahr 2100 liessen den Generator Touren ueber 130 Jahre erzeugen.
