@@ -40,6 +40,8 @@ class PhotoPlaceControllerTest extends AbstractControllerTestCase
 
     private ?bool $rideEnabled = null;
 
+    private ?int $disabledCity = null;
+
     protected function tearDown(): void
     {
         // Die Testdatenbank wird nicht je Test zurueckgesetzt.
@@ -53,6 +55,10 @@ class PhotoPlaceControllerTest extends AbstractControllerTestCase
 
         foreach ($this->routes as $id) {
             $connection->executeStatement('DELETE FROM ride_route WHERE id = ?', [$id]);
+        }
+
+        if (null !== $this->disabledCity) {
+            $connection->executeStatement('UPDATE city SET enabled = true WHERE id = ?', [$this->disabledCity]);
         }
 
         if (null !== $this->rideEnabled) {
@@ -367,9 +373,9 @@ class PhotoPlaceControllerTest extends AbstractControllerTestCase
     {
         $client = $this->client(self::OWNER);
         $photo = $this->photo();
-        $disabledCity = $this->connection()->fetchOne('SELECT id FROM city WHERE enabled = false ORDER BY id LIMIT 1');
-        self::assertNotFalse($disabledCity, 'The fixtures should contain a disabled city.');
-        $this->relate(self::PHOTO, null, (int) $disabledCity);
+        $this->disabledCity = $photo->getCity()->getId();
+        $this->connection()->executeStatement('UPDATE city SET enabled = false WHERE id = ?', [$this->disabledCity]);
+        $this->manager()->clear();
 
         $client->request('GET', $this->url($photo));
         self::assertResponseStatusCodeSame(404);
