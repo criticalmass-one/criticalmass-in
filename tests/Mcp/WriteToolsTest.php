@@ -247,12 +247,13 @@ final class WriteToolsTest extends AbstractMcpTestCase
     public function testSetParticipationPersistsForTokenUser(): void
     {
         $city = $this->createCity();
-        $ride = $this->createRide($city, '2026-09-01 19:00:00');
+        $date = (new \DateTimeImmutable('+7 days'))->format('Y-m-d');
+        $ride = $this->createRide($city, $date . ' 19:00:00');
         $token = $this->obtainAccessToken('participation:write');
 
         $result = $this->callTool($token, 'set_participation', [
             'citySlug' => $city->getMainSlugString(),
-            'rideIdentifier' => '2026-09-01',
+            'rideIdentifier' => $date,
             'status' => 'yes',
         ]);
 
@@ -266,12 +267,25 @@ final class WriteToolsTest extends AbstractMcpTestCase
     public function testSetParticipationRejectsConfirmationForDisabledRide(): void
     {
         $city = $this->createCity();
-        $ride = $this->createRide($city, '2026-09-01 19:00:00');
+        $date = (new \DateTimeImmutable('+7 days'))->format('Y-m-d');
+        $ride = $this->createRide($city, $date . ' 19:00:00');
         $ride->setEnabled(false);
         $this->em()->flush();
         $token = $this->obtainAccessToken('participation:write');
 
-        $arguments = ['citySlug' => $city->getMainSlugString(), 'rideIdentifier' => '2026-09-01'];
+        $arguments = ['citySlug' => $city->getMainSlugString(), 'rideIdentifier' => $date];
+
+        self::assertTrue($this->callTool($token, 'set_participation', $arguments + ['status' => 'yes'])['isError']);
+        self::assertFalse($this->callTool($token, 'set_participation', $arguments + ['status' => 'no'])['isError']);
+    }
+
+    public function testSetParticipationRejectsConfirmationForOldRide(): void
+    {
+        $city = $this->createCity();
+        $this->createRide($city, '2025-09-05 19:00:00');
+        $token = $this->obtainAccessToken('participation:write');
+
+        $arguments = ['citySlug' => $city->getMainSlugString(), 'rideIdentifier' => '2025-09-05'];
 
         self::assertTrue($this->callTool($token, 'set_participation', $arguments + ['status' => 'yes'])['isError']);
         self::assertFalse($this->callTool($token, 'set_participation', $arguments + ['status' => 'no'])['isError']);
@@ -280,12 +294,13 @@ final class WriteToolsTest extends AbstractMcpTestCase
     public function testSetParticipationRejectsInvalidStatus(): void
     {
         $city = $this->createCity();
-        $this->createRide($city, '2026-09-01 19:00:00');
+        $date = (new \DateTimeImmutable('+7 days'))->format('Y-m-d');
+        $this->createRide($city, $date . ' 19:00:00');
         $token = $this->obtainAccessToken('participation:write');
 
         $result = $this->callTool($token, 'set_participation', [
             'citySlug' => $city->getMainSlugString(),
-            'rideIdentifier' => '2026-09-01',
+            'rideIdentifier' => $date,
             'status' => 'vielleicht-nicht',
         ]);
 

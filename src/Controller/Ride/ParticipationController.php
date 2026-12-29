@@ -36,8 +36,8 @@ class ParticipationController extends AbstractController
             throw new BadRequestHttpException('Unbekannter Teilnahmestatus.');
         }
 
-        // Absagen geht immer, zusagen nur zu Touren, die stattfinden.
-        if (!$ride->isEnabled() && 'no' !== $status) {
+        // Absagen geht immer, zusagen nur begrenzt.
+        if (!$ride->acceptsParticipation() && 'no' !== $status) {
             $this->addFlash('danger', 'Für diese Tour kannst du nicht zusagen.');
 
             return $this->redirect($objectRouter->generate($ride));

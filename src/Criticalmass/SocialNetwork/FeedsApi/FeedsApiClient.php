@@ -154,6 +154,7 @@ class FeedsApiClient implements FeedsApiClientInterface
         ?array $profileIds = null,
         int $page = 1,
         string $orderDirection = 'desc',
+        ?\DateTimeInterface $since = null,
     ): array {
         $query = [
             'page' => $page,
@@ -162,6 +163,10 @@ class FeedsApiClient implements FeedsApiClientInterface
 
         if ($profileIds) {
             $query['profile'] = $profileIds;
+        }
+
+        if ($since) {
+            $query['dateTime[after]'] = $since->format(\DateTimeInterface::ATOM);
         }
 
         $data = $this->request('GET', '/api/items', queryParams: $query);
