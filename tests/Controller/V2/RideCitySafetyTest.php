@@ -546,7 +546,7 @@ class RideCitySafetyTest extends AbstractControllerTestCase
         self::assertResponseRedirects('/hamburg/2019-03-29');
         $copy = $this->em()->getRepository(Subride::class)->findOneBy(['ride' => $newRideId]);
         self::assertInstanceOf(Subride::class, $copy);
-        self::assertSame('2019-03-29 18:15', $copy->getDateTime()?->format('Y-m-d H:i'));
+        self::assertSame('2019-03-29 18:15', $copy->getDateTime()->format('Y-m-d H:i'));
     }
 
     public function testAddRidePageListsOnlyCurrentCycles(): void
