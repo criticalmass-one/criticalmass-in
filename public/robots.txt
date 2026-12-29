@@ -4,3 +4,5 @@ User-agent: *
 Disallow: /api/
 Disallow: /profile/
 Disallow: /login_check
+
+Sitemap: https://criticalmass.in/sitemap.xml
