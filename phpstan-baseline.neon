@@ -865,18 +865,6 @@ parameters:
 			path: src/Criticalmass/Image/PhotoGps/PhotoGps.php
 
 		-
-			message: '#^Method App\\Criticalmass\\Image\\PhotoManipulator\\PhotoManipulator\:\:censor\(\) has parameter \$areaDataList with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Criticalmass/Image/PhotoManipulator/PhotoManipulator.php
-
-		-
-			message: '#^Method App\\Criticalmass\\Image\\PhotoManipulator\\PhotoManipulatorInterface\:\:censor\(\) has parameter \$areaDataList with no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Criticalmass/Image/PhotoManipulator/PhotoManipulatorInterface.php
-
-		-
 			message: '#^Method App\\Criticalmass\\Image\\PhotoUploader\\PhotoUploader\:\:getAddedPhotoList\(\) return type has no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
