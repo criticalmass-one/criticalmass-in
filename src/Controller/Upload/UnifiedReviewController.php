@@ -4,6 +4,7 @@ namespace App\Controller\Upload;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\MassTrackImport\FileTrackImporter\FileTrackImporterInterface;
+use App\Criticalmass\MassTrackImport\FileTrackImporter\TrackCandidateConsumedException;
 use App\Criticalmass\MassTrackImport\Review\TrackCandidateRemover;
 use App\Criticalmass\MassTrackImport\Review\TrackReviewAssembler;
 use App\Criticalmass\MassTrackImport\Review\TrackReviewItem;
@@ -74,7 +75,7 @@ class UnifiedReviewController extends AbstractController
     #[Route('/upload/review/track/{id}', name: 'caldera_criticalmass_unified_review_track', requirements: ['id' => '\d+'], methods: ['POST'], priority: 310)]
     public function trackAction(
         Request $request,
-        #[MapEntity(id: 'id')] TrackImportCandidate $candidate,
+        #[MapEntity(id: 'id')] ?TrackImportCandidate $candidate,
         TrackReviewAssembler $trackReviewAssembler,
         TrackCandidateRemover $remover,
         FileTrackImporterInterface $fileTrackImporter,
@@ -82,6 +83,11 @@ class UnifiedReviewController extends AbstractController
         LoggerInterface $logger,
         #[CurrentUser] User $user,
     ): Response {
+        // Doppelklick: Die erste Anfrage hat den Kandidaten schon verarbeitet.
+        if (null === $candidate) {
+            return $this->redirectConsumed();
+        }
+
         $this->assertTrackOwnership($candidate, $user);
 
         $form = $this->trackForm($formFactory, $trackReviewAssembler->item($candidate, $user));
@@ -108,12 +114,17 @@ class UnifiedReviewController extends AbstractController
 
         $candidate->setRide($ride);
 
+        // Nach dem Entfernen trägt das Objekt keine ID mehr, auch wenn das zurückgerollt wird.
+        $candidateId = $candidate->getId();
+
         try {
             $track = $fileTrackImporter->importCandidate($candidate);
             $this->addFlash('success', sprintf('Track für „%s“ übernommen.', $ride->getTitle()));
             $this->addTrackPrivacyFlash($track);
+        } catch (TrackCandidateConsumedException) {
+            return $this->redirectConsumed();
         } catch (\RuntimeException $exception) {
-            $logger->error('Track review confirm failed', ['candidate' => $candidate->getId(), 'exception' => $exception]);
+            $logger->error('Track review confirm failed', ['candidate' => $candidateId, 'exception' => $exception]);
             $this->addFlash('danger', sprintf('Track für „%s“ konnte nicht übernommen werden.', $ride->getTitle()));
         }
 
@@ -157,13 +168,25 @@ class UnifiedReviewController extends AbstractController
         $failed = 0;
         $importedTracks = [];
 
-        foreach ($repository->findMatchedUploadCandidatesForUser($user) as $candidate) {
+        $candidateIds = array_map(static fn (TrackImportCandidate $candidate): int => $candidate->getId(), $repository->findMatchedUploadCandidatesForUser($user));
+
+        foreach ($candidateIds as $candidateId) {
+            // Neu holen: Ein gescheiterter Import setzt den EntityManager zurück, die
+            // vorher geladenen Kandidaten gehören dann zu keinem mehr.
+            $candidate = $repository->find($candidateId);
+
+            if (null === $candidate) {
+                continue;
+            }
+
             try {
                 $importedTracks[] = $fileTrackImporter->importCandidate($candidate);
                 ++$imported;
+            } catch (TrackCandidateConsumedException) {
+                continue;
             } catch (\RuntimeException $exception) {
                 // Eine kaputte Datei darf den Rest nicht aufhalten.
-                $logger->error('Track review confirm-all failed for candidate', ['candidate' => $candidate->getId(), 'exception' => $exception]);
+                $logger->error('Track review confirm-all failed for candidate', ['candidate' => $candidateId, 'exception' => $exception]);
                 ++$failed;
             }
         }
@@ -353,6 +376,13 @@ class UnifiedReviewController extends AbstractController
         $child = $form->get($button);
 
         return $child instanceof ClickableInterface && $child->isClicked();
+    }
+
+    private function redirectConsumed(): Response
+    {
+        $this->addFlash('info', 'Diese Datei wurde bereits übernommen oder verworfen.');
+
+        return $this->redirectToRoute('caldera_criticalmass_unified_review');
     }
 
     private function assertTrackOwnership(TrackImportCandidate $candidate, User $user): void
