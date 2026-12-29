@@ -40,8 +40,6 @@ class PhotoPlaceControllerTest extends AbstractControllerTestCase
 
     private ?bool $rideEnabled = null;
 
-    private ?int $disabledCity = null;
-
     protected function tearDown(): void
     {
         // Die Testdatenbank wird nicht je Test zurueckgesetzt.
@@ -55,10 +53,6 @@ class PhotoPlaceControllerTest extends AbstractControllerTestCase
 
         foreach ($this->routes as $id) {
             $connection->executeStatement('DELETE FROM ride_route WHERE id = ?', [$id]);
-        }
-
-        if (null !== $this->disabledCity) {
-            $connection->executeStatement('UPDATE city SET enabled = true WHERE id = ?', [$this->disabledCity]);
         }
 
         if (null !== $this->rideEnabled) {
@@ -373,15 +367,28 @@ class PhotoPlaceControllerTest extends AbstractControllerTestCase
     {
         $client = $this->client(self::OWNER);
         $photo = $this->photo();
-        $this->disabledCity = $photo->getCity()->getId();
-        $this->connection()->executeStatement('UPDATE city SET enabled = false WHERE id = ?', [$this->disabledCity]);
-        $this->manager()->clear();
+        $cityId = $photo->getCity()->getId();
+        $connection = $this->connection();
 
-        $client->request('GET', $this->url($photo));
-        self::assertResponseStatusCodeSame(404);
+        // In einer Transaktion, die zurueckgerollt wird: Ein festgeschriebenes
+        // UPDATE legte die Zeile der Stadt an eine andere Stelle der Tabelle,
+        // und Tests, die sich "die erste Stadt" holen, bekaemen eine andere.
+        $connection->beginTransaction();
 
-        $this->post($client, $photo, ['latitude' => '48.1', 'longitude' => '11.5', '_token' => 'egal']);
-        self::assertResponseStatusCodeSame(404);
+        try {
+            $connection->executeStatement('UPDATE city SET enabled = false WHERE id = ?', [$cityId]);
+            $this->manager()->clear();
+
+            $client->request('GET', $this->url($photo));
+            self::assertResponseStatusCodeSame(404);
+
+            $this->post($client, $photo, ['latitude' => '48.1', 'longitude' => '11.5', '_token' => 'egal']);
+            self::assertResponseStatusCodeSame(404);
+        } finally {
+            $connection->rollBack();
+            $this->manager()->clear();
+        }
+
         $this->assertUnchanged();
     }
 

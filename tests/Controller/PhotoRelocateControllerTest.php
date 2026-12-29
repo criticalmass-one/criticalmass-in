@@ -44,8 +44,6 @@ class PhotoRelocateControllerTest extends AbstractControllerTestCase
     /** @var list<int> */
     private array $routes = [];
 
-    private ?int $disabledCity = null;
-
     private FakePhotoStorage $storage;
 
     protected function setUp(): void
@@ -105,10 +103,6 @@ class PhotoRelocateControllerTest extends AbstractControllerTestCase
 
         foreach ($this->routes as $id) {
             $connection->executeStatement('DELETE FROM ride_route WHERE id = ?', [$id]);
-        }
-
-        if (null !== $this->disabledCity) {
-            $connection->executeStatement('UPDATE city SET enabled = true WHERE id = ?', [$this->disabledCity]);
         }
 
         $connection->executeStatement('DELETE FROM photo WHERE description = ?', [self::MARK]);
@@ -389,15 +383,28 @@ class PhotoRelocateControllerTest extends AbstractControllerTestCase
     {
         $client = $this->client(self::OWNER);
         $url = $this->url();
-        $this->disabledCity = (int) $this->connection()->fetchOne('SELECT city_id FROM ride WHERE id = ?', [$this->rideId()]);
-        $this->connection()->executeStatement('UPDATE city SET enabled = false WHERE id = ?', [$this->disabledCity]);
-        $this->manager()->clear();
+        $entry = $this->entry(self::PHOTO);
+        $connection = $this->connection();
 
-        $client->request('GET', $url);
-        self::assertResponseStatusCodeSame(404);
+        // In einer Transaktion, die zurueckgerollt wird: Ein festgeschriebenes
+        // UPDATE legte die Zeile der Stadt an eine andere Stelle der Tabelle,
+        // und Tests, die sich "die erste Stadt" holen, bekaemen eine andere.
+        $connection->beginTransaction();
 
-        $this->post($client, ['positions' => json_encode([$this->entry(self::PHOTO)]), '_token' => 'egal'], $url);
-        self::assertResponseStatusCodeSame(404);
+        try {
+            $connection->executeStatement('UPDATE city SET enabled = false WHERE id = (SELECT city_id FROM ride WHERE id = ?)', [$this->rideId()]);
+            $this->manager()->clear();
+
+            $client->request('GET', $url);
+            self::assertResponseStatusCodeSame(404);
+
+            $this->post($client, ['positions' => json_encode([$entry]), '_token' => 'egal'], $url);
+            self::assertResponseStatusCodeSame(404);
+        } finally {
+            $connection->rollBack();
+            $this->manager()->clear();
+        }
+
         $this->assertNothingChanged();
     }
 
