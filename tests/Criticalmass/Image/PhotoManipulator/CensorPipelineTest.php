@@ -14,12 +14,14 @@ use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use Imagine\Gd\Imagine;
 use Imagine\Image\Box;
+use Imagine\Image\ImagineInterface;
 use Imagine\Image\Palette\RGB;
 use Imagine\Image\Point;
 use League\Flysystem\Filesystem;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use Liip\ImagineBundle\Imagine\Cache\CacheManager;
 use Liip\ImagineBundle\Service\FilterService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -31,7 +33,8 @@ use Vich\UploaderBundle\Templating\Helper\UploaderHelper;
  * Zensieren von Anfang bis Ende mit den echten Klassen (Manipulator, Speicher,
  * Fassungs-Cache, privater Cache) in einem Wegwerf-Verzeichnis, das wie die
  * Anwendung aufgebaut ist: public/photos, public/media/cache/<filter> und das
- * private Verzeichnis. Nur LiipImagine selbst ist nachgestellt.
+ * private Verzeichnis. Nur LiipImagine selbst ist nachgestellt. Jeder Fall
+ * laeuft mit jedem vorhandenen Bildtreiber.
  *
  * Geprueft wird, was nach dem Speichern noch wo liegt: Das Bild von vorher darf
  * unter keinem oeffentlichen Pfad mehr erreichbar sein.
@@ -42,6 +45,8 @@ final class CensorPipelineTest extends TestCase
     private const array FILTERS = ['gallery_photo_thumb', 'gallery_photo_standard', 'gallery_photo_large'];
 
     private string $root;
+
+    private ImagineInterface $imagine;
 
     /** @var list<Photo> Was die Datenbank sonst noch an Fotos kennt */
     private array $otherPhotos = [];
@@ -63,8 +68,11 @@ final class CensorPipelineTest extends TestCase
      * Regelfall: Das Foto hat laengst eine Sicherung des Originals unter
      * anderem Namen.
      */
-    public function testPublicPhotoWithBackupLeavesNoTraceOfTheFormerImage(): void
+    #[DataProvider('drivers')]
+    public function testPublicPhotoWithBackupLeavesNoTraceOfTheFormerImage(string $driver): void
     {
+        $this->useDriver($driver);
+
         $original = $this->writeImage('current.jpg');
         copy($this->root . '/public/photos/current.jpg', $this->root . '/public/photos/backup.jpg');
         $this->writeRenditions('public', 'current.jpg');
@@ -104,8 +112,11 @@ final class CensorPipelineTest extends TestCase
      * Erstes Bearbeiten: Das bisherige Bild wird zur Sicherung, seine
      * oeffentlichen Fassungen muessen weg.
      */
-    public function testFirstEditTurnsTheFormerImageIntoAPrivateBackup(): void
+    #[DataProvider('drivers')]
+    public function testFirstEditTurnsTheFormerImageIntoAPrivateBackup(string $driver): void
     {
+        $this->useDriver($driver);
+
         $original = $this->writeImage('first.jpg');
         $this->writeRenditions('public', 'first.jpg');
 
@@ -123,8 +134,11 @@ final class CensorPipelineTest extends TestCase
     /**
      * Ein nicht oeffentliches Foto bekommt keine Fassung unter public/media/cache.
      */
-    public function testHiddenPhotoGetsNoPublicRendition(): void
+    #[DataProvider('drivers')]
+    public function testHiddenPhotoGetsNoPublicRendition(string $driver): void
     {
+        $this->useDriver($driver);
+
         $this->writeImage('hidden.jpg');
         copy($this->root . '/public/photos/hidden.jpg', $this->root . '/public/photos/backup.jpg');
         $this->writeRenditions('hidden', 'hidden.jpg');
@@ -141,8 +155,11 @@ final class CensorPipelineTest extends TestCase
     /**
      * Traegt ein anderer Datensatz denselben Dateinamen, bleibt die Datei liegen.
      */
-    public function testFileSharedWithAnotherRecordIsKept(): void
+    #[DataProvider('drivers')]
+    public function testFileSharedWithAnotherRecordIsKept(string $driver): void
     {
+        $this->useDriver($driver);
+
         $this->writeImage('shared.jpg');
         copy($this->root . '/public/photos/shared.jpg', $this->root . '/public/photos/backup.jpg');
         $this->otherPhotos[] = $this->photo('shared.jpg', null, enabled: true, id: 2);
@@ -153,6 +170,23 @@ final class CensorPipelineTest extends TestCase
 
         self::assertNotSame('shared.jpg', $newName);
         self::assertFileExists($this->root . '/public/photos/shared.jpg');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function drivers(): iterable
+    {
+        yield 'gd' => ['gd'];
+        yield 'imagick' => ['imagick'];
+    }
+
+    /** Der Treiber, mit dem das Foto geoeffnet, zensiert und geschrieben wird. */
+    private function useDriver(string $driver): void
+    {
+        if (!\extension_loaded($driver)) {
+            self::markTestSkipped(sprintf('%s fehlt.', $driver));
+        }
+
+        $this->imagine = 'imagick' === $driver ? new \Imagine\Imagick\Imagine() : new Imagine();
     }
 
     private function censor(Photo $photo): string
@@ -196,7 +230,7 @@ final class CensorPipelineTest extends TestCase
             $photoCache,
             $registry,
             new Filesystem(new LocalFilesystemAdapter($this->root . '/public/photos')),
-            new Imagine(),
+            $this->imagine,
         );
 
         self::assertTrue($storage->exists($photo));
