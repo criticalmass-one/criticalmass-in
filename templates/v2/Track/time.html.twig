@@ -16,8 +16,8 @@
         <fieldset>
             <legend>Bisher</legend>
             <div class="cm-figures cm-tt-was">
-                <div><b>{{ track.startDate.format('d.m.Y') }}</b><small>Datum</small></div>
-                <div><b>{{ track.startDate.format('H:i') }}</b><small>Uhrzeit</small></div>
+                <div><b>{{ track.startDateTime|date('d.m.Y', track.ride.city.timezone) }}</b><small>Datum</small></div>
+                <div><b>{{ track.startDateTime|date('H:i', track.ride.city.timezone) }}</b><small>Uhrzeit</small></div>
                 <div><b>{{ track.ride.city.timezone }}</b><small>Zeitzone</small></div>
             </div>
         </fieldset>

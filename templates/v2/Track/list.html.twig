@@ -34,7 +34,9 @@
 
                     <div class="cm-figures">
                         <div><b>{{ track.distance|number_format(1, ',', '.') }} km</b><small>Strecke</small></div>
-                        <div><b>{{ track.startDateTime|date('H:i', timezone) }}–{{ track.endDateTime|date('H:i', timezone) }}</b><small>Start und Ende</small></div>
+                        {% if track.startDateTime and track.endDateTime %}
+                            <div><b>{{ track.startDateTime|date('H:i', timezone) }}–{{ track.endDateTime|date('H:i', timezone) }}</b><small>Start und Ende</small></div>
+                        {% endif %}
                     </div>
 
                     {% include 'v2/Track/_options_menu.html.twig' with { track: track } %}

@@ -133,6 +133,7 @@ class TrackToolsTest extends AbstractControllerTestCase
             $this->assertV2Page('Track beschneiden');
             self::assertSelectorExists('[data-controller="map--track-range-map"]');
             self::assertSelectorExists('#slider');
+            self::assertSelectorNotExists('script[src*="matomo"]');
             self::assertSelectorExists('#track_range_latLngList');
             self::assertSelectorExists('#track_range_startPoint');
 
@@ -152,6 +153,18 @@ class TrackToolsTest extends AbstractControllerTestCase
             $timeForm = $crawler->filter('form.cm-form')->form();
             self::assertSame('2026-03-10', $timeForm['form[startDate]']->getValue());
             self::assertSame('19:15', $timeForm['form[startTime]']->getValue());
+
+            // Eingegeben wird Ortszeit, gespeichert UTC.
+            $em = $this->entityManager();
+            $em->clear();
+            $moved = $em->getRepository(Track::class)->find($trackId);
+            self::assertSame('2026-03-10 18:15', $moved?->getStartDateTime()?->format('Y-m-d H:i'));
+
+            $client->request('GET', $this->path($moved, 'caldera_criticalmass_track_download'));
+            self::assertResponseIsSuccessful();
+            self::assertResponseHeaderSame('Content-Type', 'application/gpx+xml');
+            self::assertStringStartsWith('attachment; filename="Critical Mass Hamburg ', (string) $client->getResponse()->headers->get('Content-Disposition'));
+            self::assertStringContainsString('<gpx', $client->getInternalResponse()->getContent());
         } finally {
             @unlink($gpx);
 
@@ -162,6 +175,22 @@ class TrackToolsTest extends AbstractControllerTestCase
                 }
             }
             $em->flush();
+        }
+    }
+
+    public function testTrackWithoutFileIsNotFound(): void
+    {
+        $client = $this->client();
+        $track = $this->entityManager()->getRepository(Track::class)->findOneBy([
+            'user' => $this->getUser(self::USER),
+            'trackFilename' => null,
+            'deleted' => false,
+        ]);
+        self::assertInstanceOf(Track::class, $track);
+
+        foreach (['download', 'range'] as $action) {
+            $client->request('GET', sprintf('/track/%s/%d', $action, $track->getId()));
+            self::assertResponseStatusCodeSame(404);
         }
     }
 

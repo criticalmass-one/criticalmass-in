@@ -18,7 +18,7 @@ class TrackPrivacyTest extends AbstractControllerTestCase
     public static function privatePages(): iterable
     {
         foreach ([
-            '/track/list', '/track/view/%d', '/track/range/%d', '/track/time/%d', '/profile/heatmap',
+            '/track/list', '/track/view/%d', '/track/time/%d', '/profile/heatmap',
             '/aktivitaeten', '/aktivitaeten/kalender/2026', '/aktivitaeten/kalender/2026/11', '/aktivitaeten/leistung',
             '/aktivitaeten/heatmap', '/aktivitaeten/routen', '/aktivitaeten/routen/import', '/aktivitaeten/routen/neu',
         ] as $path) {
