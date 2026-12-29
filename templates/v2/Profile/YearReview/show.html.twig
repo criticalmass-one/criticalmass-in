@@ -1,0 +1,81 @@
+{% extends 'v2/Layout/standard.html.twig' %}
+
+{% set monthNames = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'] %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Dein Jahr {{ review.year }}{% endblock %}
+
+{% block content %}
+    <div class="cm-page-head">
+        <div class="cm-crumb"><a href="{{ path('criticalmass_user_usermanagement') }}">Dein Konto</a> / <a href="{{ path('criticalmass_user_participation_list') }}">Deine Touren</a></div>
+        <div class="cm-acc-year-head">
+            <h1>Dein Jahr {{ review.year }}</h1>
+            <nav aria-label="Jahre">
+                {% if review.previousYear %}<a class="cm-btn" rel="prev" href="{{ path('criticalmass_user_year_review', { year: review.previousYear }) }}">{{ review.previousYear }}</a>{% endif %}
+                {% if review.nextYear %}<a class="cm-btn" rel="next" href="{{ path('criticalmass_user_year_review', { year: review.nextYear }) }}">{{ review.nextYear }}</a>{% endif %}
+            </nav>
+        </div>
+    </div>
+
+    <div id="user-year-review">
+        <section class="cm-card cm-pad">
+            <div class="cm-figures mt-0" id="user-year-review-numbers">
+                <div><b>{{ review.rideCount }}</b><small>{{ review.rideCount == 1 ? 'Tour' : 'Touren' }}</small></div>
+                <div><b>{{ review.cities|length }}</b><small>{{ review.cities|length == 1 ? 'Stadt' : 'Städte' }}</small></div>
+                <div><b>{{ review.monthsWithRides }} von 12</b><small>Monate mit Tour</small></div>
+                {% if review.trackCount > 0 %}
+                    <div><b>{{ review.trackKilometers|number_format(0, ',', '.') }} km</b><small>{{ review.trackCount }} {{ review.trackCount == 1 ? 'Track' : 'Tracks' }}</small></div>
+                {% endif %}
+                {% if review.trackHours > 0 %}
+                    <div><b>{{ review.trackHours|number_format(1, ',', '.') }} h</b><small>im Sattel</small></div>
+                {% endif %}
+                {% if review.photoCount > 0 %}
+                    <div><b>{{ review.photoCount }}</b><small>{{ review.photoCount == 1 ? 'Foto' : 'Fotos' }}</small></div>
+                {% endif %}
+            </div>
+
+            <ol class="cm-acc-months" id="user-year-review-months">
+                {% for month, count in review.ridesPerMonth %}
+                    <li class="{{ count >= 4 ? 'c4' : (count > 0 ? 'c' ~ count : '') }}" data-month="{{ month }}" data-rides="{{ count }}"><small>{{ monthNames[month - 1] }}</small><b>{{ count }}</b></li>
+                {% endfor %}
+            </ol>
+            {% if review.longestMonthStreak > 1 %}
+                <p class="cm-acc-meta">{{ review.longestMonthStreak }} Monate in Folge</p>
+            {% endif %}
+        </section>
+
+        <section class="cm-card cm-pad">
+            <h2 class="cm-acc-h">Städte</h2>
+            <ul class="cm-acc-rows cm-acc-count" id="user-year-review-cities">
+                {% for city, count in review.cities %}
+                    <li>{{ city }}<span>{{ count }}</span></li>
+                {% endfor %}
+            </ul>
+        </section>
+
+        <section class="cm-card cm-pad">
+            <h2 class="cm-acc-h">Touren</h2>
+            <table class="cm-acc-log" id="user-year-review-rides">
+                {% for ride in review.rides %}
+                    <tr>
+                        <td class="d">{{ ride.dateTime|date('d.m.Y', ride.city.timezone) }}</td>
+                        <td class="t"><a href="{{ object_path(ride) }}">{{ ride.title }}</a></td>
+                    </tr>
+                {% endfor %}
+            </table>
+        </section>
+
+        {% set imageUrl = path('criticalmass_user_year_review_image', { year: review.year }) %}
+        <section class="cm-card cm-pad cm-acc-year-image" id="user-year-review-image">
+            <a href="{{ imageUrl }}" download="criticalmass-{{ review.year }}.png">
+                <img src="{{ imageUrl }}" alt="Dein Jahr {{ review.year }}" width="1080" height="1350" loading="lazy">
+            </a>
+            <a href="{{ imageUrl }}" download="criticalmass-{{ review.year }}.png" class="cm-btn">Bild herunterladen</a>
+        </section>
+    </div>
+{% endblock %}
+
+{% block rail %}
+    {% include 'v2/ProfileManagement/_rail.html.twig' %}
+{% endblock %}

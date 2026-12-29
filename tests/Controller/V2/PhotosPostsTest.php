@@ -157,7 +157,7 @@ class PhotosPostsTest extends AbstractControllerTestCase
             self::assertSelectorTextContains('.cm-pp-quote', 'Beitrag zum Melden');
             self::assertSelectorExists('#form-post-report input[type="radio"]');
             self::assertSelectorExists('#form-post-report input[type="email"]');
-            self::assertSelectorExists('.frc-captcha');
+            self::assertSelectorExists('#form-post-report [data-captcha] input[name="captcha-solution"]');
 
             $this->loginAs($client, 'admin@criticalmass.in');
             $client->request('GET', '/moderation/reports');
@@ -165,8 +165,9 @@ class PhotosPostsTest extends AbstractControllerTestCase
             self::assertSelectorExists('body.cm-v2');
             self::assertSelectorTextContains('.cm-forum-head h1', 'Gemeldete Beiträge');
         } finally {
-            $em->remove($em->getRepository(Post::class)->find($post->getId()));
-            $em->flush();
+            // Nach dem Anmelden ist der EntityManager ein anderer.
+            static::getContainer()->get('doctrine')->getManager()
+                ->createQuery('DELETE FROM ' . Post::class . ' p WHERE p.id = :id')->execute(['id' => $post->getId()]);
         }
     }
 }

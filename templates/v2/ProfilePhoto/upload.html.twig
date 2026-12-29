@@ -1,5 +1,7 @@
 {% extends 'v2/Layout/standard.html.twig' %}
 
+{% block analytics %}{% endblock %}
+
 {% block title %}Profilfoto hochladen{% endblock %}
 
 {% block content %}
@@ -12,12 +14,22 @@
         <div class="cm-acc-photo">
             {% if app.user.imageName %}
                 <img src="{{ vich_uploader_asset(app.user, 'imageFile')|imagine_filter('user_profile_photo_medium') }}" alt="Dein Profilfoto">
+
+                {{ form_start(removeForm, { attr: {
+                    id: 'profile-photo-remove',
+                    'data-controller': 'confirm-submit',
+                    'data-confirm-submit-message-value': 'Profilfoto entfernen?',
+                    'data-action': 'submit->confirm-submit#confirm',
+                } }) }}
+                    {{ form_widget(removeForm.remove, { attr: { class: 'cm-btn' } }) }}
+                {{ form_end(removeForm) }}
             {% else %}
                 {% include 'v2/Layout/_avatar.html.twig' with { user: app.user } %}
             {% endif %}
         </div>
 
         {{ form_start(profilePhotoForm) }}
+            {{ form_errors(profilePhotoForm) }}
             {{ form_row(profilePhotoForm.imageFile, { label: 'Neues Foto', attr: { 'aria-label': 'Neues Foto' } }) }}
 
             <div class="cm-btn-row">

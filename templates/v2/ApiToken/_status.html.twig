@@ -1,0 +1,3 @@
+<span class="cm-dim">
+    {%- if apiToken.revoked %}widerrufen{% elseif apiToken.pending %}wartet auf Freigabe{% elseif apiToken.grantedScopes is empty %}abgelehnt{% else %}freigegeben{% endif %}, {{ apiToken.variant.shortLabel -}}
+</span>

@@ -46,6 +46,12 @@ class AccountTest extends AbstractControllerTestCase
             'Profilfoto' => ['/profile/profilephoto', '.cm-acc-form input[type="file"]'],
             'Profilfarbe' => ['/profile/color', '.cm-acc-form input[type="color"]'],
             'Passkeys' => ['/profile/passkeys', '[data-action="passkey#register"]'],
+            'Verbundene Apps' => ['/profile/connected-apps', '#connected-apps'],
+            'API-Tokens' => ['/profile/api-tokens', '#api-tokens form[data-controller="api-token-form"]'],
+            'Datenexport' => ['/profile/export', '#data-export form[method="post"] button.cm-btn-go'],
+            'Teilnahmen' => ['/profile/participation/list', '#user-year-review-link'],
+            'Forum-Abonnements' => ['/forum/subscriptions', '.cm-forum-switch input[name="_token"]'],
+            'Abmelden' => ['/logout', '.cm-login form[method="post"] input[name="_csrf_token"]'],
             'Tracks' => ['/track/list', '.cm-page-head h1'],
             'Fotos' => ['/photos/list', '.cm-page-head h1'],
             'Hochladen' => ['/upload', '[data-controller="unified-upload"] [data-unified-upload-target="dashboard"]'],
@@ -96,7 +102,6 @@ class AccountTest extends AbstractControllerTestCase
 
         self::assertSelectorExists('form[action="/ansicht"][data-controller="auto-submit"] input#design-v2[checked]');
         self::assertSelectorExists('a[href="/profile/passkeys"]');
-        self::assertSelectorExists('a[href="/logout"]');
     }
 
     public function testUploadPageKeepsUploaderWiring(): void

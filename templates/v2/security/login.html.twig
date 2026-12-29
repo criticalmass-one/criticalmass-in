@@ -11,7 +11,8 @@
         {# Blendet sich samt Trennlinie selbst aus, wenn der Browser kein WebAuthn kann. #}
         <div data-controller="passkey"
              data-passkey-conditional-value="true"
-             data-passkey-redirect-url-value="{{ path('criticalmass_user_usermanagement') }}">
+             data-passkey-redirect-url-value="{{ path('criticalmass_user_usermanagement') }}"
+             data-passkey-remember-me-field-value="{{ login_form.remember_me.vars.id }}">
             <button type="button" class="cm-big cm-big-go" data-action="passkey#login" data-passkey-target="submit">
                 <svg width="20" height="20" aria-hidden="true"><use href="#i-key"/></svg>Mit Passkey anmelden
             </button>
@@ -25,7 +26,7 @@
         {{ form_start(login_form) }}
             {{ form_row(login_form.email, { help: null }) }}
             {{ form_row(login_form.remember_me, { help: null }) }}
-            <div class="frc-captcha" data-sitekey="{{ app.request.server.get('FRIENDLYCAPTCHA_SITE_KEY') }}"></div>
+            {{ include('Captcha/_widget.html.twig') }}
             <button type="submit" class="cm-big cm-big-line" id="{{ login_form.submit.vars.id }}" name="{{ login_form.submit.vars.full_name }}">
                 <svg width="19" height="19" aria-hidden="true"><use href="#i-mail"/></svg>Anmeldelink zusenden
             </button>
