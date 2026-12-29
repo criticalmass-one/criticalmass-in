@@ -449,6 +449,18 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
 - **Track**: Wird er ausgeblendet, gelöscht oder beschnitten, entfernt `TrackMapImageListener` sein Kartenbild bei
   maps.jetzt; 15 Minuten lang wird es nicht neu bestellt (länger als die Timeline im Cache liegt).
 
+### Bearbeiten wie in einem Wiki
+
+Städte, Touren, Mini-Masses, Zyklen, Routenverläufe und Social-Media-Profile darf **jedes angemeldete Konto** anlegen
+und ändern, auch fremde. Das ist so gewollt (#1404) und steht in der Datenschutzerklärung. `#[IsGranted('ROLE_USER')]`
+ohne Prüfung des Eigentümers ist an diesen Aktionen deshalb kein Fehler; keine Voter für Eigentümer oder Maintainer
+nachrüsten. Ausgenommen ist nur, was die Administration gesperrt hat (`disabledByModeration`, abgeschaltete Städte).
+Persönliches (Fotos, Tracks, Schätzungen, Teilnahmen, Beiträge) gehört dem Konto und braucht einen Voter.
+
+Weil jedes Konto alles ändern darf, schreibt eine Aktion **nur per POST mit gültigem CSRF-Token** (FormType oder
+`isCsrfTokenValid()`). `WikiEditProtectionTest` prüft das für Städte, Touren, Mini-Masses und Zyklen gegen die Tabellen;
+neue schreibende Aktionen dort eintragen.
+
 ### Ride generation from city cycles
 
 Rides are not entered by hand — they are generated from `CityCycle` recurrence patterns by
