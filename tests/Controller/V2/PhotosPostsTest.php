@@ -3,6 +3,7 @@
 namespace Tests\Controller\V2;
 
 use App\Criticalmass\Router\ObjectRouterInterface;
+use App\Criticalmass\TextParser\TextLength;
 use App\Design\DesignChoice;
 use App\Entity\City;
 use App\Entity\Photo;
@@ -82,8 +83,8 @@ class PhotosPostsTest extends AbstractControllerTestCase
         $client->request('GET', $this->path($ride, 'caldera_criticalmass_photo_manage'));
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('body.cm-v2');
-        self::assertSelectorExists('.cm-pp-manage figure .dropdown-menu a[href$="/toggle"]');
-        self::assertSelectorExists('.cm-pp-manage a[href*="/rotate?direction=left"]');
+        self::assertSelectorExists('.cm-pp-manage figure .dropdown-menu form[method="post"][action$="/toggle"] input[name="_token"]');
+        self::assertSelectorExists('.cm-pp-manage form[action$="/rotate"] input[name="direction"][value="left"]');
 
         $client->request('GET', $this->path($ride, 'caldera_criticalmass_gallery_photos_upload_ride'));
         self::assertResponseIsSuccessful();
@@ -114,6 +115,41 @@ class PhotosPostsTest extends AbstractControllerTestCase
         self::assertSelectorTextContains('.cm-forum-head h1', 'Kommentar schreiben');
         self::assertSelectorExists('.cm-pp-error');
         self::assertSelectorExists('#form-post textarea');
+    }
+
+    public function testAnOverlongCommentNamesTheLimit(): void
+    {
+        $client = $this->createV2Client('testuser@criticalmass.in');
+        $ride = $this->rideWithPhotosOf('testuser@criticalmass.in');
+
+        $crawler = $client->request('GET', '/post/write/ride/' . $ride->getId());
+        self::assertSame((string) TextLength::POST, $crawler->filter('#form-post textarea')->attr('maxlength'));
+
+        $form = $crawler->selectButton('Speichern')->form();
+        $form['post[text]'] = str_repeat('a', TextLength::POST + 1);
+        $client->submit($form);
+
+        self::assertSelectorExists('body.cm-v2');
+        self::assertSelectorTextNotContains('.cm-pp-error', 'gar keinen');
+        self::assertSelectorTextContains('.cm-pp-error', 'Zeichen');
+        self::assertSelectorExists(sprintf('#form-post a[href="%s"]', $this->path($ride, 'caldera_criticalmass_ride_show')));
+    }
+
+    /** Die Meldeseite weist Beitraege ab, die nicht oeffentlich sind — dort darf auch kein Link hinzeigen. */
+    public function testOnlyPublicPostsOfferTheReportLink(): void
+    {
+        $this->createV2Client();
+        $photo = static::getContainer()->get('doctrine')->getRepository(Photo::class)->findOneBy(['imageName' => 'hamburg_ride_001.jpg']);
+        self::assertInstanceOf(Photo::class, $photo);
+
+        $post = (new Post())->setUser($this->getUser('cyclist@criticalmass.in'))->setPhoto($photo)->setText('Kommentar')->setEnabled(true);
+        (new \ReflectionProperty(Post::class, 'id'))->setValue($post, 4711);
+        $render = static fn (): string => static::getContainer()->get('twig')->render('v2/Ride/Includes/_post.html.twig', ['post' => $post]);
+
+        self::assertStringContainsString('/post/4711/report', $render());
+
+        $photo->setEnabled(false);
+        self::assertStringNotContainsString('/post/4711/report', $render());
     }
 
     public function testStatusFeedAndUserPage(): void
@@ -165,6 +201,8 @@ class PhotosPostsTest extends AbstractControllerTestCase
             self::assertSelectorExists('body.cm-v2');
             self::assertSelectorTextContains('.cm-forum-head h1', 'Gemeldete Beiträge');
         } finally {
+            // Der Client hat den Kernel zwischendurch neu gestartet, $em kennt den Beitrag nicht mehr.
+            $em = static::getContainer()->get('doctrine')->getManager();
             $em->remove($em->getRepository(Post::class)->find($post->getId()));
             $em->flush();
         }

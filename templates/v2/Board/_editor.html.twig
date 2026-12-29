@@ -20,12 +20,12 @@
     </div>
 
     <div data-markdown-editor-target="writePane">
-        {{ form_widget(field, { 'attr': {
+        {{ form_widget(field, { 'attr': field.vars.attr|merge({
             'class': 'form-control',
             'rows': rows|default(8),
             'placeholder': placeholder|default('Schreibe hier deinen Beitrag. Markdown ist erlaubt.'),
             'data-markdown-editor-target': 'input'
-        } }) }}
+        }) }) }}
     </div>
 
     <div class="cm-editor-preview cm-entry-text" data-markdown-editor-target="previewPane" hidden>
