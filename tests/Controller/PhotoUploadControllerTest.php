@@ -11,6 +11,42 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 class PhotoUploadControllerTest extends AbstractControllerTestCase
 {
+    private int $lastPhotoId = 0;
+
+    /** @var list<string> */
+    private array $temporaryFiles = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->lastPhotoId = (int) static::getContainer()->get('doctrine')->getManager()
+            ->createQuery('SELECT MAX(p.id) FROM App\\Entity\\Photo p')
+            ->getSingleScalarResult();
+
+        static::ensureKernelShutdown();
+    }
+
+    protected function tearDown(): void
+    {
+        // Die Suite teilt sich eine Datenbank. remove() nimmt ueber Vich auch die Datei
+        // aus public/photos mit; angefasst wird nur, was dieser Test hochgeladen hat.
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $em->clear();
+
+        foreach ($em->createQuery('SELECT p FROM App\\Entity\\Photo p WHERE p.id > :id')->setParameter('id', $this->lastPhotoId)->getResult() as $photo) {
+            $em->remove($photo);
+        }
+
+        $em->flush();
+
+        foreach ($this->temporaryFiles as $file) {
+            @unlink($file);
+        }
+
+        parent::tearDown();
+    }
+
     private function getPastRideForCity(string $citySlug): ?Ride
     {
         $em = static::getContainer()->get('doctrine')->getManager();
@@ -42,6 +78,7 @@ class PhotoUploadControllerTest extends AbstractControllerTestCase
 
         $tmpFile = tempnam(sys_get_temp_dir(), 'photo_test_');
         imagejpeg($image, $tmpFile, 90);
+        $this->temporaryFiles[] = $tmpFile;
 
         return $tmpFile;
     }
