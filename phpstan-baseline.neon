@@ -2479,12 +2479,6 @@ parameters:
 			path: src/Entity/SocialNetworkProfile.php
 
 		-
-			message: '#^Attribute class App\\Criticalmass\\Router\\Attribute\\RouteParameter is not repeatable but is already present above the property\.$#'
-			identifier: attribute.nonRepeatable
-			count: 1
-			path: src/Entity/Subride.php
-
-		-
 			message: '#^Method App\\Entity\\Subride\:\:getSocialNetworkProfiles\(\) return type with generic interface Doctrine\\Common\\Collections\\Collection does not specify its types\: TKey, T$#'
 			identifier: missingType.generics
 			count: 1

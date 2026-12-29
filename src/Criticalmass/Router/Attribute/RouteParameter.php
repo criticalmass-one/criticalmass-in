@@ -2,7 +2,8 @@
 
 namespace App\Criticalmass\Router\Attribute;
 
-#[\Attribute]
+/** Wiederholbar: Eine Mini-Mass zieht aus ihrer Tour das Datum und die Stadt. */
+#[\Attribute(\Attribute::TARGET_PROPERTY | \Attribute::IS_REPEATABLE)]
 class RouteParameter implements AttributeInterface
 {
     public function __construct(
