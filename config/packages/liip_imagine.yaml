@@ -7,6 +7,11 @@ liip_imagine:
             web_path: ~
     driver: imagick
 
+    # Gilt fuer jeden Filter unten: Keine Fassung traegt Metadaten der Quelle.
+    default_filter_set_settings:
+        post_processors:
+            App\Criticalmass\Imagine\PostProcessor\StripMetadataPostProcessor: ~
+
     loaders:
         photo_flysystem_loader:
             flysystem:
