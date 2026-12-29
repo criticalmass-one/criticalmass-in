@@ -39,7 +39,7 @@
             {% for photo in pagination %}
                 {% set featured = photo.ride.featuredPhoto == photo %}
                 <figure class="cm-card{{ photo.enabled ? '' : ' is-off' }}">
-                    {% set thumb %}<img src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}" alt="" loading="lazy">{% endset %}
+                    {% set thumb %}<img src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}" alt="Foto {{ photo.id }}" loading="lazy">{% endset %}
                     {% if photo.enabled %}
                         <a href="{{ object_path(photo) }}">{{ thumb }}</a>
                     {% else %}
