@@ -59,11 +59,6 @@ Eine Webplattform zur Koordination und Dokumentation von Critical-Mass-Fahrradto
 - `zip`
 - `pdo_mysql`
 
-### Optional (für vollständige Funktionalität)
-- **Redis**: Caching und Sessions
-- **RabbitMQ**: Asynchrone Verarbeitung (View-Counting, Track-Import)
-- **Memcached**: Alternatives Caching
-
 ## Lokale Entwicklung
 
 ### 1. Repository klonen
@@ -83,8 +78,6 @@ docker-compose up -d
 
 Dies startet:
 - **MariaDB** auf Port 8002 (extern) / 3306 (intern)
-- **Redis** für Caching
-- **Memcached** für Caching
 - **Mailcatcher** für E-Mail-Tests (Web-UI auf Port 1080)
 
 ### 3. Umgebungsvariablen konfigurieren
@@ -279,8 +272,6 @@ mit gekürzten Tourdaten.
 
 ### Infrastruktur
 - **MariaDB/MySQL** - Datenbank
-- **Redis** - Caching
-- **RabbitMQ** - Message Queue
 - **Docker** - Containerisierung
 
 ## Lizenz
