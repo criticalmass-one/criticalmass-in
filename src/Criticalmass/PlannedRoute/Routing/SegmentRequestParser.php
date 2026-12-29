@@ -8,14 +8,20 @@ use App\Criticalmass\PlannedRoute\RoutePoint;
 /**
  * Liest und prüft, was der Editor an den Abschnitts-Endpunkt schickt:
  *
- *     {"profile": "trekking", "segments": [{"from": [lat, lon], "to": [lat, lon]}, …]}
+ *     {"profile": "trekking", "preference": "flat", "segments": [{"from": [lat, lon], "to": [lat, lon]}, …]}
+ *
+ * `preference` (die Streckenführung) darf fehlen und ist dann der Standard: Ein Editor, der
+ * vor ihrer Einführung geöffnet wurde, schickt sie nicht.
  *
  * Geprüft wird, bevor irgendetwas an den Routing-Dienst geht — der rechnet sonst auch
  * quer durch Europa.
  */
 final class SegmentRequestParser
 {
-    /** So viele Abschnitte nimmt ein Aufruf. Beim Ziehen eines Punkts fallen zwei an. */
+    /**
+     * So viele Abschnitte nimmt ein Aufruf. Beim Ziehen eines Punkts fallen zwei an. Eine
+     * Streckenführung kann weniger erlauben (`RoutingPreference::maxSegments()`).
+     */
     public const int MAX_SEGMENTS = 8;
 
     /** Luftlinie je Abschnitt, in Metern. */
@@ -42,10 +48,17 @@ final class SegmentRequestParser
         $profile = is_array($data) ? ($data['profile'] ?? null) : null;
         $rows = is_array($data) ? ($data['segments'] ?? null) : null;
 
+        $preference = RoutingPreference::DEFAULT;
+
+        if (is_array($data) && array_key_exists('preference', $data)) {
+            $preference = is_string($data['preference']) ? RoutingPreference::tryFrom($data['preference']) : null;
+        }
+
         // Nur Namen aus der Liste: Der Dienst löst alles andere als Pfad auf.
         if (!is_string($profile) || null === RoutingProfile::tryFrom($profile)
+            || null === $preference
             || !is_array($rows) || !array_is_list($rows)
-            || [] === $rows || count($rows) > self::MAX_SEGMENTS) {
+            || [] === $rows || count($rows) > $preference->maxSegments()) {
             throw new SegmentRequestException();
         }
 
@@ -66,7 +79,7 @@ final class SegmentRequestParser
             $segments[] = new SegmentRequest($from, $to);
         }
 
-        return new SegmentBatch($profile, $segments);
+        return new SegmentBatch($profile, $segments, $preference);
     }
 
     /**

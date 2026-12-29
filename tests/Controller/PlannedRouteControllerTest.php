@@ -216,6 +216,34 @@ class PlannedRouteControllerTest extends AbstractControllerTestCase
         $this->assertSame(0, $this->manager()->getRepository(PlannedRoute::class)->count(['user' => $owner]));
     }
 
+    public function testTheViewTellsTheMapWhichSectionsAreNotComputed(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $route = $this->route($owner, 'Runde');
+
+        // Importiert: keine Stützpunkte, der Verlauf ist ein Stück.
+        $crawler = $client->request('GET', '/aktivitaeten/routen/' . $route->getId());
+        $this->assertSame('[]', $crawler->filter('[data-controller="map--planned-route-map"]')->attr('data-map--planned-route-map-waypoints-value'));
+
+        $route->setWaypoints([
+            ['lat' => 53.25, 'lon' => 10.41, 'i' => 0, 'mode' => 'routed'],
+            ['lat' => 53.26, 'lon' => 10.42, 'i' => 30, 'mode' => 'routed', 'pending' => true],
+            ['lat' => 53.27, 'lon' => 10.43, 'i' => 60, 'mode' => 'straight'],
+        ]);
+        $this->manager()->flush();
+
+        $crawler = $client->request('GET', '/aktivitaeten/routen/' . $route->getId());
+        $value = (string) $crawler->filter('[data-controller="map--planned-route-map"]')->attr('data-map--planned-route-map-waypoints-value');
+
+        // Nur, was die Karte zum Zeichnen braucht; die Orte stehen schon im Verlauf.
+        $this->assertSame([
+            ['i' => 0, 'mode' => 'routed', 'pending' => false],
+            ['i' => 30, 'mode' => 'routed', 'pending' => true],
+            ['i' => 60, 'mode' => 'straight', 'pending' => false],
+        ], json_decode($value, true));
+    }
+
     public function testTheViewShowsMapAndNumbersButNoTitleInTheHead(): void
     {
         $client = static::createClient();

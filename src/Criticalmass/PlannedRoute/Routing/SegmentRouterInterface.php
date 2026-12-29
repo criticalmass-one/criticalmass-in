@@ -14,7 +14,10 @@ interface SegmentRouterInterface
 
     /**
      * Ein Ergebnis je Abschnitt, in derselben Reihenfolge; null, wo der Dienst keinen Weg
-     * gefunden hat.
+     * gefunden hat, `RoutedSegment::unanswered()`, wo er nur für diesen Abschnitt
+     * ausgefallen ist, und `RoutedSegment::timedOut()`, wo er die Rechnung nach seiner
+     * eigenen Frist abgebrochen hat (der Dienst gilt dabei als erreichbar). `$preference` ist die Streckenführung; als Enum, damit kein Text aus
+     * einer Anfrage bis zum Dienst reicht.
      *
      * @param list<SegmentRequest> $segments
      *
@@ -22,5 +25,5 @@ interface SegmentRouterInterface
      *
      * @throws SegmentRoutingException wenn der Dienst als Ganzes ausfällt
      */
-    public function route(string $profile, array $segments): array;
+    public function route(string $profile, array $segments, RoutingPreference $preference = RoutingPreference::DEFAULT): array;
 }

@@ -7,7 +7,10 @@ use App\Entity\PlannedRoute;
 /**
  * Schreibt einen Routenverlauf als GPX 1.1 zum Nachfahren: ein `<trk>` mit Namen, ein
  * `<trkseg>`, Höhe nur, wo sie bekannt ist, und keine Zeit — eine Route ist keine
- * Aufzeichnung.
+ * Aufzeichnung. Die Lage der Punkte ist die gespeicherte; Höhen an kurzen Lücken
+ * (Stützpunkte neben dem gerechneten Verlauf) sind ergänzt, siehe
+ * `RouteGeometry::fillElevationGaps()`. Das gilt für jeden, der hier schreiben lässt:
+ * Download, Datenexport und das öffentliche GPX eines Tourverlaufs.
  *
  * Höchstens 10.000 Punkte, auch wenn mehr gespeichert sind: Ältere Handgeräte kürzen
  * längere Tracks beim Einlesen von sich aus, und zwar am Ende. Was darunter bleibt, wird
@@ -35,6 +38,9 @@ class PlannedRouteGpxWriter
      */
     public function writePoints(string $name, array $points): string
     {
+        // Vor dem Ausdünnen, damit die Abstände stimmen.
+        $points = RouteGeometry::fillElevationGaps($points);
+
         if (count($points) > self::MAX_POINTS) {
             $points = RoutePointReducer::fit($points, self::MAX_POINTS);
         }

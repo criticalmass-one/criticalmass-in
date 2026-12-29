@@ -1,6 +1,7 @@
 {% extends 'Template/FullscreenTemplate.html.twig' %}
 
 {% set c = 'map--route-editor' %}
+{% set s = 'place-suggest' %}
 {% set back = route.id ? path('caldera_planned_route_view', { id: route.id }) : path('caldera_planned_route_list') %}
 
 {% block analytics %}{% endblock %}
@@ -17,6 +18,8 @@
          data-{{ c }}-routing-value="{{ routing ? 'true' : 'false' }}"
          data-{{ c }}-heat-urls-value="{{ heatUrls|json_encode }}"
          data-{{ c }}-draft-key-value="{{ draftKey }}"
+         data-{{ c }}-unsaved-value="{{ form.vars.submitted ? 'true' : 'false' }}"
+         {% if fallbackBounds %}data-{{ c }}-fallback-bounds-value="{{ fallbackBounds|json_encode }}"{% endif %}
          data-{{ c }}-zoom-value="6">
         <div class="route-editor__map" data-{{ c }}-target="map"></div>
 
@@ -26,25 +29,44 @@
             'data-action': 'submit->' ~ c ~ '#submit',
         } }) }}
             <div class="route-editor__row">
-                <a class="btn btn-outline-secondary btn-sm" href="{{ back }}" title="Zurück" aria-label="Zurück"><i class="far fa-arrow-left" aria-hidden="true"></i></a>
-                {{ form_label(form.title, null, { label_attr: { class: 'visually-hidden' } }) }}
-                {{ form_widget(form.title, { attr: { class: 'form-control-sm', placeholder: 'Titel' } }) }}
+                <a class="btn btn-outline-secondary btn-sm" href="{{ back }}" title="Zurück" aria-label="Zurück" data-action="click->{{ c }}#discard"><i class="far fa-arrow-left" aria-hidden="true"></i></a>
+                {# Läuft, solange Abschnitte gerechnet werden. Hier, weil in dieser Zeile immer Platz ist: Neben den Zahlen verschöbe es das Feld. #}
+                <span class="route-editor__busy" role="status">
+                    <span class="spinner-border spinner-border-sm" data-{{ c }}-target="busy" aria-hidden="true" hidden></span>
+                    <span class="visually-hidden" data-{{ c }}-target="busyText"></span>
+                </span>
                 <button type="submit" class="btn btn-primary btn-sm" data-{{ c }}-target="save">Speichern</button>
             </div>
-            {{ form_errors(form.title) }}
             {{ form_errors(form) }}
 
-            <div class="route-editor__row"
-                 data-controller="geocoding"
-                 data-geocoding-query-selector-value="#{{ form.search.vars.id }}">
-                {{ form_label(form.search, null, { label_attr: { class: 'visually-hidden' } }) }}
-                {{ form_widget(form.search, { attr: {
-                    class: 'form-control-sm',
-                    placeholder: 'Ort',
-                    autocomplete: 'off',
-                    'data-action': 'keydown.enter->geocoding#search',
-                } }) }}
-                <button type="button" class="btn btn-outline-secondary btn-sm" data-action="click->geocoding#search" title="Ort suchen" aria-label="Ort suchen"><i class="far fa-search" aria-hidden="true"></i></button>
+            {# Mit Dienst für Ortsvorschläge klappt beim Tippen eine Liste auf; Enter und Knopf suchen in jedem Fall. #}
+            <div class="route-editor__search"
+                 data-controller="geocoding{{ placeSuggest ? ' ' ~ s : '' }}"
+                 data-geocoding-query-selector-value="#{{ form.search.vars.id }}"
+                 {%- if placeSuggest %}
+                 data-{{ s }}-url-value="{{ path('caldera_planned_route_places') }}"
+                 data-{{ s }}-csrf-value="{{ csrf_token('planned_route_places') }}"
+                 {%- endif %}>
+                <div class="route-editor__row">
+                    {{ form_label(form.search, null, { label_attr: { class: 'visually-hidden' } }) }}
+                    {{ form_widget(form.search, { attr: {
+                        class: 'form-control-sm',
+                        placeholder: 'Ort',
+                        autocomplete: 'off',
+                        'data-action': placeSuggest
+                            ? 'input->' ~ s ~ '#input keydown->' ~ s ~ '#key keydown.enter->geocoding#search'
+                            : 'keydown.enter->geocoding#search',
+                    }|merge(placeSuggest ? { ('data-' ~ s ~ '-target'): 'input' } : {}) }) }}
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-action="{{ placeSuggest ? 'click->' ~ s ~ '#dismiss ' : '' }}click->geocoding#search" title="Ort suchen" aria-label="Ort suchen"><i class="far fa-search" aria-hidden="true"></i></button>
+                </div>
+                {% if placeSuggest %}
+                    <ul class="place-suggest"
+                        role="listbox"
+                        aria-label="Orte"
+                        hidden
+                        data-{{ s }}-target="list"
+                        data-action="mousedown->{{ s }}#hold mousemove->{{ s }}#hover mouseleave->{{ s }}#leave click->{{ s }}#pick"></ul>
+                {% endif %}
             </div>
 
             <div class="route-editor__row route-editor__tools">
@@ -57,17 +79,20 @@
                     <button type="button" class="btn btn-outline-secondary" data-{{ c }}-target="home" data-action="{{ c }}#backToStart" title="Zurück zum Start" aria-label="Zurück zum Start" disabled><i class="far fa-flag-checkered" aria-hidden="true"></i></button>
                     <button type="button" class="btn btn-outline-secondary" data-{{ c }}-target="clear" data-action="{{ c }}#clear" title="Leeren" aria-label="Leeren" disabled><i class="far fa-trash-alt" aria-hidden="true"></i></button>
                 </div>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-{{ c }}-target="profileToggle" data-action="{{ c }}#toggleProfile" title="Höhenprofil" aria-label="Höhenprofil" aria-pressed="false" disabled><i class="far fa-mountain" aria-hidden="true"></i></button>
                 <span class="route-editor__numbers" aria-live="polite">
                     <span data-{{ c }}-target="distance"></span>
                     <span data-{{ c }}-target="ascent" title="Anstieg"></span>
+                    <span data-{{ c }}-target="descent" title="Abstieg"></span>
                 </span>
             </div>
 
-            <div class="route-editor__row">
-                <div class="btn-group btn-group-sm w-100" role="group">
-                    <button type="button" class="btn btn-outline-primary" data-{{ c }}-target="mode" data-action="{{ c }}#setMode" data-{{ c }}-mode-param="straight">Gerade</button>
-                    <button type="button" class="btn btn-outline-primary" data-{{ c }}-target="mode" data-action="{{ c }}#setMode" data-{{ c }}-mode-param="routed">Wege folgen</button>
-                </div>
+            {# Stand des Routings: Ausfall, abgelaufene Sitzung, kein Weg. Füllt der Controller. #}
+            <div class="route-editor__row route-editor__status" data-{{ c }}-target="status" role="alert" hidden>
+                <i class="far fa-exclamation-triangle" aria-hidden="true"></i>
+                <span data-{{ c }}-target="statusText"></span>
+                <button type="button" class="btn btn-outline-danger btn-sm ms-auto" data-{{ c }}-target="retry" data-action="{{ c }}#retry" hidden>Erneut versuchen</button>
+                <button type="button" class="btn btn-outline-danger btn-sm ms-auto" data-{{ c }}-target="reload" data-action="{{ c }}#reload" hidden>Neu laden</button>
             </div>
 
             {# Ohne Routing-Dienst gibt es nichts zu wählen; das Feld reist trotzdem mit. #}
@@ -80,6 +105,16 @@
                 } }) }}
             </div>
             {{ form_errors(form.profile) }}
+
+            <div class="route-editor__row{{ routing ? '' : ' d-none' }}">
+                {{ form_label(form.preference, null, { label_attr: { class: 'visually-hidden' } }) }}
+                {{ form_widget(form.preference, { attr: {
+                    class: 'form-select-sm',
+                    'data-map--route-editor-target': 'preference',
+                    'data-action': 'change->' ~ c ~ '#changePreference',
+                } }) }}
+            </div>
+            {{ form_errors(form.preference) }}
 
             <div class="route-editor__profile" data-{{ c }}-target="chart" hidden></div>
 

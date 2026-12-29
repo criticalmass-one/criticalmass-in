@@ -1,4 +1,5 @@
 import Chart from 'chart.js/auto';
+import { tickLabel } from './axis_ticks.js';
 
 // Eine Messreihe als Kurve ueber Strecke oder Zeit: die Kurven einer
 // Aufzeichnung (track_analysis_controller.js) und das Hoehenprofil im
@@ -81,7 +82,12 @@ export function createSeriesChart(container, row, axisValues, values, { unit = '
                     type: 'linear',
                     min: 0,
                     max: axisValues[axisValues.length - 1],
-                    ticks: { callback: (value) => `${Math.round(value)} ${unit}`, maxTicksLimit: 12, includeBounds: false },
+                    ticks: {
+                        // Die Stellenzahl folgt der Schrittweite der Marken, siehe axis_ticks.js.
+                        callback: (value, index, ticks) => tickLabel(value, ticks.length > 1 ? Math.abs(ticks[1].value - ticks[0].value) : 0, unit),
+                        maxTicksLimit: 12,
+                        includeBounds: false,
+                    },
                 },
                 y: {
                     ...range(values),
