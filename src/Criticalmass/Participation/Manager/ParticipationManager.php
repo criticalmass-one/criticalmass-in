@@ -73,6 +73,14 @@ class ParticipationManager implements ParticipationManagerInterface
 
     protected function getUser(): User
     {
-        return $this->tokenStorage->getToken()->getUser();
+        /** @var User $user */
+        $user = $this->tokenStorage->getToken()->getUser();
+
+        /** @var EntityManagerInterface $em */
+        $em = $this->registry->getManager();
+
+        // Nach resetManager() (gescheiterter Import in einer Sammelaktion) kennt der neue
+        // EntityManager das Konto aus dem Token nicht.
+        return $em->contains($user) ? $user : ($em->find(User::class, $user->getId()) ?? $user);
     }
 }
