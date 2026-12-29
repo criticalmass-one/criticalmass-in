@@ -14,6 +14,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\BrowserKit\Cookie;
+use Symfony\Component\DomCrawler\Field\FileFormField;
 use Tests\Controller\AbstractControllerTestCase;
 use Tests\Criticalmass\Image\Guard\ImageBombGuardTest;
 
@@ -176,7 +177,9 @@ class UploadReviewTest extends AbstractControllerTestCase
 
         try {
             $form = $crawler->selectButton('Datei hochladen')->form();
-            $form[(string) $crawler->filter('input[type=file]')->attr('name')]->upload($file);
+            $field = $form[(string) $crawler->filter('input[type=file]')->attr('name')];
+            self::assertInstanceOf(FileFormField::class, $field);
+            $field->upload($file);
             $client->submit($form);
 
             self::assertResponseStatusCodeSame(422);
