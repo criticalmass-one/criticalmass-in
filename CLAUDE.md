@@ -134,7 +134,7 @@ yarn build        # Production build
 
 ### Docker Services
 ```bash
-docker-compose up -d      # MariaDB (port 8002), Redis, Memcached, Mailcatcher (port 1080)
+docker-compose up -d      # MariaDB (port 8002), Mailcatcher (port 1080)
 # Achtung: docker-compose.yaml faehrt noch MariaDB. Fuer einen Lauf gegen die
 # Zielplattform stattdessen einen Wegwerf-Container nehmen:
 #   docker run -d --name pg -p 55432:5432 -e POSTGRES_PASSWORD=postgres \

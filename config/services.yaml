@@ -24,13 +24,10 @@ parameters:
     # gelesen, verlangten aber Umgebungsvariablen, die es nicht gibt, und
     # nannten mit pdo_mysql eine Plattform, die so nicht mehr feststeht.
     # Die Verbindung kommt allein aus DATABASE_URL.
-    track.gap_width: 10
     strava.client_id: '%env(STRAVA_CLIENT_ID)%'
     strava.secret: '%env(STRAVA_SECRET)%'
     facebook.app_id: '%env(FACEBOOK_APP_ID)%'
     facebook.app_secret: '%env(FACEBOOK_APP_SECRET)%'
-    facebook.default_token: '%env(FACEBOOK_DEFAULT_TOKEN)%'
-    timeline.ttl: 60
 
     # Feed items are pulled from feeds.maltehuebner.dev and refreshed by
     # criticalmass:social-network:warm-feeds-cache every 30 minutes. The TTL has
@@ -57,7 +54,6 @@ parameters:
     photo.hidden_directory: '%kernel.project_dir%/var/photos-hidden'
     # Zaehlerstaende der Drosseln, ausserhalb von var/cache (siehe cache.rate_limiter).
     rate_limiter.directory: '%kernel.project_dir%/var/rate_limiter/%kernel.environment%'
-    assets_version: '%env(ASSETS_VERSION)%'
     # Eigenes Captcha (captcha.maltehuebner.dev); Sitekey und Secret nur in .env.local
     captcha_server_url: '%env(CAPTCHA_SERVER_URL)%'
     captcha_site_key: '%env(CAPTCHA_SITE_KEY)%'
@@ -69,23 +65,16 @@ services:
         autoconfigure: true
         public: false
         bind:
-            $rootDirectory: '%kernel.project_dir%'
             $webRootDir: '%kernel.project_dir%/../public'
-            $gapWidth: '%track.gap_width%'
             $eigenerDienstToken: '%api.own_service_token%'
-            $facebookAppId: '%facebook.app_id%'
-            $facebookAppSecret: '%facebook.app_secret%'
-            $facebookDefaultToken: '%facebook.default_token%'
             $uploadDestinationPhoto: '%upload_destination.photo%'
             $uploadDestinationTrack: '%upload_destination.track%'
-            $uploadDestinationUserPhoto: '%upload_destination.user_photo%'
             $hiddenPhotoDirectory: '%photo.hidden_directory%'
             $trackFilesystem: '@oneup_flysystem.flysystem_track_track_filesystem'
             $photoCandidateFilesystem: '@oneup_flysystem.flysystem_photo_candidate_filesystem'
             $activityFilesystem: '@oneup_flysystem.flysystem_activity_filesystem'
             $stravaClientId: '%strava.client_id%'
             $stravaSecret: '%strava.secret%'
-            $cachedTimelineTtl: '%timeline.ttl%'
             $projectDirectory: '%kernel.project_dir%'
             $criticalmassRideGeneratorUrl: '%env(CRITICALMASS_RIDE_GENERATOR_URL)%'
             $criticalmassRideGeneratorToken: '%env(trim:CRITICALMASS_RIDE_GENERATOR_TOKEN)%'
@@ -98,7 +87,7 @@ services:
     App\:
         resource: '../src/*'
         exclude:
-            - '../src/{DQL,Entity,Manager,Menu,Migrations,Model,Tests,UserProvider}'
+            - '../src/{DQL,Entity,Menu,Model}'
             # Je Speicher eine eigene Instanz, definiert weiter unten.
             - '../src/Criticalmass/Imagine/DataLoader/GuardedImageLoader.php'
             # Adapter eines Cache-Pools, definiert weiter unten.
