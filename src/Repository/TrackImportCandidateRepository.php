@@ -5,6 +5,7 @@ namespace App\Repository;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\Persistence\ManagerRegistry;
 
 class TrackImportCandidateRepository extends ServiceEntityRepository
@@ -153,5 +154,29 @@ class TrackImportCandidateRepository extends ServiceEntityRepository
             ->setParameter('id', $candidate->getId())
             ->getQuery()
             ->getSingleScalarResult();
+    }
+
+    /**
+     * Wie isTrackFileShared(), aber für einen Kandidaten, dessen Zeile schon gelöscht ist.
+     */
+    public function isTrackFileReferenced(string $trackFilename): bool
+    {
+        return 0 < $this->count(['trackFilename' => $trackFilename]);
+    }
+
+    /**
+     * Sperrt die Zeile bis zum Ende der Transaktion und wartet dafür auf andere Anfragen.
+     *
+     * @return bool false, wenn es die Zeile nicht (mehr) gibt
+     */
+    public function lockCandidate(TrackImportCandidate $candidate): bool
+    {
+        return null !== $this->createQueryBuilder('tic')
+            ->select('tic.id')
+            ->where('tic.id = :id')
+            ->setParameter('id', $candidate->getId())
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->getOneOrNullResult();
     }
 }
