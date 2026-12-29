@@ -31,7 +31,12 @@
 
         <div class="row mb-3">
             <div class="col-12">
-                <div class="photo-censor">
+                <div class="mb-2" hidden data-photo-censor-target="failed">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-action="photo-censor#reloadImage">
+                        <i class="far fa-sync me-1"></i> Bild neu laden
+                    </button>
+                </div>
+                <div class="photo-censor" data-photo-censor-target="frame">
                     <img class="photo-censor__image" alt=""
                          src="{{ photo_image_url(photo, 'gallery_photo_standard') }}"
                          data-photo-censor-target="image">

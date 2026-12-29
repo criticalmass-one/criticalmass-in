@@ -111,6 +111,38 @@ export function isTooSmall(rect, displayed, minSize) {
 }
 
 /**
+ * War das ein Antippen (und kein Ziehen)? Beide Punkte in Bildpunkten des
+ * Bildschirms; ein Finger verrutscht beim Tippen um ein paar Bildpunkte.
+ */
+export function isTap(start, end, tolerance) {
+    return Math.hypot(finite(end?.x) - finite(start?.x), finite(end?.y) - finite(start?.y)) <= tolerance;
+}
+
+/**
+ * Wo der Knopf zum Entfernen sitzt: ausserhalb der Flaeche, damit er beim
+ * Greifen kleiner Flaechen nicht im Weg ist — ueber ihr, wenn dort Platz ist,
+ * sonst darunter. Reicht die Flaeche oben und unten bis an den Bildrand,
+ * bleibt nur ihr Inneres.
+ *
+ * @param {number} displayedHeight Hoehe des Bildes auf dem Bildschirm
+ * @param {number} room            Platz, den der Knopf braucht, in Bildpunkten
+ * @returns {'above'|'below'|'inside'}
+ */
+export function deletePlacement(rect, displayedHeight, room) {
+    const height = finite(displayedHeight);
+
+    if (rect.y * height >= room) {
+        return 'above';
+    }
+
+    if ((1 - rect.y - rect.height) * height >= room) {
+        return 'below';
+    }
+
+    return 'inside';
+}
+
+/**
  * Darf noch eine Flaeche dazukommen?
  */
 export function canAdd(rects) {

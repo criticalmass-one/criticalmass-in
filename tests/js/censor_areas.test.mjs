@@ -7,6 +7,8 @@ import {
     MAX_AREAS,
     canAdd,
     clampRect,
+    deletePlacement,
+    isTap,
     isTooSmall,
     moveRect,
     normalizeRect,
@@ -192,4 +194,24 @@ test('areas without size are left out', () => {
 test('an image that has not loaded yields nothing to send', () => {
     assert.deepEqual(toImageSpace([{ x: 0.1, y: 0.1, width: 0.1, height: 0.1 }], { width: 0, height: 0 }), { width: 0, areas: [] });
     assert.deepEqual(toImageSpace([{ x: 0.1, y: 0.1, width: 0.1, height: 0.1 }], undefined), { width: 0, areas: [] });
+});
+
+test('a short touch is a tap, a longer movement is a drag', () => {
+    assert.equal(isTap({ x: 100, y: 100 }, { x: 100, y: 100 }, 6), true);
+    assert.equal(isTap({ x: 100, y: 100 }, { x: 103, y: 96 }, 6), true);
+    assert.equal(isTap({ x: 100, y: 100 }, { x: 120, y: 120 }, 6), false);
+    assert.equal(isTap({ x: 100, y: 100 }, { x: 100, y: 107 }, 6), false);
+});
+
+test('the delete button sits above the area, below it near the top edge, inside only without room', () => {
+    assert.equal(deletePlacement({ x: 0.1, y: 0.5, width: 0.1, height: 0.1 }, 400, 36), 'above');
+    assert.equal(deletePlacement({ x: 0.1, y: 0.09, width: 0.1, height: 0.1 }, 400, 36), 'above');
+    assert.equal(deletePlacement({ x: 0.1, y: 0.05, width: 0.1, height: 0.1 }, 400, 36), 'below');
+    assert.equal(deletePlacement({ x: 0.1, y: 0, width: 0.1, height: 1 }, 400, 36), 'inside');
+    assert.equal(deletePlacement({ x: 0.1, y: 0.05, width: 0.1, height: 0.9 }, 400, 36), 'inside');
+});
+
+test('an image without a height leaves the delete button inside', () => {
+    assert.equal(deletePlacement({ x: 0.1, y: 0.5, width: 0.1, height: 0.1 }, 0, 36), 'inside');
+    assert.equal(deletePlacement({ x: 0.1, y: 0.5, width: 0.1, height: 0.1 }, NaN, 36), 'inside');
 });

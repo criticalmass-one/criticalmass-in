@@ -2,6 +2,8 @@ import { Controller } from '@hotwired/stimulus';
 import {
     HANDLES,
     canAdd,
+    deletePlacement,
+    isTap,
     isTooSmall,
     moveRect,
     normalizeRect,
@@ -12,6 +14,15 @@ import {
 
 // Kleinere Flaechen (in Bildpunkten der Anzeige) gelten als versehentliches Antippen.
 const MIN_SIZE = 8;
+
+// So weit darf ein Finger verrutschen, damit es noch als Antippen gilt.
+const TAP_TOLERANCE = 6;
+
+// Platz ueber oder unter der Flaeche fuer den Knopf zum Entfernen (28 px und Abstand).
+const DELETE_ROOM = 36;
+
+// Laedt das Bild nicht (die Bildroute ist gedrosselt), folgt ein zweiter Versuch.
+const RETRY_DELAY = 15000;
 
 const KEY_STEPS = {
     ArrowLeft: [-1, 0],
@@ -26,12 +37,16 @@ const KEY_STEPS = {
  * Ecken die Groesse aendern, mit dem Kreuz oder Entf entfernen. Ein Weg fuer
  * Maus, Stift und Finger (Pointer Events).
  *
+ * Das Kreuz entfernt nur beim Antippen. Beginnt dort ein Ziehen, verschiebt es
+ * die Flaeche: Browser ordnen eine Beruehrung dem naechsten Knopf zu, kleine
+ * Flaechen liessen sich sonst mit dem Finger nicht greifen.
+ *
  * Die Flaechen liegen als Bruchteile des Bildes vor (assets/lib/censor_areas.js)
  * und werden erst beim Absenden in Bildpunkte der gezeigten Fassung umgerechnet.
  */
 /* stimulusFetch: 'lazy' */
 export default class extends Controller {
-    static targets = ['form', 'image', 'overlay', 'areas', 'width', 'save', 'clear'];
+    static targets = ['form', 'frame', 'image', 'overlay', 'areas', 'width', 'save', 'clear', 'failed'];
 
     connect() {
         this.rects = [];
@@ -40,24 +55,64 @@ export default class extends Controller {
         this.drag = null;
         this.ready = false;
 
-        this.onImageLoad = () => this.enable();
+        this.retried = false;
+        this.retryTimer = null;
 
-        if (this.imageTarget.complete && this.imageTarget.naturalWidth > 0) {
-            this.enable();
-        } else {
-            this.imageTarget.addEventListener('load', this.onImageLoad, { once: true });
+        this.onImageLoad = () => this.enable();
+        this.onImageError = () => this.imageFailed();
+
+        this.imageTarget.addEventListener('load', this.onImageLoad);
+        this.imageTarget.addEventListener('error', this.onImageError);
+
+        // Der Controller wird nachgeladen: Das Bild kann laengst da sein — oder
+        // laengst gescheitert.
+        if (this.imageTarget.complete) {
+            if (this.imageTarget.naturalWidth > 0) {
+                this.enable();
+            } else {
+                this.imageFailed();
+            }
         }
     }
 
     disconnect() {
         this.imageTarget.removeEventListener('load', this.onImageLoad);
+        this.imageTarget.removeEventListener('error', this.onImageError);
+        clearTimeout(this.retryTimer);
     }
 
     // Vor dem Laden ist die natuerliche Groesse des Bildes unbekannt.
     enable() {
+        clearTimeout(this.retryTimer);
         this.ready = true;
+        this.failedTarget.hidden = true;
+        // Das Bild bleibt niedriger als das Fenster (siehe _photo_censor.scss).
+        this.frameTarget.style.setProperty('--photo-censor-ratio', String(this.imageTarget.naturalWidth / this.imageTarget.naturalHeight));
         this.overlayTarget.classList.add('photo-censor__overlay--ready');
         this.refreshButtons();
+    }
+
+    // Ohne Bild gibt es nichts zu markieren: einmal von selbst neu versuchen,
+    // sonst bleibt der Knopf zum Neuladen.
+    imageFailed() {
+        this.ready = false;
+        this.overlayTarget.classList.remove('photo-censor__overlay--ready');
+        this.failedTarget.hidden = false;
+        this.refreshButtons();
+
+        if (!this.retried) {
+            this.retried = true;
+            this.retryTimer = setTimeout(() => this.reloadImage(), RETRY_DELAY);
+        }
+    }
+
+    reloadImage() {
+        clearTimeout(this.retryTimer);
+
+        const source = this.imageTarget.getAttribute('src');
+
+        this.imageTarget.removeAttribute('src');
+        this.imageTarget.setAttribute('src', source);
     }
 
     pointerDown(event) {
@@ -65,12 +120,9 @@ export default class extends Controller {
             return;
         }
 
-        if (event.target.closest('.photo-censor__delete')) {
-            return;
-        }
-
         const point = this.pointOf(event);
-        const handle = event.target.closest('[data-handle]');
+        const onDelete = event.target.closest('.photo-censor__delete') !== null;
+        const handle = onDelete ? null : event.target.closest('[data-handle]');
         const area = event.target.closest('.photo-censor__area');
 
         if (area) {
@@ -86,6 +138,11 @@ export default class extends Controller {
                 index,
                 start: point,
                 origin: { ...this.rects[index] },
+                // Auf dem Kreuz begonnen: Erst die Bewegung entscheidet, ob
+                // entfernt oder verschoben wird.
+                onDelete,
+                screen: { x: event.clientX, y: event.clientY },
+                moved: !onDelete,
             };
         } else {
             if (!canAdd(this.rects)) {
@@ -95,7 +152,7 @@ export default class extends Controller {
             this.rects.push({ x: point.x, y: point.y, width: 0, height: 0 });
             this.rebuild();
             this.select(this.rects.length - 1);
-            this.drag = { pointerId: event.pointerId, type: 'draw', index: this.rects.length - 1, start: point };
+            this.drag = { pointerId: event.pointerId, type: 'draw', index: this.rects.length - 1, start: point, moved: true };
         }
 
         this.overlayTarget.setPointerCapture(event.pointerId);
@@ -110,6 +167,14 @@ export default class extends Controller {
         }
 
         const point = this.pointOf(event);
+
+        if (!drag.moved) {
+            if (isTap(drag.screen, { x: event.clientX, y: event.clientY }, TAP_TOLERANCE)) {
+                return;
+            }
+
+            drag.moved = true;
+        }
 
         if (drag.type === 'draw') {
             this.rects[drag.index] = normalizeRect(drag.start, point);
@@ -152,6 +217,12 @@ export default class extends Controller {
             }
 
             this.elements[drag.index]?.focus({ preventScroll: true });
+        } else if (drag.onDelete && !drag.moved) {
+            if (!cancelled) {
+                this.remove(drag.index);
+
+                return;
+            }
         } else if (cancelled) {
             this.rects[drag.index] = drag.origin;
             this.place(drag.index);
@@ -199,8 +270,15 @@ export default class extends Controller {
         }
     }
 
+    // Nur Tastatur und Hilfstechnik (detail 0): Zeiger entfernen ueber pointerUp,
+    // damit ein Ziehen, das auf dem Kreuz beginnt, die Flaeche verschiebt.
     removeArea(event) {
         event.preventDefault();
+
+        if (event.detail !== 0) {
+            return;
+        }
+
         this.remove(this.elements.indexOf(event.currentTarget.closest('.photo-censor__area')));
     }
 
@@ -306,6 +384,7 @@ export default class extends Controller {
         element.style.top = `${rect.y * 100}%`;
         element.style.width = `${rect.width * 100}%`;
         element.style.height = `${rect.height * 100}%`;
+        element.dataset.delete = deletePlacement(rect, this.displayedSize().height, DELETE_ROOM);
     }
 
     refreshButtons() {

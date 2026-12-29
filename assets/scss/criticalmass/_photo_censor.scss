@@ -3,7 +3,11 @@
 .photo-censor {
   position: relative;
   display: inline-block;
-  max-width: 100%;
+  // Hoechstens 70 % der Fensterhoehe: Ueber dem Bild verschiebt ein Finger
+  // die Seite nicht (touch-action), darunter und darueber muss Platz zum
+  // Scrollen bleiben. Das Seitenverhaeltnis setzt der Controller nach dem
+  // Laden; die Breite zu begrenzen haelt Bild und Flaechen deckungsgleich.
+  max-width: min(100%, calc(70vh * var(--photo-censor-ratio, 100)));
   line-height: 0;
   user-select: none;
   -webkit-user-select: none;
@@ -76,13 +80,15 @@
 .photo-censor__handle--sw { left: -13px; bottom: -13px; cursor: nesw-resize; }
 .photo-censor__handle--se { right: -13px; bottom: -13px; cursor: nwse-resize; }
 
+// Der Knopf zum Entfernen sitzt ausserhalb der Flaeche (ueber ihr, am oberen
+// Bildrand unter ihr), damit er beim Greifen kleiner Flaechen nicht im Weg ist.
 .photo-censor__delete {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: -34px;
   width: 28px;
   height: 28px;
-  margin: -14px 0 0 -14px;
+  margin: 0 0 0 -14px;
   padding: 0;
   display: none;
   border: 1px solid #000;
@@ -93,6 +99,15 @@
   line-height: 24px;
   text-align: center;
   cursor: pointer;
+}
+
+.photo-censor__area[data-delete="below"] .photo-censor__delete {
+  top: auto;
+  bottom: -34px;
+}
+
+.photo-censor__area[data-delete="inside"] .photo-censor__delete {
+  top: 4px;
 }
 
 .photo-censor__area--selected .photo-censor__delete {
