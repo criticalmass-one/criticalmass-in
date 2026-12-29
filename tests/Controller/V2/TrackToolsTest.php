@@ -103,7 +103,7 @@ class TrackToolsTest extends AbstractControllerTestCase
 
         $crawler = $client->request('GET', $this->path($ride, 'caldera_criticalmass_track_upload'));
         $this->assertV2Page('Track hochladen');
-        self::assertSelectorExists('form#track-upload-form.cm-form input[type=file][accept=".gpx,.fit"]');
+        self::assertSelectorExists('form#track-upload-form.cm-form input[type=file][accept=".gpx,.fit,.tcx,.gz"]');
 
         $gpx = sys_get_temp_dir() . '/v2-track-tools-' . uniqid() . '.gpx';
         copy(__DIR__ . '/../../PhotoGps/data/braunschweig.gpx', $gpx);
@@ -133,13 +133,38 @@ class TrackToolsTest extends AbstractControllerTestCase
             $this->assertV2Page('Track beschneiden');
             self::assertSelectorExists('[data-controller="map--track-range-map"]');
             self::assertSelectorExists('#slider');
+            self::assertSelectorNotExists('script[src*="matomo"]');
             self::assertSelectorExists('#track_range_latLngList');
             self::assertSelectorExists('#track_range_startPoint');
 
-            $client->request('GET', $this->path($track, 'caldera_criticalmass_track_time'));
+            $crawler = $client->request('GET', $this->path($track, 'caldera_criticalmass_track_time'));
             $this->assertV2Page('Zeit anpassen');
             self::assertSelectorExists('input[name="form[startDate]"]');
             self::assertSelectorExists('input[name="form[startTime]"]');
+
+            // Der Track beginnt danach zur eingegebenen Zeit, nicht um denselben Abstand davor.
+            $timeForm = $crawler->filter('form.cm-form')->form();
+            $timeForm['form[startDate]'] = '2026-03-10';
+            $timeForm['form[startTime]'] = '19:15';
+            $client->submit($timeForm);
+            self::assertResponseRedirects('/track/list');
+
+            $crawler = $client->request('GET', $this->path($track, 'caldera_criticalmass_track_time'));
+            $timeForm = $crawler->filter('form.cm-form')->form();
+            self::assertSame('2026-03-10', $timeForm['form[startDate]']->getValue());
+            self::assertSame('19:15', $timeForm['form[startTime]']->getValue());
+
+            // Eingegeben wird Ortszeit, gespeichert UTC.
+            $em = $this->entityManager();
+            $em->clear();
+            $moved = $em->getRepository(Track::class)->find($trackId);
+            self::assertSame('2026-03-10 18:15', $moved?->getStartDateTime()?->format('Y-m-d H:i'));
+
+            $client->request('GET', $this->path($moved, 'caldera_criticalmass_track_download'));
+            self::assertResponseIsSuccessful();
+            self::assertResponseHeaderSame('Content-Type', 'application/gpx+xml');
+            self::assertStringStartsWith('attachment; filename="Critical Mass Hamburg ', (string) $client->getResponse()->headers->get('Content-Disposition'));
+            self::assertStringContainsString('<gpx', $client->getInternalResponse()->getContent());
         } finally {
             @unlink($gpx);
 
@@ -151,6 +176,30 @@ class TrackToolsTest extends AbstractControllerTestCase
             }
             $em->flush();
         }
+    }
+
+    public function testTrackWithoutFileIsNotFound(): void
+    {
+        $client = $this->client();
+        $track = $this->entityManager()->getRepository(Track::class)->findOneBy([
+            'user' => $this->getUser(self::USER),
+            'trackFilename' => null,
+            'deleted' => false,
+        ]);
+        self::assertInstanceOf(Track::class, $track);
+
+        foreach (['download', 'range'] as $action) {
+            $client->request('GET', sprintf('/track/%s/%d', $action, $track->getId()));
+            self::assertResponseStatusCodeSame(404);
+        }
+    }
+
+    public function testStravaImportIsSwitchedOff(): void
+    {
+        $client = $this->client();
+        $client->request('GET', $this->path($this->hamburgRide(), 'caldera_criticalmass_strava_auth'));
+
+        self::assertResponseStatusCodeSame(404);
     }
 
     public function testSubridePages(): void

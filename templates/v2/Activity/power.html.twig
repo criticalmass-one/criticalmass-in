@@ -1,0 +1,54 @@
+{% extends 'v2/Layout/wide.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Leistungskurve{% endblock %}
+
+{% block content %}
+    {% import 'Activity/_macros.html.twig' as macros %}
+
+    <div id="activity-power">
+        {% include 'v2/Activity/_head.html.twig' with { heading: 'Leistungskurve' } %}
+
+        <section class="cm-card cm-pad cm-act-summary">
+            {% include 'v2/Activity/_filter.html.twig' %}
+
+            {% if records is not empty %}
+                {% set curves = [{ label: year ? year ~ '' : 'Alle Jahre', points: records|map(record => { x: record.seconds, y: record.watts }) }] %}
+                {% if year %}
+                    {% set curves = curves|merge([{ label: 'Alle Jahre', points: allTimeRecords|map(record => { x: record.seconds, y: record.watts }) }]) %}
+                {% endif %}
+                <div class="cm-act-power"
+                     data-controller="power-curve"
+                     data-power-curve-curves-value="{{ curves|json_encode }}"></div>
+            {% endif %}
+        </section>
+
+        <section class="cm-card cm-pad">
+            <table class="cm-act-table">
+                <thead>
+                    <tr>
+                        <th>Dauer</th>
+                        <th class="cm-n">Leistung</th>
+                        <th>Aktivität</th>
+                        <th class="cm-n cm-act-wide">Datum</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in records %}
+                        <tr>
+                            <td class="text-nowrap">{{ macros.duration(record.seconds) }}</td>
+                            <td class="cm-n">{{ record.watts|number_format(0, ',', '.') }}&nbsp;W</td>
+                            <td class="cm-act-title"><a href="{{ path('caldera_activity_view', { id: record.activityId }) }}">{{ record.title }}</a></td>
+                            <td class="cm-n cm-act-wide">{{ record.startedAt|date('d.m.Y', record.timezone) }}</td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="4" class="cm-dim">Keine Leistungsdaten.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+    </div>
+{% endblock %}

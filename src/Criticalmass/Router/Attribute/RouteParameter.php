@@ -2,7 +2,7 @@
 
 namespace App\Criticalmass\Router\Attribute;
 
-#[\Attribute]
+#[\Attribute(\Attribute::TARGET_PROPERTY | \Attribute::TARGET_METHOD | \Attribute::TARGET_CLASS | \Attribute::IS_REPEATABLE)]
 class RouteParameter implements AttributeInterface
 {
     public function __construct(

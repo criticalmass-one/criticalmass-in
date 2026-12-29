@@ -107,8 +107,8 @@ export default class extends BaseMapController {
         });
 
         $slider.on('slide', (evt) => {
-            let endValue = evt.value.pop();
-            let beginValue = evt.value.pop();
+            // Nur lesen: Es ist die Liste, mit der der Regler selbst weiterrechnet.
+            const [beginValue, endValue] = evt.value;
 
             if (startInput) {
                 startInput.value = beginValue;
@@ -120,7 +120,7 @@ export default class extends BaseMapController {
 
             const newLatLngs = this.latLngList.slice();
 
-            let croppedEnd = endValue - beginValue;
+            const croppedEnd = endValue - beginValue;
 
             newLatLngs.splice(0, beginValue / 10);
 

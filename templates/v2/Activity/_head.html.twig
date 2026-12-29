@@ -1,0 +1,21 @@
+{# Kopf mit Reitern für alle Seiten des Bereichs. Erwartet `heading`, optional `actions`. #}
+{% set route = app.request.attributes.get('_route') ?? '' %}
+<div class="cm-page-head cm-act-head">
+    <div>
+        <div class="cm-crumb"><a href="{{ path('criticalmass_user_usermanagement') }}">Dein Konto</a></div>
+        <h1>{{ heading }}</h1>
+    </div>
+    {% if actions is defined %}<div class="cm-btn-row">{{ actions }}</div>{% endif %}
+</div>
+
+<nav class="cm-tabs cm-act-tabs" aria-label="Aktivitäten">
+    {% for tab in [
+        { route: 'caldera_activity_list', label: 'Aktivitäten' },
+        { route: 'caldera_activity_calendar', label: 'Kalender' },
+        { route: 'caldera_activity_heatmap', label: 'Heatmap' },
+        { route: 'caldera_activity_power', label: 'Leistung' },
+        { route: 'caldera_planned_route_list', label: 'Routen' },
+    ] %}
+        <a href="{{ path(tab.route) }}"{% if route starts with tab.route %} class="is-active" aria-current="page"{% endif %}>{{ tab.label }}</a>
+    {% endfor %}
+</nav>

@@ -2,6 +2,8 @@
 
 {% set zone = ride.city.timezone %}
 
+{% block analytics %}{% endblock %}
+
 {% block title %}Track hochladen{% endblock %}
 
 {% block content %}
@@ -19,7 +21,9 @@
                 <div class="cm-flash cm-flash-error" role="alert"><span><b>Hochladen fehlgeschlagen.</b> {{ errorMessage }}</span></div>
             {% endif %}
 
-            {{ form_row(form.trackFile, { label: 'GPX- oder FIT-Datei', attr: { accept: '.gpx,.fit' } }) }}
+            {% include 'v2/Track/_privacy_hint.html.twig' %}
+
+            {{ form_row(form.trackFile, { label: 'GPX-, FIT- oder TCX-Datei', attr: { accept: '.gpx,.fit,.tcx,.gz' } }) }}
         </fieldset>
 
         <div class="cm-form-submit">
@@ -27,7 +31,7 @@
             <button type="submit" class="cm-btn cm-btn-go"
                     data-controller="submit-disabler"
                     data-action="click->submit-disabler#disable"
-                    data-submit-disabler-message-value="Bitte warten…">Hochladen</button>
+                    data-submit-disabler-message-value="Bitte warten…">Track hochladen</button>
         </div>
     {{ form_end(form) }}
 {% endblock %}

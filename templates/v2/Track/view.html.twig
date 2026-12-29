@@ -3,6 +3,8 @@
 {% set ride = track.ride %}
 {% set zone = ride.city.timezone %}
 
+{% block analytics %}{% endblock %}
+
 {% block title %}{{ ride.title ?: ride.city.title }}{% endblock %}
 
 {% block content %}
@@ -47,6 +49,44 @@
             </div>
         </div>
     </section>
+
+    {% if analysis %}
+        <section class="cm-card cm-pad cm-tt-analysis">
+            <h2>Analyse</h2>
+            <div class="cm-figures">
+                <div><b>{{ human_duration(analysis.movingSeconds) }}</b><small>Bewegungszeit</small></div>
+                {% if analysis.averageSpeedKmh %}
+                    <div><b>{{ analysis.averageSpeedKmh|number_format(1, ',', '.') }}&nbsp;km/h</b><small>Ø Tempo</small></div>
+                {% endif %}
+                {% if analysis.maxSpeedKmh %}
+                    <div><b>{{ analysis.maxSpeedKmh|number_format(1, ',', '.') }}&nbsp;km/h</b><small>Höchsttempo</small></div>
+                {% endif %}
+                {% if analysis.elevationGain is not null %}
+                    <div><b>{{ analysis.elevationGain|number_format(0, ',', '.') }}&nbsp;m</b><small>Anstieg</small></div>
+                {% endif %}
+                {% if analysis.heartRate %}
+                    <div><b>Ø {{ analysis.heartRate.average|number_format(0) }} / max. {{ analysis.heartRate.max|number_format(0) }}&nbsp;bpm</b><small>Herzfrequenz</small></div>
+                {% endif %}
+                {% if analysis.cadence %}
+                    <div><b>Ø {{ analysis.cadence.average|number_format(0) }}&nbsp;U/min</b><small>Trittfrequenz</small></div>
+                {% endif %}
+                {% if analysis.power %}
+                    <div><b>Ø {{ analysis.power.average|number_format(0) }} / max. {{ analysis.power.max|number_format(0) }}&nbsp;W</b><small>Leistung</small></div>
+                {% endif %}
+                {% if analysis.temperature %}
+                    <div><b>{{ analysis.temperature.min|number_format(0) }}–{{ analysis.temperature.max|number_format(0) }}&nbsp;°C</b><small>Temperatur</small></div>
+                {% endif %}
+            </div>
+
+            {% if analysis.series.distance is defined %}
+                <div class="cm-tt-curves"
+                     data-controller="track-analysis"
+                     data-track-analysis-series-value="{{ analysis.series|json_encode }}"></div>
+            {% endif %}
+
+            {% include 'v2/Activity/_best_efforts.html.twig' with { efforts: analysis.bestEfforts } only %}
+        </section>
+    {% endif %}
 
     {% set previousTrack = previous_entity(track) %}
     {% set nextTrack = next_entity(track) %}

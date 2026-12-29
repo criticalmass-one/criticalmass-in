@@ -1,0 +1,79 @@
+{% extends 'v2/Layout/wide.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{# Fest „Route“: Der Seitentitel landet im Verlauf des Browsers, der Name der Route nicht. #}
+{% block title %}Route{% endblock %}
+
+{% block content %}
+    {# Eben im Editor angelegt oder ein abgelehnter Titel: Das Titelfeld steht dann oben. #}
+    {% set titleOnTop = fresh or not titleForm.vars.valid %}
+
+    {% set titleCard %}
+        <section class="cm-card cm-pad cm-pr-title">
+            {{ form_start(titleForm, { attr: { id: 'planned-route-title' } }) }}
+                {{ form_row(titleForm.title, titleOnTop ? { attr: { autofocus: 'autofocus', placeholder: route.title } } : {}) }}
+                <button type="submit" class="cm-btn">Umbenennen</button>
+            {{ form_end(titleForm) }}
+        </section>
+    {% endset %}
+
+    <div id="planned-route-view">
+        <div class="cm-page-head cm-act-head">
+            <div>
+                {% include 'v2/PlannedRoute/_crumb.html.twig' %}
+                <h1>{{ route.title }}</h1>
+            </div>
+            <div class="cm-btn-row">
+                <a class="cm-btn cm-btn-go" href="{{ path('caldera_planned_route_edit', { id: route.id }) }}">Bearbeiten</a>
+                <a class="cm-btn" href="{{ path('caldera_planned_route_gpx', { id: route.id }) }}">GPX</a>
+                {{ form_start(deleteForm, { attr: {
+                    id: 'planned-route-delete',
+                    'data-controller': 'confirm-submit',
+                    'data-confirm-submit-message-value': 'Route löschen?',
+                    'data-action': 'submit->confirm-submit#confirm',
+                } }) }}
+                    {{ form_widget(deleteForm.delete, { attr: { class: 'cm-btn' } }) }}
+                {{ form_end(deleteForm) }}
+            </div>
+        </div>
+
+        {% if titleOnTop %}{{ titleCard }}{% endif %}
+
+        <section class="cm-card cm-route">
+            <div class="cm-route-map">
+                <div id="map"
+                     data-controller="map--planned-route-map"
+                     data-map--planned-route-map-polyline-value="{{ route.polyline }}"
+                     data-map--planned-route-map-waypoints-value="{{ (route.waypoints ?? [])|map(mark => {i: mark.i ?? null, mode: mark.mode ?? null, pending: mark.pending ?? false})|json_encode }}"
+                     data-map--planned-route-map-heat-urls-value="{{ heatUrls|json_encode }}"
+                     data-map--planned-route-map-saved-draft-value="{{ savedDraft }}"></div>
+            </div>
+
+            <div class="cm-pad">
+                <div class="cm-figures" id="planned-route-numbers">
+                    <div><b>{{ route.distance|number_format(1, ',', '.') }}&nbsp;km</b><small>Distanz</small></div>
+                    {% if route.elevationGain is not null %}
+                        <div><b>{{ route.elevationGain|number_format(0, ',', '.') }}&nbsp;m</b><small>Anstieg</small></div>
+                    {% endif %}
+                    {% if profile %}
+                        <div><b>{{ profile.label }}</b><small>Profil</small></div>
+                    {% endif %}
+                    {% if preference %}
+                        <div><b>{{ preference.label }}</b><small>Streckenführung</small></div>
+                    {% endif %}
+                </div>
+
+                {# Die Karte oben zeigt die Stelle unter dem Zeiger. #}
+                {% if series %}
+                    <div class="cm-tt-curves"
+                         id="planned-route-profile"
+                         data-controller="track-analysis"
+                         data-track-analysis-series-value="{{ series|json_encode }}"></div>
+                {% endif %}
+            </div>
+        </section>
+
+        {% if not titleOnTop %}{{ titleCard }}{% endif %}
+    </div>
+{% endblock %}

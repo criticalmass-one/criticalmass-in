@@ -1,11 +1,16 @@
 {% extends 'v2/Layout/standard.html.twig' %}
 
+{% block analytics %}{% endblock %}
+
 {% block title %}Deine Tracks{% endblock %}
 
 {% block content %}
     <div class="cm-page-head">
         <div class="cm-crumb"><a href="{{ path('criticalmass_user_usermanagement') }}">Dein Konto</a></div>
         <h1>Deine Tracks</h1>
+        {% if pagination|length > 0 %}
+            <a class="cm-more" href="{{ path('criticalmass_user_heatmap') }}">Heatmap</a>
+        {% endif %}
     </div>
 
     {% if pagination|length > 0 %}
@@ -29,7 +34,9 @@
 
                     <div class="cm-figures">
                         <div><b>{{ track.distance|number_format(1, ',', '.') }} km</b><small>Strecke</small></div>
-                        <div><b>{{ track.startDateTime|date('H:i', timezone) }}–{{ track.endDateTime|date('H:i', timezone) }}</b><small>Start und Ende</small></div>
+                        {% if track.startDateTime and track.endDateTime %}
+                            <div><b>{{ track.startDateTime|date('H:i', timezone) }}–{{ track.endDateTime|date('H:i', timezone) }}</b><small>Start und Ende</small></div>
+                        {% endif %}
                     </div>
 
                     {% include 'v2/Track/_options_menu.html.twig' with { track: track } %}
