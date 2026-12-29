@@ -179,12 +179,13 @@ class RideCityTest extends AbstractControllerTestCase
         $em = $this->entityManager();
         $track = $em->getRepository(Track::class)->createQueryBuilder('t')
             ->join('t.ride', 'r')
+            ->join('t.user', 'u')
             ->where('r.city = :city')
-            ->andWhere('t.username = :username')
+            ->andWhere('u.email = :email')
             ->andWhere('t.enabled = true')
             ->andWhere('t.deleted = false')
             ->setParameter('city', $city)
-            ->setParameter('username', 'cyclist')
+            ->setParameter('email', 'cyclist@criticalmass.in')
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
