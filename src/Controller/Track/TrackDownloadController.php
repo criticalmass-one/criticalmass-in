@@ -2,48 +2,42 @@
 
 namespace App\Controller\Track;
 
-use League\Flysystem\Filesystem;
+use League\Flysystem\FilesystemOperator;
 use App\Controller\AbstractController;
 use App\Entity\Track;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
-use Vich\UploaderBundle\Templating\Helper\UploaderHelper;
 
 class TrackDownloadController extends AbstractController
 {
     #[IsGranted('edit', 'track')]
     #[Route('/track/download/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_track_download', priority: 270)]
-    public function downloadAction(Track $track, UploaderHelper $uploaderHelper): Response
+    public function downloadAction(Track $track, FilesystemOperator $trackFilesystem): Response
     {
-        /** @var Filesystem $filesystem */
-        $filesystem = $this->get('oneup_flysystem.flysystem_track_track_filesystem');
-        $trackContent = $filesystem->read($track->getTrackFilename());
+        $filename = $this->generateHumanFriendlyFilename($track);
 
-        $response = new Response();
-        $response->headers->add([
-            'Content-disposition' => sprintf('attachment; filename=%s', $this->generateHumanFriendlyFilename($track)),
-            'Content-type' => 'application/gpx+xml',
+        return new Response($trackFilesystem->read((string) $track->getTrackFilename()), Response::HTTP_OK, [
+            'Content-Type' => 'application/gpx+xml',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Disposition' => HeaderUtils::makeDisposition(
+                HeaderUtils::DISPOSITION_ATTACHMENT,
+                $filename,
+                (string) preg_replace('/[^\x20-\x7E]|%/', '_', $filename),
+            ),
         ]);
-
-        $response->setContent($trackContent);
-
-        return $response;
     }
 
-    protected function generateHumanFriendlyFilename(Track $track): string
+    private function generateHumanFriendlyFilename(Track $track): string
     {
         $filename = sprintf(
-            'Critical Mass %s %s',
+            'Critical Mass %s %s.gpx',
             $track->getRide()->getCity()->getCity(),
             $track->getRide()->getDateTime()->format('Y-m-d')
         );
 
-        return str_replace(["\r", "\n"], ' ', sprintf('%s.gpx', $filename));
-    }
-
-    protected function getTrackFilename(Track $track, UploaderHelper $uploaderHelper): string
-    {
-        return $uploaderHelper->asset($track, 'trackFile');
+        // Schrägstriche lehnt makeDisposition() ab, Steuerzeichen gehören in keinen Header.
+        return (string) preg_replace('~[\x00-\x1F\x7F/\\\\]~', ' ', $filename);
     }
 }
