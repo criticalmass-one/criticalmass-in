@@ -47,9 +47,13 @@ jobs:
     # Seit dem 5. September 2026 laeuft die Produktion auf PostgreSQL 17. Die CI
     # prueft deshalb dagegen — eine Suite gegen MariaDB waere seither keine
     # Aussage mehr ueber das, was tatsaechlich laeuft.
+    #
+    # Der Digest haelt das Image fest, der Tag davor dient nur der Lesbarkeit.
+    # Dependabot pflegt Service-Images nicht, neue Staende also von Hand eintragen:
+    # docker buildx imagetools inspect postgis/postgis:<Tag>
     services:
       postgres:
-        image: postgis/postgis:17-3.5
+        image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
         env:
           POSTGRES_DB: criticalmass
           POSTGRES_USER: criticalmass
