@@ -103,7 +103,7 @@ class TrackToolsTest extends AbstractControllerTestCase
 
         $crawler = $client->request('GET', $this->path($ride, 'caldera_criticalmass_track_upload'));
         $this->assertV2Page('Track hochladen');
-        self::assertSelectorExists('form#track-upload-form.cm-form input[type=file][accept=".gpx,.fit"]');
+        self::assertSelectorExists('form#track-upload-form.cm-form input[type=file][accept=".gpx,.fit,.tcx,.gz"]');
 
         $gpx = sys_get_temp_dir() . '/v2-track-tools-' . uniqid() . '.gpx';
         copy(__DIR__ . '/../../PhotoGps/data/braunschweig.gpx', $gpx);
@@ -153,13 +153,12 @@ class TrackToolsTest extends AbstractControllerTestCase
         }
     }
 
-    public function testStravaAuth(): void
+    public function testStravaImportIsSwitchedOff(): void
     {
         $client = $this->client();
         $client->request('GET', $this->path($this->hamburgRide(), 'caldera_criticalmass_strava_auth'));
 
-        $this->assertV2Page('Track von Strava importieren');
-        self::assertSelectorExists('a.cm-strava-connect[href*="strava.com"]');
+        self::assertResponseStatusCodeSame(404);
     }
 
     public function testSubridePages(): void

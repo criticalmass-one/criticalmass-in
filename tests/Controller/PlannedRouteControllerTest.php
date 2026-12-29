@@ -257,7 +257,7 @@ class PlannedRouteControllerTest extends AbstractControllerTestCase
         $this->assertSame('Heimweg Musterstraße', $crawler->filter('h1')->text());
         $this->assertStringContainsString('Route', $crawler->filter('title')->text());
         $this->assertStringNotContainsString('Musterstraße', $crawler->filter('head')->html(), 'Der Name einer privaten Route gehört nicht in den Seitentitel.');
-        $this->assertStringNotContainsString('Musterstraße', $crawler->filter('.breadcrumb')->text());
+        $this->assertStringNotContainsString('Musterstraße', $crawler->filter('.breadcrumb, .cm-crumb')->text());
 
         $map = $crawler->filter('[data-controller="map--planned-route-map"]');
         $this->assertCount(1, $map);
