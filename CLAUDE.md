@@ -232,6 +232,13 @@ Everything is confirmed on **one review page** at `/upload/review` (`UnifiedRevi
 
 **Frontend note:** the uploader is **Uppy** (`assets/controllers/unified_upload_controller.js`), no Compressor plugin so image EXIF survives. The `@uppy/*` packages are declared in `package.json`, but `package-lock.json` is **frozen** — `webpack`/`@babel/core` are not declared deps and survive only via the committed lock, so any re-resolution (`npm install`/`yarn install`) breaks the tree; use `npm ci`, and regenerate the lock deliberately when adding frontend deps. Frontend assets are **not** built in CI.
 
+**Housekeeping belongs in the crontab** — without it, rejected and never-confirmed uploads stay forever (#1707). Run each once with `--dry-run` before scheduling it:
+
+```
+27 3 * * *  php -d memory_limit=-1 bin/console criticalmass:photos:purge-import-candidates --quiet
+37 3 * * *  php -d memory_limit=-1 bin/console criticalmass:tracks:purge-import-candidates --quiet
+```
+
 **What a track file is, is decided by its content** (`Geo/TrackFile/TrackFileContent`), not by name or MIME type: finfo reports FIT as `application/octet-stream` like any other binary and some GPX as `text/html`. The name only picks the pipeline (track or photo) and is the fallback when the content is unknown. Stored tracks are always `<uniqid>.gpx` (`Upload/Naming/TrackFileNamer`).
 
 #### Ablage der Uploads
