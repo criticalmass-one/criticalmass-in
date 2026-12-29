@@ -50,7 +50,7 @@ class ParticipationControllerTest extends AbstractControllerTestCase
 
     private function buildRideUrl(Ride $ride): string
     {
-        return sprintf('/%s/%s', $ride->getCity()->getMainSlugString(), $ride->getDateTime()->format('Y-m-d'));
+        return sprintf('/%s/%s', $ride->getCity()->getMainSlugString(), $ride->getSlug() ?? $ride->getDateTime()->format('Y-m-d'));
     }
 
     public function testParticipationRedirectsWithoutLogin(): void
@@ -109,13 +109,15 @@ class ParticipationControllerTest extends AbstractControllerTestCase
 
     private function createRide(bool $enabled = true, ?\DateTime $dateTime = null): Ride
     {
+        // Zu einem vorgegebenen Tag kann es schon eine Hamburger Tour geben, dann braucht es einen Slug.
+        $slug = null === $dateTime ? null : 'teilnahmetest-' . uniqid();
         $hamburgRide = $this->getFirstRideForCity('hamburg');
         $this->assertNotNull($hamburgRide);
         $city = $hamburgRide->getCity();
 
         // Eigener Tag je Tour, damit die Adresse eindeutig ist.
         $dateTime ??= new \DateTime(sprintf('2031-01-01 +%d days 18:00', random_int(0, 3000)));
-        $ride = (new Ride())->setCity($city)->setTitle('Teilnahmetest')->setDateTime($dateTime)->setEnabled($enabled);
+        $ride = (new Ride())->setCity($city)->setTitle('Teilnahmetest')->setDateTime($dateTime)->setEnabled($enabled)->setSlug($slug);
         $this->em()->persist($ride);
         $this->em()->flush();
         $this->createdRideIds[] = (int) $ride->getId();
@@ -252,7 +254,7 @@ class ParticipationControllerTest extends AbstractControllerTestCase
     {
         $client = static::createClient();
         $this->loginAs($client, 'testuser@criticalmass.in');
-        $ride = $this->createRide(dateTime: new \DateTime(sprintf('-%d days +1 hour', Ride::PARTICIPATION_DAYS_AFTER_RIDE)));
+        $ride = $this->createRide(dateTime: new \DateTime(sprintf('-%d hours', 24 * Ride::PARTICIPATION_DAYS_AFTER_RIDE - 1)));
 
         $this->assertSame(['yes', 'no'], $this->offeredStatuses($client, $ride));
 
@@ -265,7 +267,7 @@ class ParticipationControllerTest extends AbstractControllerTestCase
     {
         $client = static::createClient();
         $this->loginAs($client, 'testuser@criticalmass.in');
-        $ride = $this->createRide(dateTime: new \DateTime(sprintf('-%d days -1 hour', Ride::PARTICIPATION_DAYS_AFTER_RIDE)));
+        $ride = $this->createRide(dateTime: new \DateTime(sprintf('-%d hours', 24 * Ride::PARTICIPATION_DAYS_AFTER_RIDE + 1)));
 
         $this->assertSame([], $this->offeredStatuses($client, $ride));
 
