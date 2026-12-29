@@ -5,6 +5,16 @@
 {% block content %}
     {% include 'v2/City/Includes/_head.html.twig' with { city: city, tab: 'statistic', heading: city.title } %}
 
+    {% if reviewYears is not empty %}
+        <nav class="cm-card cm-pad cm-review-links" id="year-review-links" aria-label="Jahresrückblick">
+            <span>Jahresrückblick</span>
+            {% for year in reviewYears|reverse %}
+                <a href="{{ path('caldera_criticalmass_city_year_review', { citySlug: city.mainSlugString, year: year }) }}">{{ year }}</a>
+            {% endfor %}
+            <a class="cm-btn" id="route-overlay-link" href="{{ path('caldera_criticalmass_city_route_overlay', { citySlug: city.mainSlugString }) }}">Routen auf der Karte</a>
+        </nav>
+    {% endif %}
+
     {% set estimated = rides|filter(ride => ride.dateTime and ride.estimatedParticipants > 0)|sort((a, b) => a.dateTime <=> b.dateTime)|slice(-24) %}
 
     <section class="cm-card cm-sect">
@@ -41,6 +51,10 @@
         {% endif %}
     </section>
 
+    {% if monthGrid is not empty %}
+        {% include 'v2/Statistic/_month_grid.html.twig' %}
+    {% endif %}
+
     <section class="cm-card cm-sect">
         <h2>Touren im Vergleich</h2>
         <div class="cm-tbl-wrap">
@@ -67,7 +81,7 @@
                             <td class="cm-r{{ not ride.estimatedParticipants ? ' cm-na' }}">{{ ride.estimatedParticipants ? ride.estimatedParticipants|number_format(0, ',', '.') : '–' }}</td>
                             <td class="cm-r{{ not ride.estimatedDistance ? ' cm-na' }}">{{ ride.estimatedDistance ? ride.estimatedDistance|number_format(1, ',', '.') ~ ' km' : '–' }}</td>
                             <td class="cm-r cm-hide-s{{ not ride.estimatedDuration ? ' cm-na' }}">{{ ride.estimatedDuration ? human_duration(ride.estimatedDurationInSeconds) : '–' }}</td>
-                            {% if weather %}
+                            {% if weather and not weather.fromNullIsland %}
                                 <td class="cm-r cm-hide-s">{{ weather.temperatureEvening|number_format(1, ',', '.') }} °C</td>
                                 <td class="cm-r cm-hide-s">{{ weather.precipitation|number_format(1, ',', '.') }} mm</td>
                                 <td class="cm-r cm-hide-s">{{ weather.windSpeed|number_format(1, ',', '.') }} m/s</td>

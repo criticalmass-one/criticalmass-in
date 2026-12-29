@@ -17,8 +17,9 @@
                 {% if teaser.buttons is not empty %}
                     <div class="cm-btn-row">
                         {% for button in teaser.buttons %}
-                            {% if button.link %}
-                                <a class="cm-btn{{ loop.first ? ' cm-btn-go' }}" href="{{ button.link }}">{{ button.caption }}</a>
+                            {% set link = button.link|safe_url(true, true) %}
+                            {% if link %}
+                                <a class="cm-btn{{ loop.first ? ' cm-btn-go' }}" href="{{ link }}">{{ button.caption }}</a>
                             {% endif %}
                         {% endfor %}
                     </div>
