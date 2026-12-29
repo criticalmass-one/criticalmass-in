@@ -45,12 +45,21 @@ parameters:
     # niemand ist vertrauenswuerdig, alle teilen sich das enge Kontingent.
     api.own_service_token: '%env(string:default::CRITICALMASS_API_TOKEN)%'
     notification.mail.sender_address: '%env(MAILER_SENDER)%'
-    upload_destination.track: '%kernel.project_dir%/public/tracks'
-    upload_destination.photo: '%kernel.project_dir%/public/photos'
-    upload_destination.city_photo: '%kernel.project_dir%/public/cities'
-    upload_destination.ride_photo: '%kernel.project_dir%/public/rides'
-    upload_destination.frontpage_teaser: '%kernel.project_dir%/public/teaser'
-    upload_destination.user_photo: '%kernel.project_dir%/public/users'
+    # Ablage der Uploads, je Art per Umgebungsvariable verlegbar (#1395). Ohne oder mit leerer Angabe
+    # bleibt es beim heutigen Ort unter public/. Dateien verschiebt die Anwendung nicht, siehe
+    # CLAUDE.md, „Ablage der Uploads“.
+    upload_destination_default.track: '%kernel.project_dir%/public/tracks'
+    upload_destination_default.photo: '%kernel.project_dir%/public/photos'
+    upload_destination_default.city_photo: '%kernel.project_dir%/public/cities'
+    upload_destination_default.ride_photo: '%kernel.project_dir%/public/rides'
+    upload_destination_default.frontpage_teaser: '%kernel.project_dir%/public/teaser'
+    upload_destination_default.user_photo: '%kernel.project_dir%/public/users'
+    upload_destination.track: '%env(default:upload_destination_default.track:UPLOAD_DIR_TRACKS)%'
+    upload_destination.photo: '%env(default:upload_destination_default.photo:UPLOAD_DIR_PHOTOS)%'
+    upload_destination.city_photo: '%env(default:upload_destination_default.city_photo:UPLOAD_DIR_CITIES)%'
+    upload_destination.ride_photo: '%env(default:upload_destination_default.ride_photo:UPLOAD_DIR_RIDES)%'
+    upload_destination.frontpage_teaser: '%env(default:upload_destination_default.frontpage_teaser:UPLOAD_DIR_TEASER)%'
+    upload_destination.user_photo: '%env(default:upload_destination_default.user_photo:UPLOAD_DIR_USERS)%'
     # Staging für hochgeladene, noch nicht bestätigte Fotos — bewusst AUSSERHALB
     # public/ (kein Web-Root, #1395), wird bei Bestätigung/Verwerfen geleert.
     upload_destination.photo_candidate: '%kernel.project_dir%/var/photo-candidates'

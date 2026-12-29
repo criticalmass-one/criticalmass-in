@@ -21,6 +21,8 @@ class HiddenPhotoFileLocator
     public function __construct(
         private readonly string $hiddenPhotoDirectory,
         private readonly string $projectDirectory,
+        /** Ablage der Originale; ohne Angabe `public/photos`. */
+        private readonly ?string $uploadDestinationPhoto = null,
     ) {
     }
 
@@ -35,12 +37,12 @@ class HiddenPhotoFileLocator
         $filters = $thumbnail ? [self::THUMBNAIL_FILTER, self::PREVIEW_FILTER] : [self::PREVIEW_FILTER];
         $candidates = [];
 
-        foreach ($this->roots() as $root) {
+        foreach ($this->roots() as $root => $photoDirectory) {
             foreach ($filters as $filter) {
                 $candidates[] = sprintf('%s/media/cache/%s/%s', $root, $filter, $imageName);
             }
 
-            $candidates[] = sprintf('%s/photos/%s', $root, $imageName);
+            $candidates[] = sprintf('%s/%s', $photoDirectory, $imageName);
         }
 
         foreach ($candidates as $candidate) {
@@ -67,9 +69,9 @@ class HiddenPhotoFileLocator
 
         $files = [];
 
-        foreach ($this->roots() as $root) {
+        foreach ($this->roots() as $root => $photoDirectory) {
             foreach ($names as $name) {
-                $files[] = sprintf('%s/photos/%s', $root, $name);
+                $files[] = sprintf('%s/%s', $photoDirectory, $name);
                 $files = [...$files, ...(glob(sprintf('%s/media/cache/*/%s', $root, $name)) ?: [])];
             }
         }
@@ -78,11 +80,18 @@ class HiddenPhotoFileLocator
     }
 
     /**
-     * @return list<string>
+     * Das private und das öffentliche Verzeichnis, je mit dem Ort der Originale.
+     *
+     * @return array<string, string>
      */
     private function roots(): array
     {
-        return [$this->hiddenPhotoDirectory, $this->projectDirectory . '/public'];
+        $publicRoot = $this->projectDirectory . '/public';
+
+        return [
+            $this->hiddenPhotoDirectory => $this->hiddenPhotoDirectory . '/photos',
+            $publicRoot => rtrim($this->uploadDestinationPhoto ?? $publicRoot . '/photos', '/'),
+        ];
     }
 
     /** Nur ein schlichter Dateiname, nie ein Pfad oder ein Glob-Muster. */

@@ -243,6 +243,23 @@ Everything is confirmed on **one review page** at `/upload/review` (`UnifiedRevi
 
 **Frontend note:** the uploader is **Uppy** (`assets/controllers/unified_upload_controller.js`), no Compressor plugin so image EXIF survives. The `@uppy/*` packages are declared in `package.json`, but `package-lock.json` is **frozen** — `webpack`/`@babel/core` are not declared deps and survive only via the committed lock, so any re-resolution (`npm install`/`yarn install`) breaks the tree; use `npm ci`, and regenerate the lock deliberately when adding frontend deps. Frontend assets are **not** built in CI.
 
+**Housekeeping belongs in the crontab** — without it, rejected and never-confirmed uploads stay forever (#1707). Run each once with `--dry-run` before scheduling it:
+
+```
+27 3 * * *  php -d memory_limit=-1 bin/console criticalmass:photos:purge-import-candidates --quiet
+37 3 * * *  php -d memory_limit=-1 bin/console criticalmass:tracks:purge-import-candidates --quiet
+```
+
+**What a track file is, is decided by its content** (`Geo/TrackFile/TrackFileContent`), not by name or MIME type: finfo reports FIT as `application/octet-stream` like any other binary and some GPX as `text/html`. The name only picks the pipeline (track or photo) and is the fallback when the content is unknown. Stored tracks are always `<uniqid>.gpx` (`Upload/Naming/TrackFileNamer`).
+
+#### Ablage der Uploads
+
+Je Art einstellbar über `UPLOAD_DIR_TRACKS`, `_PHOTOS`, `_CITIES`, `_RIDES`, `_TEASER` und `_USERS` (absolute Pfade, `config/services.yaml`); Vorgabe ist `public/…`. Im Code immer `upload_destination.*` benutzen, nie `public/photos` zusammensetzen.
+
+- **Die Anwendung verschiebt keine Dateien.** Umzug: Verzeichnis verschieben, Variable setzen, `cache:clear`. Auf demselben Dateisystem ist das Verschieben ein Umbenennen, unabhängig von der Größe. Die Einstellung zählt erst, wenn die Dateien dort liegen, sonst fehlen alle Originale.
+- `public/media/cache` zieht **nicht** mit um: nginx liefert es direkt aus, und für rund 1.000 Fotos ist es die einzige Kopie.
+- Ausgeliefert werden Originale nur über Controller; alle Templates benutzen Liip-Fassungen. `public/.htaccess` sperrt `tracks`, `photos` und `users` ganz und in allen Upload-Verzeichnissen samt `media` jede Skript-Endung.
+
 ### Aktivitäten (private Aufzeichnungen, später caldera.cc)
 
 Seit 12/2026 können Nutzer **alle** eigenen Aufzeichnungen ablegen, nicht nur die einer Critical Mass — als Ersatz für das, was Strava über seine API nicht mehr hergibt. Der Bereich soll später unter dem Namen **caldera.cc** laufen (selbe App, selbe Konten, zweite Adresse mit eigenem Rahmen; Entscheidung des Nutzers vom 16.12.2026). **Vorerst nur für Konten mit `ROLE_ACTIVITIES`** (`bin/console criticalmass:user:role <konto> ROLE_ACTIVITIES`).

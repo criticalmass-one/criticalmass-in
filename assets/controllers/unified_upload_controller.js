@@ -3,6 +3,7 @@ import Uppy from '@uppy/core';
 import Dashboard from '@uppy/dashboard';
 import XHRUpload from '@uppy/xhr-upload';
 import German from '@uppy/locales/lib/de_DE.js';
+import { guardFileDrops } from '../lib/file_drop_guard';
 import { escapeHtml } from '../lib/safe_html';
 
 import '@uppy/core/dist/style.min.css';
@@ -35,6 +36,8 @@ export default class extends Controller {
     };
 
     connect() {
+        this.releaseFileDrops = guardFileDrops(window);
+
         this.uppy = new Uppy({
             autoProceed: true,
             locale: German,
@@ -77,6 +80,8 @@ export default class extends Controller {
     }
 
     disconnect() {
+        this.releaseFileDrops?.();
+
         if (this.uppy) {
             this.uppy.destroy();
             this.uppy = null;

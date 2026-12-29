@@ -81,16 +81,13 @@ class TrackFileNormalizer implements ResetInterface
             return $this->lastNormalized['result'];
         }
 
-        $format = self::detectFormat($originalName);
-        $compressed = TrackFileFormat::isCompressed($originalName);
+        $compressed = self::isCompressed($filePath, $originalName);
 
-        $gpxXml = $this->withReadableFile($filePath, $originalName, fn (string $readPath): string => match ($format) {
+        $result = $this->withReadableFile($filePath, $originalName, fn (string $readPath, string $format): NormalizedTrackFile => new NormalizedTrackFile($format, $compressed, match ($format) {
             'fit' => $this->fitToGpxConverter->convertFileToXmlString($readPath),
             'tcx' => (string) $this->tcxToGpxConverter->convertStringToGpxFile($this->readContent($readPath, 'tcx'))->toXML()->saveXML(),
             default => $this->readContent($readPath, 'gpx'),
-        });
-
-        $result = new NormalizedTrackFile($format, $compressed, $gpxXml);
+        }));
 
         if (null !== $key) {
             $this->lastNormalized = ['key' => $key, 'result' => $result];
@@ -106,9 +103,7 @@ class TrackFileNormalizer implements ResetInterface
      */
     public function loadGpxFile(string $filePath, string $originalName): GpxFile
     {
-        $format = self::detectFormat($originalName);
-
-        return $this->withReadableFile($filePath, $originalName, fn (string $readPath): GpxFile => match ($format) {
+        return $this->withReadableFile($filePath, $originalName, fn (string $readPath, string $format): GpxFile => match ($format) {
             'fit' => $this->fitToGpxConverter->convertFileToGpxFile($readPath),
             'tcx' => $this->tcxToGpxConverter->convertStringToGpxFile($this->readContent($readPath, 'tcx')),
             default => phpGPX::parse($this->readContent($readPath, 'gpx')),
@@ -123,9 +118,7 @@ class TrackFileNormalizer implements ResetInterface
      */
     public function loadSensorFile(string $filePath, string $originalName): GpxFile
     {
-        $format = self::detectFormat($originalName);
-
-        return $this->withReadableFile($filePath, $originalName, fn (string $readPath): GpxFile => match ($format) {
+        return $this->withReadableFile($filePath, $originalName, fn (string $readPath, string $format): GpxFile => match ($format) {
             'fit' => $this->fitToGpxConverter->convertFileToSensorFile($readPath),
             'tcx' => $this->tcxToGpxConverter->convertStringToSensorFile($this->readContent($readPath, 'tcx')),
             default => throw new NoGpsPointsException('Eine GPX-Datei ohne Lage enthält keine Messwerte.'),
@@ -254,23 +247,26 @@ class TrackFileNormalizer implements ResetInterface
     /**
      * Prüft die Größe, entpackt bei Bedarf (mit Grenze je Format) und räumt danach auf.
      *
+     * Das Format, das der Leser bekommt, steht in der Datei (TrackFileContent); nur wenn
+     * dort nichts Bekanntes steht, zählt der Name. Vor dem Entpacken gilt der Name.
+     *
      * @template T
      *
-     * @param callable(string): T $reader
+     * @param callable(string, string): T $reader
      *
      * @return T
      */
     private function withReadableFile(string $filePath, string $originalName, callable $reader): mixed
     {
         $format = self::detectFormat($originalName);
-        $compressed = TrackFileFormat::isCompressed($originalName);
+        $compressed = self::isCompressed($filePath, $originalName);
 
         $this->assertFileSize($filePath, $originalName);
 
         $readPath = $compressed ? TrackFileFormat::decompress($filePath, TrackFileLimits::maxContentBytes($format)) : $filePath;
 
         try {
-            return $reader($readPath);
+            return $reader($readPath, TrackFileContent::detectFormat($readPath) ?? $format);
         } catch (\RuntimeException $exception) {
             throw $exception;
         } catch (\Throwable $exception) {
@@ -294,13 +290,19 @@ class TrackFileNormalizer implements ResetInterface
             throw new \RuntimeException('Die Datei konnte nicht gelesen werden.');
         }
 
-        $limit = TrackFileFormat::isCompressed($originalName)
+        $limit = self::isCompressed($filePath, $originalName)
             ? TrackFileLimits::MAX_UPLOAD_BYTES
             : min(TrackFileLimits::MAX_UPLOAD_BYTES, TrackFileLimits::maxContentBytes(self::detectFormat($originalName)));
 
         if ($size > $limit) {
             throw new \RuntimeException(TrackFileLimits::tooLargeMessage($limit));
         }
+    }
+
+    /** Am Namen oder am Inhalt; ein Browser kann `ride.gpx.gz` auch schon entpackt gespeichert haben. */
+    private static function isCompressed(string $filePath, string $originalName): bool
+    {
+        return TrackFileFormat::isCompressed($originalName) || TrackFileContent::isGzip($filePath);
     }
 
     private function readContent(string $path, string $format): string

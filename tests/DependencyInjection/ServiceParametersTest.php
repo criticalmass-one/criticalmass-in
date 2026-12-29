@@ -87,4 +87,21 @@ class ServiceParametersTest extends KernelTestCase
         $this->assertSame(80, $container->getParameter('request_listener.http_port'));
         $this->assertSame(443, $container->getParameter('request_listener.https_port'));
     }
+
+    /** #1395: Eine leere Angabe darf die Uploads nicht ins Wurzelverzeichnis schicken. */
+    public function testEmptyUploadDirectoryFallsBackToTheDefault(): void
+    {
+        $_ENV['UPLOAD_DIR_TRACKS'] = $_SERVER['UPLOAD_DIR_TRACKS'] = '';
+
+        try {
+            self::bootKernel();
+
+            $this->assertSame(
+                self::getContainer()->getParameter('kernel.project_dir') . '/public/tracks',
+                self::getContainer()->getParameter('upload_destination.track'),
+            );
+        } finally {
+            unset($_ENV['UPLOAD_DIR_TRACKS'], $_SERVER['UPLOAD_DIR_TRACKS']);
+        }
+    }
 }

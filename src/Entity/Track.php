@@ -155,7 +155,9 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
     private Collection $trackPolylines;
 
     #[Vich\UploadableField(mapping: 'track_file', fileNameProperty: 'trackFilename', size: 'trackSize', mimeType: 'trackMimeType')]
-    #[Assert\File(maxSize: '20M', mimeTypes: ['application/gpx+xml', 'application/xml', 'text/xml', 'application/octet-stream', 'application/vnd.ant.fit', 'text/plain', 'application/gzip', 'application/x-gzip'])]
+    // Ohne MIME-Liste: finfo kennt FIT nicht, sie müsste jede Binärdatei erlauben (application/octet-stream).
+    // Was eine Track-Datei ist, entscheidet ValidTrackFile am Inhalt.
+    #[Assert\File(maxSize: '20M')]
     #[ValidTrackFile(groups: [self::VALIDATION_GROUP_UPLOAD])]
     #[Ignore]
     protected ?File $trackFile = null;
