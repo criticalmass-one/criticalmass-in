@@ -77,7 +77,7 @@ final class PhotoManipulatorCensorTest extends TestCase
     /**
      * @param list<array{x: int|float, y: int|float, width: int|float, height: int|float}> $areas
      */
-    private function censor(ImageInterface $image, array $areas, int $displayWidth): ImageInterface
+    private function censor(ImageInterface $image, array $areas, int $displayWidth, bool $paint = true): ImageInterface
     {
         $storage = new class($image) implements PhotoStorageInterface {
             public function __construct(private readonly ImageInterface $image)
@@ -105,6 +105,14 @@ final class PhotoManipulatorCensorTest extends TestCase
             /** @var list<array{int, int, int, int}> */
             public array $censored = [];
 
+            /** Ohne Malen laesst sich die Umrechnung an beliebig grossen Bildern pruefen. */
+            public bool $paint = true;
+
+            protected function mosaicTiles(PointInterface $topLeftPoint, BoxInterface $dimension): array
+            {
+                return $this->paint ? parent::mosaicTiles($topLeftPoint, $dimension) : [];
+            }
+
             protected function applyMosaicArea(PointInterface $topLeftPoint, BoxInterface $dimension, array $tiles): void
             {
                 $this->censored[] = [$topLeftPoint->getX(), $topLeftPoint->getY(), $dimension->getWidth(), $dimension->getHeight()];
@@ -112,6 +120,7 @@ final class PhotoManipulatorCensorTest extends TestCase
                 parent::applyMosaicArea($topLeftPoint, $dimension, $tiles);
             }
         };
+        $manipulator->paint = $paint;
         $this->censored = &$manipulator->censored;
         $manipulator->open($this->createStub(ManipulateablePhotoInterface::class));
         $manipulator->censor($areas, $displayWidth);
@@ -263,6 +272,64 @@ final class PhotoManipulatorCensorTest extends TestCase
         self::assertFalse($this->isUntouched($image, 37, 52), 'Der letzte angeschnittene Punkt gehoert zur Flaeche.');
         self::assertLessThanOrEqual(25, \count($this->colorsIn($image, 11, 18, 27, 35)));
         $this->assertBorderUntouched($image, 11, 18, 27, 35);
+    }
+
+    /**
+     * Der Umrechnungsfaktor stammt aus der Breite, die Hoehe der gezeigten
+     * Fassung ist gerundet. Eine Flaeche bis an deren unteren Rand muss im
+     * Original trotzdem bis zur letzten Zeile reichen.
+     *
+     * @param class-string<ImagineInterface> $class
+     */
+    #[DataProvider('drivers')]
+    public function testAreaDownToTheBottomOfTheRenditionReachesTheLastRowOfTheOriginal(string $class, string $extension): void
+    {
+        // Original 400 x 600, Fassung 107 x 160: 160 * 400 / 107 = 598,1 -> 599 statt 600.
+        $image = $this->censor($this->patternImage($this->imagine($class, $extension), 400, 600), [['x' => 53, 'y' => 106, 'width' => 54, 'height' => 54]], 107);
+
+        self::assertSame([[198, 396, 202, 204]], $this->censored);
+
+        for ($x = 198; $x < 400; ++$x) {
+            self::assertFalse($this->isUntouched($image, $x, 599), sprintf('Punkt %d/599 in der letzten Zeile ist unzensiert.', $x));
+        }
+
+        // Eine Flaeche, die eine Anzeigezeile hoeher endet, wird nicht bis zum Rand gezogen.
+        $this->censor($this->patternImage($this->imagine($class, $extension), 400, 600), [['x' => 53, 'y' => 106, 'width' => 54, 'height' => 52]], 107);
+        self::assertSame([[198, 396, 202, 195]], $this->censored);
+    }
+
+    /**
+     * Die Faelle aus der Pruefung in voller Groesse, nur gerechnet.
+     *
+     * @param array{int, int} $original
+     * @param array{int, int} $rendition
+     */
+    #[DataProvider('renditionSizes')]
+    public function testBottomEdgeOfRealPhotoSizes(array $original, array $rendition): void
+    {
+        $image = $this->createStub(ImageInterface::class);
+        $image->method('getSize')->willReturn(new Box($original[0], $original[1]));
+
+        $half = intdiv($rendition[0], 2);
+        $top = (int) floor($rendition[1] * 0.66);
+
+        $this->censor($image, [['x' => $half, 'y' => $top, 'width' => $rendition[0] - $half, 'height' => $rendition[1] - $top]], $rendition[0], false);
+
+        self::assertCount(1, $this->censored);
+        [$left, $areaTop, $width, $height] = $this->censored[0];
+        self::assertSame($original[0], $left + $width, 'Die Flaeche reicht bis zur letzten Spalte.');
+        self::assertSame($original[1], $areaTop + $height, 'Die Flaeche reicht bis zur letzten Zeile.');
+    }
+
+    /** @return iterable<string, array{array{int, int}, array{int, int}}> */
+    public static function renditionSizes(): iterable
+    {
+        yield '4000x6000' => [[4000, 6000], [1067, 1600]];
+        yield '6000x3999' => [[6000, 3999], [1600, 1066]];
+        yield '3024x4032' => [[3024, 4032], [1200, 1600]];
+        yield '5184x3457' => [[5184, 3457], [1600, 1067]];
+        yield '3000x4003' => [[3000, 4003], [1199, 1600]];
+        yield '1200x800 unverkleinert' => [[1200, 800], [1200, 800]];
     }
 
     /**

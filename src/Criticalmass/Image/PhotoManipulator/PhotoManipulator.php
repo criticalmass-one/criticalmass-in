@@ -50,6 +50,13 @@ class PhotoManipulator extends AbstractPhotoManipulator
             $right = min((int) ceil(($area['x'] + $area['width']) * $factor), $imageSize->getWidth());
             $bottom = min((int) ceil(($area['y'] + $area['height']) * $factor), $imageSize->getHeight());
 
+            // Der Faktor stammt aus der Breite, die Hoehe der gezeigten Fassung
+            // ist aber gerundet: Eine Flaeche bis an deren unteren Rand endete
+            // im Original sonst bis zu einen Anzeigepunkt vor dem Bildrand.
+            if ($imageSize->getHeight() - $bottom < (int) ceil($factor)) {
+                $bottom = $imageSize->getHeight();
+            }
+
             if ($right <= $left || $bottom <= $top) {
                 continue;
             }
