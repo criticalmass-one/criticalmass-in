@@ -201,6 +201,17 @@ Die Obergrenzen für `size` (`ListParameterConverter`) liegen mit geprüftem Tok
 
 Notable pattern: entities are annotated with `#[Routing\DefaultRoute]` and `#[Routing\RouteParameter]` attributes. The `DelegatedRouterManager` in `src/Criticalmass/Router/` generates canonical URLs for any entity by introspecting these attributes. Used extensively in Twig via `RouterTwigExtension`.
 
+### Umkreissuchen
+
+- **`findNearCities()` und `findRidesForLocation()`** rechnen mit `ST_DWithin` über `coordinates::geography` und
+  brauchen dafür die Ausdrucksindizes aus `Version20261229210000`. Ein GiST-Index auf `coordinates` allein gilt nur für
+  `geometry`. Doctrine kennt Ausdrucksindizes nicht: Sie stehen nur in der Migration, `schema:create` legt sie nicht an.
+- **Umkreis und Kartenausschnitt der API** (dataquery-bundle, `BoundingBoxQuery`) rechnen bewusst weiter mit `latitude` und
+  `longitude`, der Umkreis auf einer Kugel von 6371 km. Über `coordinates` fehlten Touren ohne Treffpunkt (0/0, dort ist die
+  Geometrie null) und solche knapp innerhalb des Umkreises; `RadiusQueryContractTest` hält das fest. Mit Monat trifft
+  die Abfrage den Datumsindex, ein räumlicher Index brächte nichts. Deshalb bleibt auch `beberlei/doctrineextensions`:
+  Das Bundle schreibt DQL mit `ASIN`, `COS`, `POWER`, `RADIANS` und `SIN`.
+
 ### Zeitzonen
 
 PHP läuft in Prod mit `date.timezone = UTC`, Doctrine schreibt über `UTCDateTimeType`. Drei Konventionen, die
