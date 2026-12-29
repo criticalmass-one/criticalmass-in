@@ -343,7 +343,9 @@ PrestaSitemapBundle, weil dessen Generator die Abschnittsadressen darüber erzeu
 **nicht** wieder einbinden: Ohne Priorität fängt `/{citySlug}` beide Adressen ab. Einträge kommen allein aus dem
 `SitemapEventSubscriber`, als schlanke Zeilen (`findSitemapRows()` in `CityRepository`/`RideRepository`), nicht über
 Entitäten und den ObjectRouter; `SitemapUrlEquivalenceTest` hält fest, dass beide Wege dieselben Adressen ergeben.
-Aufgenommen sind sichtbare, nicht gesperrte Städte und deren aktive Touren. `SitemapCache` hält die fertigen
+Aufgenommen sind sichtbare, nicht gesperrte Städte und deren aktive Touren mit Datum; Touren, deren Slug die
+Tourseite als Datum liest (`JJJJ-MM`, `JJJJ-MM-TT`) oder der auf `-` endet, fehlen. Der Index nennt je Abschnitt das
+jüngste `lastmod` seiner Einträge, nicht den Zeitpunkt des Aufbaus. `SitemapCache` hält die fertigen
 Dateien im Pool `cache.sitemap` (Dauer `presta_sitemap.timetolive`, leeren mit `cache:pool:clear cache.sitemap`);
 das Bundle selbst merkt sich nichts. Alle Adressen tragen die feste Basis `SITEMAP_BASE_URL` (Vorgabe
 `https://criticalmass.in`, lokal und im Test leer = Host der Anfrage). `presta:sitemaps:dump` nicht ausführen: Der
