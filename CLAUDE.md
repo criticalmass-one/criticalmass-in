@@ -468,6 +468,12 @@ Anfragen eines Kontos nacheinander laufen. Zusagen und „vielleicht“ gehen nu
 wahr ist: Tour nicht abgesagt und höchstens `Ride::PARTICIPATION_DAYS_AFTER_RIDE` (14) Tage her. Absagen und Löschen
 geht immer. Ausgenommen ist die Zusage, die beim Hochladen eines Tracks entsteht. Bestehende Teilnahmen bleiben.
 
+### Neuigkeiten höchstens ein Jahr alt
+
+`NewsPeriod` (365 Tage) begrenzt den Reiter „Neuigkeiten“ einer Stadt (Abfrage bei feeds mit `dateTime[after]`), die
+Statusbeiträge auf der Stadtseite und `/beitraege`. Gelöscht wird nichts: `/beitraege/<name>` und die Monatsseiten der
+Timeline zeigen auch Älteres. Die Startseite zeigt ohnehin nur den letzten Monat.
+
 ### Ride generation from city cycles
 
 Rides are not entered by hand — they are generated from `CityCycle` recurrence patterns by

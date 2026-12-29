@@ -41,5 +41,6 @@ interface FeedsApiClientInterface
         ?array $profileIds = null,
         int $page = 1,
         string $orderDirection = 'desc',
+        ?\DateTimeInterface $since = null,
     ): array;
 }

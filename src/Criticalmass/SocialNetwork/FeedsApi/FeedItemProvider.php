@@ -3,6 +3,7 @@
 namespace App\Criticalmass\SocialNetwork\FeedsApi;
 
 use App\Criticalmass\SocialNetwork\FeedsApi\Dto\FeedItem;
+use App\Criticalmass\Util\NewsPeriod;
 use App\Entity\City;
 use App\Repository\SocialNetworkProfileRepository;
 use Symfony\Contracts\Cache\CacheInterface;
@@ -45,6 +46,7 @@ class FeedItemProvider implements FeedItemProviderInterface
                     profileIds: $profileIds,
                     page: $page,
                     orderDirection: 'desc',
+                    since: NewsPeriod::start(),
                 );
             } catch (\Throwable) {
                 // The Feeds API being unavailable must not take the page down:

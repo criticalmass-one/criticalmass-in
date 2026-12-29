@@ -201,6 +201,17 @@ class FeedsApiClientTest extends TestCase
         $this->client->getTimelineItems(since: $since, until: $until);
     }
 
+    #[TestDox('getItems passes the start date as query parameter')]
+    public function testGetItemsWithStartDate(): void
+    {
+        $this->httpClient->expects($this->once())
+            ->method('request')
+            ->with('GET', $this->stringContains(rawurlencode('dateTime[after]') . '=' . rawurlencode('2026-01-02T03:04:05+00:00')))
+            ->willReturn($this->createMockResponse(200, ['member' => []]));
+
+        $this->client->getItems([10], since: new \DateTimeImmutable('2026-01-02 03:04:05', new \DateTimeZone('UTC')));
+    }
+
     #[TestDox('throws RuntimeException on HTTP error')]
     public function testThrowsOnHttpError(): void
     {
