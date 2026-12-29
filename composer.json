@@ -51,7 +51,6 @@
         "symfony/dotenv": "8.2.*",
         "nelmio/api-doc-bundle": "^5.13",
         "symfony/asset": "8.2.*",
-        "yohang/calendr": "^4.0",
         "presta/sitemap-bundle": "^4.3.1",
         "symfony/http-client": "8.2.*",
         "symfony/twig-bridge": "8.2.*",

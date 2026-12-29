@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "fc434dbec12636907d2419d9ed20d590",
+    "content-hash": "60d608a9619c3ad1a209b16133620a63",
     "packages": [
         {
             "name": "beberlei/doctrineextensions",
@@ -12976,78 +12976,6 @@
                 "source": "https://github.com/webmozarts/assert/tree/2.5.1"
             },
             "time": "2026-11-15T13:41:13+00:00"
-        },
-        {
-            "name": "yohang/calendr",
-            "version": "4.0.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/yohang/CalendR.git",
-                "reference": "80886a91b4f1c02583e7a6bf93ee0f1675b3ae82"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/yohang/CalendR/zipball/80886a91b4f1c02583e7a6bf93ee0f1675b3ae82",
-                "reference": "80886a91b4f1c02583e7a6bf93ee0f1675b3ae82",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=8.2"
-            },
-            "require-dev": {
-                "doctrine/doctrine-bundle": ">=2.7.2,<4.0",
-                "doctrine/orm": "^2.9.3|^3.0.0",
-                "friendsofphp/php-cs-fixer": "^3.90",
-                "infection/infection": "^0.31.9",
-                "phpspec/prophecy-phpunit": "^2.3.0",
-                "phpunit/phpunit": "^11.5.44",
-                "psr/simple-cache": ">=0.2.0,<4",
-                "rector/rector": "^2.2",
-                "symfony/browser-kit": ">=6.4,<9.0",
-                "symfony/config": ">=4.4,<9.0",
-                "symfony/css-selector": ">=6.4,<9.0",
-                "symfony/dependency-injection": ">=4.4,<9.0",
-                "symfony/framework-bundle": ">=6.4,<9.0",
-                "symfony/http-kernel": ">=5.4,<9.0",
-                "symfony/twig-bundle": ">=4.4,<9.0",
-                "symfony/var-dumper": ">=4.4,<9.0",
-                "twig/twig": "^3.3.2",
-                "vimeo/psalm": "^6.13@dev"
-            },
-            "type": "library",
-            "extra": {
-                "branch-alias": {
-                    "dev-master": "4.0.x-dev"
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "CalendR\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Yohan GIARELLI",
-                    "email": "yohan@giarel.li",
-                    "homepage": "http://yohan.giarel.li"
-                }
-            ],
-            "description": "Object Oriented calendar management",
-            "homepage": "https://github.com/yohang/CalendR",
-            "keywords": [
-                "calendar",
-                "date",
-                "events"
-            ],
-            "support": {
-                "issues": "https://github.com/yohang/CalendR/issues",
-                "source": "https://github.com/yohang/CalendR/tree/4.0.0"
-            },
-            "time": "2025-12-02T20:07:12+00:00"
         },
         {
             "name": "zircote/swagger-php",
