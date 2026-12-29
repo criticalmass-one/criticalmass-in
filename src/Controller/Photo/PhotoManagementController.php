@@ -16,8 +16,8 @@ use App\Entity\Ride;
 use App\Entity\User;
 use App\Form\Type\PhotoCensorType;
 use App\Form\Type\PhotoCoordType;
+use App\Form\Type\PhotoPositionsType;
 use App\Repository\PhotoRepository;
-use App\Repository\TrackRepository;
 use Knp\Component\Pager\PaginatorInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -208,20 +208,98 @@ class PhotoManagementController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
-    #[Route('/{citySlug}/{rideIdentifier}/relocatephotos', name: 'caldera_criticalmass_photo_relocate', priority: 170)]
+    #[Route('/{citySlug}/{rideIdentifier}/relocatephotos', name: 'caldera_criticalmass_photo_relocate', methods: ['GET', 'POST'], priority: 170)]
     public function relocateAction(
-        TrackRepository $trackRepository,
+        Request $request,
+        Ride $ride,
         PhotoRepository $photoRepository,
-        Ride $ride
+        ObjectRouterInterface $objectRouter,
+        ManagerRegistry $registry,
+        PlacementMap $placementMap,
+        CityVisibility $cityVisibility,
     ): Response {
-        $photos = $photoRepository->findPhotosByUserAndRide($this->getUser(), $ride);
+        $user = $this->currentUser();
 
-        $track = $trackRepository->findByUserAndRide($ride, $this->getUser());
+        if (null === $user) {
+            throw $this->createAccessDeniedException();
+        }
+
+        // Die Seite zeigt Tracks und Routenverlauf der Tour.
+        $cityVisibility->denyUnlessVisible($ride->getCity());
+
+        // Wie "Fotos bearbeiten": die eigenen, nicht geloeschten Fotos dieser
+        // Tour — auch fuer Administratoren. Nur sie lassen sich hier aendern.
+        $photos = [];
+
+        foreach ($photoRepository->findPhotosByUserAndRide($user, $ride) as $photo) {
+            $photos[$photo->getId()] = $photo;
+        }
+
+        $url = $objectRouter->generate($ride, 'caldera_criticalmass_photo_relocate');
+        $tokenId = 'photo_relocate_' . $ride->getId();
+
+        $form = $this->createForm(PhotoPositionsType::class, null, [
+            'action' => $url,
+            'csrf_token_id' => $tokenId,
+        ]);
+
+        if ($request->isMethod(Request::METHOD_POST)) {
+            // Ohne gueltiges Token eine 403, kein Formularfehler: Nichts aus
+            // der Anfrage wird dann ausgewertet.
+            $this->denyUnlessFormTokenValid($request, $form, $tokenId);
+
+            $form->handleRequest($request);
+
+            if (!$form->isSubmitted()) {
+                throw new BadRequestHttpException();
+            }
+
+            $positions = $form->isValid() ? PhotoPositionsType::parse($form->getData()) : null;
+
+            if (null !== $positions) {
+                // Ganz oder gar nicht: Nennt die Liste ein Foto, das nicht zu
+                // den eigenen dieser Tour gehoert, wird nichts gespeichert —
+                // und nicht verraten, welches es war.
+                foreach ($positions as $position) {
+                    if (!isset($photos[$position['id']])) {
+                        $positions = null;
+                        $form->addError(new FormError(PhotoPositionsType::MESSAGE_INVALID));
+
+                        break;
+                    }
+                }
+            }
+
+            if (null !== $positions) {
+                // Beide null entfernt die Position; das Foto fuehrt seine
+                // Geometrie selbst nach.
+                foreach ($positions as $position) {
+                    $photos[$position['id']]
+                        ->setLatitude($position['latitude'])
+                        ->setLongitude($position['longitude']);
+                }
+
+                $registry->getManager()->flush();
+
+                $this->addFlash('success', 'Positionen gespeichert.');
+
+                return new RedirectResponse($url, Response::HTTP_SEE_OTHER);
+            }
+        }
+
+        $fields = [];
+
+        foreach ($photos as $id => $photo) {
+            $fields[$id] = PhotoCoordType::fieldsFor($photo);
+        }
 
         return $this->render('PhotoManagement/relocate.html.twig', [
             'ride' => $ride,
-            'photos' => $photos,
-            'track' => $track,
+            'photos' => array_values($photos),
+            'fields' => $fields,
+            'form' => $form,
+            'map' => $placementMap->forRide($ride),
+            'returnUrl' => $objectRouter->generate($ride, 'caldera_criticalmass_photo_manage'),
         ]);
     }
 

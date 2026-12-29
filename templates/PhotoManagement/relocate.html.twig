@@ -1,39 +1,125 @@
 {% extends 'Template/StandardTemplate.html.twig' %}
 {% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
 
-{% block title %}Fotos ausrichten{% endblock %}
+{% block title %}Fotos verorten{% endblock %}
 
 {% block breadcrumb %}
-    {{ breadcrumb.item(ride.city.title, object_path(ride.city)) }}
+    {{ breadcrumb.item(ride.city.city, object_path(ride.city)) }}
     {{ breadcrumb.item(ride.title, object_path(ride)) }}
-    {{ breadcrumb.item('Fotos verwalten', object_path(ride, 'caldera_criticalmass_photo_manage')) }}
-    {{ breadcrumb.active('Fotos ausrichten') }}
+    {{ breadcrumb.item('Fotos bearbeiten', returnUrl) }}
+    {{ breadcrumb.active('Fotos verorten') }}
 {% endblock %}
 
+{% macro item(photo, fields, number, timezone) %}
+    {% set time = photo.exifCreationDate ? photo.exifCreationDate|date('H:i:s', timezone) : null %}
+    <button type="button" class="photo-relocate__item" aria-pressed="false"
+            aria-label="Foto {{ number }}{% if time %}, {{ time }} Uhr{% endif %}"
+            data-map--photo-relocate-target="item"
+            data-action="map--photo-relocate#select"
+            data-photo-id="{{ photo.id }}"
+            data-order="{{ number }}"
+            data-latitude="{{ fields.latitude }}"
+            data-longitude="{{ fields.longitude }}">
+        <img loading="lazy" alt="" class="photo-relocate__thumb{% if not photo.enabled %} opacity-50{% endif %}"
+             src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}">
+        <span class="photo-relocate__time">{{ time ?? number }}</span>
+    </button>
+{% endmacro %}
+
 {% block content %}
-    <div class="container">
-        <div class="row">
-            <div class="col-md-12">
-                <h1>Fotos ausrichten</h1>
+<div class="container"
+     data-controller="map--photo-relocate"
+     {% if map.center %}
+         data-map--photo-relocate-center-latitude-value="{{ map.center.latitude }}"
+         data-map--photo-relocate-center-longitude-value="{{ map.center.longitude }}"
+         data-map--photo-relocate-zoom-value="{{ map.center.zoom }}"
+     {% else %}
+         data-map--photo-relocate-zoom-value="5"
+     {% endif %}
+     data-map--photo-relocate-lines-value="{{ map.lines|json_encode }}"
+     data-map--photo-relocate-route-value="{{ map.route }}">
+    <div class="row mb-3">
+        <div class="col-12">
+            <h2>
+                Fotos verorten
+            </h2>
+        </div>
+    </div>
+
+    {% if photos is empty %}
+        <div class="row mb-4">
+            <div class="col-12">
+                <p class="text-muted">Keine Fotos</p>
+
+                <a href="{{ returnUrl }}" class="btn btn-secondary btn-sm">
+                    <i class="far fa-arrow-left me-1"></i> Zurück
+                </a>
             </div>
         </div>
+    {% else %}
+        {% set timezone = ride.city.timezone ?: 'UTC' %}
 
-        {% if track %}
-        <div class="row">
-            <div class="col-md-12">
-                <div id="map" style="height: 350px;">
+        {{ form_start(form, {attr: {'data-action': 'submit->map--photo-relocate#submit'}}) }}
+            {{ form_errors(form) }}
+
+            <div class="row g-3 mb-3">
+                <div class="col-lg-8">
+                    <div class="photo-relocate__map" data-map--photo-relocate-target="map"></div>
                 </div>
-            </div>
-            {% else %}
-                <div class="row">
-                    <div class="col-md-12">
-                        <div class="alert alert-danger" role="alert">
-                            <strong>Kein Track gefunden!</strong> Bitte lade erst einen GPX-Track deiner Tour hoch, um
-                            anschließend Fotos zu verorten.
+
+                <div class="col-lg-4">
+                    <div class="photo-relocate__lists">
+                        <h3 class="h6 d-flex justify-content-between align-items-center">
+                            Ohne Position
+                            <span class="badge text-bg-secondary" data-map--photo-relocate-target="unplacedCount"></span>
+                        </h3>
+                        <div class="photo-relocate__list mb-3" data-map--photo-relocate-target="unplaced">
+                            {%- for photo in photos -%}
+                                {%- if fields[photo.id].latitude == '' -%}
+                                    {{ _self.item(photo, fields[photo.id], loop.index, timezone) }}
+                                {%- endif -%}
+                            {%- endfor -%}
+                        </div>
+
+                        <h3 class="h6 d-flex justify-content-between align-items-center">
+                            Auf der Karte
+                            <span class="badge text-bg-secondary" data-map--photo-relocate-target="placedCount"></span>
+                        </h3>
+                        <div class="photo-relocate__list" data-map--photo-relocate-target="placed">
+                            {%- for photo in photos -%}
+                                {%- if fields[photo.id].latitude != '' -%}
+                                    {{ _self.item(photo, fields[photo.id], loop.index, timezone) }}
+                                {%- endif -%}
+                            {%- endfor -%}
                         </div>
                     </div>
                 </div>
-            {% endif %}
-        </div>
-    </div>
+            </div>
+
+            {{ form_widget(form.positions, {attr: {'data-map--photo-relocate-target': 'positions'}}) }}
+
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="d-flex flex-wrap gap-2 justify-content-end">
+                        <a href="{{ returnUrl }}" class="btn btn-secondary btn-sm">
+                            <i class="far fa-times me-1"></i> Abbrechen
+                        </a>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled
+                                data-map--photo-relocate-target="remove" data-action="map--photo-relocate#remove">
+                            <i class="far fa-map-marker-slash me-1"></i> Position entfernen
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled
+                                data-map--photo-relocate-target="reset" data-action="map--photo-relocate#reset">
+                            <i class="far fa-undo me-1"></i> Zurücksetzen
+                        </button>
+                        <button type="submit" class="btn btn-primary btn-sm" data-map--photo-relocate-target="save">
+                            <i class="far fa-save me-1"></i> Speichern
+                            <span class="badge text-bg-light ms-1" data-map--photo-relocate-target="changedCount" hidden></span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        {{ form_end(form) }}
+    {% endif %}
+</div>
 {% endblock %}

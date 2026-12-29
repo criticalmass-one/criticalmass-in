@@ -77,7 +77,7 @@ class PhotoPositionsType extends AbstractType
         // Ein leeres oder ueberlanges Feld meldet schon die Feldregel.
         $positions = \is_array($data) ? ($data['positions'] ?? '') : '';
 
-        if (null === $positions || '' === $positions || (\is_string($positions) && self::MAX_LENGTH < \strlen($positions))) {
+        if ('' === $positions || (\is_string($positions) && self::MAX_LENGTH < \strlen($positions))) {
             return;
         }
 

@@ -1,0 +1,138 @@
+// Fotos einer Tour verorten: Karte mit einem Marker je Foto, daneben die Listen.
+
+.photo-relocate__map {
+  height: 70vh;
+  min-height: 360px;
+  border-radius: var(--bs-border-radius);
+}
+
+// Ein Foto ohne Position ist gewaehlt: Ein Klick auf die Karte setzt es.
+.photo-relocate__map--placing.leaflet-container {
+  cursor: crosshair;
+}
+
+.photo-relocate__lists {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+// Untereinander (Telefon): Die Karte laesst Platz, damit die Listen darunter
+// erreichbar bleiben, und die Listen rollen mit der Seite.
+@media (max-width: 991.98px) {
+  .photo-relocate__map {
+    height: 55vh;
+    min-height: 300px;
+  }
+
+  .photo-relocate__lists {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
+.photo-relocate__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 0.5rem;
+  min-height: 2rem;
+}
+
+.photo-relocate__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: var(--bs-border-radius);
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  text-align: center;
+  // Antippen waehlt das Foto, ohne dass der Browser erst auf einen Doppeltipp wartet.
+  touch-action: manipulation;
+
+  &:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 1px;
+  }
+}
+
+.photo-relocate__item--selected {
+  border-color: var(--bs-primary);
+}
+
+// Punkt oben rechts: Die Position dieses Fotos ist geaendert und noch nicht gespeichert.
+.photo-relocate__item--changed::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--bs-warning);
+}
+
+.photo-relocate__thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: calc(var(--bs-border-radius) - 2px);
+}
+
+.photo-relocate__marker {
+  // Leaflet setzt Breite und Hoehe; die Spitze haengt unten an.
+  img,
+  // Leaflet gibt Bildern in der Marker-Ebene "width: auto"; ohne die laengere
+  // Regel waere das Vorschaubild so breit wie sein Seitenverhaeltnis.
+  .leaflet-container .leaflet-marker-pane & img {
+    display: block;
+    width: 44px;
+    height: 44px;
+    object-fit: cover;
+    border: 2px solid #fff;
+    border-radius: 4px;
+    background: #6c757d;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+    -webkit-user-drag: none;
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 0;
+    height: 0;
+    margin-left: -6px;
+    border: 6px solid transparent;
+    border-top: 8px solid #fff;
+    border-bottom: 0;
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 2px;
+  }
+}
+
+.photo-relocate__marker--changed img {
+  border-color: var(--bs-warning);
+}
+
+.photo-relocate__marker--changed::after {
+  border-top-color: var(--bs-warning);
+}
+
+.photo-relocate__marker--selected img {
+  border-color: var(--bs-primary);
+}
+
+.photo-relocate__marker--selected::after {
+  border-top-color: var(--bs-primary);
+}

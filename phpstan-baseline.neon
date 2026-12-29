@@ -403,19 +403,7 @@ parameters:
 			path: src/Controller/Photo/PhotoManagementController.php
 
 		-
-			message: '#^Parameter \#1 \$user of method App\\Repository\\PhotoRepository\:\:findPhotosByUserAndRide\(\) expects App\\Entity\\User, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Controller/Photo/PhotoManagementController.php
-
-		-
 			message: '#^Parameter \#1 \$user of method App\\Repository\\PhotoRepository\:\:findRidesWithPhotoCounterByUser\(\) expects App\\Entity\\User, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Controller/Photo/PhotoManagementController.php
-
-		-
-			message: '#^Parameter \#2 \$user of method App\\Repository\\TrackRepository\:\:findByUserAndRide\(\) expects App\\Entity\\User, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
 			identifier: argument.type
 			count: 1
 			path: src/Controller/Photo/PhotoManagementController.php
