@@ -60,7 +60,6 @@
         "symfony/twig-bundle": "8.2.*",
         "symfony/serializer": "8.2.*",
         "symfony/runtime": "8.2.*",
-        "symfony/stimulus-bundle": "^2.36",
         "symfony/property-access": "8.2.*",
         "symfony/property-info": "8.2.*",
         "beberlei/doctrineextensions": "^1.5",
