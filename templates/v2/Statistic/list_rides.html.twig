@@ -13,10 +13,10 @@
 
     <section class="cm-card cm-stat-table">
         <div class="cm-month-nav">
-            <a class="cm-btn" href="{{ path('caldera_criticalmass_statistic_ride_month', { year: previousDateTime|date('Y'), month: previousDateTime|date('n') }) }}" aria-label="Voriger Monat">{{ previousDateTime|format_datetime(pattern='MMMM') }}</a>
+            <a class="cm-btn" href="{{ path('caldera_criticalmass_statistic_ride_month', { year: previousDateTime|date('Y'), month: previousDateTime|date('m') }) }}" aria-label="Voriger Monat">{{ previousDateTime|format_datetime(pattern='MMMM') }}</a>
             <h2>{{ monthName }}</h2>
             {% if nextDateTime %}
-                <a class="cm-btn" href="{{ path('caldera_criticalmass_statistic_ride_month', { year: nextDateTime|date('Y'), month: nextDateTime|date('n') }) }}" aria-label="Nächster Monat">{{ nextDateTime|format_datetime(pattern='MMMM') }}</a>
+                <a class="cm-btn" href="{{ path('caldera_criticalmass_statistic_ride_month', { year: nextDateTime|date('Y'), month: nextDateTime|date('m') }) }}" aria-label="Nächster Monat">{{ nextDateTime|format_datetime(pattern='MMMM') }}</a>
             {% else %}
                 <span></span>
             {% endif %}

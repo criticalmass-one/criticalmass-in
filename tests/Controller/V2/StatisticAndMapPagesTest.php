@@ -82,4 +82,22 @@ final class StatisticAndMapPagesTest extends AbstractV2TestCase
         self::assertStringNotContainsString('Klingelbeutel', $this->client->getCrawler()->filter('title')->text());
         self::assertSelectorExists('input[name="q"][value="Klingelbeutel"]');
     }
+
+    /** Chart.js misst den Elternkasten; steht dort noch Text, schrumpft das Diagramm auf dessen Hoehe. */
+    public function testChartsHaveTheirOwnBoxAndTheirData(): void
+    {
+        $crawler = $this->client->request('GET', '/statistic');
+        $this->assertNewDesign();
+        self::assertCount(3, $crawler->filter('[data-controller="statistic-chart"] .cm-chart > canvas:only-child'));
+    }
+
+    /** Im Januar waere /statistic/2027/1 eine zweite Adresse fuer dieselbe Seite. */
+    public function testMonthLinksUseTwoDigits(): void
+    {
+        $this->client->request('GET', '/statistic/2026/02');
+        $this->assertNewDesign();
+        self::assertSelectorExists('.cm-month-nav a[href="/statistic/2026/01"]');
+        self::assertSelectorExists('.cm-month-nav a[href="/statistic/2026/03"]');
+        self::assertSelectorExists('.cm-tabs a[href="/statistic/' . date('Y/m') . '"]');
+    }
 }

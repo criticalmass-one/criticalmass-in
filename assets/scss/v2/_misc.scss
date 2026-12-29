@@ -27,6 +27,16 @@
   margin: 0 0 8px;
 }
 
+// Chart.js misst den Elternkasten: Er darf nur das Diagramm enthalten und braucht eine eigene Hoehe.
+.cm-chart {
+  position: relative;
+  aspect-ratio: 2;
+
+  @media (max-width: 599px) {
+    aspect-ratio: 1;
+  }
+}
+
 .cm-note {
   color: var(--cm-dim);
   font-size: .86rem;
@@ -239,6 +249,11 @@
     height: 26px;
     line-height: 26px;
     border-radius: var(--cm-r-s);
+
+    // Der Controller setzt text-white ab gut der halben Deckkraft; auf dem Akzent ist Weiß dort zu blass.
+    &.text-white {
+      color: var(--cm-ink) !important;
+    }
   }
 }
 
@@ -519,7 +534,7 @@
   }
 
   &.cm-big-go {
-    background: var(--cm-accent);
+    background: var(--cm-accent-btn);
     color: #fff;
 
     &:hover {
