@@ -87,6 +87,8 @@ final class CensoredFileMetadataTest extends TestCase
      * Kleine Originale liefert Liip samt Drehkennung aus, der Browser zeigt
      * sie aufrecht. Die Kennung muss das Zensieren ueberstehen, sonst liegt
      * das Foto danach auf der Seite — aber nur sie, kein weiterer Eintrag.
+     *
+     * @param 3|6|8 $orientation
      */
     #[DataProvider('orientations')]
     public function testCensoredFileKeepsNothingButTheOrientation(int $orientation): void
@@ -121,7 +123,7 @@ final class CensoredFileMetadataTest extends TestCase
         self::assertSame([120, 80], [$size[0], $size[1]], 'Die Bildpunkte bleiben ungedreht.');
     }
 
-    /** @return iterable<string, array{int}> */
+    /** @return iterable<string, array{3|6|8}> */
     public static function orientations(): iterable
     {
         yield 'rechts gedreht' => [6];
