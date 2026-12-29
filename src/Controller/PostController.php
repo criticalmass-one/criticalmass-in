@@ -224,6 +224,7 @@ class PostController extends AbstractController
 
         return $this->render('Post/write_failed.html.twig', [
             'form' => $form->createView(),
+            'postable' => $postable,
         ]);
     }
 
