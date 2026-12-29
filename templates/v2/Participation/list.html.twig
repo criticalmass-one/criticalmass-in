@@ -1,11 +1,16 @@
 {% extends 'v2/Layout/standard.html.twig' %}
 
+{% block analytics %}{% endblock %}
+
 {% block title %}Deine Touren{% endblock %}
 
 {% block content %}
     <div class="cm-page-head">
         <div class="cm-crumb"><a href="{{ path('criticalmass_user_usermanagement') }}">Dein Konto</a></div>
-        <h1>Deine Touren</h1>
+        <div class="cm-acc-year-head">
+            <h1>Deine Touren</h1>
+            <a class="cm-btn" id="user-year-review-link" href="{{ path('criticalmass_user_year_review_latest') }}">Dein Jahr</a>
+        </div>
     </div>
 
     <nav class="cm-tabs" role="tablist">

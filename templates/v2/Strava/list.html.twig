@@ -2,6 +2,8 @@
 
 {% set zone = ride.city.timezone %}
 
+{% block analytics %}{% endblock %}
+
 {% block title %}Track von Strava importieren{% endblock %}
 
 {% block content %}
@@ -12,6 +14,8 @@
         <h1>Aktivität wählen</h1>
         <p>Deine Strava-Aktivitäten vom {{ ride.dateTime|date('d.m.Y', zone) }}</p>
     </div>
+
+    {% include 'Track/_privacy_hint.html.twig' %}
 
     {% if activities is iterable and activities|length > 0 %}
         <div class="cm-acc-tracks">

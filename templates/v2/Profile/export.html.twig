@@ -1,0 +1,40 @@
+{% extends 'v2/Layout/standard.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Deine Daten{% endblock %}
+
+{% block content %}
+    <div class="cm-page-head">
+        <div class="cm-crumb"><a href="{{ path('criticalmass_user_usermanagement') }}">Dein Konto</a></div>
+        <h1>Deine Daten</h1>
+    </div>
+
+    <section class="cm-card cm-pad cm-acc-form" id="data-export">
+        <ul class="cm-list cm-acc-files">
+            <li>profil.json</li>
+            <li>teilnahmen.csv</li>
+            <li>tracks.csv, tracks/*.gpx</li>
+            <li>fotos.csv</li>
+            <li>beitraege.csv</li>
+            <li>schaetzungen.csv</li>
+            <li>forum-abos.csv</li>
+            <li>meldungen.csv</li>
+            <li>social-media-profile.csv</li>
+            <li>offene-uploads.csv, offene-uploads/*.gpx</li>
+            <li>api-zugriffe.csv, app-schreibzugriffe.csv</li>
+            <li>routen.csv, routen/*.gpx</li>
+            <li>tourverlaeufe.csv, tourverlaeufe/*.gpx</li>
+        </ul>
+
+        {{ form_start(form) }}
+            <div class="cm-btn-row">
+                {{ form_widget(form.export, { attr: { class: 'cm-btn cm-btn-go' } }) }}
+            </div>
+        {{ form_end(form) }}
+    </section>
+{% endblock %}
+
+{% block rail %}
+    {% include 'v2/ProfileManagement/_rail.html.twig' %}
+{% endblock %}

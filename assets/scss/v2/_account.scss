@@ -140,7 +140,8 @@
 
 // Formulare
 .cm-acc-form {
-  .form-label {
+  .form-label,
+  legend {
     font-weight: 600;
   }
 
@@ -174,6 +175,137 @@
   height: 40px;
   padding: 3px;
   cursor: pointer;
+}
+
+.cm-acc-signout {
+  flex-wrap: wrap;
+}
+
+.cm-acc-photo form {
+  margin-top: 10px;
+}
+
+.cm-acc-files li {
+  overflow-wrap: anywhere;
+}
+
+// Verbundene Apps und API-Tokens
+.cm-acc-access {
+  > li {
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+
+  h2 {
+    font-size: .93rem;
+    font-weight: 600;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  p {
+    color: var(--cm-dim);
+    font-size: .86rem;
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
+  }
+
+  code {
+    color: inherit;
+  }
+
+  ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    font-size: .88rem;
+  }
+}
+
+.cm-acc-acts {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+// Zustimmung fuer Apps
+.cm-consent-host {
+  overflow-wrap: anywhere;
+}
+
+.cm-consent-write {
+  border: 1px solid var(--cm-line);
+  border-radius: var(--cm-r-s);
+  padding: 12px 14px 2px;
+  margin: 0 0 20px;
+
+  // float holt die Beschriftung von der Rahmenlinie in den Kasten.
+  legend {
+    float: left;
+    width: 100%;
+    font-size: .93rem;
+    font-weight: 700;
+    margin: 0 0 8px;
+  }
+
+  .form-check {
+    clear: both;
+    margin-bottom: 10px;
+  }
+}
+
+// Jahresrueckblick
+.cm-acc-year-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+
+  nav {
+    display: flex;
+    gap: 8px;
+  }
+}
+
+.cm-acc-months {
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+
+  li {
+    padding: 6px 0;
+    border-radius: var(--cm-r-s);
+    background: #f1f2f4;
+    text-align: center;
+    line-height: 1.25;
+
+    &.c1 { background: rgba(244, 88, 28, .2); }
+    &.c2 { background: rgba(244, 88, 28, .38); }
+    &.c3,
+    &.c4 { background: rgba(244, 88, 28, .6); }
+  }
+
+  small {
+    display: block;
+  }
+}
+
+.cm-acc-year-image {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+
+  img {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: 420px;
+    border-radius: var(--cm-r-s);
+  }
 }
 
 // Passkeys
@@ -313,12 +445,11 @@
     padding-left: 14px;
   }
 
-  .a a {
+  .a form {
+    display: inline-block;
     margin-left: 10px;
     font-size: .86rem;
     color: var(--cm-dim);
-    text-decoration: underline;
-    text-decoration-color: var(--cm-line);
   }
 }
 
@@ -653,9 +784,18 @@
       padding: 0 0 7px;
       border-top: 0;
 
-      a {
+      form {
         margin: 0 12px 0 0;
       }
     }
+  }
+
+  .cm-acc-months {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .cm-acc-access > li {
+    flex-direction: column;
+    gap: 10px;
   }
 }
