@@ -32,8 +32,6 @@ final class AnalyticsBlockTest extends KernelTestCase
     private const array PRIVATE_TEMPLATES = [
         'Forum/subscriptions.html.twig',
         'Participation/list.html.twig',
-        'PhotoGallery/user_list.html.twig',
-        'PhotoManagement/ride_list.html.twig',
         'PhotoManagement/user_list.html.twig',
         'security/login_link_confirm.html.twig',
     ];

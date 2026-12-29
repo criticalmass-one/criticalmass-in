@@ -3,7 +3,6 @@
 namespace App\Controller;
 
 use App\Criticalmass\City\CityVisibility;
-use App\Entity\City;
 use App\Entity\Location;
 use App\Entity\Ride;
 use App\Repository\LocationRepository;
@@ -15,17 +14,6 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class LocationController extends AbstractController
 {
-    public function listlocationsAction(
-        LocationRepository $locationRepository,
-        City $city
-    ): Response {
-        $locations = $locationRepository->findLocationsByCity($city);
-
-        return $this->render('Location/list.html.twig', [
-            'locations' => $locations,
-        ]);
-    }
-
     #[Route(
         '/{citySlug}/location/{slug}',
         name: 'caldera_criticalmass_location_show',
