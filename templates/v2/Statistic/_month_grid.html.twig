@@ -13,7 +13,7 @@
 <section class="cm-card cm-sect" id="month-grid"
          data-controller="month-grid"
          data-month-grid-metric-value="{{ defaultMetric }}"
-         data-month-grid-color-value="216, 69, 14"
+         data-month-grid-color-value="244, 88, 28"
          {% for metric, value in monthGridMaxima %}data-month-grid-max-{{ metric }}="{{ value }}" {% endfor %}>
     <h2>Kalender</h2>
     <div class="cm-seg">
@@ -46,7 +46,7 @@
                                      data-year="{{ year }}"
                                      data-month="{{ month }}"
                                      {% for metric, metricValue in values %}data-value-{{ metric }}="{{ metricValue }}" {% endfor %}
-                                     style="background-color: rgba(216, 69, 14, {{ value > 0 and max > 0 ? (0.15 + 0.85 * value / max)|round(2) : 0.06 }});"
+                                     style="background-color: rgba(244, 88, 28, {{ value > 0 and max > 0 ? (0.15 + 0.85 * value / max)|round(2) : 0.06 }});"
                                      title="{{ monthNames[month - 1] }} {{ year }}: {{ value }} {{ metricLabels[defaultMetric] }}">{{ value > 0 ? value : '' }}&nbsp;</div>
                             </td>
                         {% endfor %}

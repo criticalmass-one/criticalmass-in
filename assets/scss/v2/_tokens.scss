@@ -6,7 +6,9 @@ $cm-ink: #16181c;
 $cm-text: #34373d;
 $cm-dim: #5f646c;
 $cm-accent: #f4581c;
-$cm-accent-deep: #d8450e;
+// Schrift auf hellem und Knopfflaeche unter weisser Schrift: beide mindestens 4,5:1.
+$cm-accent-deep: #c5400c;
+$cm-accent-btn: #d3440d;
 $cm-hover: #e6e8eb;
 $cm-r: 12px;
 $cm-r-s: 6px;
@@ -22,6 +24,7 @@ $cm-font: "Archivo", "Helvetica Neue", Arial, sans-serif;
   --cm-dim: #{$cm-dim};
   --cm-accent: #{$cm-accent};
   --cm-accent-deep: #{$cm-accent-deep};
+  --cm-accent-btn: #{$cm-accent-btn};
   --cm-hover: #{$cm-hover};
   --cm-r: #{$cm-r};
   --cm-r-s: #{$cm-r-s};

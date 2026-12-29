@@ -98,7 +98,7 @@
     }
 
     &.is-zero b {
-      color: #a3a8b0;
+      color: #70757d;
       font-weight: 500;
     }
 
@@ -108,7 +108,7 @@
     }
 
     &.is-today b {
-      color: var(--cm-accent);
+      color: var(--cm-accent-deep);
       font-weight: 700;
     }
 
