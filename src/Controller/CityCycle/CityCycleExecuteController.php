@@ -171,7 +171,6 @@ class CityCycleExecuteController extends AbstractController
 
         return $this->redirectToRoute('caldera_criticalmass_city_listrides', [
             'citySlug' => $cityCycle->getCity()->getMainSlug()->getSlug(),
-            'id' => $cityCycle->getId(),
         ]);
     }
 

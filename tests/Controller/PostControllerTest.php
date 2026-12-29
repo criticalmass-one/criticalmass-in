@@ -2,13 +2,33 @@
 
 namespace Tests\Controller;
 
+use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\TextParser\TextLength;
+use App\Entity\Board;
+use App\Entity\Photo;
 use App\Entity\Post;
 use App\Entity\Ride;
+use App\Entity\Thread;
 use App\Enum\PostKindEnum;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class PostControllerTest extends AbstractControllerTestCase
 {
+    private ?int $createdThreadId = null;
+
+    protected function tearDown(): void
+    {
+        if (null !== $this->createdThreadId) {
+            $connection = static::getContainer()->get('doctrine')->getConnection();
+            $connection->executeStatement('UPDATE thread SET firstpost_id = NULL, lastpost_id = NULL WHERE id = ?', [$this->createdThreadId]);
+            $connection->executeStatement('DELETE FROM post WHERE thread_id = ?', [$this->createdThreadId]);
+            $connection->executeStatement('DELETE FROM thread WHERE id = ?', [$this->createdThreadId]);
+            $this->createdThreadId = null;
+        }
+
+        parent::tearDown();
+    }
+
     private function getFirstRideForCity(string $citySlug): ?Ride
     {
         $em = static::getContainer()->get('doctrine')->getManager();
@@ -198,5 +218,65 @@ class PostControllerTest extends AbstractControllerTestCase
         $client->submit($client->getCrawler()->filter('#form-post')->form(['post[text]' => $text]));
         $this->assertResponseRedirects();
         $this->assertSame(1, $this->countPosts($text));
+    }
+
+    private function createThread(): Thread
+    {
+        $em = static::getContainer()->get('doctrine')->getManager();
+
+        $thread = (new Thread())
+            ->setTitle('Thema mit leerer Antwort')
+            ->setSlug('thema-mit-leerer-antwort-' . uniqid())
+            ->setBoard($em->getRepository(Board::class)->findOneBy(['enabled' => true]));
+        $post = (new Post())
+            ->setUser($this->getUser('testuser@criticalmass.in'))
+            ->setThread($thread)
+            ->setText('Erster Beitrag');
+        $em->persist($thread);
+        $em->persist($post);
+        $thread->setFirstPost($post)->setLastPost($post);
+        $em->flush();
+        $this->createdThreadId = $thread->getId();
+
+        return $thread;
+    }
+
+    /** @return iterable<string, array{class-string<Ride|Photo|Thread>, string}> */
+    public static function postables(): iterable
+    {
+        yield 'ride' => [Ride::class, '/post/write/ride/%s'];
+        yield 'photo' => [Photo::class, '/post/write/photo/%s'];
+        yield 'thread' => [Thread::class, '/post/write/thread/%s'];
+    }
+
+    /** @param class-string<Ride|Photo|Thread> $class */
+    #[DataProvider('postables')]
+    public function testFailurePageLeadsBackToWhatWasCommented(string $class, string $path): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+
+        $postable = static::getContainer()->get('doctrine')->getRepository($class)->findOneBy(['enabled' => true], ['id' => 'ASC']);
+
+        // Themen haben keine Fixtures.
+        if (null === $postable && Thread::class === $class) {
+            $postable = $this->createThread();
+        }
+
+        $this->assertNotNull($postable);
+        $target = static::getContainer()->get(ObjectRouterInterface::class)->generate($postable);
+
+        $crawler = $client->request('GET', sprintf($path, $postable instanceof Thread ? $postable->getSlug() : $postable->getId()));
+        $form = $crawler->selectButton('Speichern')->form();
+        $form['post[text]'] = '';
+        $crawler = $client->submit($form);
+
+        $this->assertResponseIsSuccessful();
+        $cancel = $crawler->filter('#form-post')->selectLink('Abbrechen');
+        $this->assertCount(1, $cancel);
+        $this->assertSame($target, $cancel->attr('href'));
+
+        $client->click($cancel->link());
+        $this->assertResponseIsSuccessful();
     }
 }

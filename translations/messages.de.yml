@@ -69,10 +69,6 @@ hint_modal:
             title: Teilnehmerzahl schätzen
             text: '<p>Als angemeldeter Nutzer kannst du an dieser Stelle eine Schätzung abgeben, wie viele Radfahrer bei der Critical Mass in %city% teilgenommen haben.</p><p>Deine Schätzung wird unter anderem auf dieser Seite angezeigt und für unterschiedliche Statistiken mit einberechnet.</p>'
 
-        photo_upload_button:
-            title: Fotos hochladen
-            text: '<p>Warst du am %dateTime% bei der Critical Mass in %city% dabei und hast Fotos gemacht? Als angemeldeter Nutzer kannst du sie hier hochladen und mit allen teilen, die mitgefahren sind.</p><p>Andere Gäste können dein Fotoalbum dann durchstöbern und Kommentare schreiben.</p>'
-
     city:
         status_post_button:
             title: Beitrag schreiben
