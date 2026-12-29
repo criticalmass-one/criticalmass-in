@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Image\PhotoManipulator;
 
+use App\Criticalmass\Image\Metadata\ExifBlock;
 use Imagine\Image\Box;
 use Imagine\Image\BoxInterface;
 use Imagine\Image\ImageInterface;
@@ -114,16 +115,15 @@ class PhotoManipulator extends AbstractPhotoManipulator
      */
     private function restoreOrientation(int $orientation): void
     {
-        if ($orientation < 2 || $orientation > 8 || !$this->image instanceof ImagickImage) {
+        $exif = ExifBlock::withOrientation($orientation);
+
+        if (null === $exif || $orientation < 2 || $orientation > 8 || !$this->image instanceof ImagickImage) {
             return;
         }
 
-        // TIFF-Kopf (Little Endian), ein Verzeichnis mit einem Eintrag: 0x0112 Orientation, SHORT.
-        $exif = "Exif\0\0II*\0" . pack('V', 8) . pack('v', 1) . pack('vvVvv', 0x0112, 3, 1, $orientation, 0) . pack('V', 0);
-
         try {
             $imagick = $this->image->getImagick();
-            $imagick->setImageProfile('exif', $exif);
+            $imagick->setImageProfile('exif', ExifBlock::JPEG_PREFIX . $exif);
             $imagick->setImageOrientation($orientation);
         } catch (\ImagickException) {
             // Ohne Kennung ist das Bild zensiert und vollstaendig, nur womoeglich gedreht.
