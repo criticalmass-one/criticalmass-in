@@ -98,7 +98,12 @@ class DesignControllerTest extends AbstractControllerTestCase
         self::assertTrue($this->getUser(self::USER)->getDesignV2());
 
         $this->switchTo($client, 'v1');
-        self::assertFalse($this->getUser(self::USER)->getDesignV2());
+        $user = $this->getUser(self::USER);
+        self::assertFalse($user->getDesignV2());
+
+        // Die Wahl am Konto schlaegt das Cookie und stuende sonst jedem spaeteren Test im Weg.
+        $user->setDesignV2(null);
+        static::getContainer()->get('doctrine')->getManager()->flush();
     }
 
     public function testFooterOffersTheSwitchOnlyWithFlag(): void
