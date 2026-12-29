@@ -1,0 +1,44 @@
+{% extends 'v2/Layout/wide.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Deine Routen{% endblock %}
+
+{% block content %}
+    <div id="planned-route-list">
+        {% set actions %}
+            <a class="cm-btn" href="{{ path('caldera_planned_route_import') }}">GPX importieren</a>
+            <a class="cm-btn cm-btn-go" href="{{ path('caldera_planned_route_new') }}">Neue Route</a>
+        {% endset %}
+        {% include 'v2/Activity/_head.html.twig' with { heading: 'Deine Routen', actions: actions } %}
+
+        <section class="cm-card cm-pad">
+            <table class="cm-act-table">
+                <thead>
+                    <tr>
+                        <th>Titel</th>
+                        <th class="cm-n">Distanz</th>
+                        <th class="cm-n">Anstieg</th>
+                        <th class="cm-n cm-act-wide">Geändert</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for route in routes %}
+                        <tr>
+                            <td class="cm-act-title"><a href="{{ path('caldera_planned_route_view', { id: route.id }) }}">{{ route.title }}</a></td>
+                            <td class="cm-n">{{ route.distance|number_format(1, ',', '.') }}&nbsp;km</td>
+                            <td class="cm-n">{% if route.elevationGain is not null %}{{ route.elevationGain|number_format(0, ',', '.') }}&nbsp;m{% endif %}</td>
+                            <td class="cm-n cm-act-wide">{{ route.updatedAt|date('d.m.Y', 'Europe/Berlin') }}</td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="4" class="cm-dim">Keine Routen.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        {{ knp_pagination_render(routes) }}
+    </div>
+{% endblock %}

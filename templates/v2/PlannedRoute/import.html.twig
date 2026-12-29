@@ -1,0 +1,27 @@
+{% extends 'v2/Layout/wide.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Route importieren{% endblock %}
+
+{% block content %}
+    <div class="cm-narrow" id="planned-route-import">
+        <div class="cm-page-head">
+            {% include 'v2/PlannedRoute/_crumb.html.twig' %}
+            <h1>Route importieren</h1>
+        </div>
+
+        {{ form_start(form, { attr: { class: 'cm-card cm-form' } }) }}
+            <fieldset>
+                {{ form_errors(form) }}
+                {{ form_row(form.file) }}
+                {{ form_row(form.title) }}
+            </fieldset>
+
+            <div class="cm-form-submit">
+                <a class="cm-btn" href="{{ path('caldera_planned_route_list') }}">Abbrechen</a>
+                <button type="submit" class="cm-btn cm-btn-go" data-controller="submit-disabler" data-action="click->submit-disabler#disable">Importieren</button>
+            </div>
+        {{ form_end(form) }}
+    </div>
+{% endblock %}

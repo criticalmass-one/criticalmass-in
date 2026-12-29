@@ -1,0 +1,57 @@
+{% extends 'v2/Layout/wide.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Deine Aktivitäten{% endblock %}
+
+{% block content %}
+    {% import 'Activity/_macros.html.twig' as macros %}
+
+    <div id="activity-list">
+        {% include 'v2/Activity/_head.html.twig' with { heading: 'Deine Aktivitäten' } %}
+
+        <section class="cm-card cm-pad cm-act-summary">
+            {% include 'v2/Activity/_filter.html.twig' %}
+
+            <div class="cm-figures" id="activity-totals">
+                <div><b>{{ totals.count|number_format(0, ',', '.') }}</b><small>{{ totals.count == 1 ? 'Aktivität' : 'Aktivitäten' }}</small></div>
+                <div><b>{{ totals.distance|number_format(1, ',', '.') }}&nbsp;km</b><small>Distanz</small></div>
+                <div><b>{{ (totals.movingSeconds / 3600)|number_format(0, ',', '.') }}&nbsp;h</b><small>Bewegungszeit</small></div>
+                <div><b>{{ totals.elevationGain|number_format(0, ',', '.') }}&nbsp;m</b><small>Anstieg</small></div>
+            </div>
+        </section>
+
+        <section class="cm-card cm-pad">
+            <table class="cm-act-table cm-act-rows">
+                <thead>
+                    <tr>
+                        <th>Titel</th>
+                        <th>Sport</th>
+                        <th>Datum</th>
+                        <th class="cm-n">Zeit</th>
+                        <th class="cm-n">Distanz</th>
+                        <th class="cm-n">Anstieg</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for activity in activities %}
+                        <tr>
+                            <td class="cm-act-title"><a href="{{ path('caldera_activity_view', { id: activity.id }) }}">{{ activity.displayTitle }}</a></td>
+                            <td>{{ activity.sport.label }}</td>
+                            <td class="cm-act-date">{{ activity.startedAt|date('d.m.Y H:i', activity.timezone) }}</td>
+                            <td class="cm-n">{{ macros.clock(activity.movingSeconds) }}</td>
+                            <td class="cm-n">{% if activity.distance > 0 %}{{ activity.distance|number_format(2, ',', '.') }}&nbsp;km{% endif %}</td>
+                            <td class="cm-n">{% if activity.elevationGain is not null %}{{ activity.elevationGain|number_format(0, ',', '.') }}&nbsp;m{% endif %}</td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="6" class="cm-dim">Keine Aktivitäten.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        {{ knp_pagination_render(activities) }}
+    </div>
+{% endblock %}

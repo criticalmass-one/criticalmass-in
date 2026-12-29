@@ -1,0 +1,56 @@
+{% extends 'v2/Layout/wide.html.twig' %}
+
+{% set monthNames = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'] %}
+{% set weekdays = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'] %}
+{% set title = monthNames[calendar.month - 1] ~ ' ' ~ calendar.year %}
+{% set previous = calendar.month == 1 ? { year: calendar.year - 1, month: '12' } : { year: calendar.year, month: '%02d'|format(calendar.month - 1) } %}
+{% set next = calendar.month == 12 ? { year: calendar.year + 1, month: '01' } : { year: calendar.year, month: '%02d'|format(calendar.month + 1) } %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Kalender {{ title }}{% endblock %}
+
+{% block content %}
+    <div id="activity-calendar-month">
+        {% include 'v2/Activity/_head.html.twig' with { heading: title } %}
+
+        <section class="cm-card">
+            <div class="cm-month-nav">
+                <a class="cm-btn" rel="prev" href="{{ path('caldera_activity_calendar_month', previous) }}" aria-label="Voriger Monat">{{ monthNames[previous.month - 1] }}</a>
+                <a href="{{ path('caldera_activity_calendar_year', { year: calendar.year }) }}">{{ calendar.year }}</a>
+                <a class="cm-btn" rel="next" href="{{ path('caldera_activity_calendar_month', next) }}" aria-label="Nächster Monat">{{ monthNames[next.month - 1] }}</a>
+            </div>
+
+            <div class="cm-pad">
+                {% include 'v2/Activity/_calendar_totals.html.twig' with { totals: calendar.totals } only %}
+            </div>
+
+            <table class="cm-act-month">
+                <thead>
+                    <tr>
+                        {% for name in weekdays %}
+                            <th scope="col">{{ name }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for week in calendar.weeks %}
+                        <tr>
+                            {% for day in week %}
+                                <td{% if not day.inMonth or day.activities is empty %} class="{{ day.inMonth ? 'is-empty' : 'is-empty is-outside' }}"{% endif %}>
+                                    <div class="cm-act-day"><span>{{ weekdays[loop.index0] }}, </span>{{ day.date|date('j') }}<span>.</span></div>
+                                    {% for activity in day.activities|slice(0, 2) %}
+                                        <a href="{{ path('caldera_activity_view', { id: activity.id }) }}" title="{{ activity.displayTitle }}">{{ activity.displayTitle }}</a>
+                                    {% endfor %}
+                                    {% if day.activities|length > 2 %}
+                                        <small>+ {{ day.activities|length - 2 }} {{ day.activities|length == 3 ? 'weiterer' : 'weitere' }}</small>
+                                    {% endif %}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+    </div>
+{% endblock %}

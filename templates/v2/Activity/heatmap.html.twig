@@ -1,0 +1,17 @@
+{% extends 'v2/Layout/map.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Heatmap deiner Aktivitäten{% endblock %}
+
+{% block content %}
+    {{ include('v2/Profile/Heatmap/_map.html.twig', {
+        form: form,
+        back: { url: path('caldera_activity_list'), label: 'Deine Aktivitäten' },
+        urls: years|map(year => path('caldera_activity_heatmap_tracks', { year: year })),
+        title: 'Heatmap',
+        singular: 'Aktivität',
+        plural: 'Aktivitäten',
+        counting: true
+    }, with_context: false) }}
+{% endblock %}
