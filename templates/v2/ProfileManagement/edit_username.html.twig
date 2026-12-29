@@ -12,6 +12,7 @@
 
     <section class="cm-card cm-pad cm-acc-form">
         {{ form_start(usernameForm) }}
+            {{ form_errors(usernameForm) }}
             {{ form_row(usernameForm.username, { label: 'Benutzername' }) }}
 
             <div class="cm-btn-row">

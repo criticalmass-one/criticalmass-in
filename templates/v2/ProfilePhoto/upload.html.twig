@@ -29,6 +29,7 @@
         </div>
 
         {{ form_start(profilePhotoForm) }}
+            {{ form_errors(profilePhotoForm) }}
             {{ form_row(profilePhotoForm.imageFile, { label: 'Neues Foto', attr: { 'aria-label': 'Neues Foto' } }) }}
 
             <div class="cm-btn-row">

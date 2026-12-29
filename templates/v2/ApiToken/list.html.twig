@@ -54,6 +54,7 @@
 
             {% if form %}
                 {{ form_start(form) }}
+                    {{ form_errors(form) }}
                     {{ form_row(form.name) }}
                     {{ form_row(form.purpose) }}
                     {{ form_row(form.variant) }}

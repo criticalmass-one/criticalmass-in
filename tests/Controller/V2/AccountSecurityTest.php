@@ -322,6 +322,45 @@ final class AccountSecurityTest extends AbstractControllerTestCase
         self::assertStringContainsString($local->format('H:i'), $this->participationRow($id)->text());
     }
 
+    public function testTheFirstRideCarriesItsLocalDate(): void
+    {
+        $id = $this->createParticipation(true);
+        $ride = $this->participation($id)?->getRide();
+        self::assertInstanceOf(Ride::class, $ride);
+        // 01:00 UTC am 2. Mai 2010 ist in New York noch der 1. Mai.
+        $ride->getCity()->setTimezone('America/New_York');
+        $ride->setDateTime(new \DateTime('2010-05-02 01:00:00', new \DateTimeZone('UTC')));
+        $this->em()->flush();
+        $this->loginAs($this->client, self::EMAIL);
+
+        $this->client->request('GET', '/profile/participation/list');
+
+        self::assertSelectorTextContains('#table .cm-acc-streaks', 'seit 01.05.2010');
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function accountForms(): iterable
+    {
+        yield 'Benutzername' => ['/profile/username', 'username'];
+        yield 'E-Mail-Adresse' => ['/profile/email', 'user_email'];
+        yield 'Profilfarbe' => ['/profile/color', 'profile_color'];
+        yield 'API-Token' => ['/profile/api-tokens', 'api_token'];
+    }
+
+    #[DataProvider('accountForms')]
+    public function testAnExpiredFormSaysSo(string $path, string $name): void
+    {
+        $this->loginAs($this->client, self::EMAIL);
+
+        $form = $this->client->request('GET', $path)->filter(sprintf('form[name="%s"]', $name))->form();
+        $this->client->submit($form, [$name . '[_token]' => 'abgelaufen']);
+
+        self::assertSelectorExists('body.cm-v2');
+        self::assertSelectorTextContains(sprintf('form[name="%s"] .alert', $name), 'CSRF');
+    }
+
     public function testTheYearReviewListsTheRides(): void
     {
         $id = $this->createParticipation(yes: true);

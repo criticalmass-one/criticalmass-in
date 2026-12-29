@@ -30,7 +30,8 @@
         <div class="cm-figures cm-acc-streaks">
             <div>
                 <b>{{ participationYesList|length }} {{ participationYesList|length == 1 ? 'Tour' : 'Touren' }}</b>
-                <small>seit {{ participationYesList|last.ride.dateTime|date('d.m.Y') }}</small>
+                {% set firstRide = (participationYesList|last).ride %}
+                <small>seit {{ firstRide.dateTime|date('d.m.Y', firstRide.city.timezone) }}</small>
             </div>
             <div>
                 {% if currentStreak.rideList|length > 0 %}

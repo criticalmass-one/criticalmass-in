@@ -28,6 +28,7 @@
         </ul>
 
         {{ form_start(form) }}
+            {{ form_errors(form) }}
             <div class="cm-btn-row">
                 {{ form_widget(form.export, { attr: { class: 'cm-btn cm-btn-go' } }) }}
             </div>

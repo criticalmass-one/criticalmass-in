@@ -374,8 +374,8 @@
 
   td.c1 { background: rgba(244, 88, 28, .2); }
   td.c2 { background: rgba(244, 88, 28, .38); }
-  td.c3 { background: rgba(244, 88, 28, .6); color: #fff; }
-  td.c4 { background: rgba(244, 88, 28, .85); color: #fff; }
+  td.c3 { background: rgba(244, 88, 28, .6); }
+  td.c4 { background: rgba(244, 88, 28, .85); }
 
   .y {
     background: none;
@@ -770,12 +770,12 @@
 
   .cm-acc-log {
     .d {
-      width: 80px;
+      width: 88px;
     }
 
     tr:has(.a) {
       display: grid;
-      grid-template-columns: 80px minmax(0, 1fr);
+      grid-template-columns: 88px minmax(0, 1fr);
     }
 
     .a {

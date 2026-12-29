@@ -12,6 +12,7 @@
 
     <section class="cm-card cm-pad cm-acc-form">
         {{ form_start(profileColorForm) }}
+            {{ form_errors(profileColorForm) }}
             {{ form_row(profileColorForm.color, { label: 'Farbe', attr: { class: 'cm-acc-color' } }) }}
 
             <div class="cm-btn-row">
