@@ -693,4 +693,34 @@ class TrackUploadControllerTest extends AbstractControllerTestCase
         $this->assertNotEquals(302, $client->getResponse()->getStatusCode());
         $this->assertEquals($trackCountBefore, $this->countTracksForRide($ride->getId()));
     }
+
+    /**
+     * #1395: Der Speicherort lässt sich aus public/ heraus verlegen; Upload, Auswertung und
+     * Download benutzen dann alle das eingestellte Verzeichnis.
+     */
+    public function testTracksCanBeStoredOutsideTheWebRoot(): void
+    {
+        $directory = sys_get_temp_dir() . '/tracks-' . bin2hex(random_bytes(6));
+        $_ENV['UPLOAD_DIR_TRACKS'] = $_SERVER['UPLOAD_DIR_TRACKS'] = $directory;
+
+        try {
+            $path = $this->generateGpxFile(53.55, 9.99, '2024-06-01T19:00:00Z');
+            $gpx = (string) file_get_contents($path);
+            @unlink($path);
+
+            [$client, $ride] = $this->submitNamedFile($gpx, 'ride.gpx');
+            $this->assertEquals(302, $client->getResponse()->getStatusCode());
+
+            $track = $this->getNewestTrackForRide($ride->getId());
+            $this->assertFileExists($directory . '/' . $track->getTrackFilename());
+            $this->assertGreaterThan(0, $track->getPoints());
+
+            $client->request('GET', sprintf('/track/download/%d', $track->getId()));
+            $this->assertEquals(200, $client->getResponse()->getStatusCode());
+            $this->assertSame($gpx, $client->getResponse()->getContent());
+        } finally {
+            unset($_ENV['UPLOAD_DIR_TRACKS'], $_SERVER['UPLOAD_DIR_TRACKS']);
+            (new \Symfony\Component\Filesystem\Filesystem())->remove($directory);
+        }
+    }
 }

@@ -43,12 +43,20 @@ parameters:
     # niemand ist vertrauenswuerdig, alle teilen sich das enge Kontingent.
     api.own_service_token: '%env(string:default::CRITICALMASS_API_TOKEN)%'
     notification.mail.sender_address: '%env(MAILER_SENDER)%'
-    upload_destination.track: '%kernel.project_dir%/public/tracks'
-    upload_destination.photo: '%kernel.project_dir%/public/photos'
-    upload_destination.city_photo: '%kernel.project_dir%/public/cities'
-    upload_destination.ride_photo: '%kernel.project_dir%/public/rides'
-    upload_destination.frontpage_teaser: '%kernel.project_dir%/public/teaser'
-    upload_destination.user_photo: '%kernel.project_dir%/public/users'
+    # Ablage der Uploads, je Art per Umgebungsvariable verlegbar (#1395). Vorgabe ist der heutige Ort
+    # unter public/; Dateien verschiebt die Anwendung nicht, siehe CLAUDE.md, „Ablage der Uploads“.
+    env(UPLOAD_DIR_TRACKS): '%kernel.project_dir%/public/tracks'
+    env(UPLOAD_DIR_PHOTOS): '%kernel.project_dir%/public/photos'
+    env(UPLOAD_DIR_CITIES): '%kernel.project_dir%/public/cities'
+    env(UPLOAD_DIR_RIDES): '%kernel.project_dir%/public/rides'
+    env(UPLOAD_DIR_TEASER): '%kernel.project_dir%/public/teaser'
+    env(UPLOAD_DIR_USERS): '%kernel.project_dir%/public/users'
+    upload_destination.track: '%env(UPLOAD_DIR_TRACKS)%'
+    upload_destination.photo: '%env(UPLOAD_DIR_PHOTOS)%'
+    upload_destination.city_photo: '%env(UPLOAD_DIR_CITIES)%'
+    upload_destination.ride_photo: '%env(UPLOAD_DIR_RIDES)%'
+    upload_destination.frontpage_teaser: '%env(UPLOAD_DIR_TEASER)%'
+    upload_destination.user_photo: '%env(UPLOAD_DIR_USERS)%'
     # Staging für hochgeladene, noch nicht bestätigte Fotos — bewusst AUSSERHALB
     # public/ (kein Web-Root, #1395), wird bei Bestätigung/Verwerfen geleert.
     upload_destination.photo_candidate: '%kernel.project_dir%/var/photo-candidates'

@@ -234,6 +234,14 @@ Everything is confirmed on **one review page** at `/upload/review` (`UnifiedRevi
 
 **What a track file is, is decided by its content** (`Geo/TrackFile/TrackFileContent`), not by name or MIME type: finfo reports FIT as `application/octet-stream` like any other binary and some GPX as `text/html`. The name only picks the pipeline (track or photo) and is the fallback when the content is unknown. Stored tracks are always `<uniqid>.gpx` (`Upload/Naming/TrackFileNamer`).
 
+#### Ablage der Uploads
+
+Je Art einstellbar über `UPLOAD_DIR_TRACKS`, `_PHOTOS`, `_CITIES`, `_RIDES`, `_TEASER` und `_USERS` (absolute Pfade, `config/services.yaml`); Vorgabe ist `public/…`. Im Code immer `upload_destination.*` benutzen, nie `public/photos` zusammensetzen.
+
+- **Die Anwendung verschiebt keine Dateien.** Umzug: Verzeichnis verschieben, Variable setzen, `cache:clear`. Auf demselben Dateisystem ist das Verschieben ein Umbenennen, unabhängig von der Größe. Die Einstellung zählt erst, wenn die Dateien dort liegen, sonst fehlen alle Originale.
+- `public/media/cache` zieht **nicht** mit um: nginx liefert es direkt aus, und für rund 1.000 Fotos ist es die einzige Kopie.
+- Ausgeliefert werden Originale nur über Controller; alle Templates benutzen Liip-Fassungen. `public/.htaccess` sperrt `tracks`, `photos` und `users` ganz und in allen Upload-Verzeichnissen samt `media` jede Skript-Endung.
+
 ### Aktivitäten (private Aufzeichnungen, später caldera.cc)
 
 Seit 12/2026 können Nutzer **alle** eigenen Aufzeichnungen ablegen, nicht nur die einer Critical Mass — als Ersatz für das, was Strava über seine API nicht mehr hergibt. Der Bereich soll später unter dem Namen **caldera.cc** laufen (selbe App, selbe Konten, zweite Adresse mit eigenem Rahmen; Entscheidung des Nutzers vom 16.12.2026). **Vorerst nur für Konten mit `ROLE_ACTIVITIES`** (`bin/console criticalmass:user:role <konto> ROLE_ACTIVITIES`).
