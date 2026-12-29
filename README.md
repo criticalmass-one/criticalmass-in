@@ -162,20 +162,6 @@ STRAVA_CLIENT_ID=your_client_id
 STRAVA_SECRET=your_secret
 ```
 
-### RabbitMQ
-
-Für asynchrone Verarbeitung:
-
-```env
-RABBITMQ_URL=amqp://guest:guest@localhost:5672
-```
-
-### Redis
-
-```env
-REDIS_URL=redis://localhost:6379
-```
-
 ## Tests
 
 ### Test-Datenbank einrichten und Tests ausführen
