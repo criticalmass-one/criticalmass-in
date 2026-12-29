@@ -375,11 +375,15 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
 - **Zensieren** (`/photo/{id}/censor`, `PhotoCensorType`, `photo_censor_controller.js`, Logik in
   `assets/lib/censor_areas.js`): Flächen in Bildpunkten der gezeigten Fassung plus deren Breite. `PhotoManipulator::censor()`
   legt je Fläche ein deckendes Mosaik aus höchstens 5 × 5 einfarbigen Kacheln und entfernt die Metadaten (`strip()`, sonst
-  bliebe das EXIF-Vorschaubild unzensiert). Das Editorbild trägt `image-orientation: none`, weil der Server in rohen
-  Bildpunkten rechnet. Begrenzer `photo_censor`.
+  bliebe das EXIF-Vorschaubild unzensiert); nur die Drehkennung kommt als einziger EXIF-Eintrag zurück, weil kleine
+  Originale unverkleinert samt Kennung ausgeliefert werden. Das Editorbild trägt `image-orientation: none`, weil der Server
+  in rohen Bildpunkten rechnet. Umgerechnet wird über die Breite; eine Fläche bis an den unteren Rand der Fassung wird bis
+  zur letzten Bildzeile gezogen. Das Kreuz entfernt nur beim Antippen (ein Ziehen dort verschiebt). Begrenzer `photo_censor`.
 - **`PhotoStorage::save()` vergibt bei jedem Speichern einen neuen Dateinamen** (gilt auch fürs Drehen), sonst lieferte
   nginx die alte Fassung weiter aus. Die abgelöste Datei wird zur Sicherung, wenn es noch keine gibt; sonst wird sie samt
   Fassungen entfernt, außer ein anderer Datensatz trägt den Namen. Die Sicherung des Originals bleibt immer.
+  Die Fassungen des alten Namens werden **vor** dem Flush entfernt (scheitert das, wird nichts gespeichert) und danach
+  noch zweimal ohne Ausnahme (`removeStaleRenditions()`: je Filter einzeln, der Rest wandert ins private Verzeichnis).
 - **Verorten** (`/photo/{id}/place`, `PhotoCoordType`, `map/photo_place_controller.js`) und **Fotos einer Tour verorten**
   (`/{stadt}/{tour}/relocatephotos`, `PhotoPositionsType` mit **einem** JSON-Feld der geänderten Fotos,
   `PhotoPositionList`, `map/photo_relocate_controller.js`). Eine Liste, die ein Foto nennt, das nicht auf der Seite steht
