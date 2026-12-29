@@ -4,17 +4,15 @@ namespace App\Criticalmass\Image\PhotoManipulator\Storage;
 
 use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
 use Imagine\Image\ImageInterface;
-use Imagine\Imagick\Imagine;
 
 class PhotoStorage extends AbstractPhotoStorage
 {
     public function open(ManipulateablePhotoInterface $photo): ImageInterface
     {
-        $imagine = new Imagine();
-
         $photoContent = $this->filesystem->read($this->getImageFilename($photo));
 
-        return $imagine->load($photoContent);
+        // Derselbe Treiber wie LiipImagine (liip_imagine.driver).
+        return $this->imagine->load($photoContent);
     }
 
     public function save(ManipulateablePhotoInterface $photo, ImageInterface $image): string

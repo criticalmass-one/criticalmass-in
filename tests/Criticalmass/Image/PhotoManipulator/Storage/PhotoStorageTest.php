@@ -9,6 +9,7 @@ use App\Entity\Photo;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use Imagine\Image\ImageInterface;
+use Imagine\Image\ImagineInterface;
 use League\Flysystem\FilesystemOperator;
 use PHPUnit\Framework\TestCase;
 use Vich\UploaderBundle\Storage\StorageInterface;
@@ -126,7 +127,7 @@ class PhotoStorageTest extends TestCase
         });
         $registry->method('getManager')->willReturn($manager);
 
-        return new PhotoStorage(new UploaderHelper($vichStorage), $cache, $registry, $filesystem);
+        return new PhotoStorage(new UploaderHelper($vichStorage), $cache, $registry, $filesystem, $this->createStub(ImagineInterface::class));
     }
 
     private function image(): ImageInterface
