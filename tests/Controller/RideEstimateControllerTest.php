@@ -118,6 +118,46 @@ class RideEstimateControllerTest extends AbstractControllerTestCase
         $this->assertNotContains(2345, $values);
     }
 
+    public function testEmptyEstimateIsNotStored(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $ride = $this->getFirstRideForCity('hamburg');
+        $repository = static::getContainer()->get('doctrine')->getRepository(RideEstimate::class);
+        $before = $repository->count([]);
+
+        $crawler = $client->request('GET', $this->buildRideUrl($ride) . '/anonymousestimate');
+        $values = $crawler->filter('form[name="ride_estimate"]')->form()->getPhpValues();
+        $values['ride_estimate']['estimatedParticipants'] = '';
+
+        foreach (['addestimate', 'anonymousestimate'] as $route) {
+            $client->request('POST', $this->buildRideUrl($ride) . '/' . $route, $values);
+            self::assertLessThan(500, $client->getResponse()->getStatusCode());
+        }
+
+        self::assertSame($before, static::getContainer()->get('doctrine')->getRepository(RideEstimate::class)->count([]));
+    }
+
+    public function testTimelineSkipsEstimatesWithoutParticipants(): void
+    {
+        static::createClient();
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $estimate = (new RideEstimate())
+            ->setRide($this->getFirstRideForCity('hamburg'))
+            ->setUser($this->getUser('testuser@criticalmass.in'))
+            ->setDateTime(new \DateTime());
+        $em->persist($estimate);
+        $em->flush();
+
+        try {
+            $found = $em->getRepository(RideEstimate::class)->findForTimelineRideParticipationEstimateCollector();
+            self::assertNotContains($estimate, $found);
+        } finally {
+            $em->remove($estimate);
+            $em->flush();
+        }
+    }
+
     public function testEstimateDoesNotOverwriteTrackEstimate(): void
     {
         $client = static::createClient();
