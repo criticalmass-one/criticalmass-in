@@ -16,6 +16,7 @@ class UsernameImpersonationTest extends AbstractControllerTestCase
     private const string USER = 'testuser@criticalmass.in';
 
     private ?string $originalUsername = null;
+    private ?string $originalColor = null;
 
     protected function tearDown(): void
     {
@@ -23,7 +24,7 @@ class UsernameImpersonationTest extends AbstractControllerTestCase
             $em = static::getContainer()->get('doctrine')->getManager();
             $em->clear();
             $user = $em->getRepository(User::class)->findOneBy(['email' => self::USER]);
-            $user->setUsername($this->originalUsername);
+            $user->setUsername($this->originalUsername)->setColor((string) $this->originalColor);
             $em->flush();
             $this->originalUsername = null;
         }
@@ -54,6 +55,7 @@ class UsernameImpersonationTest extends AbstractControllerTestCase
         $client = static::createClient();
         $this->loginAs($client, self::USER);
         $this->originalUsername = $this->getUser(self::USER)->getUsername();
+        $this->originalColor = $this->getUser(self::USER)->getColor();
 
         static::getContainer()->get('limiter.username_change')->create('user-' . $this->getUser(self::USER)->getId())->reset();
 
@@ -149,12 +151,13 @@ class UsernameImpersonationTest extends AbstractControllerTestCase
     {
         $client = $this->client();
         $this->store($username);
+        $color = '#' . bin2hex(random_bytes(3));
 
         $crawler = $client->request('GET', '/profile/color');
-        $client->submit($crawler->filter('form[name="profile_color"]')->form(), ['profile_color[color]' => '#12ab34']);
+        $client->submit($crawler->filter('form[name="profile_color"]')->form(), ['profile_color[color]' => $color]);
 
         self::assertResponseIsSuccessful();
-        self::assertSame('#12ab34', $this->currentColor());
+        self::assertSame($color, $this->currentColor());
         self::assertSame($username, $this->currentUsername());
     }
 
