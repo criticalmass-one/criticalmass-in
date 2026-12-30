@@ -125,6 +125,35 @@ class UploadReviewTest extends AbstractControllerTestCase
         self::assertSelectorTextContains('[data-track-privacy-hint]', 'öffentlich sichtbar');
     }
 
+    public function testManyTracksAreSpreadOverPages(): void
+    {
+        $client = $this->client();
+
+        for ($i = 0; $i < 60; ++$i) {
+            $this->parkTrack('Seite ' . $i);
+        }
+
+        $crawler = $client->request('GET', '/upload/review');
+        self::assertCount(50, $crawler->filter('form[name^="track_"]:not([name="track_review_bulk"])'));
+
+        $crawler = $client->request('GET', '/upload/review?page=2');
+        $forms = $crawler->filter('form[name^="track_"]:not([name="track_review_bulk"])');
+        self::assertGreaterThanOrEqual(10, $forms->count());
+        self::assertLessThan(50, $forms->count());
+
+        $client->submit($forms->last()->selectButton('Verwerfen')->form());
+        self::assertResponseRedirects('/upload/review?page=2');
+
+        $client->request('GET', '/upload/review?page=900');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('.cm-pager');
+
+        $client->getCookieJar()->expire(DesignChoice::COOKIE);
+        $client->request('GET', '/upload/review?page=2');
+        self::assertSelectorNotExists('body.cm-v2');
+        self::assertSelectorExists('.pagination');
+    }
+
     public function testAParkedTrackIsShownAndRejected(): void
     {
         $client = $this->client();

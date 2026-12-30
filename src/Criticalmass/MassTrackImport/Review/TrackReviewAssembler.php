@@ -8,7 +8,6 @@ use App\Criticalmass\MassTrackImport\Matching\TrackRideMatcher;
 use App\Entity\Ride;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
-use App\Repository\TrackImportCandidateRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -32,24 +31,6 @@ class TrackReviewAssembler
         private readonly CandidateRideFinderInterface $rideFinder,
         private readonly ExistingTrackFinder $existingTrackFinder,
     ) {
-    }
-
-    /**
-     * @return list<TrackReviewItem> neueste Aufzeichnung zuerst
-     */
-    public function items(User $user): array
-    {
-        /** @var TrackImportCandidateRepository $repository */
-        $repository = $this->entityManager->getRepository(TrackImportCandidate::class);
-
-        $candidates = [
-            ...$repository->findMatchedUploadCandidatesForUser($user),
-            ...$repository->findParkedUploadCandidatesForUser($user),
-        ];
-
-        usort($candidates, static fn (TrackImportCandidate $a, TrackImportCandidate $b): int => $b->getStartDateTime() <=> $a->getStartDateTime());
-
-        return array_map(fn (TrackImportCandidate $candidate): TrackReviewItem => $this->item($candidate, $user), $candidates);
     }
 
     /**

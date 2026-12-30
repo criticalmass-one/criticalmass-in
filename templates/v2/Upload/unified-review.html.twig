@@ -135,7 +135,7 @@
         {% for section in [
             { title: 'Zugeordnet', count: matchedTrackCount, months: matchedTracks },
             { title: 'Ungeklärt', count: unresolvedTrackCount, months: unresolvedTracks },
-        ]|filter(section => section.count > 0) %}
+        ]|filter(section => section.months|length > 0) %}
             <h3 class="cm-pp-sub">{{ section.title }} <span class="cm-dim">{{ section.count }}</span></h3>
 
             {% for month, items in section.months %}
@@ -147,6 +147,10 @@
                 </div>
             {% endfor %}
         {% endfor %}
+
+        {% if pagination.pageCount > 1 %}
+            <nav class="cm-pager" aria-label="Seiten">{{ knp_pagination_render(pagination) }}</nav>
+        {% endif %}
     {% else %}
         <p class="cm-dim cm-acc-empty">Keine Tracks zum Prüfen.</p>
     {% endif %}
