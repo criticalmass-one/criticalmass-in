@@ -244,8 +244,6 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
         $accessor->setValue($user, $this->properties[$resourceOwnerName], $identifier);
 
         $user->setEnabled(true);
-        // Wie beim Login-Link: alte Remember-me-Cookies zur selben Adresse passen nicht.
-        $user->renewSecurityStamp();
 
         $email = $this->adoptableEmail($response, $resourceOwnerName);
 
@@ -304,7 +302,8 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
             return false;
         }
 
-        return !$this->usernameGuard->isReserved($nickname)
+        return !UsernameGuard::hasInvisibleCharacters($nickname)
+            && !$this->usernameGuard->isReserved($nickname)
             && !$this->usernameGuard->isConfusable($nickname)
             && !$this->usernameGuard->isTaken($nickname);
     }

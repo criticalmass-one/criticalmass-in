@@ -118,6 +118,17 @@ class UsernameImpersonationTest extends AbstractControllerTestCase
         self::assertSame('TestUser', $this->currentUsername());
     }
 
+    public function testNamesWithInvisibleCharactersAreRejected(): void
+    {
+        $client = $this->client();
+
+        $this->submitUsername($client, "Rad\u{202E}nimda");
+
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('enthält unsichtbare Zeichen', (string) $client->getResponse()->getContent());
+        self::assertSame('testuser', $this->currentUsername());
+    }
+
     private function store(string $username): void
     {
         $em = static::getContainer()->get('doctrine')->getManager();
@@ -144,6 +155,7 @@ class UsernameImpersonationTest extends AbstractControllerTestCase
         yield 'reserviert' => ['Admin'];
         yield 'vergeben' => ['cyclist'];
         yield 'Adresse' => ['https://example.org'];
+        yield 'Schreibrichtung' => ["Rad\u{202E}nimda"];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('formerlyAllowedNames')]
