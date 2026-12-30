@@ -545,8 +545,12 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
   (sonst 404). Ausnahmen stehen als `#[HandlesClosedPlace]` an der Aktion. Wer Objekte selbst nachlädt (MCP über
   `EntityResolver`), ruft `ContentVisibility` auf.
 - **Gesperrte Stadt** (`BlockedCity`): Stadt- und Tourseite zeigen den Hinweis, alles andere ist 404.
-- **Umschalten verschiebt Bildfassungen** (`PhotoVisibilityListener`). Nach dem Umschalten per SQL
-  `criticalmass:photos:conceal-renditions` laufen lassen.
+- **Umschalten verschiebt Bildfassungen** (`PhotoVisibilityListener`): Fotos, das Titelbild der Stadt und die Bilder
+  ihrer Touren (`ClosedPlaceImages`, auch wenn eine Tour die Stadt wechselt). Gelöscht wird nichts. Nach dem Umschalten
+  per SQL `criticalmass:photos:conceal-renditions` laufen lassen. Bei einer nur gesperrten Stadt bleiben die Bilder.
+- **Antworten im Forum** schreibt `OpenThreadTransaction`: Sie sperrt die Zeile des Themas und liest neu, ob es offen ist.
+  Ein zurückgezogenes Thema zeigt keine Übersicht als letztes, und Abonnements nennen seinen Titel nicht
+  (`ForumSubscription::getLabel()`, auch im Datenexport).
 - **Tour** (`Ride::enabled = false`): abgesagt, bleibt sichtbar, markiert und kommentierbar.
 - **`disabledByModeration`** an Tour und Zyklus: von der Administration (oder einem eigenen Dienst) abgesagt oder
   beendet; das hebt nur sie wieder auf (`RideVoter`, `CityCycleVoter`). Bei einem künftigen Enddatum ist bis dahin nur
@@ -554,6 +558,12 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
 - **Social-Media-Profile** legt, ändert und schaltet nur `SocialNetwork/ProfileWriter` ab, für Webseite, API und MCP:
   Adressprüfung (`IdentifierPolicy`, nur neue und geänderte Kennungen, ohne DNS-Abfrage), 10 neue und 30 geänderte
   Profile je Konto und Tag, Sperre je Profil, Ab- und Anmelden bei feeds. Die aufgelöste Zieladresse prüft feeds.
+  Das Profil eines Kontos (`user` gesetzt, keine Stadt, Tour oder Mini-Mass) ändern nur dieses, die Administration und die
+  eigenen Dienste (`mayChange()`).
+- **Beiträge aus feeds** werden einzeln gelesen, ein unlesbarer fällt allein weg. Einen Ausfall merkt sich
+  `FeedItemProvider` nur zwei Minuten.
+- **Critical Maps** (`CriticalMapsTraceClient`): höchstens 8 s je Anfrage; antwortet der Dienst nicht, ruht der Abruf eine
+  Minute für alle Städte. Eine abgelehnte Anfrage (4xx) wird zehn Minuten gemerkt.
 - **Social-Media-Profil**: Scheitert das Lösen bei feeds, behält es seine Feeds-ID;
   `criticalmass:social-network:release-from-feeds` holt es nach. Beiträge ohne aktives Profil zeigt die Timeline nicht.
   Scheitert das Anmelden, entsteht das Profil trotzdem: `PUT /api/{citySlug}/socialnetwork-profiles` und das
@@ -639,6 +649,8 @@ kennen nur den Slug und nehmen die Region mit der kleinsten ID.
 - **MCP:** Nur `McpToolException` trägt Text für den Client. Alles andere fängt `McpServer` ab, auch das Log bekommt die
   Meldung nicht.
 - **Terminbild und Jahresbild** gehen über `RenderedImageCache` (eine Stunde gemerkt, gezeichnet wird je Netz begrenzt).
+- Forensuche und Suche nach Städten und Touren teilen sich eine Drossel je Client-Netz (`site_search`: 120 auf einmal,
+  60 je Minute; `SearchRateLimitSubscriber`). Neue Textsuchen dort eintragen.
 
 ### Meldungen entscheiden
 
