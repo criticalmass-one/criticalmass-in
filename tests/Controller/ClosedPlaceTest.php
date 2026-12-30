@@ -102,8 +102,12 @@ class ClosedPlaceTest extends AbstractControllerTestCase
         $owner = $this->user(self::OWNER);
         $track = $em->getRepository(Track::class)->findOneBy(['ride' => $ride, 'user' => $owner]);
         self::assertInstanceOf(Track::class, $track);
-        $board = $em->getRepository(Board::class)->findOneBy(['slug' => 'general']);
-        self::assertInstanceOf(Board::class, $board);
+        $board = new Board();
+        $board->setSlug('eigenes-forum');
+        $board->setTitle('Eigenes Forum');
+        $board->setEnabled(true);
+        $board->setPosition(9);
+        $em->persist($board);
 
         $subride = (new Subride())->setRide($ride)->setUser($owner)->setTitle('Mini')->setLocation('Ort')->setDateTime(new \DateTime('2026-09-24 17:00'));
         $profile = (new SocialNetworkProfile())->setRide($ride)->setNetwork('homepage')->setIdentifier('https://tour.example/')->setCreatedAt(new \DateTime())->setFeedsProfileId(9101);
@@ -112,7 +116,7 @@ class ClosedPlaceTest extends AbstractControllerTestCase
         $boardThread = $this->thread($owner, 'Forenthema')->setBoard($board);
         $ridePost = (new Post())->setUser($owner)->setText('Tourkommentar')->setRide($ride);
         $photoPost = (new Post())->setUser($owner)->setText('Fotokommentar')->setPhoto($photo);
-        $ride->setEstimatedParticipants(29999)->setEstimatedDistance(9999.0)->setEstimatedDuration(999.0);
+        $ride->setEstimatedParticipants(29999)->setEstimatedDistance(999.0)->setEstimatedDuration(239.0);
 
         foreach ([$subride, $profile, $subrideProfile, $cityThread, $boardThread, $ridePost, $photoPost] as $entity) {
             $em->persist($entity);
@@ -166,7 +170,7 @@ class ClosedPlaceTest extends AbstractControllerTestCase
 
     private function closeBoard(): void
     {
-        $this->em()->getConnection()->executeStatement("UPDATE board SET enabled = false WHERE slug = 'general'");
+        $this->em()->getConnection()->executeStatement("UPDATE board SET enabled = false WHERE slug = 'eigenes-forum'");
         $this->em()->clear();
     }
 
@@ -382,7 +386,7 @@ class ClosedPlaceTest extends AbstractControllerTestCase
 
     public function testADisabledBoardHidesItsThreadsAndPosts(): void
     {
-        $paths = ['/boards/general', '/boards/general/thread/{boardThread}', '/api/post/{boardPost}'];
+        $paths = ['/boards/eigenes-forum', '/boards/eigenes-forum/thread/{boardThread}', '/api/post/{boardPost}'];
         $this->loginAs($this->client, self::OTHER);
 
         foreach ($paths as $path) {
@@ -428,6 +432,7 @@ class ClosedPlaceTest extends AbstractControllerTestCase
         yield 'duration' => [static fn (EntityManagerInterface $em): array => static::getContainer()->get(RideRepository::class)->findLongestDurationRides()];
         yield 'estimated' => [static fn (EntityManagerInterface $em): array => static::getContainer()->get(RideRepository::class)->findEstimatedRides()];
         yield 'by date' => [static fn (EntityManagerInterface $em, Ride $ride): array => static::getContainer()->get(RideRepository::class)->findByDate($ride->getDateTime())];
+        yield 'calendar' => [static fn (EntityManagerInterface $em, Ride $ride): array => static::getContainer()->get(RideRepository::class)->findRidesInInterval((clone $ride->getDateTime())->modify('-1 day'), (clone $ride->getDateTime())->modify('+1 day'))];
         yield 'track matching' => [static fn (EntityManagerInterface $em, Ride $ride): array => (new DoctrineCandidateRideFinder($em))->findStartingBetween((clone $ride->getDateTime())->modify('-1 hour'), (clone $ride->getDateTime())->modify('+1 hour'))];
         yield 'region' => [static function (EntityManagerInterface $em, Ride $ride): array {
             $region = $ride->getCity()?->getRegion()?->getParent();

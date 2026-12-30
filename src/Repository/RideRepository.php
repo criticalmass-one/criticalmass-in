@@ -428,6 +428,7 @@ class RideRepository extends ServiceEntityRepository
             ->leftJoin('city.mainSlug', 'mainSlug')
             ->where($builder->expr()->gt('ride.dateTime', ':startDateTime'))
             ->andWhere($builder->expr()->lt('ride.dateTime', ':endDateTime'))
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'ride'))
             ->addOrderBy('ride.dateTime', 'ASC')
             ->setParameter('startDateTime', $startDateTime)
             ->setParameter('endDateTime', $endDateTime);
