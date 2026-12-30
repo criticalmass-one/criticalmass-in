@@ -42,6 +42,14 @@ framework:
             limit: 20
             interval: '1 day'
 
+        # Dasselbe je groesserem Netz (IPv6 /48, IPv4 /24, ClientNetwork::wide()): Ein
+        # Anschluss mit vielen /64 zaehlte sonst als viele Absender. Weit genug fuer
+        # Mobilfunknetze, in denen sich viele Leute einen Bereich teilen.
+        login_email_new_address_wide_network:
+            policy: sliding_window
+            limit: 60
+            interval: '1 day'
+
         # Anmeldelinks an Adressen ohne Konto, alle zusammen. Konten zaehlen hier
         # nie mit, ihre Anmeldung haengt also nicht an dieser Grenze. Mit Absicht
         # weit ueber dem, was an neuen Konten am Tag entsteht; wer darueber liegt,
@@ -53,9 +61,8 @@ framework:
             limit: 500
             interval: '1 day'
 
-        # Wechsel der Mailadresse, je Konto und je Zieladresse (ohne +Zusatz wie
-        # beim Login): Jeder Versuch verschickt eine Mail an eine frei waehlbare
-        # Adresse. email_change_daily zaehlt dasselbe ueber den Tag.
+        # Wechsel der Mailadresse, je Konto: Jeder Versuch verschickt eine Mail an eine
+        # frei waehlbare Adresse. email_change_daily zaehlt dasselbe ueber den Tag.
         email_change:
             policy: sliding_window
             limit: 5
@@ -64,6 +71,15 @@ framework:
         email_change_daily:
             policy: sliding_window
             limit: 10
+            interval: '1 day'
+
+        # Dasselbe je Zieladresse (ohne +Zusatz wie beim Login), ueber alle Konten.
+        # Deutlich ueber dem, was ein Konto am Tag darf: Sonst koennte ein Konto
+        # einem anderen den Wechsel zu dieser Adresse versperren. Dieselbe Abwaegung
+        # wie bei login_email_account.
+        email_change_address:
+            policy: sliding_window
+            limit: 40
             interval: '1 day'
 
         # Passkey-Endpunkte pro Client-IP. Der Token Bucket verkraftet Lastspitzen —
@@ -200,6 +216,15 @@ framework:
             limit: 200
             interval: '1 day'
 
+        # Mails mit der Entscheidung ueber eine Meldung, je Adresse eines Gastes. Auch
+        # hier ist die Adresse nicht bestaetigt. Je Beitrag geht ohnehin nur eine Mail
+        # an ein Postfach; die Grenze erreicht nur, wer zu ueber 20 Beitraegen am
+        # selben Tag eine Entscheidung bekaeme. Das Log bekommt einen Eintrag.
+        report_decision:
+            policy: sliding_window
+            limit: 20
+            interval: '1 day'
+
         # Neue Themen und Antworten im Forum je Nutzer (Sicherheitspruefung F26).
         # Wer mitdiskutiert, schreibt schnell mehrere; ein Skript nicht 30 in
         # der Stunde.
@@ -300,8 +325,9 @@ framework:
             rate: { interval: '1 minute', amount: 120 }
 
         # Fehlgeschlagene Anmeldungen mit einem Nutzer-Token (falsch oder
-        # widerrufen), je Client-Netz. Ist der Eimer leer, wird ein Token gar
-        # nicht erst geprueft.
+        # widerrufen), je Client-Netz. Ist der Eimer leer, bekommen weitere falsche
+        # Tokens 429 statt 401. Gueltige Tokens hinter derselben Adresse kommen
+        # immer durch.
         api_token_failure:
             policy: sliding_window
             limit: 30
@@ -325,15 +351,38 @@ framework:
             limit: 20
             interval: '1 hour'
 
+        # Angenommene Registrierungen je Netz und Tag, dazu je groesserem Netz (IPv6
+        # /48, IPv4 /24): Kein Netz soll die gemeinsame Grenze darunter allein
+        # fuellen. Nicht enger, weil gehostete Connectoren die Registrierungen vieler
+        # Leute von wenigen Adressen ihres Anbieters schicken.
+        oauth2_register_daily:
+            policy: sliding_window
+            limit: 100
+            interval: '1 day'
+
+        oauth2_register_daily_wide:
+            policy: sliding_window
+            limit: 200
+            interval: '1 day'
+
         # Dieselbe Registrierung insgesamt, gegen viele IPs auf einmal. Der
         # Eimer ist mit Absicht weit: Wer ihn leert, sperrt auch echte
-        # Connectoren aus (429 bis zum Ende des Fensters). 2000 am Tag braucht
-        # rund 100 IPs; die Zeilen in oauth2_client bleiben dabei klein.
+        # Connectoren aus (429 bis zum Ende des Fensters). Gezaehlt werden nur
+        # gueltige Anfragen, die unter den Grenzen je Netz liegen; 2000 am Tag
+        # brauchen also mindestens zehn getrennte Netze (/24 bzw. /48). Die Zeilen in
+        # oauth2_client bleiben dabei klein.
         # Im Notfall zuruecksetzen: Schluessel „global“ im Pool cache.rate_limiter.
         oauth2_register_global:
             policy: sliding_window
             limit: 2000
             interval: '1 day'
+
+        # Benutzernamen aendern, pro Konto; jeder Versuch zaehlt, auch ein abgelehnter:
+        # Verglichen wird mit den Namen aller Konten.
+        username_change:
+            policy: sliding_window
+            limit: 20
+            interval: '1 hour'
 
         # Datenexport pro Nutzer: drei ZIPs am Tag reichen, jedes liest alle Tracks.
         data_export:

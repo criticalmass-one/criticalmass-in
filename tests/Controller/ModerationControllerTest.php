@@ -210,4 +210,59 @@ class ModerationControllerTest extends AbstractControllerTestCase
         $em->clear();
         self::assertFalse($em->getRepository(Thread::class)->find($thread->getId())->getEnabled());
     }
+
+    private function addGuestReport(Post $post, string $email, PostReportReasonEnum $reason): void
+    {
+        $this->em()->persist((new PostReport($post))->setReporterEmail($email)->setReason($reason));
+        $this->em()->flush();
+    }
+
+    /**
+     * @return list<string> Empfaenger der Mails dieser Entscheidung
+     */
+    private function dismiss(KernelBrowser $client, Post $post): array
+    {
+        $token = $this->token($client, $post, 'dismiss');
+        $client->request('POST', sprintf('/moderation/post/%d/dismiss', $post->getId()), ['_token' => $token]);
+        self::assertResponseRedirects('/moderation/reports');
+
+        return array_values(array_map(static fn (Email $mail): string => $mail->getTo()[0]->getAddress(), array_filter(
+            $this->getMailerMessages(),
+            static fn ($mail): bool => $mail instanceof Email,
+        )));
+    }
+
+    public function testAGuestMailboxHearsOfADecisionOnce(): void
+    {
+        $client = static::createClient();
+        $post = $this->createReportedPost();
+        $guest = 'gast.' . uniqid() . '@example.org';
+        $other = 'anders.' . uniqid() . '@example.org';
+        $this->addGuestReport($post, $guest, PostReportReasonEnum::SPAM);
+        $this->addGuestReport($post, str_replace('@', '+zusatz@', $guest), PostReportReasonEnum::HARASSMENT);
+        $this->addGuestReport($post, $other, PostReportReasonEnum::SPAM);
+        $this->loginAs($client, self::ADMIN);
+
+        $recipients = $this->dismiss($client, $post);
+
+        self::assertCount(3, $recipients);
+        self::assertContains(self::REPORTER, $recipients);
+        self::assertContains($other, $recipients);
+
+        foreach ($this->reportsFor($post) as $report) {
+            self::assertFalse($this->em()->getRepository(PostReport::class)->find($report->getId())->isOpen());
+        }
+    }
+
+    public function testDecisionMailsToAGuestMailboxAreLimitedPerDay(): void
+    {
+        $client = static::createClient();
+        $post = $this->createReportedPost();
+        $guest = 'gast.' . uniqid() . '@example.org';
+        $this->addGuestReport($post, $guest, PostReportReasonEnum::SPAM);
+        self::assertTrue(static::getContainer()->get('limiter.report_decision')->create($guest)->consume(20)->isAccepted());
+        $this->loginAs($client, self::ADMIN);
+
+        self::assertSame([self::REPORTER], $this->dismiss($client, $post));
+    }
 }

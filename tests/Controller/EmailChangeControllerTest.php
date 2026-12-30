@@ -147,11 +147,8 @@ final class EmailChangeControllerTest extends AbstractControllerTestCase
 
     public function testSpellingsOfTheSameMailboxShareTheLimit(): void
     {
-        $limiter = self::getContainer()->get('limiter.email_change')->create('email-'.hash('sha256', $this->new));
-
-        for ($i = 0; $i < 5; ++$i) {
-            $limiter->consume();
-        }
+        $limiter = self::getContainer()->get('limiter.email_change_address')->create('email-'.hash('sha256', $this->new));
+        self::assertTrue($limiter->consume(40)->isAccepted());
 
         $this->submitEmail(str_replace('@', '+zusatz@', mb_strtoupper($this->new)));
         self::assertResponseStatusCodeSame(422);
@@ -211,5 +208,19 @@ final class EmailChangeControllerTest extends AbstractControllerTestCase
         $em->clear();
 
         return $em->getRepository(User::class)->count(['email' => $email]);
+    }
+
+    public function testOneAccountDoesNotBlockAnAddressForOthers(): void
+    {
+        $this->loginAs($this->client, self::OTHER);
+
+        for ($i = 0; $i < 5; ++$i) {
+            $this->submitEmail($this->new);
+            self::assertResponseRedirects('/profile/');
+        }
+
+        $this->loginAs($this->client, self::OLD);
+        $this->submitEmail($this->new);
+        self::assertResponseRedirects('/profile/');
     }
 }

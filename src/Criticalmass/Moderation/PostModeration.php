@@ -3,6 +3,7 @@
 namespace App\Criticalmass\Moderation;
 
 use App\Criticalmass\Forum\ContentWithdrawal;
+use App\Criticalmass\Mail\EmailNormalizer;
 use App\Entity\Post;
 use App\Entity\PostReport;
 use App\Entity\User;
@@ -82,7 +83,21 @@ class PostModeration
 
         $this->registry->getManager()->flush();
 
+        $informed = [];
+
         foreach ($reports as $report) {
+            // Ein Gast kann denselben Beitrag aus mehreren Gruenden gemeldet haben;
+            // die Entscheidung bekommt sein Postfach einmal.
+            if (null === $report->getReporter() && null !== $report->getReporterEmail()) {
+                $mailbox = EmailNormalizer::limiterKey($report->getReporterEmail());
+
+                if (isset($informed[$mailbox])) {
+                    continue;
+                }
+
+                $informed[$mailbox] = true;
+            }
+
             $this->mailer->reportDecided($report);
         }
 

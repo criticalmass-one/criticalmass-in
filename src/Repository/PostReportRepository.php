@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Mail\EmailNormalizer;
 use App\Entity\Post;
 use App\Entity\PostReport;
 use App\Entity\User;
@@ -73,24 +74,26 @@ class PostReportRepository extends ServiceEntityRepository
     }
 
     /**
-     * Offene Meldung eines Gastes zu diesem Beitrag aus diesem Grund, die Adresse ohne Ruecksicht
-     * auf Gross- und Kleinschreibung verglichen.
+     * Offene Meldung eines Gastes zu diesem Beitrag aus diesem Grund. Verglichen wird das
+     * Postfach (EmailNormalizer::limiterKey()), nicht die Schreibweise der Adresse.
      */
     public function hasOpenGuestReportByEmail(Post $post, string $email, PostReportReasonEnum $reason): bool
     {
-        return 0 < (int) $this->createQueryBuilder('r')
-            ->select('COUNT(r.id)')
+        /** @var list<string> $emails */
+        $emails = $this->createQueryBuilder('r')
+            ->select('r.reporterEmail')
             ->where('r.post = :post')
             ->andWhere('r.reporter IS NULL')
-            ->andWhere('LOWER(r.reporterEmail) = :email')
+            ->andWhere('r.reporterEmail IS NOT NULL')
             ->andWhere('r.reason = :reason')
             ->andWhere('r.status = :status')
             ->setParameter('post', $post)
-            ->setParameter('email', mb_strtolower(trim($email)))
             ->setParameter('reason', $reason)
             ->setParameter('status', PostReportStatusEnum::OPEN)
             ->getQuery()
-            ->getSingleScalarResult();
+            ->getSingleColumnResult();
+
+        return \in_array(EmailNormalizer::limiterKey($email), array_map(EmailNormalizer::limiterKey(...), $emails), true);
     }
 
     /**

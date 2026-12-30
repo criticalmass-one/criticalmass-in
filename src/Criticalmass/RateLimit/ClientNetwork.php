@@ -15,12 +15,37 @@ use Symfony\Component\HttpFoundation\Request;
  *
  * Jeder Ratenbegrenzer, der nach der Client-IP schluesselt, nimmt diese
  * Funktion statt Request::getClientIp().
+ *
+ * Wo sich alle Besucher eine gemeinsame Grenze teilen, zaehlt davor zusaetzlich
+ * {@see self::wide()}: das Netz, das ein Anbieter ueblicherweise am Stueck vergibt
+ * (IPv6 /48, IPv4 /24). Sonst fuellte ein einziger Anschluss mit vielen /64 die
+ * gemeinsame Grenze allein.
  */
 final class ClientNetwork
 {
     public static function of(Request $request): string
     {
         return self::fromIp($request->getClientIp());
+    }
+
+    public static function wide(Request $request): string
+    {
+        return self::wideFromIp($request->getClientIp());
+    }
+
+    public static function wideFromIp(?string $ip): string
+    {
+        // Ohne „/64“, IPv4 in IPv6 schon ausgepackt.
+        $address = explode('/', self::fromIp($ip))[0];
+        $packed = false !== filter_var($address, \FILTER_VALIDATE_IP) ? inet_pton($address) : false;
+
+        if (false === $packed) {
+            return $address;
+        }
+
+        [$bytes, $suffix] = 4 === \strlen($packed) ? [3, '/24'] : [6, '/48'];
+
+        return inet_ntop(str_pad(substr($packed, 0, $bytes), \strlen($packed), "\0")) . $suffix;
     }
 
     public static function fromIp(?string $ip): string

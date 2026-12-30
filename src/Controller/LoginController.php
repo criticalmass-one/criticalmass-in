@@ -55,6 +55,7 @@ class LoginController extends AbstractController
         #[Target] RateLimiterFactoryInterface $loginEmailLimiter,
         #[Target] RateLimiterFactoryInterface $loginEmailNewAddressLimiter,
         #[Target] RateLimiterFactoryInterface $loginEmailNewAddressNetworkLimiter,
+        #[Target] RateLimiterFactoryInterface $loginEmailNewAddressWideNetworkLimiter,
         #[Target] RateLimiterFactoryInterface $loginEmailNewAddressGlobalLimiter,
         #[Target] RateLimiterFactoryInterface $loginEmailAccountLimiter,
         LoggerInterface $logger,
@@ -121,7 +122,8 @@ class LoginController extends AbstractController
                 }
 
                 // Je Netz, damit wenige Absender die gemeinsame Grenze nicht fuellen.
-                if (false === $loginEmailNewAddressNetworkLimiter->create(ClientNetwork::of($request))->consume()->isAccepted()) {
+                if (false === $loginEmailNewAddressNetworkLimiter->create(ClientNetwork::of($request))->consume()->isAccepted()
+                    || false === $loginEmailNewAddressWideNetworkLimiter->create(ClientNetwork::wide($request))->consume()->isAccepted()) {
                     return $this->render('security/login_link_sent.html.twig');
                 }
 
