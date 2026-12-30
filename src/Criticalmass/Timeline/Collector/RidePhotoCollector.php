@@ -19,7 +19,7 @@ class RidePhotoCollector extends AbstractTimelineCollector
                 continue;
             }
 
-            $userKey = $photoEntity->getUser()->getId();
+            $userKey = $photoEntity->getUser()?->getId() ?? 0;
             $rideKey = $photoEntity->getRide()->getId();
             $photoKey = $photoEntity->getId();
 

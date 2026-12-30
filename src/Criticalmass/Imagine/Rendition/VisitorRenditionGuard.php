@@ -90,7 +90,7 @@ class VisitorRenditionGuard
         }
 
         foreach ($this->photoRepository->findBy(['imageName' => $name], null, self::MAX_CANDIDATES) as $photo) {
-            if (true === $photo->getUser()?->getBlurGalleries()) {
+            if ($photo->isBlurredForGuests()) {
                 return true;
             }
         }

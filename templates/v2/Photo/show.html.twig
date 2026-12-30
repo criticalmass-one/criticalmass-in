@@ -30,7 +30,7 @@
 
     {{ photoNav }}
 
-    {% if not app.user and photo.user and photo.user.blurGalleries %}
+    {% if not app.user and photo.blurredForGuests %}
         <div class="cm-card cm-photo-view cm-photo-locked">
             <img id="photo" src="{{ photo_image_url(photo, 'gallery_photo_blurred') }}" alt="Foto{% if photo.user %} von {{ photo.user.username }}{% endif %}">
             <div class="cm-photo-gate">
@@ -106,7 +106,7 @@
                  data-map--map-marker-type-value="photo"
                  {% if track %}
                      data-map--map-polyline-value="{{ track.getPolylineString(constant('App\\Enum\\PolylineResolution::COARSE')) }}"
-                     data-map--map-polyline-color-value="rgb({{ track.colorRed }}, {{ track.colorGreen }}, {{ track.colorBlue }})"
+                     data-map--map-polyline-color-value="rgb({{ track.colorRed|default(0) }}, {{ track.colorGreen|default(0) }}, {{ track.colorBlue|default(0) }})"
                  {% endif %}></div>
         {% endif %}
     </section>

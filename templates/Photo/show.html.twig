@@ -53,7 +53,7 @@
         <div class="col-12">
             {# Auch der Hochladende kann fehlen. Ohne ihn gibt es niemanden,
                der das Verschleiern eingestellt haben koennte. #}
-            {% if not app.user and photo.user and photo.user.blurGalleries %}
+            {% if not app.user and photo.blurredForGuests %}
                 <div class="position-relative">
                     <div class="position-absolute w-100 h-100 d-flex align-items-center justify-content-center" style="z-index: 100; top: 0; left: 0;">
                         <div class="col-md-6 offset-md-3">

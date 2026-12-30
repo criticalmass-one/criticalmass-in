@@ -9,21 +9,25 @@
             <div class="flex-grow-1">
                 <div class="d-flex justify-content-between align-items-start mb-2">
                     <div>
-                        {# Statusbeitraege fuehren zu den Beitraegen der Person, alles andere ins Forum. #}
-                        <a href="{{ post.kind.value == 'STATUS' and feature('status_posts')
-                            ? path('caldera_criticalmass_status_user', { 'username': post.user.username })
-                            : path('caldera_criticalmass_forum_profile', { 'username': post.user.username }) }}"
-                           class="text-decoration-none">
-                            <strong>{{ post.user.username }}</strong>
-                        </a>
-                        {% if post.thread %}
-                            <span class="text-muted small ms-1">
-                                {{ post.user.forumRank }} &middot; {{ post.user.forumPostCount }}
-                                {{ post.user.forumPostCount == 1 ? 'Beitrag' : 'Beiträge' }}
-                                {% if post.user.createdAt %}
-                                    &middot; dabei seit {{ post.user.createdAt|date('m/Y', 'Europe/Berlin') }}
-                                {% endif %}
-                            </span>
+                        {% if post.user %}
+                            {# Statusbeitraege fuehren zu den Beitraegen der Person, alles andere ins Forum. #}
+                            <a href="{{ post.kind.value == 'STATUS' and feature('status_posts')
+                                ? path('caldera_criticalmass_status_user', { 'username': post.user.username })
+                                : path('caldera_criticalmass_forum_profile', { 'username': post.user.username }) }}"
+                               class="text-decoration-none">
+                                <strong>{{ post.user.username }}</strong>
+                            </a>
+                            {% if post.thread %}
+                                <span class="text-muted small ms-1">
+                                    {{ post.user.forumRank }} &middot; {{ post.user.forumPostCount }}
+                                    {{ post.user.forumPostCount == 1 ? 'Beitrag' : 'Beiträge' }}
+                                    {% if post.user.createdAt %}
+                                        &middot; dabei seit {{ post.user.createdAt|date('m/Y', 'Europe/Berlin') }}
+                                    {% endif %}
+                                </span>
+                            {% endif %}
+                        {% else %}
+                            <strong>Anonym</strong>
                         {% endif %}
                         {% if post.getRide() and post.ride != ride|default(null) %}
                             <span class="text-muted">zu
@@ -63,7 +67,7 @@
                 {% endif %}
                 {% if app.user %}
                     <div class="mt-2 d-flex gap-2">
-                        {% if post.thread %}
+                        {% if post.thread and post.user %}
                             <button type="button" class="btn btn-outline-secondary btn-sm"
                                     data-controller="quote-post"
                                     data-quote-post-author-value="{{ post.user.username }}"

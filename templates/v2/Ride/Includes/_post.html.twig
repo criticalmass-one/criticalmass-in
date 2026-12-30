@@ -3,9 +3,13 @@
     {% include 'v2/Layout/_avatar.html.twig' with { user: post.user } %}
     <div class="cm-cmt-body">
         <div class="cm-cmt-meta">
-            <a href="{{ post.kind.value == 'STATUS' and feature('status_posts')
-                ? path('caldera_criticalmass_status_user', { 'username': post.user.username })
-                : path('caldera_criticalmass_forum_profile', { 'username': post.user.username }) }}"><b>{{ post.user.username }}</b></a>
+            {% if post.user %}
+                <a href="{{ post.kind.value == 'STATUS' and feature('status_posts')
+                    ? path('caldera_criticalmass_status_user', { 'username': post.user.username })
+                    : path('caldera_criticalmass_forum_profile', { 'username': post.user.username }) }}"><b>{{ post.user.username }}</b></a>
+            {% else %}
+                <b>Anonym</b>
+            {% endif %}
             {% if post.ride and post.ride != ride|default(null) %}
                 <span>zu</span> <a href="{{ object_path(post.ride) }}">{{ post.ride.title }}</a>
             {% elseif post.city and not post.ride and post.city != city|default(null) %}

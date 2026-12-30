@@ -6,7 +6,7 @@
     {% if item.polyline %}
         {# Farbe wie in der bisherigen Ansicht: TrackMapImageListener löscht das Bild eines zurückgezogenen Tracks nur unter genau dieser Farbe. #}
         {% include 'v2/Timeline/_includes/static_map.html.twig' with {
-            mapUrl: static_map_polyline(item.polyline, item.track.user.color),
+            mapUrl: static_map_polyline(item.polyline, item.track.user.color|default(null)),
             link: object_path(item.ride),
             alt: item.rideTitle,
         } only %}
