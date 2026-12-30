@@ -136,7 +136,7 @@ class CityCycleManagementController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
-    #[IsGranted('edit', 'cityCycle')]
+    #[IsGranted('disable', 'cityCycle')]
     #[Route('/{citySlug}/cycles/{id}/disable', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_citycycle_disable', methods: ['POST'], priority: 80)]
     public function disableAction(
         Request $request,

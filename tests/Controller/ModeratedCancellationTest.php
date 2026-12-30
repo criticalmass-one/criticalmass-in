@@ -7,7 +7,9 @@ use App\Entity\CityCycle;
 use App\Entity\Ride;
 use App\Enum\RideDisabledReasonEnum;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\BrowserKit\Cookie;
 
 /**
  * Absagen und Beenden durch die Administration nimmt nur sie selbst zurueck.
@@ -233,6 +235,28 @@ class ModeratedCancellationTest extends AbstractControllerTestCase
         self::assertTrue($this->cycle()->isDisabledByModeration());
         $this->saveValidUntil('');
         self::assertFalse($this->cycle()->isDisabledByModeration());
+    }
+
+    #[TestWith(['v1'])]
+    #[TestWith(['v2'])]
+    public function testOnlyAdministratorsEndACycleWithAnAdministratorsEndDate(string $design): void
+    {
+        $end = (new \DateTime('+30 days'))->format('Y-m-d');
+        $this->loginAs($this->client, self::ADMIN);
+        $this->saveValidUntil($end);
+        $disable = sprintf('form[action$="/cycles/%d/disable"]', $this->cycleId);
+
+        $this->loginAs($this->client, self::USER);
+        $this->client->getCookieJar()->set(new Cookie('cm_design', $design));
+        $crawler = $this->client->request('GET', '/hamburg/cycles/list');
+        self::assertCount(1, $crawler->filter(sprintf('a[href$="/cycles/%d/edit"]', $this->cycleId)));
+        self::assertCount(0, $crawler->filter($disable));
+        $this->client->request('POST', sprintf('/hamburg/cycles/%d/disable', $this->cycleId));
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame($end, $this->cycle()->getValidUntil()?->format('Y-m-d'));
+
+        $this->loginAs($this->client, self::ADMIN);
+        self::assertCount(1, $this->client->request('GET', '/hamburg/cycles/list')->filter($disable));
     }
 
     public function testEndDateSetByAnAccountStaysOpenForOthers(): void

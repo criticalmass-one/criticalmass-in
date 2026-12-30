@@ -184,6 +184,10 @@ class CycleController extends BaseController
 
         // Wie auf der Webseite: Ein Token beendet den Zyklus, geloescht wird er nicht.
         if (null !== $this->apiTokenUser()) {
+            if ($cycle->isDisabledByModeration()) {
+                throw new AccessDeniedHttpException('The end of this cycle was set by an administrator.');
+            }
+
             $cycle->retire();
             $this->managerRegistry->getManager()->flush();
 
