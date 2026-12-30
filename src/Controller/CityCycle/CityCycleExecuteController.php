@@ -141,12 +141,14 @@ class CityCycleExecuteController extends AbstractController
         $rideList = $this->fetchRidePreview($executeable, $serializer);
 
         $em = $registry->getManager();
+        $user = $this->getUser();
         $persisted = 0;
 
         /** @var Ride $ride */
         foreach ($rideList as $ride) {
             $ride->setCity($cityCycle->getCity());
             $ride->setCycle($cityCycle);
+            $ride->setUser($user instanceof User ? $user : null);
             $ride->setCreatedAt(new \DateTime());
 
             $errors = $validator->validate($ride);
