@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\Cookie;
+use Symfony\Component\DomCrawler\Crawler;
 
 /** Was die Administration an Tracks ausblendet, blendet nur sie wieder ein. */
 final class TrackModerationTest extends WebTestCase
@@ -17,6 +18,7 @@ final class TrackModerationTest extends WebTestCase
 
     private KernelBrowser $client;
     private int $trackId;
+    private string $cityListUrl;
     private User $owner;
 
     protected function setUp(): void
@@ -42,9 +44,10 @@ final class TrackModerationTest extends WebTestCase
         self::assertInstanceOf(User::class, $track->getUser());
         $this->trackId = (int) $track->getId();
         $this->owner = $track->getUser();
+        $this->cityListUrl = sprintf('/%s/tracks', $track->getRide()?->getCity()?->getMainSlugString());
 
-        // Die Trackliste blaettert; uebrig bleibt nur dieser Track.
-        $this->em()->getConnection()->executeStatement('UPDATE track SET deleted = true WHERE user_id = ? AND id <> ?', [$this->owner->getId(), $this->trackId]);
+        // Die Tracklisten blaettern; uebrig bleibt nur dieser Track.
+        $this->em()->getConnection()->executeStatement('UPDATE track SET deleted = true WHERE id <> ?', [$this->trackId]);
     }
 
     protected function tearDown(): void
@@ -66,7 +69,7 @@ final class TrackModerationTest extends WebTestCase
         $token = $this->ownToken();
 
         $this->client->loginUser($this->admin(), 'user');
-        $this->client->request('POST', $this->url(), ['_token' => $this->tokenFor()]);
+        $this->client->request('POST', $this->url(), ['_token' => (string) $this->toggleInCityList()->first()->attr('value')]);
         self::assertResponseRedirects();
         self::assertSame([false, true], $this->state());
 
@@ -81,8 +84,11 @@ final class TrackModerationTest extends WebTestCase
         self::assertResponseStatusCodeSame(403);
         self::assertSame([false, true], $this->state());
 
+        self::assertCount(0, $this->toggleInCityList(), 'Oeffentlich steht der Track nicht mehr in der Liste der Stadt.');
+
         $this->client->loginUser($this->admin(), 'user');
-        $this->client->request('POST', $this->url(), ['_token' => $this->tokenFor()]);
+        $token = (string) $this->toggleInCityList()->first()->attr('value');
+        $this->client->request('POST', $this->url(), ['_token' => $token]);
         self::assertResponseRedirects();
         self::assertSame([true, false], $this->state(), 'Die Administration hebt ihre Entscheidung auf.');
     }
@@ -103,6 +109,10 @@ final class TrackModerationTest extends WebTestCase
         $this->client->request('POST', $this->url(), ['_token' => $this->ownToken()]);
         self::assertSame([false, false], $this->state());
 
+        $this->client->loginUser($this->admin(), 'user');
+        self::assertCount(0, $this->toggleInCityList(), 'Was das Konto ausblendet, bietet die Liste niemandem an.');
+        $this->client->loginUser($this->owner, 'user');
+
         $this->client->request('POST', $this->url(), ['_token' => $this->ownToken()]);
         self::assertSame([true, false], $this->state());
     }
@@ -120,15 +130,9 @@ final class TrackModerationTest extends WebTestCase
         return (string) $field->first()->attr('value');
     }
 
-    /** Die Administration sieht das Menue in der Trackliste der Stadt nur, solange der Track sichtbar ist. */
-    private function tokenFor(): string
+    private function toggleInCityList(): Crawler
     {
-        $this->client->request('GET', '/track/list');
-        $session = $this->client->getRequest()->getSession();
-        $session->set('_csrf/track_toggle_' . $this->trackId, 'test-token');
-        $session->save();
-
-        return 'test-token';
+        return $this->client->request('GET', $this->cityListUrl)->filter(sprintf('form[action="%s"] input[name="_token"]', $this->url()));
     }
 
     private function admin(): User

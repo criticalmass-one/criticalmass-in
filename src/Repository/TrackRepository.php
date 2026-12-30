@@ -338,7 +338,10 @@ class TrackRepository extends ServiceEntityRepository
         return $query->getResult();
     }
 
-    public function findByCityQuery(City $city, string $order = 'ASC'): Query
+    /**
+     * @param bool $withHiddenByModeration auch Tracks, die nur die Administration wieder einblenden kann
+     */
+    public function findByCityQuery(City $city, string $order = 'ASC', bool $withHiddenByModeration = false): Query
     {
         $builder = $this->createQueryBuilder('t');
 
@@ -351,7 +354,7 @@ class TrackRepository extends ServiceEntityRepository
             ->leftJoin('c.mainSlug', 'mainSlug')
             ->where($builder->expr()->eq('r.city', ':city'))
             ->setParameter('city', $city)
-            ->andWhere($builder->expr()->eq('t.enabled', ':enabled'))
+            ->andWhere($withHiddenByModeration ? 't.enabled = :enabled OR t.hiddenByModeration = true' : 't.enabled = :enabled')
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('t.deleted', ':deleted'))
             ->setParameter('deleted', false)

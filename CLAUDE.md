@@ -570,7 +570,7 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
   Scheitert das Anmelden, entsteht das Profil trotzdem: `PUT /api/{citySlug}/socialnetwork-profiles` und das
   MCP-Werkzeug melden es als `feeds_sync` (`ok`/`failed`), `criticalmass:social-network:migrate-to-feeds` holt es nach.
 - **`Track::hiddenByModeration`**: von der Administration ausgeblendet; das Konto blendet ihn nicht wieder ein (Recht `toggle`
-  im `TrackVoter`), selbst Ausgeblendetes schon.
+  im `TrackVoter`), selbst Ausgeblendetes schon. Die Administration findet ihn dafür in der Trackliste der Stadt.
 - **Routen-Overlay** (`/{stadt}/routen/daten`): `private, no-cache` mit ETag; nur die Anwendung hält die Linien vor.
 - **Track**: Wird er ausgeblendet, gelöscht oder beschnitten, entfernt `TrackMapImageListener` sein Kartenbild bei
   maps.jetzt; 15 Minuten lang wird es nicht neu bestellt (länger als die Timeline im Cache liegt).
