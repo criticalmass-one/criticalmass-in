@@ -273,6 +273,34 @@ body.cm-v2 {
   line-height: 0;
 }
 
+// Sprung zum Inhalt, sichtbar erst mit dem Tastaturfokus
+.cm-skip {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1040;
+  padding: 8px 14px;
+  border: 2px solid var(--cm-ink);
+  border-radius: var(--cm-r-s);
+  background: var(--cm-card);
+  color: var(--cm-ink);
+  font-weight: 600;
+
+  &:not(:focus) {
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.cm-main:focus {
+  outline: none;
+}
+
 // Mobil
 .cm-topbar,
 .cm-tabbar {
@@ -322,7 +350,7 @@ body.cm-v2 {
     z-index: 1020;
     background: var(--cm-card);
     border-bottom: 1px solid var(--cm-line);
-    padding: 10px 16px;
+    padding: 2px 16px;
 
     .cm-brand {
       margin: 0;
@@ -331,10 +359,16 @@ body.cm-v2 {
 
   .cm-topbar-actions {
     display: flex;
-    gap: 16px;
+    margin-right: -10px;
     align-items: center;
 
-    a {
+    // Die Zeichen sind klein, die Tippflaeche nicht
+    a,
+    .cm-menu-btn {
+      display: grid;
+      place-items: center;
+      min-width: 44px;
+      min-height: 44px;
       color: var(--cm-ink);
     }
 
@@ -402,6 +436,7 @@ body.cm-v2 {
     background: transparent;
     font-size: .9rem;
     color: var(--cm-ink);
+    text-overflow: ellipsis;
 
     &:focus {
       outline: none;
@@ -409,7 +444,7 @@ body.cm-v2 {
   }
 
   &:focus-within {
-    border-color: #b9bdc4;
+    border-color: var(--cm-ink);
   }
 
   .dropdown-menu {

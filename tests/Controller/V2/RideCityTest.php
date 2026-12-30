@@ -229,5 +229,6 @@ class RideCityTest extends AbstractControllerTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('body.cm-v2');
         self::assertSelectorExists('.cm-photo-view img#photo');
+        self::assertSelectorCount(1, 'h1');
     }
 }

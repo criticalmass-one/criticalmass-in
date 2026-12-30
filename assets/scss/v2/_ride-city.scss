@@ -284,7 +284,7 @@
   }
 
   .cm-na {
-    color: #a3a8b0;
+    color: var(--cm-dim);
   }
 
   .cm-who {
@@ -846,7 +846,7 @@ a.cm-kv:hover {
   }
 
   span {
-    color: #a3a8b0;
+    color: var(--cm-dim);
   }
 }
 
@@ -1145,7 +1145,7 @@ a.cm-kv:hover {
   li {
     border-top: 3px solid var(--cm-line);
     padding-top: 5px;
-    color: #a3a8b0;
+    color: var(--cm-dim);
     font-feature-settings: "tnum";
 
     &.is-on {
