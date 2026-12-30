@@ -159,13 +159,13 @@ class PhotoVisibilitySecurityTest extends AbstractControllerTestCase
         $service = ['HTTP_X_CRITICALMASS_TOKEN' => 'test-service-token', 'CONTENT_TYPE' => 'application/json'];
 
         try {
-            self::assertTrue($images->contains(self::PUBLIC_PHOTO));
+            self::assertTrue($images->contains(self::PUBLIC_PHOTO, 'gallery_photo_thumb'));
 
             $client->request('POST', '/api/hamburg/enabled', [], [], $service, '{"enabled":false}');
             self::assertResponseIsSuccessful();
             self::assertFileDoesNotExist($thumb);
             self::assertStringEqualsFile($hiddenThumb, 'thumb');
-            self::assertFalse($images->contains(self::PUBLIC_PHOTO));
+            self::assertFalse($images->contains(self::PUBLIC_PHOTO, 'gallery_photo_thumb'));
 
             $client->request('POST', '/api/hamburg/enabled', [], [], $service, '{"enabled":true}');
             self::assertResponseIsSuccessful();

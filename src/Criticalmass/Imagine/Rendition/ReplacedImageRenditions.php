@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Imagine\Rendition;
 
+use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
 use App\Entity\City;
 use App\Entity\Photo;
 use App\Entity\Ride;
@@ -33,6 +34,7 @@ class ReplacedImageRenditions
         private readonly CacheManager $cacheManager,
         #[Autowire(service: 'liip_imagine.filter.configuration')]
         private readonly FilterConfiguration $filterConfiguration,
+        private readonly HiddenPhotoCache $hiddenPhotoCache,
     ) {
     }
 
@@ -84,6 +86,8 @@ class ReplacedImageRenditions
         }
 
         $this->cacheManager->remove([$name], $filters);
+        // Bei abgeschalteter Stadt liegen sie im privaten Verzeichnis (ClosedPlaceImages).
+        $this->hiddenPhotoCache->discardPrivateRenditionsOfName($name);
 
         return true;
     }

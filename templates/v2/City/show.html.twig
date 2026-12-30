@@ -9,7 +9,7 @@
         </div>
 
         <section class="cm-card cm-city-head">
-            {% if city.imageName %}
+            {% if city.imageName and city.enabled %}
                 <img src="{{ vich_uploader_asset(city, 'imageFile')|imagine_filter('city_image_wide') }}" alt="">
             {% endif %}
             <div class="cm-pad">

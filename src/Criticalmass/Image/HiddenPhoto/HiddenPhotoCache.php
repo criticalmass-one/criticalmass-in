@@ -120,9 +120,11 @@ class HiddenPhotoCache
     /**
      * Verschiebt eine einzelne oeffentliche Fassung ins private Verzeichnis,
      * ohne Rueckfrage an die Datenbank — der Aufrufer hat geprueft, dass sie
-     * nicht oeffentlich liegen darf (PublicPhotoImages).
+     * nicht oeffentlich liegen darf (PublicPhotoImages, ClosedPlaceImages).
+     *
+     * @param bool $dryRun nur melden, ob es etwas zu verschieben gibt
      */
-    public function concealRendition(string $filter, string $name): bool
+    public function concealRendition(string $filter, string $name, bool $dryRun = false): bool
     {
         if (null === self::safeName($filter) || null === self::safeName($name)) {
             return false;
@@ -134,15 +136,17 @@ class HiddenPhotoCache
             return false;
         }
 
-        return $this->move($source, $this->renditionPath($this->hiddenRoot(), $filter, $name));
+        return $dryRun || $this->move($source, $this->renditionPath($this->hiddenRoot(), $filter, $name));
     }
 
     /**
      * Holt eine private Fassung zurueck nach public/media/cache, sofern dort
      * keine liegt. Der Aufrufer hat geprueft, dass sie oeffentlich liegen darf
-     * (PublicPhotoImages).
+     * (PublicPhotoImages, ClosedPlaceImages).
+     *
+     * @param bool $dryRun nur melden, ob es etwas zu verschieben gibt
      */
-    public function revealRendition(string $filter, string $name): bool
+    public function revealRendition(string $filter, string $name, bool $dryRun = false): bool
     {
         if (null === self::safeName($filter) || null === self::safeName($name)) {
             return false;
@@ -155,7 +159,7 @@ class HiddenPhotoCache
             return false;
         }
 
-        return $this->move($source, $target);
+        return $dryRun || $this->move($source, $target);
     }
 
     /**
