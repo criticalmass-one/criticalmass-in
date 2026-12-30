@@ -87,6 +87,25 @@ final class BlurredPhotoRenditionTest extends AbstractControllerTestCase
         }
     }
 
+    /** Jede Bildadresse fragt nach der Person; ein Abruf je Foto waere zu viel. */
+    public function testListsLoadTheOwnersTogetherWithTheirPhotos(): void
+    {
+        $this->client(DesignChoice::V1);
+        $manager = static::getContainer()->get('doctrine')->getManager();
+        $rideId = $this->photo()->getRide()->getId();
+
+        foreach (['findSomePhotos', 'findPhotosByRide'] as $method) {
+            $manager->clear();
+            $repository = $manager->getRepository(Photo::class);
+            $photos = 'findSomePhotos' === $method ? $repository->findSomePhotos() : $repository->findPhotosByRide($manager->find(\App\Entity\Ride::class, $rideId));
+            self::assertNotSame([], $photos);
+
+            foreach ($photos as $photo) {
+                self::assertFalse($manager->isUninitializedObject($photo->getUser()), $method);
+            }
+        }
+    }
+
     /** Das fertige HTML der Timeline sehen alle, deshalb haengt es nicht an der angemeldeten Person. */
     public function testTheTimelineShowsTheGuestVersionToEveryone(): void
     {
