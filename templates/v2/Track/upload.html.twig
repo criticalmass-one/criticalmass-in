@@ -23,7 +23,7 @@
 
             {% include 'v2/Track/_privacy_hint.html.twig' %}
 
-            {{ form_row(form.trackFile, { label: 'GPX-, FIT- oder TCX-Datei', attr: { accept: '.gpx,.fit,.tcx,.gz' } }) }}
+            {{ form_row(form.trackFile, { label: 'GPX-, FIT- oder TCX-Datei', attr: { accept: '.gpx,.fit,.tcx,.gz', 'aria-label': 'GPX-, FIT- oder TCX-Datei' } }) }}
         </fieldset>
 
         <div class="cm-form-submit">

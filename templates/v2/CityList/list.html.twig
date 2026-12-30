@@ -107,7 +107,7 @@
 
     {% if inactiveCityList is not empty %}
         <details class="cm-cl-inactive" id="inactive-city-list">
-            <summary>{{ inactiveCityList|length }} weitere Städte ohne Lebenszeichen in den letzten sechs Monaten</summary>
+            <summary>{{ inactiveCityList|length }} weitere {{ inactiveCityList|length == 1 ? 'Stadt' : 'Städte' }} ohne Lebenszeichen in den letzten sechs Monaten</summary>
 
             <p class="cm-dim">
                 Aus diesen Städten sind seit einem halben Jahr keine Teilnahmen, Fotos, Tracks oder Beiträge

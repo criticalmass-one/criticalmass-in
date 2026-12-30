@@ -84,7 +84,7 @@
         {% if inactiveCityList is not empty %}
             <details class="mt-5" id="inactive-city-list">
                 <summary class="h5 mb-3">
-                    {{ inactiveCityList|length }} weitere Städte ohne Lebenszeichen in den letzten sechs Monaten
+                    {{ inactiveCityList|length }} weitere {{ inactiveCityList|length == 1 ? 'Stadt' : 'Städte' }} ohne Lebenszeichen in den letzten sechs Monaten
                 </summary>
 
                 <p class="text-muted">
