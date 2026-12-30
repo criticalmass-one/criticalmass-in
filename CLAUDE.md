@@ -533,6 +533,16 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
 - **Track**: Wird er ausgeblendet, gelöscht oder beschnitten, entfernt `TrackMapImageListener` sein Kartenbild bei
   maps.jetzt; 15 Minuten lang wird es nicht neu bestellt (länger als die Timeline im Cache liegt).
 
+### Zahlen einer Tour
+
+- **Eine Teilnehmerschätzung je Konto und Tour:** Webseite, API und MCP speichern über `ParticipantEstimateWriter` (Sperre auf
+  der Kontozeile). Kein Unique-Index: Der Bestand hat Doppelte und bleibt. Im Mittel zählt je Konto nur der jüngste
+  Wert (`RideEstimateCalculator`), das gilt auch für Strecke und Dauer aus mehreren Tracks. Gäste zählen einzeln.
+- **Rahmen:** Strecke bis 1.000 km, Dauer bis 240 h, Datum von 1990 bis in zehn Jahren (Konstanten in `Ride`).
+- Nur sichtbare, nicht gelöschte Tracks liefern Schätzungen (`RideEstimateConverter`). Gelöschte Tracks sind für das
+  Konto noch lesbar, aber nicht änderbar (`TrackVoter`).
+- Ändert sich, was `TrackAnalyzer` berechnet: `TrackAnalysisProvider::VERSION` erhöhen.
+
 ### Bearbeiten wie in einem Wiki
 
 Städte, Touren, Mini-Masses, Zyklen, Routenverläufe und Social-Media-Profile darf **jedes angemeldete Konto** anlegen
