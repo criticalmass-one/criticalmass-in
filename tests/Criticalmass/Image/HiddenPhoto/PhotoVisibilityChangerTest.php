@@ -42,6 +42,32 @@ class PhotoVisibilityChangerTest extends TestCase
         $changer->setDeleted($photo, false, $owner, false);
     }
 
+    public function testTheModerationMayConfirmWhatTheOwnerHasHidden(): void
+    {
+        foreach (['setEnabled' => false, 'setDeleted' => true] as $method => $hidden) {
+            [$photo, $owner, $admin] = $this->scenario();
+            $changer = new PhotoVisibilityChanger();
+
+            $changer->$method($photo, $hidden, $owner, false);
+            self::assertFalse($photo->isHiddenByModeration());
+
+            $changer->$method($photo, $hidden, $admin, true);
+            self::assertTrue($photo->isHiddenByModeration(), $method);
+            self::assertFalse($changer->mayReveal($photo, false));
+        }
+    }
+
+    public function testConfirmingAVisiblePhotoIsNoModerationDecision(): void
+    {
+        [$photo, , $admin] = $this->scenario();
+        $changer = new PhotoVisibilityChanger();
+
+        $changer->setEnabled($photo, true, $admin, true);
+        $changer->setDeleted($photo, false, $admin, true);
+
+        self::assertFalse($photo->isHiddenByModeration());
+    }
+
     public function testModerationCanRevertItsOwnDecision(): void
     {
         [$photo, , $admin] = $this->scenario();
