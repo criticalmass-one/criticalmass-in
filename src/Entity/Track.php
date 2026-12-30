@@ -10,6 +10,7 @@ use App\Criticalmass\UploadFaker\FakeUploadable;
 use App\EntityInterface\RouteableInterface;
 use MalteHuebner\OrderedEntitiesBundle\OrderedEntityInterface;
 use MalteHuebner\OrderedEntitiesBundle\Attribute as OE;
+use App\Entity\Trait\RemovableContentTrait;
 use App\Enum\PolylineResolution;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -32,6 +33,8 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
 #[ORM\Index(fields: ['creationDateTime'], name: 'track_creation_date_time_index')]
 class Track extends GeoTrack implements RouteableInterface, TrackInterface, UploadableEntity, FakeUploadable, OrderedEntityInterface
 {
+    use RemovableContentTrait;
+
     /** Prüft beim Hochladen zusätzlich den Inhalt der Datei (ValidTrackFile). */
     public const string VALIDATION_GROUP_UPLOAD = 'track_upload';
 
@@ -246,6 +249,7 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
 
     public function setEnabled(bool $enabled): Track
     {
+        $this->noteActivation($enabled);
         $this->enabled = $enabled;
 
         return $this;
@@ -258,6 +262,7 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
 
     public function setDeleted(bool $deleted): Track
     {
+        $this->noteDeletion($deleted);
         $this->deleted = $deleted;
 
         return $this;
@@ -324,6 +329,37 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
     public function getPolylineString(PolylineResolution $resolution): ?string
     {
         return $this->getPolylineByResolution($resolution)?->getPolyline();
+    }
+
+    /**
+     * Anfang und Ende wie gespeichert; die Getter der Elternklasse vertragen kein null.
+     *
+     * @return array{?int, ?int}
+     */
+    #[Ignore]
+    public function getStoredRange(): array
+    {
+        return [$this->startPoint, $this->endPoint];
+    }
+
+    /**
+     * Vergisst Datei und Streckenverlauf, nachdem die Datei geloescht wurde. Die Zeile
+     * bleibt als geloescht stehen.
+     */
+    public function clearRecording(): Track
+    {
+        $this->setDeleted(true);
+        $this->trackFilename = null;
+        $this->trackSize = null;
+        $this->trackMimeType = null;
+        $this->latLngList = null;
+        $this->lineString = null;
+        $this->startPoint = null;
+        $this->endPoint = null;
+        $this->trackPolylines->clear();
+        $this->purgedAt = self::now();
+
+        return $this;
     }
 
     #[Groups(['track-color'])]

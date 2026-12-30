@@ -42,6 +42,12 @@ class PhotoVisibilityChanger
 
         $photo->setEnabled(false);
         $this->markModeration($photo, $actor, $moderator);
+
+        // Blendet jemand sein eigenes Foto aus, laeuft die Loeschfrist (#1713). Was die
+        // Moderation nur ausblendet, wird noch geprueft und bleibt.
+        if (self::isOwner($photo, $actor)) {
+            $photo->markHiddenByOwner();
+        }
     }
 
     /**
@@ -67,23 +73,27 @@ class PhotoVisibilityChanger
 
     public function mayReveal(Photo $photo, bool $moderator): bool
     {
-        return $moderator || !$photo->isHiddenByModeration();
+        // Ohne Dateien gibt es nichts mehr einzublenden.
+        return !$photo->isPurged() && ($moderator || !$photo->isHiddenByModeration());
     }
 
     private function denyUnlessMayRevert(Photo $photo, bool $moderator): void
     {
         if (!$this->mayReveal($photo, $moderator)) {
-            throw new AccessDeniedException('This photo was hidden by the moderation.');
+            throw new AccessDeniedException($photo->isPurged() ? 'The files of this photo have been deleted.' : 'This photo was hidden by the moderation.');
         }
     }
 
     private function markModeration(Photo $photo, ?User $actor, bool $moderator): void
     {
-        $isOwner = null !== $actor && null !== $photo->getUser() && $actor->getId() === $photo->getUser()->getId();
-
-        if ($moderator && !$isOwner) {
+        if ($moderator && !self::isOwner($photo, $actor)) {
             $photo->setHiddenByModeration(true);
         }
+    }
+
+    private static function isOwner(Photo $photo, ?User $actor): bool
+    {
+        return null !== $actor && null !== $photo->getUser() && $actor->getId() === $photo->getUser()->getId();
     }
 
     private function clearModerationIfVisible(Photo $photo, bool $moderator): void

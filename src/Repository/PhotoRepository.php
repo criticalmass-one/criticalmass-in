@@ -574,5 +574,62 @@ class PhotoRepository extends ServiceEntityRepository
 
         return $query->getResult();
     }
-}
 
+    /**
+     * Welche der Dateinamen dieses Fotos auch ein anderes Foto traegt, das nicht
+     * geloescht ist. Diese Dateien darf niemand wegraeumen.
+     *
+     * @return list<string>
+     */
+    public function findFileNamesUsedByOtherPhotos(Photo $photo): array
+    {
+        $names = array_values(array_filter([$photo->getImageName(), $photo->getBackupName()]));
+
+        if ([] === $names) {
+            return [];
+        }
+
+        $rows = $this->createQueryBuilder('p')
+            ->select('p.imageName', 'p.backupName')
+            ->where('p.id != :id')
+            ->andWhere('p.deleted = false')
+            ->andWhere('p.imageName IN (:names) OR p.backupName IN (:names)')
+            ->setParameter('id', $photo->getId())
+            ->setParameter('names', $names)
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_values(array_intersect($names, [...array_column($rows, 'imageName'), ...array_column($rows, 'backupName')]));
+    }
+
+    /**
+     * Fotos, deren Frist abgelaufen ist und deren Dateien noch liegen (#1713). Der
+     * zweite Teil der Bedingung ist eine Sicherung: ein sichtbares Foto nie.
+     *
+     * @return list<int>
+     */
+    public function findIdsRemovedBefore(\DateTime $removedBefore, bool $deleted): array
+    {
+        return array_map(intval(...), $this->createQueryBuilder('p')
+            ->select('p.id')
+            ->where('p.removedAt < :removedBefore')
+            ->andWhere('p.purgedAt IS NULL')
+            ->andWhere($deleted ? 'p.deleted = true' : 'p.deleted = false AND p.enabled = false')
+            ->setParameter('removedBefore', $removedBefore)
+            ->orderBy('p.id', 'ASC')
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
+    /** Unsichtbare Fotos ohne Zeitpunkt; sie behalten ihre Dateien. */
+    public function countHiddenWithoutRemovalTime(): int
+    {
+        return (int) $this->createQueryBuilder('p')
+            ->select('COUNT(p.id)')
+            ->where('p.removedAt IS NULL')
+            ->andWhere('p.purgedAt IS NULL')
+            ->andWhere('p.deleted = true OR p.enabled = false')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+}
