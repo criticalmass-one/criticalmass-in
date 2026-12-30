@@ -6,6 +6,8 @@ use App\Entity\City;
 use App\Entity\CityCycle;
 use App\Entity\Ride;
 use App\Entity\Subride;
+use App\Criticalmass\City\CityCreator;
+use App\Criticalmass\City\NewCityCheck;
 use App\Criticalmass\RateLimit\CreationLimit;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -112,5 +114,40 @@ final class CreationLimitTest extends AbstractControllerTestCase
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('Eine Stadt mit der Adresse „hamburg“ gibt es schon.', (string) $this->client->getResponse()->getContent());
         self::assertSame($before, $this->em()->getRepository(City::class)->count([]));
+    }
+
+    public function testASlugTakenWhileSavingIsRejectedAtTheField(): void
+    {
+        $creator = new CityCreator(static::getContainer()->get('doctrine'), $this->createStub(NewCityCheck::class));
+        static::getContainer()->set(CityCreator::class, $creator);
+        $this->loginAs($this->client, self::USER);
+        $crawler = $this->client->request('GET', '/world/europe/germany/hamburg/addcity');
+        $this->client->submit($crawler->filter('form[name="city"]')->form([
+            'city[city]' => 'Hamburg', 'city[title]' => 'Critical Mass Hamburg', 'city[timezone]' => 'Europe/Berlin', 'city[latitude]' => '53.5', 'city[longitude]' => '9.9',
+        ]));
+
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('Eine Stadt mit der Adresse „hamburg“ gibt es schon.', (string) $this->client->getResponse()->getContent());
+        static::getContainer()->get('doctrine')->resetManager();
+    }
+
+    public function testCopyingMiniMassesStopsAtTheLimit(): void
+    {
+        $city = $this->em()->getRepository(City::class)->findOneBy(['city' => 'Hamburg']);
+        $source = (new Ride())->setCity($city)->setTitle('Vorlage')->setSlug('grenzvorlage')->setDateTime(new \DateTime('2031-03-07 18:00'));
+        $target = (new Ride())->setCity($city)->setTitle('Ziel')->setDateTime(new \DateTime('2031-04-04 18:00'));
+        $subride = (new Subride())->setRide($source)->setTitle('Zubringer')->setLocation('Altona')->setDateTime(new \DateTime('2031-03-07 17:30'));
+        array_map($this->em()->persist(...), [$source, $target, $subride]);
+        $this->em()->flush();
+        $targetId = $target->getId();
+        $this->em()->clear();
+
+        $this->loginAs($this->client, self::USER);
+        $this->exhaust(self::USER, 'create_subride');
+        $crawler = $this->client->request('GET', '/hamburg/2031-04-04/preparecopysubrides');
+        $this->client->submit($crawler->filter('form[action$="/copysubrides/2031-04-04"]')->form());
+
+        self::assertResponseStatusCodeSame(429);
+        self::assertSame(0, $this->em()->getRepository(Subride::class)->count(['ride' => $targetId]));
     }
 }
