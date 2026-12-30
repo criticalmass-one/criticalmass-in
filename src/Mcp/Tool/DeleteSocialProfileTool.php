@@ -4,10 +4,9 @@ namespace App\Mcp\Tool;
 
 use App\Criticalmass\SocialNetwork\ProfileWriteException;
 use App\Criticalmass\SocialNetwork\ProfileWriter;
-use App\Entity\SocialNetworkProfile;
+use App\Mcp\Support\EntityResolver;
 use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
-use Doctrine\Persistence\ManagerRegistry;
 
 /**
  * Write-Tool: schaltet ein Social-Network-Profil ab (per ID) und löst es bei feeds.
@@ -15,9 +14,9 @@ use Doctrine\Persistence\ManagerRegistry;
 final class DeleteSocialProfileTool implements McpToolInterface
 {
     public function __construct(
-        private readonly ManagerRegistry $registry,
         private readonly ProfileWriter $profileWriter,
         private readonly McpActor $actor,
+        private readonly EntityResolver $resolver,
     ) {
     }
 
@@ -53,12 +52,7 @@ final class DeleteSocialProfileTool implements McpToolInterface
             throw new McpToolException('profileId ist erforderlich und muss eine Zahl sein.');
         }
 
-        $manager = $this->registry->getManager();
-        $profile = $manager->getRepository(SocialNetworkProfile::class)->find((int) $arguments['profileId']);
-
-        if (null === $profile) {
-            throw new McpToolException(sprintf('Kein Social-Network-Profil mit der ID %d gefunden.', (int) $arguments['profileId']));
-        }
+        $profile = $this->resolver->socialNetworkProfile((int) $arguments['profileId']);
 
         try {
             $this->profileWriter->disable($profile, $this->actor->user());

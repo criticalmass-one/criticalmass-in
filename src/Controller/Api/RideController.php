@@ -3,7 +3,7 @@
 namespace App\Controller\Api;
 
 use App\Criticalmass\DataQuery\ListParameterConverter;
-use App\Criticalmass\DataQuery\Query\VisibleCityRideQuery;
+use App\Criticalmass\DataQuery\Query\OpenPlaceQuery;
 use App\Criticalmass\RateLimit\CreationLimit;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
@@ -174,9 +174,9 @@ class RideController extends BaseController
     ): JsonResponse {
         $queryParameterList = ListParameterConverter::convert($request, Ride::class);
 
-        // Eine genannte Stadt hat der CityValueResolver schon geprueft.
-        if (null !== $city) {
-            $queryParameterList->add(VisibleCityRideQuery::PARAMETER, 'true');
+        // Eine abgeschaltete Stadt loest der CityValueResolver nur fuer die auf, die sie sehen duerfen.
+        if (null !== $city && !$city->isEnabled()) {
+            $queryParameterList->add(OpenPlaceQuery::PARAMETER, 'true');
         }
 
         $rideList = $dataQueryManager->query($queryParameterList, Ride::class);
@@ -268,7 +268,7 @@ class RideController extends BaseController
             }
         }
 
-        $constraintViolationList = $validator->validate($ride);
+        $constraintViolationList = $validator->validate($ride, null, ['Default', Ride::ESTIMATE_VALIDATION_GROUP]);
 
         $errorList = [];
 
@@ -320,7 +320,7 @@ class RideController extends BaseController
             }
         }
 
-        $constraintViolationList = $validator->validate($ride);
+        $constraintViolationList = $validator->validate($ride, null, ['Default', Ride::ESTIMATE_VALIDATION_GROUP]);
 
         $errorList = [];
 

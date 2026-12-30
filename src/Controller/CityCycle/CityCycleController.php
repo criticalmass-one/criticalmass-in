@@ -3,7 +3,6 @@
 namespace App\Controller\CityCycle;
 
 use App\Controller\AbstractController;
-use App\Criticalmass\City\CityVisibility;
 use App\Entity\City;
 use App\Entity\CityCycle;
 use App\Entity\Ride;
@@ -31,10 +30,7 @@ class CityCycleController extends AbstractController
     public function listRidesAction(
         CityCycle $cityCycle,
         ManagerRegistry $registry,
-        CityVisibility $cityVisibility,
     ): Response {
-        $cityVisibility->denyUnlessVisible($cityCycle->getCity());
-
         $rideRepository = $registry->getRepository(Ride::class);
 
         return $this->render('CityCycle/ride_list.html.twig', [

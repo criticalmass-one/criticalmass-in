@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Criticalmass\TextParser\TextLength;
 use App\Validator\Constraint\SafeImage;
 use App\Criticalmass\Geo\Coord\Coord;
@@ -277,9 +278,7 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
     #[Ignore]
     public function isOpenForPosts(): bool
     {
-        $city = $this->ride?->getCity() ?? $this->city;
-
-        return $this->isEnabled() && !$this->isDeleted() && (null === $city || $city->isEnabled());
+        return $this->isEnabled() && !$this->isDeleted() && ContentPlace::isOpen($this);
     }
 
     public function setDeleted(bool $deleted): Photo
@@ -308,9 +307,20 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
      *
      * Nein, sobald es deaktiviert oder geloescht ist oder seine Tour die Fotos
      * nur angemeldeten Personen zeigt: Was einmal unter media/cache liegt,
-     * liefert nginx ohne Rueckfrage an jeden aus.
+     * liefert nginx ohne Rueckfrage an jeden aus. Und nein, solange seine Stadt
+     * abgeschaltet ist (ContentPlace).
      */
     public function isPubliclyVisible(): bool
+    {
+        return $this->isReleased() && ContentPlace::isOpen($this);
+    }
+
+    /**
+     * Der eigene Zustand des Fotos, ohne den seiner Stadt. Allein genuegt er nur,
+     * wo ContentVisibility die Stadt schon geprueft hat.
+     */
+    #[Ignore]
+    public function isReleased(): bool
     {
         if (!$this->enabled || $this->deleted) {
             return false;

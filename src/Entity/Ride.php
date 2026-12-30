@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Criticalmass\TextParser\TextLength;
 use App\Validator\Constraint\SafeImage;
 use App\Criticalmass\Geo\Coord\Coord;
@@ -42,6 +43,20 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
 #[ORM\Index(fields: ['coordinates'], name: 'ride_coordinates_gist', flags: ['spatial'])]
 class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterface, AuditableInterface, PostableInterface, SocialNetworkProfileAble, OrderedEntityInterface, CoordinateInterface
 {
+    /** Rahmen fuer das Datum einer Tour; die erste Critical Mass fuhr 1992. */
+    public const string EARLIEST_DATE_TIME = '1990-01-01';
+    public const string LATEST_DATE_TIME = '+10 years';
+
+    /** Obergrenzen fuer geschaetzte Strecke (Kilometer) und Dauer (Stunden), weit ueber jeder Tour. */
+    public const float MAX_ESTIMATED_DISTANCE = 1000.0;
+    public const float MAX_ESTIMATED_DURATION = 240.0;
+
+    /**
+     * Prueft Strecke und Dauer. Nur wer sie setzt (API, MCP), braucht die Gruppe: In den
+     * Formularen kommen beide nicht vor, dort hielte ein gespeicherter Wert jede Aenderung auf.
+     */
+    public const string ESTIMATE_VALIDATION_GROUP = 'ride-estimates';
+
     /**
      * Die Felder, die Karten-Apps aus /api/ride lesen; mehr gibt es dort bei
      * eingeschalteter Lesesperre ohne Token nicht. Die Apps sind im Umlauf:
@@ -120,6 +135,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[OE\Order(direction: 'ASC')]
     #[DataQuery\Sortable]
     #[DataQuery\DateTimeQueryable(format: 'strict_date', pattern: 'Y-m-d')]
+    #[Assert\Range(min: self::EARLIEST_DATE_TIME, max: self::LATEST_DATE_TIME, notInRangeMessage: 'Bitte gib ein Datum zwischen {{ min }} und {{ max }} an.')]
     #[ORM\Column(type: 'datetime', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?\DateTime $dateTime = null;
@@ -166,12 +182,14 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
+    #[Assert\Range(min: 0, max: self::MAX_ESTIMATED_DISTANCE, groups: [self::ESTIMATE_VALIDATION_GROUP])]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?float $estimatedDistance = null;
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
+    #[Assert\Range(min: 0, max: self::MAX_ESTIMATED_DURATION, groups: [self::ESTIMATE_VALIDATION_GROUP])]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?float $estimatedDuration = null;
@@ -655,7 +673,8 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     }
 
     /**
-     * Was die API unter `posts` ausgibt: nur freigeschaltete Beitraege.
+     * Was die API unter `posts` ausgibt: nur freigeschaltete Beitraege. Die Stadt
+     * ist mit der Tour schon geprueft, ebenso bei den Fotos.
      *
      * @return list<Post>
      */
@@ -664,7 +683,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function getVisiblePosts(): array
     {
         return $this->posts
-            ->filter(fn (Post $post): bool => $post->isPubliclyVisible())
+            ->filter(fn (Post $post): bool => $post->isReleased())
             ->getValues();
     }
 
@@ -703,7 +722,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
         }
 
         return $this->photos
-            ->filter(fn (Photo $photo): bool => $photo->isPubliclyVisible())
+            ->filter(fn (Photo $photo): bool => $photo->isReleased())
             ->getValues();
     }
 
@@ -728,12 +747,15 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     public function getDurationInterval(): \DateInterval
     {
-        $totalMinutes = $this->estimatedDuration * 60.0;
+        $duration = $this->estimatedDuration ?? 0.0;
 
-        $hours = floor($totalMinutes / 60.0);
-        $minutes = ((int) $totalMinutes) % 60;
+        if (!($duration >= 0.0 && $duration <= self::MAX_ESTIMATED_DURATION)) {
+            $duration = 0.0;
+        }
 
-        return new \DateInterval('PT' . $hours . 'H' . $minutes . 'M');
+        $totalMinutes = (int) ($duration * 60.0);
+
+        return new \DateInterval(sprintf('PT%dH%dM', intdiv($totalMinutes, 60), $totalMinutes % 60));
     }
 
     public function getAverageVelocity(): float
@@ -1075,7 +1097,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Ignore]
     public function isOpenForPosts(): bool
     {
-        return null === $this->city || $this->city->isEnabled();
+        return ContentPlace::isOpen($this);
     }
 
     public function getDisabledReason(): ?RideDisabledReasonEnum

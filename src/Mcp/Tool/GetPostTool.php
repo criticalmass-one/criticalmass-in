@@ -53,7 +53,7 @@ final class GetPostTool implements McpToolInterface
 
         // Wie GET /api/post/{id}: Zurueckgezogenes bleibt verborgen (F14). Die
         // Schreib-Werkzeuge (nur Admins) finden den Beitrag weiterhin.
-        if (!$post->isPubliclyVisible()) {
+        if (!$post->isReleased()) {
             throw new McpToolException(sprintf('Kein Forenbeitrag mit der ID %d gefunden.', (int) $arguments['postId']));
         }
 

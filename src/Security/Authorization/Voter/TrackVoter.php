@@ -9,12 +9,12 @@ class TrackVoter extends AbstractVoter
 {
     protected function canView(Track $track, User $user, bool $isAdmin): bool
     {
-        return $this->canEdit($track, $user, $isAdmin);
+        return $this->isOwnerOrAdmin($track, $user, $isAdmin);
     }
 
     protected function canDownload(Track $track, User $user, bool $isAdmin): bool
     {
-        return $this->canEdit($track, $user, $isAdmin);
+        return $this->isOwnerOrAdmin($track, $user, $isAdmin);
     }
 
     protected function canApprove(Track $track, User $user, bool $isAdmin): bool
@@ -22,7 +22,13 @@ class TrackVoter extends AbstractVoter
         return $this->canEdit($track, $user, $isAdmin);
     }
 
+    /** Einen geloeschten Track kann das Konto noch ansehen und herunterladen, aber nicht mehr aendern. */
     protected function canEdit(Track $track, User $user, bool $isAdmin): bool
+    {
+        return $this->isOwnerOrAdmin($track, $user, $isAdmin) && (!$track->getDeleted() || $isAdmin);
+    }
+
+    private function isOwnerOrAdmin(Track $track, User $user, bool $isAdmin): bool
     {
         if ($isAdmin) {
             return true;

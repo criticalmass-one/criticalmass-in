@@ -446,7 +446,7 @@ Befehl schriebe Dateien nach `public/`, die dann statt der Route ausgeliefert w�
 nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu fragen. Deshalb gilt:
 
 - **Nur öffentliche Fotos** (`Photo::isPubliclyVisible()`: aktiv, nicht gelöscht, Tour ohne
-  `restrictedPhotoAccess`) haben Fassungen unter `public/media/cache`; nur sie rendert der Liip-Loader.
+  `restrictedPhotoAccess`, Stadt nicht abgeschaltet) haben Fassungen unter `public/media/cache`; nur sie rendert der Liip-Loader.
 - **Verschwimmt ein Foto vor Gästen, ist nur `gallery_photo_blurred` öffentlich.** Welche Fassung öffentlich liegen darf,
   entscheidet allein `Photo::isRenditionPublic($filter)` (als SQL: `PublicPhotoImages`); Cache, Listener, Resolver, Liip und
   der Befehl fragen dort. `photo_image_url()` liefert Gästen die verschwommene Fassung und Angemeldeten die private Route,
@@ -533,10 +533,20 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
 
 ### Abgeschaltete Städte, Touren, Zyklen und Profile
 
-- **Stadt** (`City::enabled = false`): nur für Administration und eigene Dienste erreichbar, sonst 404.
-  `CityVisibility` entscheidet, `CityValueResolver` und der MCP-`EntityResolver` fragen es. Aktionen, die nur
-  Zyklus oder Ort als Argument nehmen, rufen `CityVisibility::denyUnlessVisible()`. Neue Timeline-Abfragen brauchen
-  `c.enabled IS NULL OR c.enabled = true`; Tourabfragen über DataQuery filtert `VisibleCityRideQuery`.
+- **Stadt** (`City::enabled = false`) **und Forum** (`Board::enabled = false`): Mit ihnen ist alles geschlossen, was an
+  ihnen hängt (Touren, Mini-Masses, Fotos, Beiträge, Themen, Tracks, Profile …). **Eine Regel, eine Stelle:**
+  `App\Criticalmass\Visibility\ContentPlace` — `isOpen($objekt)` für Objekte, `openCondition(Klasse::class, 'alias')`
+  für Abfragen. Neue Listen, Statistiken und Timeline-Abfragen setzen `->andWhere(ContentPlace::openCondition(…))`, statt
+  `c.enabled` selbst zu prüfen; DataQuery-Listen filtert `OpenPlaceQuery`.
+- **Wer darf trotzdem?** `ContentVisibility::isAccessible()`: Administration und eigene Dienste alles, ein Konto seine eigenen
+  Fotos, Tracks, Beiträge, Teilnahmen und Schätzungen. Eigene Listen, Datenexport und Kontolöschung filtern deshalb nicht.
+  Übersichten lassen Geschlossenes für alle weg.
+- **Aktionen brauchen keine eigene Prüfung:** `ContentVisibilityListener` prüft jedes Objekt in den Argumenten der Aktion
+  (sonst 404). Ausnahmen stehen als `#[HandlesClosedPlace]` an der Aktion. Wer Objekte selbst nachlädt (MCP über
+  `EntityResolver`), ruft `ContentVisibility` auf.
+- **Gesperrte Stadt** (`BlockedCity`): Stadt- und Tourseite zeigen den Hinweis, alles andere ist 404.
+- **Umschalten verschiebt Bildfassungen** (`PhotoVisibilityListener`). Nach dem Umschalten per SQL
+  `criticalmass:photos:conceal-renditions` laufen lassen.
 - **Tour** (`Ride::enabled = false`): abgesagt, bleibt sichtbar, markiert und kommentierbar.
 - **`disabledByModeration`** an Tour und Zyklus: von der Administration (oder einem eigenen Dienst) abgesagt oder
   beendet; das hebt nur sie wieder auf (`RideVoter`, `CityCycleVoter`). Bei einem künftigen Enddatum ist bis dahin nur
@@ -552,6 +562,17 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
   maps.jetzt; 15 Minuten lang wird es nicht neu bestellt (länger als die Timeline im Cache liegt).
 
 **Beenden eines Zyklus** (`disable`) darf jedes Konto, außer die Administration hat das Enddatum gesetzt, auch ein künftiges.
+
+### Zahlen einer Tour
+
+- **Eine Teilnehmerschätzung je Konto und Tour:** Webseite, API und MCP speichern über `ParticipantEstimateWriter` (Sperre auf
+  der Kontozeile). Kein Unique-Index: Der Bestand hat Doppelte und bleibt. Im Mittel zählt je Konto nur der jüngste
+  Wert (`RideEstimateCalculator`), das gilt auch für Strecke und Dauer aus mehreren Tracks. Gäste zählen einzeln.
+- **Rahmen:** Strecke bis 1.000 km, Dauer bis 240 h, Datum von 1990 bis in zehn Jahren (Konstanten in `Ride`). Strecke und
+  Dauer prüft nur, wer sie setzt (`Ride::ESTIMATE_VALIDATION_GROUP` in API und MCP), nicht die Formulare.
+- Nur sichtbare, nicht gelöschte Tracks liefern Schätzungen (`RideEstimateConverter`). Gelöschte Tracks sind für das
+  Konto noch lesbar, aber nicht änderbar (`TrackVoter`).
+- Ändert sich, was `TrackAnalyzer` berechnet: `TrackAnalysisProvider::VERSION` erhöhen.
 
 ### Bearbeiten wie in einem Wiki
 

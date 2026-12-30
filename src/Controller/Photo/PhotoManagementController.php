@@ -11,6 +11,8 @@ use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorageInterface;
 use App\Criticalmass\Image\PhotoPlacement\PlacementMap;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Util\PageNumber;
+use App\Criticalmass\Visibility\ContentVisibility;
+use App\Criticalmass\Visibility\HandlesClosedPlace;
 use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Entity\User;
@@ -62,12 +64,14 @@ class PhotoManagementController extends AbstractController
 
     #[IsGranted('ROLE_USER')]
     #[Route('/{citySlug}/{rideIdentifier}/managephotos', name: 'caldera_criticalmass_photo_manage', priority: 170)]
+    #[HandlesClosedPlace]
     public function manageAction(
         Request $request,
         PaginatorInterface $paginator,
         Ride $ride,
         PhotoRepository $photoRepository,
         PhotoStorageInterface $photoStorage,
+        ContentVisibility $contentVisibility,
     ): Response {
         $query = $photoRepository->buildQueryPhotosByUserAndRide($this->getUser(), $ride);
 
@@ -76,6 +80,11 @@ class PhotoManagementController extends AbstractController
             PageNumber::fromRequest($request),
             32
         );
+
+        // Die eigenen Fotos bleiben auch in einer abgeschalteten Stadt erreichbar.
+        if (0 === $pagination->getTotalItemCount()) {
+            $contentVisibility->denyUnlessAccessible($ride);
+        }
 
         // Zensieren braucht die Originaldatei; fuer einen Teil des Bestands
         // gibt es nur noch Bildfassungen.

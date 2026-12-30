@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\DataQuery\Query\OpenPlaceQuery;
 use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Criticalmass\Forum\ContentWithdrawal;
 use App\Security\ApiToken\ApiAccess;
@@ -87,9 +88,14 @@ class PostController extends BaseController
     #[OA\Parameter(name: 'startValue', in: 'query', description: 'Start ordered list with provided value.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10, at most 500, with a token granting the scope 10000.', schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function listAction(Request $request, DataQueryManagerInterface $dataQueryManager): JsonResponse
+    public function listAction(Request $request, DataQueryManagerInterface $dataQueryManager, ?City $city = null): JsonResponse
     {
         $queryParameterList = ListParameterConverter::convert($request, Post::class);
+
+        // Eine abgeschaltete Stadt loest der CityValueResolver nur fuer die auf, die sie sehen duerfen.
+        if (null !== $city && !$city->isEnabled()) {
+            $queryParameterList->add(OpenPlaceQuery::PARAMETER, 'true');
+        }
 
         $postList = $dataQueryManager->query($queryParameterList, Post::class);
 
@@ -107,8 +113,9 @@ class PostController extends BaseController
     public function showAction(Post $post): JsonResponse
     {
         // Zurueckgezogene oder von der Moderation entfernte Beitraege gibt es nicht
-        // mehr — auch nicht unter ihrer ID (F14). Die Liste filtert dasselbe.
-        if (!$post->isPubliclyVisible()) {
+        // mehr — auch nicht unter ihrer ID (F14). Die Liste filtert dasselbe. Stadt
+        // und Forum hat ContentVisibilityListener geprueft.
+        if (!$post->isReleased()) {
             throw $this->createNotFoundException();
         }
 

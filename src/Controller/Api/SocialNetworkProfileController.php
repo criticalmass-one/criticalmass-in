@@ -2,6 +2,8 @@
 
 namespace App\Controller\Api;
 
+use Symfony\Bridge\Doctrine\Attribute\MapEntity;
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Criticalmass\Util\PageNumber;
 use App\Criticalmass\DataQuery\ListParameterConverter;
@@ -89,11 +91,13 @@ class SocialNetworkProfileController extends BaseController
     #[ApiAccess(ApiScope::SocialNetworkWrite)]
     public function updateSocialNetworkProfileAction(
         Request $request,
+        #[MapEntity(disabled: true)] City $city,
         SocialNetworkProfile $socialNetworkProfile,
         NetworkManagerInterface $networkManager,
         ValidatorInterface $validator,
         ProfileWriter $profileWriter,
     ): Response {
+        $this->denyProfileOfOtherCity($socialNetworkProfile, $city);
         $this->denyForeignProfile($socialNetworkProfile);
 
         $error = null;
@@ -187,9 +191,11 @@ class SocialNetworkProfileController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successfully deleted')]
     #[ApiAccess(ApiScope::SocialNetworkWrite)]
     public function deleteSocialNetworkProfileAction(
+        #[MapEntity(disabled: true)] City $city,
         SocialNetworkProfile $socialNetworkProfile,
         ProfileWriter $profileWriter,
     ): JsonResponse {
+        $this->denyProfileOfOtherCity($socialNetworkProfile, $city);
         $this->denyForeignProfile($socialNetworkProfile);
 
         // Wie auf der Webseite: Ein Token schaltet das Profil ab, geloescht wird es nicht.
@@ -221,6 +227,19 @@ class SocialNetworkProfileController extends BaseController
             ProfileWriteRefusal::Busy => $this->createErrors(Response::HTTP_CONFLICT, ['profile' => 'The profile is being changed right now, please try again.']),
             ProfileWriteRefusal::AddLimit, ProfileWriteRefusal::ChangeLimit => $this->createErrors(Response::HTTP_TOO_MANY_REQUESTS, ['profile' => 'Daily limit reached, please try again tomorrow.']),
         };
+    }
+
+    /**
+     * Das Profil gehoert der Stadt aus der Adresse, einer ihrer Touren oder Mini-Masses.
+     * Das Profil eines Kontos hat keine Stadt, dort genuegt denyForeignProfile().
+     */
+    private function denyProfileOfOtherCity(SocialNetworkProfile $socialNetworkProfile, City $city): void
+    {
+        $places = ContentPlace::placesOf($socialNetworkProfile);
+
+        if ([] !== $places && !\in_array($city, $places, true)) {
+            throw $this->createNotFoundException('Social network profile not found');
+        }
     }
 
     /**

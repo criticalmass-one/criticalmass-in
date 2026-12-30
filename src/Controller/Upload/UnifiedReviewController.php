@@ -2,6 +2,7 @@
 
 namespace App\Controller\Upload;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Controller\AbstractController;
 use App\Criticalmass\MassTrackImport\FileTrackImporter\FileTrackImporterInterface;
 use App\Criticalmass\MassTrackImport\FileTrackImporter\TrackCandidateConsumedException;
@@ -347,7 +348,9 @@ class UnifiedReviewController extends AbstractController
             return null;
         }
 
-        return $this->managerRegistry->getRepository(Ride::class)->find((int) $rideId);
+        $ride = $this->managerRegistry->getRepository(Ride::class)->find((int) $rideId);
+
+        return $ride instanceof Ride && ContentPlace::isOpen($ride) ? $ride : null;
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Entity\City;
 use App\Entity\Ride;
 use App\Entity\Track;
@@ -123,8 +124,7 @@ class TrackRepository extends ServiceEntityRepository
             ->andWhere($builder->expr()->eq('t.deleted', ':deleted'))
             ->setParameter('deleted', false)
             ->andWhere('SIZE(t.trackPolylines) > 0')
-            // Abgeschaltete Staedte sind verborgen.
-            ->andWhere('c.enabled IS NULL OR c.enabled = true');
+            ->andWhere(ContentPlace::openCondition(Track::class, 't'));
 
         if ($startDateTime) {
             $builder

@@ -24,10 +24,11 @@ class CityVisibility
 
     public function isVisible(City $city): bool
     {
-        if ($city->isEnabled()) {
-            return true;
-        }
+        return $city->isEnabled() || $this->isPrivileged();
+    }
 
+    public function isPrivileged(): bool
+    {
         $request = $this->requestStack->getMainRequest();
 
         if (null !== $request && $this->serviceToken->istGueltig($request)) {

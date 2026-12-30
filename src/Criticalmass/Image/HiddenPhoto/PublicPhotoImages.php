@@ -17,8 +17,10 @@ use Doctrine\DBAL\ParameterType;
 class PublicPhotoImages
 {
     private const string FROM = 'FROM photo p LEFT JOIN ride r ON r.id = p.ride_id LEFT JOIN app_user u ON u.id = p.user_id
+        LEFT JOIN city c ON c.id = COALESCE(r.city_id, p.city_id)
         WHERE p.enabled = :yes AND p.deleted = :no
-          AND (r.id IS NULL OR r.restrictedphotoaccess IS NULL OR r.restrictedphotoaccess = :no)';
+          AND (r.id IS NULL OR r.restrictedphotoaccess IS NULL OR r.restrictedphotoaccess = :no)
+          AND (c.id IS NULL OR c.enabled IS NULL OR c.enabled = :yes)';
 
     private const string NOT_BLURRED = ' AND ((u.id IS NULL AND p.blurred_without_owner = :no)
         OR (u.id IS NOT NULL AND (u.blurgalleries IS NULL OR u.blurgalleries = :no)))';

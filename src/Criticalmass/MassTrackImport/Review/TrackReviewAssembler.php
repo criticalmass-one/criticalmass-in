@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\MassTrackImport\Review;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Criticalmass\MassTrackImport\ExistingTracks\ExistingTrackFinder;
 use App\Criticalmass\MassTrackImport\Matching\CandidateRideFinderInterface;
 use App\Criticalmass\MassTrackImport\Matching\TrackRideMatcher;
@@ -95,7 +96,7 @@ class TrackReviewAssembler
         foreach ($candidate->getMatchInfo() as $info) {
             $ride = $this->entityManager->find(Ride::class, $info['ride']);
 
-            if (!$ride instanceof Ride || !$ride->isEnabled()) {
+            if (!$ride instanceof Ride || !$ride->isEnabled() || !ContentPlace::isOpen($ride)) {
                 continue;
             }
 

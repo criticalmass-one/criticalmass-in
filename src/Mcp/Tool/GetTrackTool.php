@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Visibility\ContentVisibility;
 use App\Entity\Track;
 use App\OAuth2\OAuthScope;
 use App\Repository\TrackRepository;
@@ -15,6 +16,7 @@ final class GetTrackTool implements McpToolInterface
     public function __construct(
         private readonly TrackRepository $trackRepository,
         private readonly CriticalSerializerInterface $serializer,
+        private readonly ContentVisibility $contentVisibility,
     ) {
     }
 
@@ -48,7 +50,7 @@ final class GetTrackTool implements McpToolInterface
     {
         $track = $this->trackRepository->findPublicById((int) ($arguments['trackId'] ?? 0));
 
-        if (!$track instanceof Track) {
+        if (!$track instanceof Track || !$this->contentVisibility->isAccessible($track)) {
             throw new McpToolException('Track nicht gefunden.');
         }
 

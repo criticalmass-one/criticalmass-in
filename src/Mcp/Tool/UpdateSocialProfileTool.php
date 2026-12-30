@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Mcp\Support\EntityResolver;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Criticalmass\SocialNetwork\ProfileWriteException;
 use App\Criticalmass\SocialNetwork\ProfileWriter;
@@ -24,6 +25,7 @@ final class UpdateSocialProfileTool extends AbstractWriteTool
         McpActor $actor,
         private readonly NetworkManagerInterface $networkManager,
         private readonly ProfileWriter $profileWriter,
+        private readonly EntityResolver $resolver,
     ) {
         parent::__construct($registry, $serializer, $validator, $actor);
     }
@@ -60,11 +62,7 @@ final class UpdateSocialProfileTool extends AbstractWriteTool
 
     public function call(array $arguments): string
     {
-        $profile = $this->registry->getRepository(SocialNetworkProfile::class)->find((int) ($arguments['profileId'] ?? 0));
-
-        if (!$profile instanceof SocialNetworkProfile) {
-            throw new McpToolException('Social-Network-Profil nicht gefunden.');
-        }
+        $profile = $this->resolver->socialNetworkProfile((int) ($arguments['profileId'] ?? 0));
 
         try {
             $this->profileWriter->update($profile, $this->actor->user(), function () use ($arguments, $profile): bool {

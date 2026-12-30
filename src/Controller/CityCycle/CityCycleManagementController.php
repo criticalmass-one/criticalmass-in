@@ -3,7 +3,6 @@
 namespace App\Controller\CityCycle;
 
 use App\Controller\AbstractController;
-use App\Criticalmass\City\CityVisibility;
 use App\Criticalmass\RateLimit\CreationLimit;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Entity\City;
@@ -80,11 +79,8 @@ class CityCycleManagementController extends AbstractController
         Request $request,
         CityCycle $cityCycle,
         ObjectRouterInterface $objectRouter,
-        CityVisibility $cityVisibility,
         ?UserInterface $user = null
     ): Response {
-        $cityVisibility->denyUnlessVisible($cityCycle->getCity());
-
         $cityCycle->setUser($user);
 
         $form = $this->createForm(CityCycleType::class, $cityCycle, [
@@ -146,10 +142,7 @@ class CityCycleManagementController extends AbstractController
         CityCycle $cityCycle,
         ManagerRegistry $managerRegistry,
         ObjectRouterInterface $objectRouter,
-        CityVisibility $cityVisibility,
     ): Response {
-        $cityVisibility->denyUnlessVisible($cityCycle->getCity());
-
         if (!$this->isCsrfTokenValid('citycycle_disable_' . $cityCycle->getId(), $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }

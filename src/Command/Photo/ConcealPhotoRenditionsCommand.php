@@ -15,8 +15,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Raeumt public/media/cache/gallery_photo_* auf: Jede Fassung, deren Name nicht
  * das aktuelle Bild eines oeffentlichen Fotos ist, wandert ins private
  * Verzeichnis (photo.hidden_directory). Das trifft Fassungen geloeschter,
- * deaktivierter und eingeschraenkter Fotos, die Fassungen alter Namen nach dem
- * Drehen oder Zensieren (backupName) und verwaiste Dateien (F16, F17, F27),
+ * deaktivierter und eingeschraenkter Fotos und solcher aus abgeschalteten
+ * Staedten, die Fassungen alter Namen nach dem Drehen oder Zensieren (backupName) und verwaiste Dateien (F16, F17, F27),
  * ausserdem die unverschwommenen Fassungen von Fotos, die vor Gaesten
  * verschwimmen.
  *

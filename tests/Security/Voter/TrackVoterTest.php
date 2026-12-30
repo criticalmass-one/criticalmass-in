@@ -64,4 +64,17 @@ final class TrackVoterTest extends TestCase
         self::assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($this->token(new User()), $track, ['view']));
         self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($this->token((new User())->setRoles(['ROLE_ADMIN'])), $track, ['view']));
     }
+
+    #[Test]
+    public function aDeletedTrackStaysReadableButIsNotEditable(): void
+    {
+        $owner = new User();
+        $track = (new Track())->setUser($owner)->setDeleted(true);
+        $voter = new TrackVoter();
+
+        self::assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($this->token($owner), $track, ['edit']));
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($this->token($owner), $track, ['view']));
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($this->token($owner), $track, ['download']));
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($this->token((new User())->setRoles(['ROLE_ADMIN'])), $track, ['edit']));
+    }
 }
