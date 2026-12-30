@@ -717,7 +717,7 @@ class TrackUploadControllerTest extends AbstractControllerTestCase
 
             $client->request('GET', sprintf('/track/download/%d', $track->getId()));
             $this->assertEquals(200, $client->getResponse()->getStatusCode());
-            $this->assertSame($gpx, $client->getResponse()->getContent());
+            $this->assertSame($gpx, $client->getInternalResponse()->getContent());
 
             unlink($directory . '/' . $track->getTrackFilename());
             $client->request('GET', sprintf('/track/download/%d', $track->getId()));

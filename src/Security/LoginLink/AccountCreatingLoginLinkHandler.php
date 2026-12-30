@@ -68,16 +68,23 @@ class AccountCreatingLoginLinkHandler implements LoginLinkHandlerInterface
 
             $email = $userNotFound->getUserIdentifier();
 
-            // Nur eine echte Adresse wird zum Konto, und keine zweite Schreibweise
-            // einer Adresse, die schon ein Konto hat (Sicherheitspruefung F21). Neue
-            // Links tragen die Adresse ohnehin normalisiert; das faengt Links ab, die
-            // vor dieser Pruefung verschickt wurden.
+            // Nur eine echte Adresse in der normalisierten Schreibweise wird zum
+            // Konto (Sicherheitspruefung F21). Neue Links tragen sie ohnehin so; das
+            // faengt Links ab, die vor dieser Pruefung verschickt wurden.
             if (!$this->isAcceptableNewAccountEmail($email)) {
                 throw $exception;
             }
 
-            $this->entityManager->persist(User::forEmail($email));
-            $this->entityManager->flush();
+            // Traegt inzwischen ein Konto die Adresse, entsteht kein zweites: Nach
+            // einem Doppelklick meldet der zweite Aufruf das eben angelegte an, und
+            // eine andere Schreibweise lehnt consumeLoginLink() gleich ab.
+            $this->entityManager->wrapInTransaction(function () use ($email): void {
+                $this->userRepository->lockEmail($email);
+
+                if (!$this->userRepository->isEmailTaken($email)) {
+                    $this->entityManager->persist(User::forEmail($email));
+                }
+            });
 
             $user = $this->inner->consumeLoginLink($request);
         }
@@ -101,6 +108,6 @@ class AccountCreatingLoginLinkHandler implements LoginLinkHandlerInterface
             return false;
         }
 
-        return !$this->userRepository->isEmailTaken($email);
+        return true;
     }
 }

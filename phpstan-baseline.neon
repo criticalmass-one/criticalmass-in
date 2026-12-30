@@ -3451,12 +3451,6 @@ parameters:
 			path: src/Security/UserProvider/UserProvider.php
 
 		-
-			message: '#^Unable to resolve the template type T in call to method Doctrine\\Persistence\\ObjectManager\:\:getRepository\(\)$#'
-			identifier: argument.templateType
-			count: 1
-			path: src/Security/UserProvider/UserProvider.php
-
-		-
 			message: '#^Method App\\Serializer\\CriticalSerializer\:\:buildContext\(\) has parameter \$context with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
