@@ -392,9 +392,9 @@ Nutzerbezug dazu, gehört sie auch dort hinein, in die Dateiliste von `Profile/e
 
 - `criticalmass:removed-content:purge [--dry-run]` (täglicher Cron) löscht Dateien, Fassungen, Verlauf, Ort und EXIF
   von allem, dessen `removed_at` älter als 28 Tage ist, und setzt `purged_at`. Die Zeile bleibt.
-- **`removed_at` entsteht nur** durch `setDeleted(true)` und `markHiddenByOwner()`. `setEnabled(false)` allein startet
-  keine Frist: So blenden auch der Upload (ersetzte Strava-Tracks) und die Moderation aus. Wer Inhalte per SQL
-  löscht, setzt `removed_at` mit. Wieder einblenden leert es.
+- **`removed_at` entsteht nur** durch `setDeleted(true)`; `setDeleted(false)` leert es. Nur Ausgeblendetes
+  (`setEnabled(false)`) behält seine Dateien ohne Frist (so entschieden am 30.12.2026). Wer Inhalte per SQL löscht,
+  setzt `removed_at` mit.
 - Dateien, deren Namen eine andere, nicht gelöschte Zeile trägt, bleiben liegen.
 
 ### Sitzungscookie nur bei Bedarf

@@ -10,8 +10,7 @@ use Doctrine\Migrations\AbstractMigration;
  * sind (Issues #1713, #1711).
  *
  * Fuer schon geloeschte Inhalte beginnt die Frist mit dieser Migration. Nur ausgeblendete
- * bekommen keinen Zeitpunkt: Im Bestand laesst sich nicht erkennen, ob der Eigentuemer, der
- * Upload oder die Moderation sie ausgeblendet hat.
+ * bekommen keinen Zeitpunkt, sie behalten ihre Dateien.
  */
 final class Version20261230120000 extends AbstractMigration
 {

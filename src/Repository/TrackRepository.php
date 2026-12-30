@@ -380,13 +380,13 @@ class TrackRepository extends ServiceEntityRepository
      *
      * @return list<int>
      */
-    public function findIdsRemovedBefore(\DateTime $removedBefore, bool $deleted): array
+    public function findIdsRemovedBefore(\DateTime $removedBefore): array
     {
         return array_map(intval(...), $this->createQueryBuilder('t')
             ->select('t.id')
             ->where('t.removedAt < :removedBefore')
             ->andWhere('t.purgedAt IS NULL')
-            ->andWhere($deleted ? 't.deleted = true' : '(t.deleted = false OR t.deleted IS NULL) AND t.enabled = false')
+            ->andWhere('t.deleted = true')
             ->setParameter('removedBefore', $removedBefore)
             ->orderBy('t.id', 'ASC')
             ->getQuery()
