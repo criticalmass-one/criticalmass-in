@@ -2,7 +2,7 @@
 
 namespace App\Criticalmass\DataQuery;
 
-use App\Criticalmass\DataQuery\Query\VisibleCityRideQuery;
+use App\Criticalmass\DataQuery\Query\OpenPlaceQuery;
 use App\Entity\City;
 use App\Entity\Ride;
 use App\Security\ApiToken\ApiGrant;
@@ -61,8 +61,8 @@ final class ListParameterConverter
         $parameterList = RequestToListConverter::convert($request);
 
         // Den Schalter setzt nur die Anwendung selbst, nach der Umwandlung.
-        if ($parameterList->has(VisibleCityRideQuery::PARAMETER)) {
-            $parameterList->add(VisibleCityRideQuery::PARAMETER, 'false');
+        if ($parameterList->has(OpenPlaceQuery::PARAMETER)) {
+            $parameterList->add(OpenPlaceQuery::PARAMETER, 'false');
         }
 
         foreach (self::RANGES as $name => [$min, $max]) {

@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Criticalmass\Util\NewsPeriod;
 use App\Entity\City;
 use App\Entity\Post;
@@ -224,6 +225,7 @@ class PostRepository extends ServiceEntityRepository
             ->andWhere($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('t.enabled', ':enabled'))
+            ->andWhere(ContentPlace::openCondition(Post::class, 'p'))
             ->orderBy('p.dateTime', 'DESC');
 
         return $builder->getQuery();
@@ -239,6 +241,7 @@ class PostRepository extends ServiceEntityRepository
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('t.enabled', ':enabled'))
+            ->andWhere(ContentPlace::openCondition(Post::class, 'p'))
             // Beide Seiten kleingeschrieben: PostgreSQL vergleicht LIKE anders als
             // MySQL schreibungsempfindlich, eine Suche nach "fahrrad" faende dort
             // kein "Fahrrad".
@@ -365,8 +368,7 @@ class PostRepository extends ServiceEntityRepository
             // Antworten zurueckgezogener Themen bleiben draussen (F14, Post::isPubliclyVisible()).
             ->andWhere($builder->expr()->eq('thread.enabled', ':threadEnabled'))
             ->setParameter('threadEnabled', true)
-            // Abgeschaltete Staedte sind verborgen.
-            ->andWhere('tc.enabled IS NULL OR tc.enabled = true');
+            ->andWhere(ContentPlace::openCondition(Post::class, 'p'));
 
         if ($startDateTime) {
             $builder
@@ -412,8 +414,7 @@ class PostRepository extends ServiceEntityRepository
             ->where($builder->expr()->eq('p.enabled', ':enabled'))
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->isNotNull('p.ride'))
-            // Abgeschaltete Staedte sind verborgen.
-            ->andWhere('rc.enabled IS NULL OR rc.enabled = true');
+            ->andWhere(ContentPlace::openCondition(Post::class, 'p'));
 
         if ($startDateTime) {
             $builder
@@ -468,8 +469,7 @@ class PostRepository extends ServiceEntityRepository
             ->andWhere($builder->expr()->eq('p2.enabled', ':photoEnabled'))
             ->setParameter('photoEnabled', true)
             ->andWhere('pr.id IS NULL OR pr.restrictedPhotoAccess = false OR pr.restrictedPhotoAccess IS NULL')
-            // Abgeschaltete Staedte sind verborgen.
-            ->andWhere('prc.enabled IS NULL OR prc.enabled = true');
+            ->andWhere(ContentPlace::openCondition(Post::class, 'p'));
 
         if ($startDateTime) {
             $builder

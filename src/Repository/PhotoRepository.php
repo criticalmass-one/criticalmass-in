@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Entity\City;
 use App\Entity\Photo;
 use App\Entity\Post;
@@ -182,6 +183,8 @@ class PhotoRepository extends ServiceEntityRepository
             $builder
                 ->andWhere($builder->expr()->eq('photo.city', ':city'))
                 ->setParameter('city', $city);
+        } else {
+            $builder->andWhere(ContentPlace::openCondition(Photo::class, 'photo'));
         }
 
         $builder
@@ -337,6 +340,24 @@ class PhotoRepository extends ServiceEntityRepository
         return $query->getResult();
     }
 
+    /**
+     * Alle weder deaktivierten noch geloeschten Fotos einer Stadt, zugeordnet wie in ContentPlace.
+     *
+     * @return iterable<Photo>
+     */
+    public function iterateReleasedByCity(City $city): iterable
+    {
+        return $this->createQueryBuilder('p')
+            ->addSelect('r')
+            ->leftJoin('p.ride', 'r')
+            ->where('p.enabled = true')
+            ->andWhere('p.deleted = false')
+            ->andWhere('r.city = :city OR (p.ride IS NULL AND p.city = :city)')
+            ->setParameter('city', $city)
+            ->getQuery()
+            ->toIterable();
+    }
+
     public function findSomePhotos(int $limit = 16, ?City $city = null): array
     {
         // Zwei Schritte: erst die zufaelligen IDs ohne Joins, dann nur diese
@@ -362,6 +383,8 @@ class PhotoRepository extends ServiceEntityRepository
             $builder
                 ->andWhere($builder->expr()->eq('r.city', ':city'))
                 ->setParameter('city', $city);
+        } else {
+            $builder->andWhere(ContentPlace::openCondition(Photo::class, 'p'));
         }
 
         $builder

@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Criticalmass\Util\DateTimeUtil;
 use App\Entity\BlockedCity;
 use App\Entity\City;
@@ -173,6 +174,8 @@ class RideRepository extends ServiceEntityRepository
             $builder->where($builder->expr()->gte('ride.estimatedParticipants', $minParticipants));
         }
 
+        $builder->andWhere(ContentPlace::openCondition(Ride::class, 'ride'));
+
         if ($month && $year) {
             $builder->andWhere($builder->expr()->eq('MONTH(ride.dateTime)', $month));
             $builder->andWhere($builder->expr()->eq('YEAR(ride.dateTime)', $year));
@@ -254,6 +257,7 @@ class RideRepository extends ServiceEntityRepository
         $builder->select('r')
             ->where($builder->expr()->gte('r.dateTime', ':startDateTime'))
             ->andWhere($builder->expr()->lte('r.dateTime', ':endDateTime'))
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'r'))
             ->addOrderBy('r.dateTime', 'ASC')
             ->setParameter('startDateTime', $startDateTime)
             ->setParameter('endDateTime', $endDateTime);
@@ -386,6 +390,7 @@ class RideRepository extends ServiceEntityRepository
             ->addSelect('city')
             ->join('ride.estimates', 'estimates')
             ->join('ride.city', 'city')
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'ride'))
             ->orderBy('ride.dateTime', 'ASC')
             ->addOrderBy('city.city', 'ASC');
 
@@ -865,7 +870,8 @@ class RideRepository extends ServiceEntityRepository
         $builder->join('ride.city', 'city');
         $builder->join('city.region', 'region1');
 
-        $builder->where($builder->expr()->eq('region1.parent', $region->getId()));
+        $builder->where($builder->expr()->eq('region1.parent', $region->getId()))
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'ride'));
 
         if ($startDateTime) {
             $builder->andWhere($builder->expr()->gt('ride.dateTime', ':startDateTime'))
@@ -957,6 +963,7 @@ class RideRepository extends ServiceEntityRepository
         $qb
             ->addOrderBy('r.estimatedParticipants', 'DESC')
             ->where($qb->expr()->isNotNull('r.estimatedParticipants'))
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'r'))
             ->setMaxResults($limit);
 
         $query = $qb->getQuery();
@@ -971,6 +978,7 @@ class RideRepository extends ServiceEntityRepository
         $qb
             ->addOrderBy('r.estimatedDistance', 'DESC')
             ->where($qb->expr()->isNotNull('r.estimatedDistance'))
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'r'))
             ->setMaxResults($limit);
 
         $query = $qb->getQuery();
@@ -985,6 +993,7 @@ class RideRepository extends ServiceEntityRepository
         $qb
             ->addOrderBy('r.estimatedDuration', 'DESC')
             ->where($qb->expr()->isNotNull('r.estimatedDuration'))
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'r'))
             ->setMaxResults($limit);
 
         $query = $qb->getQuery();
@@ -1049,6 +1058,7 @@ WHERE r.coordinates IS NOT NULL
         ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326)::geography,
         :radius
       )
+  AND (c.enabled IS NULL OR c.enabled = true OR c.id = :city)
 ORDER BY r.dateTime DESC
 LIMIT :limit
 SQL;
@@ -1057,6 +1067,8 @@ SQL;
         $query->setParameter('latitude', $latitude);
         $query->setParameter('longitude', $longitude);
         $query->setParameter('radius', $radiusInMeters);
+        // Die Stadt des Ortes selbst: Wer ihn aufrufen darf, sieht auch ihre Touren.
+        $query->setParameter('city', $location->getCity()?->getId(), \Doctrine\DBAL\ParameterType::INTEGER);
         $query->setParameter('limit', $limit, \Doctrine\DBAL\ParameterType::INTEGER);
 
         $ids = array_column($query->getScalarResult(), 'id');

@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\MassTrackImport\Matching;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Entity\Ride;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -27,6 +28,7 @@ class DoctrineCandidateRideFinder implements CandidateRideFinderInterface
             ->where('r.dateTime >= :from')
             ->andWhere('r.dateTime <= :until')
             ->andWhere('r.enabled = true')
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'r'))
             ->orderBy('r.dateTime', 'ASC')
             ->setMaxResults(self::MAX_RESULTS)
             ->setParameter('from', \DateTime::createFromInterface($from))

@@ -3,7 +3,7 @@
 namespace App\Controller\Api;
 
 use App\Criticalmass\DataQuery\ListParameterConverter;
-use App\Criticalmass\DataQuery\Query\VisibleCityRideQuery;
+use App\Criticalmass\DataQuery\Query\OpenPlaceQuery;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiGrant;
@@ -175,7 +175,7 @@ class RideController extends BaseController
 
         // Eine genannte Stadt hat der CityValueResolver schon geprueft.
         if (null !== $city) {
-            $queryParameterList->add(VisibleCityRideQuery::PARAMETER, 'true');
+            $queryParameterList->add(OpenPlaceQuery::PARAMETER, 'true');
         }
 
         $rideList = $dataQueryManager->query($queryParameterList, Ride::class);
