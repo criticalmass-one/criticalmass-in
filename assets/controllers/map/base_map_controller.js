@@ -11,6 +11,8 @@ import iconUrl from 'leaflet/dist/images/marker-icon.png';
 import shadowUrl from 'leaflet/dist/images/marker-shadow.png';
 import { MAP_STYLE_URL, RASTER_TILE_URL } from '../../lib/map_sources';
 
+const SINGLE_POINT_ZOOM = 11;
+
 L.Icon.Default.mergeOptions({ iconRetinaUrl, iconUrl, shadowUrl });
 
 // MapLibre GL 6 sucht seinen Web-Worker neben der eigenen Moduldatei
@@ -139,9 +141,19 @@ export default class extends Controller {
 
     fitTo(layer) {
         const bounds = layer.getBounds ? layer.getBounds() : null;
-        if (bounds && bounds.isValid()) {
-            this.map.fitBounds(bounds);
+        if (!bounds || !bounds.isValid()) {
+            return;
         }
+
+        // Ein einzelner Ort hat keine Ausdehnung. fitBounds() rechnet dafuer eine
+        // unendliche Zoomstufe aus, und die Karte bleibt leer.
+        if (bounds.getNorthEast().equals(bounds.getSouthWest())) {
+            this.map.setView(bounds.getCenter(), SINGLE_POINT_ZOOM);
+            return;
+        }
+
+        // Oben mehr Rand: Die Marker stehen ueber ihrem Punkt.
+        this.map.fitBounds(bounds, { paddingTopLeft: [20, 44], paddingBottomRight: [20, 20] });
     }
 
     async loadJson(url) {
