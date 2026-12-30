@@ -85,14 +85,44 @@ final class UserTest extends TestCase
     #[Test]
     public function rememberMeFingerprintOfAccountsWithAddressIsUnchanged(): void
     {
-        $user = (new User())->setEmail('malte@example.org');
+        $user = self::withoutStamp()->setEmail('malte@example.org');
         self::assertSame('malte@example.org', $user->getRememberMeFingerprint());
 
         $user->renewSecurityStamp();
         self::assertSame('malte@example.org'."\n".$user->getSecurityStamp(), $user->getRememberMeFingerprint());
 
-        $withoutEmail = (new User())->setWebauthnUserHandle('11111111-2222-4333-8444-555555555555');
+        $withoutEmail = self::withoutStamp()->setWebauthnUserHandle('11111111-2222-4333-8444-555555555555');
         self::assertSame('account:11111111-2222-4333-8444-555555555555', $withoutEmail->getRememberMeFingerprint());
+    }
+
+    /**
+     * Ein bestehendes Konto ohne Stempel, wie Doctrine es laedt.
+     */
+    private static function withoutStamp(): User
+    {
+        return (new \ReflectionClass(User::class))->newInstanceWithoutConstructor();
+    }
+
+    #[Test]
+    public function newAccountsWithTheSameAddressHaveDifferentFingerprints(): void
+    {
+        $first = User::forEmail('malte@example.org');
+        $second = User::forEmail('malte@example.org');
+
+        self::assertNotSame($first->getRememberMeFingerprint(), $second->getRememberMeFingerprint());
+        self::assertNotSame('', $first->getPassword());
+    }
+
+    #[Test]
+    public function loginLinksDependOnTheStampOnceThereIsAnAccount(): void
+    {
+        self::assertSame('malte@example.org', User::forEmail('malte@example.org')->getLoginLinkFingerprint());
+
+        $existing = self::withoutStamp()->setEmail('malte@example.org')->setId(1);
+        self::assertSame('malte@example.org', $existing->getLoginLinkFingerprint());
+
+        $existing->renewSecurityStamp();
+        self::assertStringContainsString((string) $existing->getSecurityStamp(), $existing->getLoginLinkFingerprint());
     }
 
     #[Test]

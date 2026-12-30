@@ -51,7 +51,9 @@ security:
             user_checker_on_refresh: true
             login_link:
                 check_route: login_check
-                signature_properties: [ 'email' ]
+                # Adresse und Sicherheitsstempel: „Auf anderen Geräten abmelden“ beendet
+                # auch offene Links (User::getLoginLinkFingerprint()).
+                signature_properties: [ 'loginLinkFingerprint' ]
                 # Der Link aus der Mail öffnet nur eine Bestätigungsseite (GET); erst
                 # deren Formular meldet an (POST, mit CSRF-Token, siehe
                 # LoginLinkCsrfSubscriber). So verbrauchen Linkprüfer der Mailanbieter
