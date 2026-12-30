@@ -27,6 +27,15 @@ class PostModeration
     }
 
     /**
+     * Kennung der Fassung eines Beitrags. Entschieden wird nur ueber die Fassung,
+     * die in der Liste stand.
+     */
+    public static function version(Post $post): string
+    {
+        return hash('sha256', (string) $post->getText());
+    }
+
+    /**
      * Nimmt den Beitrag aus der Anzeige. Ist er der erste Beitrag eines Themas,
      * geht das ganze Thema mit — ein Thema ohne Anfang ergibt keinen Sinn, und
      * genauso handhabt es das Forum beim Zurueckziehen.
@@ -60,21 +69,22 @@ class PostModeration
     }
 
     /**
-     * Laesst den Beitrag stehen.
+     * Laesst den Beitrag stehen. Geschlossen werden die Meldungen bis $lastReportId;
+     * was danach kam, bleibt offen.
      *
      * @return int Zahl der geschlossenen Meldungen
      */
-    public function dismiss(Post $post, User $moderator, ?string $note = null): int
+    public function dismiss(Post $post, User $moderator, int $lastReportId, ?string $note = null): int
     {
-        return count($this->decide($post, PostReportStatusEnum::DISMISSED, $moderator, $note));
+        return count($this->decide($post, PostReportStatusEnum::DISMISSED, $moderator, $note, $lastReportId));
     }
 
     /**
      * @return list<PostReport>
      */
-    private function decide(Post $post, PostReportStatusEnum $status, User $moderator, ?string $note): array
+    private function decide(Post $post, PostReportStatusEnum $status, User $moderator, ?string $note, ?int $lastReportId = null): array
     {
-        $reports = $this->reportRepository->findOpenForPost($post);
+        $reports = $this->reportRepository->findOpenForPost($post, $lastReportId);
 
         foreach ($reports as $report) {
             $report->decide($status, $moderator, $note);

@@ -14,17 +14,19 @@
         <h1 class="h3 mb-4">
             <i class="far fa-flag text-muted me-2"></i>
             Gemeldete Beiträge
-            <span class="badge bg-secondary align-middle ms-2">{{ groups|length }}</span>
+            <span class="badge bg-secondary align-middle ms-2">{{ pagination.totalItemCount }}</span>
         </h1>
 
         {% for group in groups %}
             {% set post = group.post %}
+            {% set editedAfterReport = post.updatedAt and post.updatedAt >= group.reports|first.createdAt %}
             <div class="card border-0 shadow-sm mb-4" id="report-post-{{ post.id }}">
                 <div class="card-header bg-white">
                     <strong>{{ post.user.username|default('unbekannt') }}</strong>
                     <span class="text-muted">
                         &middot; {{ post.kind.label }}
                         &middot; {{ post.dateTime|date('d.m.Y, H:i', 'Europe/Berlin') }}
+                        {% if editedAfterReport %}&middot; <span class="badge bg-warning text-dark">nach der Meldung bearbeitet am {{ post.updatedAt|date('d.m.Y, H:i', 'Europe/Berlin') }}</span>{% endif %}
                         {% if not post.enabled %}&middot; bereits zurückgezogen{% endif %}
                     </span>
                     <a href="{{ post_url(post) }}" class="float-end small">zum Beitrag</a>
@@ -34,7 +36,7 @@
                         {{ post.text|markdown }}
                     </div>
 
-                    <h6 class="text-muted">{{ group.reports|length }} {{ group.reports|length == 1 ? 'Meldung' : 'Meldungen' }}</h6>
+                    <h6 class="text-muted">{{ group.reportCount }} {{ group.reportCount == 1 ? 'Meldung' : 'Meldungen' }}</h6>
                     <ul class="list-unstyled mb-3">
                         {% for report in group.reports %}
                             <li class="mb-2">
@@ -48,12 +50,16 @@
                                 {% endif %}
                             </li>
                         {% endfor %}
+                        {% if group.reportCount > group.reports|length %}
+                            <li class="text-muted small">und {{ group.reportCount - group.reports|length }} weitere</li>
+                        {% endif %}
                     </ul>
 
                     <div class="row g-3">
                         <div class="col-md-7">
                             <form method="post" action="{{ path('caldera_criticalmass_moderation_remove', { 'postId': post.id }) }}">
                                 <input type="hidden" name="_token" value="{{ csrf_token('post-moderation') }}">
+                                <input type="hidden" name="version" value="{{ group.version }}">
                                 <label class="form-label small text-muted" for="remove-reason-{{ post.id }}">
                                     Begründung an den Autor (Pflicht)
                                 </label>
@@ -66,6 +72,8 @@
                         <div class="col-md-5">
                             <form method="post" action="{{ path('caldera_criticalmass_moderation_dismiss', { 'postId': post.id }) }}">
                                 <input type="hidden" name="_token" value="{{ csrf_token('post-moderation') }}">
+                                <input type="hidden" name="version" value="{{ group.version }}">
+                                <input type="hidden" name="lastReport" value="{{ group.lastReportId }}">
                                 <label class="form-label small text-muted" for="dismiss-reason-{{ post.id }}">
                                     Notiz (optional, nur intern)
                                 </label>
@@ -85,5 +93,9 @@
                 </div>
             </div>
         {% endfor %}
+
+        <div class="d-flex justify-content-center">
+            {{ knp_pagination_render(pagination) }}
+        </div>
     </div>
 {% endblock %}
