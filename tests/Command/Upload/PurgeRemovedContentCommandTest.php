@@ -50,6 +50,8 @@ final class PurgeRemovedContentCommandTest extends KernelTestCase
     {
         $id = $this->track('purge-test.gpx', deleted: true, removedDaysAgo: 29);
 
+        $indexKey = $this->rememberPointIndex($id, 'purge-test.gpx');
+
         // Der Probelauf zaehlt nur.
         $dryRun = $this->execute(['--dry-run' => true]);
         self::assertStringContainsString((string) $id, $dryRun->getDisplay());
@@ -58,6 +60,7 @@ final class PurgeRemovedContentCommandTest extends KernelTestCase
         self::assertSame(Command::SUCCESS, $this->execute()->getStatusCode());
 
         self::assertFalse($this->tracks->fileExists('purge-test.gpx'));
+        self::assertFalse(self::getContainer()->get('cache.app')->hasItem($indexKey));
         $track = $this->find(Track::class, $id);
         self::assertTrue($track->isPurged());
         self::assertTrue($track->getDeleted());
@@ -219,6 +222,17 @@ final class PurgeRemovedContentCommandTest extends KernelTestCase
         $this->setRemovedAt('track', (int) $track->getId(), $removedDaysAgo);
 
         return (int) $track->getId();
+    }
+
+    /** Legt an, was GpxService sich zu einer Datei merkt, und gibt den Schluessel zurueck. */
+    private function rememberPointIndex(int $trackId, string $filename): string
+    {
+        $path = self::getContainer()->getParameter('upload_destination.track') . '/' . $filename;
+        $key = sprintf('gpx_point_index_1_%d_%s_%d_%d', $trackId, sha1($filename), filemtime($path), filesize($path));
+        $cache = self::getContainer()->get('cache.app');
+        $cache->save($cache->getItem($key)->set('index'));
+
+        return $key;
     }
 
     private function photo(string $imageName, bool $deleted, bool $enabled, ?int $removedDaysAgo): int

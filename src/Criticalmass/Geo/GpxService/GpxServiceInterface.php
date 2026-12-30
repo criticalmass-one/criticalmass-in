@@ -71,5 +71,11 @@ interface GpxServiceInterface
         \DateTime $startDateTime
     ): GpxFile;
 
+    /**
+     * Wirft den gemerkten Punktindex des Tracks weg. Vor dem Loeschen der Datei aufrufen:
+     * Der Schluessel haengt an ihrer Aenderungszeit und Groesse.
+     */
+    public function forgetPointIndex(int $trackId, ?string $trackFilename): void;
+
     public function toXmlString(GpxFile $gpxFile): string;
 }

@@ -58,11 +58,12 @@ class TrackAnalysisProvider
     }
 
     /**
-     * Wirft die gemerkte Auswertung (Tempo, Puls, Leistung) weg, bevor die Datei des
-     * Tracks geloescht wird. Die Angaben stehen so in der Zeile des Tracks.
+     * Wirft die gemerkte Auswertung (Tempo, Puls, Leistung) und den Punktindex weg, bevor
+     * die Datei des Tracks geloescht wird. Die Angaben stehen so in der Zeile des Tracks.
      */
-    public function forget(int $trackId, ?\DateTimeInterface $updatedAt, ?int $startPoint, ?int $endPoint): void
+    public function forget(int $trackId, ?\DateTimeInterface $updatedAt, ?int $startPoint, ?int $endPoint, ?string $trackFilename): void
     {
+        $this->gpxService->forgetPointIndex($trackId, $trackFilename);
         $this->cache->delete(self::key($trackId, $updatedAt, $startPoint, $endPoint));
     }
 

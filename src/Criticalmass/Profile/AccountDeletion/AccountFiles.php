@@ -12,7 +12,7 @@ final readonly class AccountFiles
      * @param list<string>                                                                               $photoNames      Dateinamen, unter denen Original, Sicherung und Fassungen liegen
      * @param list<string>                                                                               $trackFiles      veroeffentlichte Tracks und offene Uploads
      * @param list<string>                                                                               $photoCandidates offene Foto-Uploads
-     * @param list<array{id: int|string, updatedat: ?string, startpoint: ?int, endpoint: ?int}>          $tracks          Schluessel der gemerkten Auswertungen
+     * @param list<array{id: int|string, updatedat: ?string, startpoint: ?int, endpoint: ?int, trackfilename: ?string}> $tracks Schluessel der gemerkten Auswertungen
      * @param list<array{id: int|string, filehash: string}>                                              $activities      dito
      */
     public function __construct(

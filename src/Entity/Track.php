@@ -332,17 +332,6 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
     }
 
     /**
-     * Anfang und Ende wie gespeichert; die Getter der Elternklasse vertragen kein null.
-     *
-     * @return array{?int, ?int}
-     */
-    #[Ignore]
-    public function getStoredRange(): array
-    {
-        return [$this->startPoint, $this->endPoint];
-    }
-
-    /**
      * Vergisst Datei und Streckenverlauf, nachdem die Datei geloescht wurde. Die Zeile
      * bleibt als geloescht stehen.
      */

@@ -38,6 +38,9 @@ class TrackFilePurger
             throw new \LogicException('Only removed tracks can be purged.');
         }
 
+        // Vor der Datei: Der Punktindex findet sich nur ueber sie.
+        $this->trackAnalysisProvider->forget((int) $track->getId(), $track->getUpdatedAt(), $track->getStartPoint(), $track->getEndPoint(), $track->getTrackFilename());
+
         try {
             $removed = $this->removeFile($track);
         } catch (\Throwable $exception) {
@@ -45,9 +48,6 @@ class TrackFilePurger
 
             return null;
         }
-
-        [$startPoint, $endPoint] = $track->getStoredRange();
-        $this->trackAnalysisProvider->forget((int) $track->getId(), $track->getUpdatedAt(), $startPoint, $endPoint);
 
         $track->clearRecording();
         $this->entityManager->flush();

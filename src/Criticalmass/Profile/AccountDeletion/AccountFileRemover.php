@@ -80,8 +80,8 @@ class AccountFileRemover
         );
         /** @var list<string> $photoCandidates */
         $photoCandidates = $this->connection->fetchFirstColumn("SELECT DISTINCT stagedfilename FROM photo_candidate WHERE user_id = :user AND stagedfilename <> ''", $user);
-        /** @var list<array{id: int|string, updatedat: ?string, startpoint: ?int, endpoint: ?int}> $tracks */
-        $tracks = $this->connection->fetchAllAssociative('SELECT id, updatedat, startpoint, endpoint FROM track WHERE user_id = :user', $user);
+        /** @var list<array{id: int|string, updatedat: ?string, startpoint: ?int, endpoint: ?int, trackfilename: ?string}> $tracks */
+        $tracks = $this->connection->fetchAllAssociative('SELECT id, updatedat, startpoint, endpoint, trackfilename FROM track WHERE user_id = :user', $user);
         /** @var list<array{id: int|string, filehash: string}> $activities */
         $activities = $this->connection->fetchAllAssociative('SELECT id, filehash FROM activity WHERE user_id = :user', $user);
 
@@ -101,6 +101,12 @@ class AccountFileRemover
             }
         }
 
+        // Vor den Dateien: Der Punktindex findet sich nur ueber sie.
+        foreach ($files->tracks as $track) {
+            $updatedAt = null !== $track['updatedat'] ? new \DateTimeImmutable($track['updatedat'], new \DateTimeZone('UTC')) : null;
+            $this->attempt('track analysis', fn () => $this->trackAnalysisProvider->forget((int) $track['id'], $updatedAt, $track['startpoint'], $track['endpoint'], $track['trackfilename']));
+        }
+
         foreach ($this->unused($files->trackFiles, 'SELECT trackfilename FROM track WHERE trackfilename IN (:names) UNION SELECT trackfilename FROM track_candidate WHERE trackfilename IN (:names)') as $name) {
             $this->attempt('track', fn () => $this->trackFilesystem->delete($name));
         }
@@ -112,11 +118,6 @@ class AccountFileRemover
         // Je Konto ein Verzeichnis (ActivityFileStorage).
         if ($files->userId > 0) {
             $this->attempt('activities', fn () => $this->activityFilesystem->deleteDirectory((string) $files->userId));
-        }
-
-        foreach ($files->tracks as $track) {
-            $updatedAt = null !== $track['updatedat'] ? new \DateTimeImmutable($track['updatedat'], new \DateTimeZone('UTC')) : null;
-            $this->attempt('track analysis', fn () => $this->trackAnalysisProvider->forget((int) $track['id'], $updatedAt, $track['startpoint'], $track['endpoint']));
         }
 
         foreach ($files->activities as $activity) {
