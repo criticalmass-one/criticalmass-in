@@ -43,11 +43,6 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
 #[ORM\Index(fields: ['coordinates'], name: 'ride_coordinates_gist', flags: ['spatial'])]
 class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterface, AuditableInterface, PostableInterface, SocialNetworkProfileAble, OrderedEntityInterface, CoordinateInterface
 {
-    /**
-     * Die Felder, die Karten-Apps aus /api/ride lesen; mehr gibt es dort bei
-     * eingeschalteter Lesesperre ohne Token nicht. Die Apps sind im Umlauf:
-     * nichts entfernen oder umbenennen.
-     */
     /** Rahmen fuer das Datum einer Tour; die erste Critical Mass fuhr 1992. */
     public const string EARLIEST_DATE_TIME = '1990-01-01';
     public const string LATEST_DATE_TIME = '+10 years';
@@ -56,6 +51,11 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public const float MAX_ESTIMATED_DISTANCE = 1000.0;
     public const float MAX_ESTIMATED_DURATION = 240.0;
 
+    /**
+     * Die Felder, die Karten-Apps aus /api/ride lesen; mehr gibt es dort bei
+     * eingeschalteter Lesesperre ohne Token nicht. Die Apps sind im Umlauf:
+     * nichts entfernen oder umbenennen.
+     */
     public const string PUBLIC_LIST_GROUP = 'public-ride-list';
 
     /** Dazu mit `extended` die Stadt. */

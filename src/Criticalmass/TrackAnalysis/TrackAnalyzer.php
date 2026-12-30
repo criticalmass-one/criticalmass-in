@@ -16,7 +16,6 @@ use phpGPX\Models\Point;
  */
 class TrackAnalyzer
 {
-    /** Abschnitte darüber sind GPS-Sprünge, keine Fahrt. */
     /** Hoehe in Metern, etwas mehr als der Bereich der Erdoberflaeche. */
     private const float MIN_ELEVATION = -1000.0;
     private const float MAX_ELEVATION = 10000.0;
@@ -24,6 +23,7 @@ class TrackAnalyzer
     /** Obergrenze fuer Puls, Trittfrequenz, Temperatur und Leistung. */
     private const float MAX_SENSOR_VALUE = 10000.0;
 
+    /** Abschnitte darüber sind GPS-Sprünge, keine Fahrt. */
     private const float MAX_PLAUSIBLE_KMH = 80.0;
 
     /** Darunter gilt die Zeit als Stehzeit. */
