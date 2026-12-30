@@ -24,8 +24,6 @@ parameters:
     # API_AUTH_TOKEN dort. Leer heisst: Der Kopf wird nicht mitgeschickt.
     env(CRITICALMASS_RIDE_GENERATOR_TOKEN): ''
     locale: de
-    secret: '%env(APP_SECRET)%'
-    kernel.secret: '%env(APP_SECRET)%'
     # Die frueheren database_*-Parameter sind entfallen: Sie wurden nirgends
     # gelesen, verlangten aber Umgebungsvariablen, die es nicht gibt, und
     # nannten mit pdo_mysql eine Plattform, die so nicht mehr feststeht.
