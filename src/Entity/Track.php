@@ -116,6 +116,11 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
     #[Ignore]
     protected ?bool $deleted = false;
 
+    /** Von der Administration ausgeblendet; nur sie blendet den Track wieder ein (TrackVoter). */
+    #[ORM\Column(name: 'hidden_by_moderation', type: 'boolean', options: ['default' => false])]
+    #[Ignore]
+    protected bool $hiddenByModeration = false;
+
     /**
      * @deprecated
      */
@@ -240,6 +245,19 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
     public function setEnabled(bool $enabled): Track
     {
         $this->enabled = $enabled;
+
+        return $this;
+    }
+
+    #[Ignore]
+    public function isHiddenByModeration(): bool
+    {
+        return $this->hiddenByModeration;
+    }
+
+    public function setHiddenByModeration(bool $hiddenByModeration): Track
+    {
+        $this->hiddenByModeration = $hiddenByModeration;
 
         return $this;
     }

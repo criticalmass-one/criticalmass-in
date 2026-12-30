@@ -5,12 +5,14 @@
         <button type="button" class="cm-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Bearbeiten: {{ track.ride.title }}, {{ when }}">Bearbeiten</button>
         <ul class="dropdown-menu">
             <li><a class="dropdown-item" href="{{ object_path(track, 'caldera_criticalmass_track_download') }}">Herunterladen</a></li>
-            <li>
-                <form method="post" action="{{ object_path(track, 'caldera_criticalmass_track_toggle') }}">
-                    <input type="hidden" name="_token" value="{{ csrf_token('track_toggle_' ~ track.id) }}">
-                    <button type="submit" class="dropdown-item">{{ track.enabled ? 'Deaktivieren' : 'Aktivieren' }}</button>
-                </form>
-            </li>
+            {% if is_granted('toggle', track) %}
+                <li>
+                    <form method="post" action="{{ object_path(track, 'caldera_criticalmass_track_toggle') }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('track_toggle_' ~ track.id) }}">
+                        <button type="submit" class="dropdown-item">{{ track.enabled ? 'Deaktivieren' : 'Aktivieren' }}</button>
+                    </form>
+                </li>
+            {% endif %}
             <li><hr class="dropdown-divider"></li>
             {% if not track.isReviewed %}
                 <li>
