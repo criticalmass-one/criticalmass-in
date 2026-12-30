@@ -17,6 +17,9 @@ class FeedItemProvider implements FeedItemProviderInterface
      */
     public const int MAX_PAGE = 50;
 
+    /** Sekunden, die ein Ausfall von feeds gemerkt wird. */
+    public const int FAILURE_TTL = 120;
+
     public function __construct(
         private readonly FeedsApiClientInterface $feedsApiClient,
         private readonly SocialNetworkProfileRepository $profileRepository,
@@ -61,6 +64,8 @@ class FeedItemProvider implements FeedItemProviderInterface
             } catch (\Throwable) {
                 // The Feeds API being unavailable must not take the page down:
                 // show no social items rather than a 500.
+                $item->expiresAfter(min(self::FAILURE_TTL, $this->feedsCacheTtl));
+
                 return [];
             }
         }, $refresh ? INF : null);
@@ -97,6 +102,8 @@ class FeedItemProvider implements FeedItemProviderInterface
                 ));
             } catch (\Throwable) {
                 // A Feeds API outage must not break the timeline/home page.
+                $item->expiresAfter(min(self::FAILURE_TTL, $this->feedsCacheTtl));
+
                 return [];
             }
         }, $refresh ? INF : null);
