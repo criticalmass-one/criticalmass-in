@@ -35,7 +35,9 @@ use Symfony\Component\Lock\SharedLockInterface;
  *   FPM-Prozess unbegrenzt zu blockieren. Warten schon MAX_WAITING
  *   Anfragen, kommt die 503 sofort. Rechnende und wartende Anfragen zusammen
  *   bleiben damit bei hoechstens der Haelfte des FPM-Pools, und
- *   ein einzelnes Client-Netz belegt davon hoechstens MAX_PER_CLIENT.
+ *   ein einzelnes Client-Netz belegt davon hoechstens MAX_PER_CLIENT und
+ *   rechnet mit hoechstens MAX_RENDERS_PER_CLIENT: Ein Rechenplatz bleibt
+ *   immer fuer andere.
  *
  * Damit eine frisch hochgeladene Galerie trotzdem vollstaendig erscheint,
  * berechnet der UploadedPhotoThumbnailListener ihre Vorschaubilder vorab.
@@ -62,6 +64,9 @@ class RenditionGate
     /** So viele Anfragen eines Client-Netzes rechnen oder warten gleichzeitig. */
     public const int MAX_PER_CLIENT = 6;
 
+    /** So viele Fassungen rechnen gleichzeitig fuer ein Client-Netz; weniger als MAX_PARALLEL_RENDERS. */
+    public const int MAX_RENDERS_PER_CLIENT = 3;
+
     private const int POLL_MICROSECONDS = 100_000;
 
     public function __construct(
@@ -73,6 +78,7 @@ class RenditionGate
         private readonly float $waitSeconds = self::WAIT_SECONDS,
         private readonly int $maxWaiting = self::MAX_WAITING,
         private readonly int $maxPerClient = self::MAX_PER_CLIENT,
+        private readonly int $maxRendersPerClient = self::MAX_RENDERS_PER_CLIENT,
     ) {
     }
 
@@ -105,7 +111,7 @@ class RenditionGate
         }
 
         if (null === $client) {
-            return $this->renderInTurn($filter, $path, $render, $retryFailed, $isStored);
+            return $this->renderInTurn($filter, $path, $render, $retryFailed, $isStored, null);
         }
 
         $clientPlace = $this->takePlace('rendition-client-' . hash('xxh128', $client) . '-', $this->maxPerClient);
@@ -115,7 +121,7 @@ class RenditionGate
         }
 
         try {
-            return $this->renderInTurn($filter, $path, $render, $retryFailed, $isStored);
+            return $this->renderInTurn($filter, $path, $render, $retryFailed, $isStored, $client);
         } finally {
             $clientPlace->release();
         }
@@ -129,7 +135,7 @@ class RenditionGate
      *
      * @return T
      */
-    private function renderInTurn(string $filter, string $path, callable $render, bool $retryFailed, ?callable $isStored): mixed
+    private function renderInTurn(string $filter, string $path, callable $render, bool $retryFailed, ?callable $isStored, ?string $client): mixed
     {
         $deadline = microtime(true) + $this->waitSeconds;
 
@@ -146,17 +152,19 @@ class RenditionGate
                 return $render();
             }
 
-            $slot = null;
-            $this->waitFor(function () use (&$slot): bool {
-                $slot = $this->takePlace('rendition-slot-', $this->slots);
+            $slots = [];
+            $this->waitFor(function () use (&$slots, $client): bool {
+                $slots = $this->takeRenderSlots($client);
 
-                return null !== $slot;
+                return [] !== $slots;
             }, $deadline, 'Alle Plaetze fuer Bildfassungen sind belegt.');
 
             try {
                 $result = $render();
             } finally {
-                $slot?->release();
+                foreach ($slots as $slot) {
+                    $slot->release();
+                }
             }
 
             if ($retryFailed) {
@@ -173,6 +181,34 @@ class RenditionGate
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Ein Rechenplatz und, fuer Besucher, dazu einer aus dem Anteil ihres Netzes.
+     *
+     * @return list<SharedLockInterface> leer, wenn einer von beiden fehlt
+     */
+    private function takeRenderSlots(?string $client): array
+    {
+        $share = null;
+
+        if (null !== $client) {
+            $share = $this->takePlace('rendition-client-slot-' . hash('xxh128', $client) . '-', $this->maxRendersPerClient);
+
+            if (null === $share) {
+                return [];
+            }
+        }
+
+        $slot = $this->takePlace('rendition-slot-', $this->slots);
+
+        if (null === $slot) {
+            $share?->release();
+
+            return [];
+        }
+
+        return null === $share ? [$slot] : [$slot, $share];
     }
 
     private function takePlace(string $prefix, int $places): ?SharedLockInterface
