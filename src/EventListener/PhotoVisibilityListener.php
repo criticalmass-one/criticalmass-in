@@ -3,8 +3,10 @@
 namespace App\EventListener;
 
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
+use App\Entity\City;
 use App\Entity\Photo;
 use App\Entity\Ride;
+use App\Repository\PhotoRepository;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostFlushEventArgs;
@@ -41,8 +43,12 @@ class PhotoVisibilityListener
     /** @var array<int, Photo> */
     private array $concealed = [];
 
+    /** @var array<int, City> */
+    private array $switchedCities = [];
+
     public function __construct(
         private readonly HiddenPhotoCache $hiddenPhotoCache,
+        private readonly PhotoRepository $photoRepository,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -66,6 +72,10 @@ class PhotoVisibilityListener
                         $this->pending[spl_object_id($photo)] = $photo;
                     }
                 }
+            }
+
+            if ($entity instanceof City && array_key_exists('enabled', $unitOfWork->getEntityChangeSet($entity))) {
+                $this->switchedCities[(int) $entity->getId()] = $entity;
             }
         }
     }
@@ -92,6 +102,32 @@ class PhotoVisibilityListener
         foreach ($photos as $photo) {
             if (!$photo->isPubliclyVisible()) {
                 $this->apply($photo);
+            }
+        }
+
+        $this->applyToSwitchedCities();
+    }
+
+    /**
+     * Mit einer Stadt werden alle ihre Fotos oeffentlich oder nicht oeffentlich.
+     * Das koennen Tausende sein, deshalb erst nach dem Senden der Antwort. Wird
+     * die Stadt per SQL umgeschaltet, raeumt criticalmass:photos:conceal-renditions auf.
+     */
+    private function applyToSwitchedCities(): void
+    {
+        $cities = $this->switchedCities;
+        $this->switchedCities = [];
+
+        foreach ($cities as $city) {
+            try {
+                foreach ($this->photoRepository->iterateReleasedByCity($city) as $photo) {
+                    $this->apply($photo);
+                }
+            } catch (\Throwable $exception) {
+                $this->logger->error('Photo renditions could not be updated after switching a city', [
+                    'city' => $city->getId(),
+                    'exception' => $exception,
+                ]);
             }
         }
     }

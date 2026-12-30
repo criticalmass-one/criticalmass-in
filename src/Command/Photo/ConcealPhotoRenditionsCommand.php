@@ -3,6 +3,7 @@
 namespace App\Command\Photo;
 
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Entity\Photo;
 use App\Repository\PhotoRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -17,7 +18,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Raeumt public/media/cache/gallery_photo_* auf: Jede Fassung, deren Name nicht
  * das aktuelle Bild eines oeffentlichen Fotos ist, wandert ins private
  * Verzeichnis (photo.hidden_directory). Das trifft Fassungen geloeschter,
- * deaktivierter und eingeschraenkter Fotos, die Fassungen alter Namen nach dem
+ * deaktivierter und eingeschraenkter Fotos und solcher aus abgeschalteten Staedten, die Fassungen alter Namen nach dem
  * Drehen oder Zensieren (backupName) und verwaiste Dateien (F16, F17, F27).
  *
  * Es wird nichts geloescht: Fuer rund 1.000 Fotos ist die Liip-Fassung die
@@ -126,7 +127,8 @@ class ConcealPhotoRenditionsCommand extends Command
             ->leftJoin('p.ride', 'r')
             ->where('p.enabled = true')
             ->andWhere('p.deleted = false')
-            ->andWhere('p.imageName IS NOT NULL');
+            ->andWhere('p.imageName IS NOT NULL')
+            ->andWhere(ContentPlace::openCondition(Photo::class, 'p'));
 
         PhotoRepository::excludeRestrictedRides($builder, 'r');
 

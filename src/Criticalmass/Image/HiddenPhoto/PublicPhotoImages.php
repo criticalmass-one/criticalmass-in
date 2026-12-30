@@ -21,8 +21,10 @@ class PublicPhotoImages
     {
         $found = $this->connection->fetchOne(
             'SELECT 1 FROM photo p LEFT JOIN ride r ON r.id = p.ride_id
+             LEFT JOIN city c ON c.id = COALESCE(r.city_id, p.city_id)
              WHERE p.imagename = :name AND p.enabled = :yes AND p.deleted = :no
-               AND (r.id IS NULL OR r.restrictedphotoaccess IS NULL OR r.restrictedphotoaccess = :no)',
+               AND (r.id IS NULL OR r.restrictedphotoaccess IS NULL OR r.restrictedphotoaccess = :no)
+               AND (c.id IS NULL OR c.enabled IS NULL OR c.enabled = :yes)',
             ['name' => $name, 'yes' => true, 'no' => false],
             ['yes' => ParameterType::BOOLEAN, 'no' => ParameterType::BOOLEAN],
         );
