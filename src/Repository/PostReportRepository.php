@@ -22,40 +22,67 @@ class PostReportRepository extends ServiceEntityRepository
     }
 
     /**
-     * Offene Meldungen, nach Beitrag gebuendelt, aelteste Meldung zuerst.
+     * Beitraege mit offenen Meldungen, aelteste Meldung zuerst. Nur Kennungen, damit
+     * die Liste auch bei vielen Meldungen seitenweise geladen werden kann.
      *
-     * @return array<int, array{post: Post, reports: list<PostReport>}>
+     * @return list<array{postId: int, reportCount: int, lastReportId: int}>
      */
-    public function findOpenGroupedByPost(): array
+    public function findOpenPostSummaries(): array
     {
-        /** @var list<PostReport> $reports */
-        $reports = $this->createQueryBuilder('r')
-            ->join('r.post', 'p')
-            ->addSelect('p')
+        $rows = $this->createQueryBuilder('r')
+            ->select('IDENTITY(r.post) AS postId', 'COUNT(r.id) AS reportCount', 'MAX(r.id) AS lastReportId', 'MIN(r.id) AS HIDDEN firstReportId')
             ->where('r.status = :open')
             ->setParameter('open', PostReportStatusEnum::OPEN)
-            ->orderBy('r.createdAt', 'ASC')
-            ->addOrderBy('r.id', 'ASC')
+            ->groupBy('r.post')
+            ->orderBy('firstReportId', 'ASC')
             ->getQuery()
-            ->getResult();
+            ->getArrayResult();
 
-        $grouped = [];
-
-        foreach ($reports as $report) {
-            $postId = (int) $report->getPost()->getId();
-            $grouped[$postId] ??= ['post' => $report->getPost(), 'reports' => []];
-            $grouped[$postId]['reports'][] = $report;
-        }
-
-        return $grouped;
+        return array_map(static fn (array $row): array => array_map(intval(...), $row), $rows);
     }
 
     /**
+     * Die Meldungen einer Seite dieser Liste, je Beitrag hoechstens $reportsPerPost.
+     *
+     * @param iterable<array{postId: int, reportCount: int, lastReportId: int}> $summaries
+     *
+     * @return array<int, array{post: Post, reports: list<PostReport>, reportCount: int, lastReportId: int}>
+     */
+    public function findOpenGroups(iterable $summaries, int $reportsPerPost): array
+    {
+        $groups = [];
+
+        foreach ($summaries as $summary) {
+            $reports = $this->findBy(['post' => $summary['postId'], 'status' => PostReportStatusEnum::OPEN], ['id' => 'ASC'], $reportsPerPost);
+
+            if ([] !== $reports) {
+                $groups[$summary['postId']] = ['post' => $reports[0]->getPost(), 'reports' => $reports] + $summary;
+            }
+        }
+
+        return $groups;
+    }
+
+    /**
+     * @param int|null $lastReportId nur Meldungen bis zu dieser
+     *
      * @return list<PostReport>
      */
-    public function findOpenForPost(Post $post): array
+    public function findOpenForPost(Post $post, ?int $lastReportId = null): array
     {
-        return $this->findBy(['post' => $post, 'status' => PostReportStatusEnum::OPEN], ['createdAt' => 'ASC']);
+        $builder = $this->createQueryBuilder('r')
+            ->where('r.post = :post')
+            ->andWhere('r.status = :open')
+            ->setParameter('post', $post)
+            ->setParameter('open', PostReportStatusEnum::OPEN)
+            ->orderBy('r.createdAt', 'ASC')
+            ->addOrderBy('r.id', 'ASC');
+
+        if (null !== $lastReportId) {
+            $builder->andWhere('r.id <= :last')->setParameter('last', $lastReportId);
+        }
+
+        return $builder->getQuery()->getResult();
     }
 
     public function hasOpenReportBy(Post $post, User $reporter): bool

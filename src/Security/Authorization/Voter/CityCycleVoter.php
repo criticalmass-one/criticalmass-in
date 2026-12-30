@@ -15,4 +15,13 @@ class CityCycleVoter extends AbstractVoter
     {
         return !$cityCycle->isEndedByModeration() || $user->hasRole('ROLE_ADMIN');
     }
+
+    /**
+     * Auch ein kuenftiges Enddatum der Administration ist fest; vorher beendet den
+     * Zyklus nur sie.
+     */
+    protected function canDisable(CityCycle $cityCycle, User $user): bool
+    {
+        return !$cityCycle->isDisabledByModeration() || $user->hasRole('ROLE_ADMIN');
+    }
 }

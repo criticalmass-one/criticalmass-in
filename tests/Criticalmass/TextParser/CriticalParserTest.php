@@ -6,6 +6,7 @@ use App\Criticalmass\TextParser\CriticalParser;
 use App\Criticalmass\TextParser\TextCache\TextCacheInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class CriticalParserTest extends TestCase
@@ -109,6 +110,7 @@ final class CriticalParserTest extends TestCase
         yield 'main host in upper case' => ['HTTPS://CriticalMass.in/photos/a.jpg'];
         yield 'subdomain' => ['https://www.criticalmass.one/photos/a.jpg'];
         yield 'path' => ['/photos/a.jpg'];
+        yield 'with query' => ['/photos/a.JPEG?v=2'];
         yield 'embedded image' => ['data:image/png;base64,AAAA'];
     }
 
@@ -118,6 +120,18 @@ final class CriticalParserTest extends TestCase
     {
         self::assertSame(
             sprintf("<p><img src=\"%s\" alt=\"Foto\" /></p>\n", $url),
+            $this->parser()->parse(sprintf('![Foto](%s)', $url))
+        );
+    }
+
+    #[Test]
+    #[TestWith(['https://criticalmass.in/login'])]
+    #[TestWith(['/hamburg/2026-12-25'])]
+    #[TestWith(['/login?next=a.jpg'])]
+    public function ownPagesAreNoImages(string $url): void
+    {
+        self::assertSame(
+            sprintf("<p><a href=\"%s\">Foto</a></p>\n", $url),
             $this->parser()->parse(sprintf('![Foto](%s)', $url))
         );
     }

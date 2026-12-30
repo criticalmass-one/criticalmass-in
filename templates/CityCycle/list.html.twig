@@ -121,7 +121,9 @@
                                                href="{{ object_path(cycle, 'caldera_criticalmass_citycycle_execute') }}">
                                                 <i class="far fa-play"></i>
                                             </a>
+                                        {% endif %}
 
+                                        {% if is_granted('disable', cycle) %}
                                             <form method="post" action="{{ object_path(cycle, 'caldera_criticalmass_citycycle_disable') }}" class="d-inline">
                                                 <input type="hidden" name="_token" value="{{ csrf_token('citycycle_disable_' ~ cycle.id) }}">
                                                 <button type="submit" class="btn btn-secondary btn-sm" title="Turnus deaktivieren">

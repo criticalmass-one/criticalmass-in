@@ -4,12 +4,13 @@ namespace App\Controller\Api;
 
 use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Repository\RegionRepository;
+use App\Criticalmass\City\CityCreator;
+use App\Criticalmass\City\CitySlugException;
 use App\Criticalmass\City\NewCityCheck;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
-use App\Criticalmass\CitySlug\Handler\CitySlugHandler;
+use App\Criticalmass\RateLimit\CreationLimit;
 use App\Entity\City;
-use App\Entity\CitySlug;
 use App\Repository\CityRepository;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
 use OpenApi\Attributes as OA;
@@ -132,7 +133,7 @@ class CityController extends BaseController
     #[OA\Response(response: 400, description: 'Returned when the submitted city is invalid')]
     #[OA\Response(response: 409, description: 'Returned when a city with this slug already exists')]
     #[ApiAccess(ApiScope::CityWrite)]
-    public function createCityAction(Request $request, string $citySlug, ValidatorInterface $validator, NewCityCheck $newCityCheck): JsonResponse
+    public function createCityAction(Request $request, string $citySlug, ValidatorInterface $validator, NewCityCheck $newCityCheck, CityCreator $cityCreator, CreationLimit $creationLimit): JsonResponse
     {
         if (null !== $newCityCheck->findTakenSlug($citySlug)) {
             return $this->createErrors(JsonResponse::HTTP_CONFLICT, ['slug' => sprintf('A city with slug "%s" already exists.', $citySlug)]);
@@ -168,23 +169,15 @@ class CityController extends BaseController
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, [$violations[0]->getPropertyPath() => $violations[0]->getMessage()]);
         }
 
-        $citySlugs = CitySlugHandler::createSlugsForCity($city);
+        $creationLimit->denyIfExhausted($city);
 
-        $takenSlug = $newCityCheck->findTakenSlug(...array_map(static fn (CitySlug $slug): string => $slug->getSlug(), array_values($citySlugs)));
-
-        if (null !== $takenSlug) {
-            return $this->createErrors(JsonResponse::HTTP_CONFLICT, ['slug' => sprintf('A city with slug "%s" already exists.', $takenSlug)]);
+        try {
+            $cityCreator->create($city);
+        } catch (CitySlugException $exception) {
+            return null === $exception->takenSlug
+                ? $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['name' => 'The name of the city does not result in a usable slug.'])
+                : $this->createErrors(JsonResponse::HTTP_CONFLICT, ['slug' => sprintf('A city with slug "%s" already exists.', $exception->takenSlug)]);
         }
-
-        $manager = $this->managerRegistry->getManager();
-
-        foreach ($citySlugs as $slug) {
-            $slug->setCity($city);
-            $manager->persist($slug);
-        }
-
-        $manager->persist($city);
-        $manager->flush();
 
         return $this->createStandardResponse($city, ['groups' => ['ride-list']]);
     }

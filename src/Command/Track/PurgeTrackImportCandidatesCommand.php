@@ -2,6 +2,7 @@
 
 namespace App\Command\Track;
 
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\TrackImportCandidate;
 use App\Repository\TrackImportCandidateRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -116,7 +117,7 @@ class PurgeTrackImportCandidatesCommand extends Command
             $io->writeln(sprintf(
                 ' - #%d "%s" (%s, created %s)%s',
                 $candidate->getId(),
-                (string) $candidate->getOriginalName(),
+                ConsoleText::escaped($candidate->getOriginalName()),
                 $reason,
                 $candidate->getCreatedAt()->format('Y-m-d'),
                 $fileShared ? ', file kept for another candidate' : '',

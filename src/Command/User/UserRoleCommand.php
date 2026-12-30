@@ -4,6 +4,7 @@ namespace App\Command\User;
 
 use App\Criticalmass\Profile\AccountFinder;
 use App\Criticalmass\Profile\AccountLookupException;
+use App\Criticalmass\Util\ConsoleText;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -58,16 +59,16 @@ class UserRoleCommand extends Command
         try {
             $user = $this->accountFinder->byIdOrEmail($identifier);
         } catch (AccountLookupException $exception) {
-            $io->error($exception->getMessage());
+            $io->error(ConsoleText::plain($exception->getMessage()));
 
             return Command::FAILURE;
         }
 
         $question = sprintf(
             '%s (#%d, %s): %s %s?',
-            $user->getUsername(),
+            ConsoleText::escaped($user->getUsername()),
             $user->getId(),
-            $user->getEmail(),
+            ConsoleText::escaped($user->getEmail()),
             $role,
             $input->getOption('revoke') ? 'entziehen' : 'vergeben',
         );
@@ -88,9 +89,9 @@ class UserRoleCommand extends Command
 
         $io->success(sprintf(
             '%s (#%d, %s) hat jetzt: %s',
-            $user->getUsername(),
+            ConsoleText::plain($user->getUsername()),
             $user->getId(),
-            $user->getEmail(),
+            ConsoleText::plain($user->getEmail()),
             [] === $roles ? 'keine besonderen Rollen' : implode(', ', $roles)
         ));
 

@@ -147,6 +147,16 @@ final class McpServerTest extends WebTestCase
         self::assertIsArray($decoded);
     }
 
+    public function testInvalidArgumentsAreExplained(): void
+    {
+        $token = $this->obtainAccessToken('ride:read');
+
+        $result = $this->rpc($token, 'tools/call', ['name' => 'list_rides', 'arguments' => ['size' => 'abc']])['result'];
+
+        self::assertTrue($result['isError']);
+        self::assertStringContainsString('size', $result['content'][0]['text']);
+    }
+
     public function testUnknownMethodReturnsJsonRpcError(): void
     {
         $token = $this->obtainAccessToken('ride:read');

@@ -36,7 +36,9 @@ abstract class AbstractControllerTestCase extends WebTestCase
             $container->get('limiter.' . $limiter)->create((string) $user->getId())->reset();
         }
 
-        $container->get('limiter.forum_notification')->create('user-' . $user->getId())->reset();
+        foreach (['forum_notification', 'create_city', 'create_cycle', 'create_ride', 'create_subride'] as $limiter) {
+            $container->get('limiter.' . $limiter)->create('user-' . $user->getId())->reset();
+        }
     }
 
     /**

@@ -349,6 +349,30 @@ framework:
             limit: 20
             rate: { interval: '1 hour', amount: 10 }
 
+        # Neue Staedte, Zyklen, Touren und Mini-Masses, je Konto (CreationLimit), auf
+        # der Webseite und mit API-Token zusammen. Weit ueber dem, was jemand von Hand
+        # eintraegt: eine ganze Region am Stueck, alle Termine eines Jahres.
+        # Administratoren und Dienste mit Dienst-Token sind ausgenommen.
+        create_city:
+            policy: sliding_window
+            limit: 50
+            interval: '1 day'
+
+        create_cycle:
+            policy: sliding_window
+            limit: 100
+            interval: '1 day'
+
+        create_ride:
+            policy: sliding_window
+            limit: 300
+            interval: '1 day'
+
+        create_subride:
+            policy: sliding_window
+            limit: 300
+            interval: '1 day'
+
         # Neue Social-Media-Profile, pro Konto (F10). Wer die Profile einer Stadt
         # nachtraegt, braucht ein paar; wer hunderte anlegt, will etwas anderes.
         # Jedes neue Profil geht sofort an feeds und loest dort Abrufe aus.
@@ -417,6 +441,13 @@ framework:
         image_rendition:
             policy: token_bucket
             limit: 200
+            rate: { interval: '1 minute', amount: 60 }
+
+        # Terminbilder und Jahresbilder der Staedte, je Client-Netz. Gezaehlt wird nur,
+        # was nicht im Zwischenspeicher steht (RenderedImageCache).
+        city_image:
+            policy: token_bucket
+            limit: 120
             rate: { interval: '1 minute', amount: 60 }
 
         # Ausgehende Anfragen an Nominatim -- nicht zum Schutz vor unseren

@@ -3,6 +3,7 @@
 namespace Tests\Mcp;
 
 use App\Criticalmass\City\CityVisibility;
+use App\Criticalmass\City\CityCreator;
 use App\Criticalmass\City\NewCityCheck;
 use App\Criticalmass\Forum\ContentWithdrawal;
 use App\Criticalmass\SocialNetwork\FeedsApi\Dto\Profile;
@@ -143,6 +144,20 @@ final class WriteToolRulesTest extends TestCase
         ]);
     }
 
+    public function testAnUnreadableFieldIsNamedWithoutInternals(): void
+    {
+        try {
+            $this->createCityTool([], true, $this->untouchedManager())->call([
+                'citySlug' => 'neue-stadt',
+                'region' => 'hamburg',
+                'city' => ['city' => 'Hamburg', 'timezone' => 'Europe/Berlin', 'latitude' => ['nord']],
+            ]);
+            self::fail('Der Wert ist unbrauchbar.');
+        } catch (McpToolException $exception) {
+            self::assertSame('Daten konnten nicht gelesen werden: Das Feld "latitude" hat einen ungültigen Wert.', $exception->getMessage());
+        }
+    }
+
     public function testNewCityWithoutNameIsRejected(): void
     {
         $this->expectException(McpToolException::class);
@@ -182,12 +197,15 @@ final class WriteToolRulesTest extends TestCase
             static fn (string ...$slugs): ?string => array_values(array_intersect($slugs, $taken))[0] ?? null,
         );
 
+        $registry = $this->registry([], $manager);
+
         return new CreateCityTool(
-            $this->registry([], $manager),
+            $registry,
             new CriticalSerializer(),
             Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator(),
             $this->actor($user),
             $check,
+            new CityCreator($registry, $check),
         );
     }
 

@@ -21,11 +21,12 @@ final class ForeignImageProcessor
 
     /**
      * Bewusst eine Positivliste: Was hier nicht eindeutig passt, wird zum Link.
-     * Erlaubt sind eigene Adressen, Pfade ab der Wurzel und eingebettete Bilddaten.
+     * Erlaubt sind Bilddateien auf eigenen Adressen und unter Pfaden ab der Wurzel,
+     * dazu eingebettete Bilddaten. Andere eigene Seiten koennen weiterleiten, auch zu
+     * Dritten, und sind keine Bilder.
      */
     private const string OWN_IMAGE_PATTERN = '~\A(?:'
-        . 'https?://' . self::OWN_HOST_PATTERN . '(?::\d+)?(?:[/?#]|\z)'
-        . '|/(?![/\\\\\s])'
+        . '(?:https?://' . self::OWN_HOST_PATTERN . '(?::\d+)?)?/(?![/\\\\\s])[^?#\\\\\s]*\.(?:jpe?g|png|gif|webp|svg)(?:[?#]|\z)'
         . '|data:image/(?:png|gif|jpeg|webp)[;,]'
         . ')~i';
 

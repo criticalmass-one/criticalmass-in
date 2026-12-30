@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\DataQuery\Query;
 
+use App\Criticalmass\Util\LikePattern;
 use Doctrine\ORM\AbstractQuery as AbstractOrmQuery;
 use Doctrine\ORM\QueryBuilder;
 use MalteHuebner\DataQueryBundle\Attribute\QueryAttribute as DataQuery;
@@ -42,7 +43,7 @@ class TitleQuery extends AbstractQuery implements OrmQueryInterface, ElasticQuer
         // empfindlich, der API-Parameter soll sich aber wie unter MySQL verhalten.
         $queryBuilder
             ->andWhere($expr->like(sprintf('LOWER(%s.title)', $alias), ':title'))
-            ->setParameter('title', sprintf('%%%s%%', mb_strtolower($this->title)))
+            ->setParameter('title', LikePattern::contains($this->title))
         ;
 
         return $queryBuilder;

@@ -163,6 +163,8 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         $this->em()->clear();
 
         self::assertSame(403, $this->api('POST', $path, $this->token(ApiScope::CycleWrite), ['validUntil' => null]));
+        $this->em()->clear();
+        self::assertSame(403, $this->api('DELETE', $path, $this->token(ApiScope::CycleWrite)));
     }
 
     /** @return iterable<string, array{class-string, string, ApiScope}> */
@@ -311,6 +313,8 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         $this->em()->clear();
 
         self::assertSame(403, $this->api('POST', $path, $this->token(ApiScope::CycleWrite), ['validUntil' => null]));
+        $this->em()->clear();
+        self::assertSame(403, $this->api('DELETE', $path, $this->token(ApiScope::CycleWrite)));
         self::assertSame($end, substr((string) $this->column('SELECT validuntil FROM city_cycle WHERE id = ?', $cycle->getId()), 0, 10));
 
         $this->em()->clear();
@@ -353,5 +357,63 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         self::assertSame(400, $this->api('PUT', '/api/neustadt-test', $token, $city + ['region' => 'germany']), 'ein Land ist keine Region');
         self::assertSame(200, $this->api('PUT', '/api/neustadt-test', $token, $city + ['region' => 'bayern']), (string) $this->client->getResponse()->getContent());
         self::assertSame(1, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM city WHERE city = ? AND region_id IS NOT NULL AND user_id = ?', ['Neustadt Test', $this->user(self::USER)->getId()]));
+    }
+
+    public function testNewCityNeedsAFreeAndUsableSlug(): void
+    {
+        $token = $this->token(ApiScope::CityWrite);
+        $city = ['latitude' => 48.1, 'longitude' => 11.5, 'timezone' => 'Europe/Berlin', 'region' => 'bayern'];
+        $cities = 'SELECT COUNT(*) FROM city';
+        $before = $this->connection()->fetchOne($cities);
+
+        self::assertSame(409, $this->api('PUT', '/api/noch-frei', $token, $city + ['city' => 'Hamburg']));
+        self::assertSame(400, $this->api('PUT', '/api/noch-frei', $token, $city + ['city' => '***']));
+        self::assertSame(400, $this->api('PUT', '/api/noch-frei', $token, $city + ['city' => 'Langer Name' . str_repeat('!', 50)]));
+        self::assertSame($before, $this->connection()->fetchOne($cities));
+    }
+
+    /** @return iterable<string, array{string, ApiScope, string, array<string, mixed>}> */
+    public static function newEntries(): iterable
+    {
+        yield 'Zyklus' => ['create_cycle', ApiScope::CycleWrite, '/api/hamburg/cycles', ['dayOfWeek' => 5, 'weekOfMonth' => 0, 'location' => 'Rathaus', 'latitude' => 53.5, 'longitude' => 9.9]];
+        yield 'Tour' => ['create_ride', ApiScope::RideWrite, '/api/hamburg/2031-05-07', ['title' => 'Grenztour', 'dateTime' => 1935939600]];
+        yield 'Mini-Mass' => ['create_subride', ApiScope::SubrideWrite, '{ride}/subride', ['title' => 'Grenzmasse', 'location' => 'Altona', 'dateTime' => '2031-03-28 17:30:00']];
+    }
+
+    /** @param array<string, mixed> $payload */
+    #[DataProvider('newEntries')]
+    public function testCyclesRidesAndMiniMassesAreLimitedPerAccount(string $limiter, ApiScope $scope, string $path, array $payload): void
+    {
+        [, $ridePath] = $this->ride();
+        $path = str_replace('{ride}', $ridePath, $path);
+        $this->em()->clear();
+        $token = $this->token($scope);
+
+        self::assertSame(200, $this->api('PUT', $path, $token, $payload), (string) $this->client->getResponse()->getContent());
+        $this->em()->clear();
+
+        $bucket = static::getContainer()->get('limiter.' . $limiter)->create('user-' . $this->user(self::USER)->getId());
+        $bucket->consume($bucket->consume(0)->getRemainingTokens());
+
+        if ('create_ride' === $limiter) {
+            $path = '/api/hamburg/2031-05-08';
+            $payload['dateTime'] += 86400;
+        }
+
+        self::assertSame(429, $this->api('PUT', $path, $token, $payload));
+    }
+
+    public function testNewEntriesAreLimitedPerAccountExceptForAdministrators(): void
+    {
+        $city = ['latitude' => 48.1, 'longitude' => 11.5, 'timezone' => 'Europe/Berlin', 'region' => 'bayern'];
+
+        foreach ([[self::USER, 429], [self::ADMIN, 200]] as [$email, $status]) {
+            static::getContainer()->get('limiter.create_city')->create('user-' . $this->user($email)->getId())->consume(50);
+            $name = 'Grenzstadt ' . $status;
+
+            self::assertSame($status, $this->api('PUT', '/api/grenzstadt-' . $status, $this->token(ApiScope::CityWrite, $email), $city + ['city' => $name]));
+            self::assertSame(200 === $status ? 1 : 0, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM city WHERE city = ?', [$name]));
+            $this->em()->clear();
+        }
     }
 }

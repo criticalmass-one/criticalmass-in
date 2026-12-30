@@ -4,6 +4,7 @@ namespace App\Command\SocialNetwork;
 
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
 use App\Criticalmass\SocialNetwork\IdentifierPolicy;
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\SocialNetworkProfile;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -49,7 +50,7 @@ class MigrateToFeedsCommand extends Command
 
         foreach ($profiles as $profile) {
             if ($profile->getFeedsProfileId()) {
-                $io->note(sprintf('Profile #%d (%s) already has feeds_profile_id=%d, skipping', $profile->getId(), $profile->getIdentifier(), $profile->getFeedsProfileId()));
+                $io->note(sprintf('Profile #%d (%s) already has feeds_profile_id=%d, skipping', $profile->getId(), ConsoleText::plain($profile->getIdentifier()), $profile->getFeedsProfileId()));
                 $skipped++;
                 continue;
             }
@@ -65,13 +66,13 @@ class MigrateToFeedsCommand extends Command
             // Webformulars nicht besteht, geht nicht an feeds, sondern wird
             // gemeldet und muss von Hand geprueft werden.
             if (!IdentifierPolicy::isAcceptable($profile->getIdentifier(), $profile->getNetwork())) {
-                $io->warning(sprintf('Profile #%d (%s, %s) has no acceptable public address, skipping — check it by hand', $profile->getId(), $profile->getIdentifier(), $profile->getNetwork()));
+                $io->warning(sprintf('Profile #%d (%s, %s) has no acceptable public address, skipping — check it by hand', $profile->getId(), ConsoleText::plain($profile->getIdentifier()), ConsoleText::plain($profile->getNetwork())));
                 $rejected++;
                 continue;
             }
 
             if ($dryRun) {
-                $io->info(sprintf('Would create feeds profile for #%d: %s (%s), created by %s', $profile->getId(), $profile->getIdentifier(), $profile->getNetwork(), $profile->getCreatedBy()?->getUsername() ?? 'unknown'));
+                $io->info(sprintf('Would create feeds profile for #%d: %s (%s), created by %s', $profile->getId(), ConsoleText::plain($profile->getIdentifier()), ConsoleText::plain($profile->getNetwork()), ConsoleText::plain($profile->getCreatedBy()?->getUsername() ?? 'unknown')));
                 $success++;
                 continue;
             }
@@ -88,7 +89,7 @@ class MigrateToFeedsCommand extends Command
                 $io->success(sprintf('Profile #%d -> feeds_profile_id=%d', $profile->getId(), $feedsProfile->getId()));
                 $success++;
             } catch (\Exception $e) {
-                $io->error(sprintf('Failed for profile #%d (%s): %s', $profile->getId(), $profile->getIdentifier(), $e->getMessage()));
+                $io->error(sprintf('Failed for profile #%d (%s): %s', $profile->getId(), ConsoleText::plain($profile->getIdentifier()), ConsoleText::plain($e->getMessage())));
                 $failed++;
             }
         }

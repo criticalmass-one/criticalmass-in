@@ -2,6 +2,7 @@
 
 namespace App\Command\Cycles;
 
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\City;
 use App\Entity\CityCycle;
 use App\Entity\Ride;
@@ -95,7 +96,7 @@ class GenerateRidesCommand extends Command
             $citySlug = $city->getMainSlug()?->getSlug();
 
             if (!$citySlug) {
-                $io->writeln(sprintf('<comment>%s: no main slug, skipping</comment>', $city->getCity()));
+                $io->writeln(sprintf('<comment>%s: no main slug, skipping</comment>', ConsoleText::escaped($city->getCity())));
 
                 continue;
             }
@@ -104,7 +105,7 @@ class GenerateRidesCommand extends Command
                 $rideList = $this->fetchRidePreview($citySlug, $fromDate, $untilDate);
             } catch (\Throwable $exception) {
                 $failedCities[] = $citySlug;
-                $io->writeln(sprintf('<error>%s: %s</error>', $citySlug, $exception->getMessage()));
+                $io->writeln(sprintf('<error>%s: %s</error>', $citySlug, ConsoleText::escaped($exception->getMessage())));
 
                 continue;
             }

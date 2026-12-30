@@ -4,6 +4,7 @@ namespace App\Command\DuplicateRides;
 
 use App\Criticalmass\RideDuplicates\DuplicateFinder\DuplicateFinderInterface;
 use App\Criticalmass\RideDuplicates\RideMerger\RideMergerInterface;
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\City;
 use App\Entity\Ride;
 use Doctrine\Persistence\ManagerRegistry;
@@ -42,7 +43,7 @@ class MergeDuplicateRidesCommand extends ListDuplicateRidesCommand
         /** @var \DateTime $dateTime */
         $dateTime = $duplicateRides[$firstKey]->getDateTime();
 
-        $output->writeln(sprintf('Duplicates found for <info>%s</info> in <comment>%s</comment>', $city->getCity(), $dateTime->format('Y-m-d')));
+        $output->writeln(sprintf('Duplicates found for <info>%s</info> in <comment>%s</comment>', ConsoleText::escaped($city->getCity()), $dateTime->format('Y-m-d')));
 
         $table = new Table($output);
         $this->printTableHeader($table);

@@ -38,13 +38,10 @@ class LocationRepository extends ServiceEntityRepository
 
         $builder = $this->createQueryBuilder('l');
 
-        // LOWER() auf beiden Seiten, weil PostgreSQL LIKE schreibungsempfindlich
-        // vergleicht. Hier stehen keine Platzhalter im Muster, der Vergleich ist
-        // also faktisch eine Gleichheit — enthaelt der Ortsname eines Rides ein
-        // % oder _, wirkt es allerdings als Platzhalter. Das ist ein eigener,
-        // aelterer Fehler und bleibt hier unangetastet.
+        // LOWER() auf beiden Seiten, weil PostgreSQL schreibungsempfindlich vergleicht.
+        // Gleichheit statt LIKE: Der Ort ist frei eingegeben und kein Muster.
         $builder
-            ->where($builder->expr()->like('LOWER(l.title)', ':locationTitle'))
+            ->where($builder->expr()->eq('LOWER(l.title)', ':locationTitle'))
             ->andWhere($builder->expr()->eq('l.city', ':city'))
             ->setParameter('locationTitle', mb_strtolower((string) $ride->getLocation()))
             ->setParameter('city', $ride->getCity())

@@ -104,7 +104,7 @@ class CaseInsensitiveSearchTest extends KernelTestCase
     public function testApiTitleQueryLowersTheSearchTerm(): void
     {
         $titleQuery = new TitleQuery();
-        $titleQuery->setTitle('KIDICAL');
+        $titleQuery->setTitle('KIDICAL 100%');
 
         $builder = $this->entityManager->createQueryBuilder()
             ->select('r')
@@ -113,7 +113,7 @@ class CaseInsensitiveSearchTest extends KernelTestCase
         $parameter = $titleQuery->createOrmQuery($builder)->getQuery()->getParameter('title');
 
         self::assertNotNull($parameter);
-        self::assertSame('%kidical%', $parameter->getValue());
+        self::assertSame('%kidical 100\%%', $parameter->getValue());
     }
 
     /**

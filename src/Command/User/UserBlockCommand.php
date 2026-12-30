@@ -4,6 +4,7 @@ namespace App\Command\User;
 
 use App\Criticalmass\Profile\AccountFinder;
 use App\Criticalmass\Profile\AccountLookupException;
+use App\Criticalmass\Util\ConsoleText;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -44,7 +45,7 @@ class UserBlockCommand extends Command
         try {
             $user = $this->accountFinder->byIdOrEmail((string) $input->getArgument('user'));
         } catch (AccountLookupException $exception) {
-            $io->error($exception->getMessage());
+            $io->error(ConsoleText::plain($exception->getMessage()));
 
             return Command::FAILURE;
         }
@@ -55,7 +56,7 @@ class UserBlockCommand extends Command
         $user->setBlockedAt($unblock ? null : ($user->getBlockedAt() ?? new \DateTimeImmutable()));
         $this->entityManager->flush();
 
-        $io->success(sprintf('%s (#%d) ist %s.', $user->getUsername(), $user->getId(), $unblock ? 'nicht mehr gesperrt' : 'gesperrt'));
+        $io->success(sprintf('%s (#%d) ist %s.', ConsoleText::plain($user->getUsername()), $user->getId(), $unblock ? 'nicht mehr gesperrt' : 'gesperrt'));
 
         return Command::SUCCESS;
     }

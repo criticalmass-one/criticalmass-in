@@ -10,7 +10,9 @@ use App\Entity\Thread;
 use App\Enum\PostReportReasonEnum;
 use App\Enum\PostReportStatusEnum;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\Mime\Email;
 
 /**
@@ -52,13 +54,24 @@ class ModerationControllerTest extends AbstractControllerTestCase
         return $post;
     }
 
-    private function token(KernelBrowser $client, Post $post, string $action): string
+    /**
+     * Die Felder des Formulars, so wie sie in der Liste stehen. Neue Meldungen stehen
+     * hinten, andere Tests lassen offene zurueck.
+     *
+     * @return array<string, string>
+     */
+    private function fields(KernelBrowser $client, Post $post, string $action): array
     {
-        $crawler = $client->request('GET', '/moderation/reports');
+        for ($page = 1; $page <= 50; ++$page) {
+            $form = $client->request('GET', '/moderation/reports?page=' . $page)
+                ->filter(sprintf('form[action="/moderation/post/%d/%s"]', $post->getId(), $action));
 
-        return (string) $crawler
-            ->filter(sprintf('form[action="/moderation/post/%d/%s"] input[name="_token"]', $post->getId(), $action))
-            ->attr('value');
+            if (0 < $form->count()) {
+                return $form->form()->getPhpValues();
+            }
+        }
+
+        self::fail('Der Beitrag fehlt in der Liste.');
     }
 
     private function reload(Post $post): Post
@@ -92,7 +105,8 @@ class ModerationControllerTest extends AbstractControllerTestCase
         $post = $this->createReportedPost();
         $this->loginAs($client, self::ADMIN);
 
-        $crawler = $client->request('GET', '/moderation/reports');
+        $this->fields($client, $post, 'dismiss');
+        $crawler = $client->getCrawler();
 
         self::assertResponseIsSuccessful();
         self::assertStringContainsString((string) $post->getText(), $crawler->filter(sprintf('#report-post-%d', $post->getId()))->text());
@@ -106,7 +120,7 @@ class ModerationControllerTest extends AbstractControllerTestCase
         $this->loginAs($client, self::ADMIN);
 
         $client->request('POST', sprintf('/moderation/post/%d/remove', $post->getId()), [
-            '_token' => $this->token($client, $post, 'remove'),
+            ...$this->fields($client, $post, 'remove'),
             'reason' => '   ',
         ]);
 
@@ -122,7 +136,7 @@ class ModerationControllerTest extends AbstractControllerTestCase
         $this->loginAs($client, self::ADMIN);
 
         $client->request('POST', sprintf('/moderation/post/%d/remove', $post->getId()), [
-            '_token' => $this->token($client, $post, 'remove'),
+            ...$this->fields($client, $post, 'remove'),
             'reason' => 'Persönliche Beleidigung eines anderen Teilnehmers.',
         ]);
 
@@ -153,7 +167,7 @@ class ModerationControllerTest extends AbstractControllerTestCase
         $this->loginAs($client, self::ADMIN);
 
         $client->request('POST', sprintf('/moderation/post/%d/dismiss', $post->getId()), [
-            '_token' => $this->token($client, $post, 'dismiss'),
+            ...$this->fields($client, $post, 'dismiss'),
         ]);
 
         self::assertResponseRedirects('/moderation/reports');
@@ -203,11 +217,86 @@ class ModerationControllerTest extends AbstractControllerTestCase
         $this->loginAs($client, self::ADMIN);
 
         $client->request('POST', sprintf('/moderation/post/%d/remove', $post->getId()), [
-            '_token' => $this->token($client, $post, 'remove'),
+            ...$this->fields($client, $post, 'remove'),
             'reason' => 'Spam.',
         ]);
 
         $em->clear();
         self::assertFalse($em->getRepository(Thread::class)->find($thread->getId())->getEnabled());
+    }
+
+    #[TestWith(['remove'])]
+    #[TestWith(['dismiss'])]
+    public function testOnlyTheReviewedVersionIsDecided(string $action): void
+    {
+        $client = static::createClient();
+        $post = $this->createReportedPost();
+        $this->loginAs($client, self::ADMIN);
+        $fields = ['reason' => 'Grund'] + $this->fields($client, $post, $action);
+
+        $this->reload($post)->setText('Neue Fassung')->setUpdatedAt(new \DateTime('+1 minute'));
+        $this->em()->flush();
+
+        foreach ([$fields, array_diff_key($fields, ['version' => true])] as $values) {
+            $client->request('POST', sprintf('/moderation/post/%d/%s', $post->getId(), $action), $values);
+            self::assertResponseRedirects('/moderation/reports');
+            self::assertTrue($this->reload($post)->getEnabled());
+            self::assertTrue($this->reportsFor($post)[0]->isOpen());
+        }
+
+        foreach (['v1', 'v2'] as $design) {
+            $client->getCookieJar()->set(new Cookie('cm_design', $design));
+            $this->fields($client, $post, $action);
+            self::assertStringContainsString('nach der Meldung bearbeitet am', $client->getCrawler()->filter('#report-post-' . $post->getId())->text());
+        }
+
+        $client->request('POST', sprintf('/moderation/post/%d/%s', $post->getId(), $action), ['reason' => 'Grund'] + $this->fields($client, $post, $action));
+        self::assertFalse($this->reportsFor($post)[0]->isOpen());
+    }
+
+    public function testDismissingLeavesNewerReportsOpen(): void
+    {
+        $client = static::createClient();
+        $post = $this->createReportedPost();
+        $this->loginAs($client, self::ADMIN);
+        $fields = $this->fields($client, $post, 'dismiss');
+
+        $em = $this->em();
+        $em->persist((new PostReport($this->reload($post)))->setReason(PostReportReasonEnum::OTHER));
+        $em->flush();
+
+        $client->request('POST', sprintf('/moderation/post/%d/dismiss', $post->getId()), $fields);
+
+        $em = $this->em();
+        $em->clear();
+        $reports = $em->getRepository(PostReport::class)->findBy(['post' => $post->getId()], ['id' => 'ASC']);
+        self::assertSame([false, true], array_map(static fn (PostReport $report): bool => $report->isOpen(), $reports));
+    }
+
+    public function testTheListIsPaginated(): void
+    {
+        $client = static::createClient();
+        $post = $this->createReportedPost();
+
+        for ($i = 0; $i < 20; ++$i) {
+            $this->createReportedPost();
+            $this->em()->persist((new PostReport($post))->setReason(PostReportReasonEnum::OTHER));
+        }
+
+        $this->em()->flush();
+        $this->loginAs($client, self::ADMIN);
+
+        foreach (['v1', 'v2'] as $design) {
+            $client->getCookieJar()->set(new Cookie('cm_design', $design));
+            $crawler = $client->request('GET', '/moderation/reports');
+            self::assertResponseIsSuccessful();
+            self::assertCount(20, $crawler->filter('[id^="report-post-"]'));
+            self::assertGreaterThan(0, $crawler->filter('a[href*="page=2"]')->count());
+
+            $this->fields($client, $post, 'dismiss');
+            $card = $client->getCrawler()->filter('#report-post-' . $post->getId())->text();
+            self::assertStringContainsString('21 Meldungen', $card);
+            self::assertStringContainsString('und 1 weitere', $card);
+        }
     }
 }

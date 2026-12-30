@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Criticalmass\Util\DateTimeUtil;
+use App\Criticalmass\Util\LikePattern;
 use App\Entity\BlockedCity;
 use App\Entity\City;
 use App\Entity\CityCycle;
@@ -1096,7 +1097,7 @@ SQL;
                     $expr->like('LOWER(r.description)', ':q'),
                     $expr->like('LOWER(r.location)', ':q')
                 )
-            )->setParameter('q', sprintf('%%%s%%', mb_strtolower($query)));
+            )->setParameter('q', LikePattern::contains($query));
         }
 
         // Kommende Touren aufsteigend zuerst, danach vergangene absteigend: Fuer

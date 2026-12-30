@@ -2,6 +2,7 @@
 
 namespace App\Command\Upload;
 
+use App\Criticalmass\Util\ConsoleText;
 use Doctrine\ORM\EntityManagerInterface;
 use League\Flysystem\FilesystemOperator;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -107,11 +108,11 @@ class CheckUploadedFilesCommand extends Command
                 $table->setHeaders(['Status', 'Filename', 'Details']);
 
                 foreach ($missing as $filename) {
-                    $table->addRow(['MISS', $filename, sprintf('ID: %s', $dbIdMap[$filename] ?? '?')]);
+                    $table->addRow(['MISS', ConsoleText::escaped((string) $filename), sprintf('ID: %s', $dbIdMap[$filename] ?? '?')]);
                 }
 
                 foreach ($orphan as $filename) {
-                    $table->addRow(['ORPHAN', $filename, '']);
+                    $table->addRow(['ORPHAN', ConsoleText::escaped((string) $filename), '']);
                 }
 
                 $table->render();

@@ -58,6 +58,10 @@ abstract class AbstractApiTokenTestCase extends WebTestCase
 
         foreach ([self::USER, self::OTHER_USER, self::ADMIN] as $email) {
             $container->get('limiter.api_token_request')->create((string) $this->user($email)->getId())->reset();
+
+            foreach (['create_city', 'create_cycle', 'create_ride', 'create_subride'] as $limiter) {
+                $container->get('limiter.' . $limiter)->create('user-' . $this->user($email)->getId())->reset();
+            }
         }
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Command\Statistic;
 
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\City;
 use App\Entity\CitySlug;
 use App\Entity\Ride;
@@ -65,7 +66,7 @@ class ImportRideEstimatesCommand extends Command
         /** @var RideEstimate $estimation */
         foreach ($estimateList as $estimation) {
             $table->addRow([
-                $estimation->getRide()->getCity()->getCity(),
+                ConsoleText::escaped($estimation->getRide()->getCity()->getCity()),
                 $estimation->getRide()->getDateTime()->format('Y-m-d H:i'),
                 $estimation->getEstimatedParticipants(),
             ]);

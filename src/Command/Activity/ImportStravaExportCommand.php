@@ -8,6 +8,7 @@ use App\Criticalmass\Activity\ActivityMetadata;
 use App\Criticalmass\Activity\StravaExport\StravaExportReader;
 use App\Criticalmass\Profile\AccountFinder;
 use App\Criticalmass\Profile\AccountLookupException;
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\Activity;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -69,7 +70,7 @@ class ImportStravaExportCommand extends Command
         try {
             $user = $this->accountFinder->byIdOrEmail($identifier);
         } catch (AccountLookupException $exception) {
-            $io->error($exception->getMessage());
+            $io->error(ConsoleText::plain($exception->getMessage()));
 
             return Command::FAILURE;
         }
@@ -110,7 +111,7 @@ class ImportStravaExportCommand extends Command
                 };
 
                 if (ActivityImportResult::REJECTED === $result->status) {
-                    $rejections[] = sprintf('%s: %s', basename($entry->filePath), $result->reason);
+                    $rejections[] = ConsoleText::escaped(sprintf('%s: %s', basename($entry->filePath), $result->reason));
                 }
 
                 if (ActivityImportResult::CREATED === $result->status && ++$pending >= self::BATCH_SIZE) {
@@ -127,7 +128,7 @@ class ImportStravaExportCommand extends Command
             }
         } catch (\RuntimeException $exception) {
             $this->entityManager->flush();
-            $io->error($exception->getMessage());
+            $io->error(ConsoleText::plain($exception->getMessage()));
 
             return Command::FAILURE;
         }

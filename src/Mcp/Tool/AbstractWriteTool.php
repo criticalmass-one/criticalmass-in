@@ -5,6 +5,7 @@ namespace App\Mcp\Tool;
 use App\Mcp\Support\McpActor;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\Serializer\Exception\ExceptionInterface as SerializerException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
@@ -35,8 +36,8 @@ abstract class AbstractWriteTool implements McpToolInterface
                 'json',
                 ['groups' => $groups],
             );
-        } catch (\Throwable $exception) {
-            throw new McpToolException(sprintf('Daten konnten nicht gelesen werden: %s', $exception->getMessage()));
+        } catch (SerializerException $exception) {
+            throw McpToolException::unreadable($exception);
         }
     }
 
@@ -53,8 +54,8 @@ abstract class AbstractWriteTool implements McpToolInterface
                 'json',
                 ['groups' => $groups],
             );
-        } catch (\Throwable $exception) {
-            throw new McpToolException(sprintf('Daten konnten nicht gelesen werden: %s', $exception->getMessage()));
+        } catch (SerializerException $exception) {
+            throw McpToolException::unreadable($exception);
         }
     }
 

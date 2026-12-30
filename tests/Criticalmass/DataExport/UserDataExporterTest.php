@@ -157,6 +157,20 @@ class UserDataExporterTest extends KernelTestCase
         self::assertStringContainsString(';123;', $entries['schaetzungen.csv']);
     }
 
+    public function testTextThatLooksLikeAFormulaStaysText(): void
+    {
+        $user = $this->createAccount('formel');
+        $post = $this->entityManager->getRepository(Post::class)->findOneBy(['user' => $user, 'enabled' => true]);
+        self::assertInstanceOf(Post::class, $post);
+        $post->setText('=1+2')->setLongitude(-9.5);
+        $this->entityManager->flush();
+
+        $csv = $this->export($user)['beitraege.csv'];
+
+        self::assertStringContainsString("'=1+2", $csv);
+        self::assertStringContainsString(';-9.5', $csv);
+    }
+
     public function testAClearedRideRouteIsListedWithoutAFile(): void
     {
         $user = $this->createAccount('geleert');

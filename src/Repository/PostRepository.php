@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Util\LikePattern;
 use App\Criticalmass\Util\NewsPeriod;
 use App\Entity\City;
 use App\Entity\Post;
@@ -247,7 +248,7 @@ class PostRepository extends ServiceEntityRepository
                 $builder->expr()->like('LOWER(t.title)', ':term')
             ))
             // % und _ sind LIKE-Platzhalter: "100%" wuerde sonst jeden Beitrag treffen.
-            ->setParameter('term', '%' . addcslashes(mb_strtolower($term), '%_\\') . '%')
+            ->setParameter('term', LikePattern::contains($term))
             ->orderBy('p.dateTime', 'DESC');
 
         return $builder->getQuery();

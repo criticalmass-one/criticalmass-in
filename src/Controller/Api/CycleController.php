@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\RateLimit\CreationLimit;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
 use App\Entity\City;
@@ -80,7 +81,7 @@ class CycleController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of the cycle to create', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successfully created')]
     #[ApiAccess(ApiScope::CycleWrite)]
-    public function createCycleAction(Request $request, City $city, ValidatorInterface $validator): JsonResponse
+    public function createCycleAction(Request $request, City $city, ValidatorInterface $validator, CreationLimit $creationLimit): JsonResponse
     {
         $newCycle = $this->deserializeRequest($request, CityCycle::class);
 
@@ -102,6 +103,8 @@ class CycleController extends BaseController
         if (null !== $user = $this->apiTokenUser()) {
             $newCycle->setUser($user);
         }
+
+        $creationLimit->denyIfExhausted($newCycle);
 
         $manager = $this->managerRegistry->getManager();
         $manager->persist($newCycle);
@@ -184,6 +187,10 @@ class CycleController extends BaseController
 
         // Wie auf der Webseite: Ein Token beendet den Zyklus, geloescht wird er nicht.
         if (null !== $this->apiTokenUser()) {
+            if ($cycle->isDisabledByModeration()) {
+                throw new AccessDeniedHttpException('The end of this cycle was set by an administrator.');
+            }
+
             $cycle->retire();
             $this->managerRegistry->getManager()->flush();
 

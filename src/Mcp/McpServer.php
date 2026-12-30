@@ -5,6 +5,7 @@ namespace App\Mcp;
 use App\Mcp\Support\McpWriteLogger;
 use App\Mcp\Tool\McpToolException;
 use App\Mcp\Tool\McpToolInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 /**
@@ -34,6 +35,7 @@ final class McpServer
     public function __construct(
         #[AutowireIterator('app.mcp_tool')] iterable $tools,
         private readonly McpWriteLogger $writeLogger,
+        private readonly LoggerInterface $logger,
     ) {
         foreach ($tools as $tool) {
             $this->tools[$tool->name()] = $tool;
@@ -148,6 +150,17 @@ final class McpServer
             $text = $tool->call($arguments);
         } catch (McpToolException $exception) {
             return $this->toolError($exception->getMessage());
+        } catch (\Throwable $exception) {
+            // Nur McpToolException traegt Text fuer den Client. Auch das Log bekommt die
+            // Meldung nicht: Sie kann Werte aus der Anfrage enthalten.
+            $this->logger->error('MCP tool failed.', [
+                'tool' => $tool->name(),
+                'type' => $exception::class,
+                'code' => $exception->getCode(),
+                'location' => sprintf('%s:%d', $exception->getFile(), $exception->getLine()),
+            ]);
+
+            return $this->toolError('Der Aufruf ist an einem internen Fehler gescheitert.');
         } finally {
             if ($tool->requiredScope()->isWrite()) {
                 $this->writeLogger->log($tool, $arguments, $text);
