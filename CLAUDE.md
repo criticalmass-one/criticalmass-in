@@ -504,6 +504,12 @@ geht immer. Ausgenommen ist die Zusage, die beim Hochladen eines Tracks entsteht
 Statusbeiträge auf der Stadtseite und `/beitraege`. Gelöscht wird nichts: `/beitraege/<name>` und die Monatsseiten der
 Timeline zeigen auch Älteres. Die Startseite zeigt ohnehin nur den letzten Monat.
 
+### Doctrine ORM bleibt auf 3.7
+
+Mit ORM 3.8.0 speichert Vich beim Ersetzen eines Bildes den neuen Dateinamen nicht (`ProfilePhotoControllerTest`,
+geprüft am 30.12.2026). Deshalb steht in der `composer.json` `~3.7.5`; erst anheben, wenn dieser Test mit der neuen
+Fassung grün ist.
+
 ### Regionen neuer Städte
 
 Eine Stadt liegt in der untersten Ebene des Verzeichnisses: in einem Bundesland oder, wenn ein Land dort keine
