@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Util\LikePattern;
 use App\Entity\BlockedCity;
 use App\Entity\City;
 use App\Entity\Region;
@@ -554,8 +555,8 @@ SQL;
                 $expr->like('LOWER(c.description)', ':q'),
             );
             $conditions[] = $likeExpr;
-            $suchwort = mb_strtolower($query);
-            $qb->setParameter('q', '%' . $suchwort . '%');
+            $suchwort = LikePattern::escape($query);
+            $qb->setParameter('q', LikePattern::contains($query));
 
             // Wortanfang in Stadtname oder Titel vor Wortinnerem, Treffer nur in der Beschreibung zuletzt.
             $qb

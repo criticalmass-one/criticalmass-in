@@ -150,4 +150,19 @@ class SearchByQueryTest extends KernelTestCase
 
         self::assertSame(['Suchprobe Zwiebelkuchen', 'Suchprobe Grosszwiebelkuchenbach', 'Suchprobe A'], $this->staedte(self::SUCHWORT));
     }
+
+    public function testPlaceholdersStandForThemselvesAndTheLengthIsLimited(): void
+    {
+        $stadt = $this->stadt('Platzhalter', self::SUCHWORT . ' 100%');
+        $this->tour($stadt, self::SUCHWORT . ' 100%', '+5 days');
+        $staedte = static::getContainer()->get(CityRepository::class);
+        $touren = static::getContainer()->get(RideRepository::class);
+
+        foreach ([$staedte, $touren] as $repository) {
+            self::assertCount(1, $repository->searchByQuery('zwiebelkuchen 100%'));
+            self::assertCount(0, $repository->searchByQuery('zwiebel%100'));
+            self::assertCount(0, $repository->searchByQuery('zwiebel_uchen'));
+            self::assertCount(0, $repository->searchByQuery("zwiebelkuchen\0\xff" . str_repeat('x', 5000)));
+        }
+    }
 }
