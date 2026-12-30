@@ -12,16 +12,18 @@
                 <a href="{{ object_path(city) }}">{{ city.city }}</a>
             {% else %}
                 <a href="{{ path('caldera_criticalmass_region_world') }}">Verzeichnis</a>
-                {% if region.parent and region.parent.parent and region.parent.parent.parent and not region.parent.parent.parent.isWorld() %}
-                    / <a href="{{ object_path(region.parent.parent.parent) }}">{{ region.parent.parent.parent.name }}</a>
+                {% if region %}
+                    {% if region.parent and region.parent.parent and region.parent.parent.parent and not region.parent.parent.parent.isWorld() %}
+                        / <a href="{{ object_path(region.parent.parent.parent) }}">{{ region.parent.parent.parent.name }}</a>
+                    {% endif %}
+                    {% if region.parent and region.parent.parent and not region.parent.parent.isWorld() %}
+                        / <a href="{{ object_path(region.parent.parent) }}">{{ region.parent.parent.name }}</a>
+                    {% endif %}
+                    {% if region.parent and not region.parent.isWorld() %}
+                        / <a href="{{ object_path(region.parent) }}">{{ region.parent.name }}</a>
+                    {% endif %}
+                    / <a href="{{ object_path(region) }}">{{ region.name }}</a>
                 {% endif %}
-                {% if region.parent and region.parent.parent and not region.parent.parent.isWorld() %}
-                    / <a href="{{ object_path(region.parent.parent) }}">{{ region.parent.parent.name }}</a>
-                {% endif %}
-                {% if region.parent and not region.parent.isWorld() %}
-                    / <a href="{{ object_path(region.parent) }}">{{ region.parent.name }}</a>
-                {% endif %}
-                / <a href="{{ object_path(region) }}">{{ region.name }}</a>
             {% endif %}
         </div>
         <h1>{{ title }}</h1>
@@ -90,7 +92,7 @@
         </fieldset>
 
         <div class="cm-form-submit">
-            <a class="cm-btn" href="{{ city and city.mainSlug ? object_path(city) : object_path(region) }}">Abbrechen</a>
+            <a class="cm-btn" href="{{ city and city.mainSlug ? object_path(city) : (region ? object_path(region) : path('caldera_criticalmass_region_world')) }}">Abbrechen</a>
             <button type="submit" class="cm-btn cm-btn-go">Speichern</button>
         </div>
     {{ form_end(form) }}

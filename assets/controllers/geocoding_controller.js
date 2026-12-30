@@ -65,7 +65,8 @@ export default class extends Controller {
         }
 
         if (element.tagName === 'SELECT') {
-            return element.selectedOptions[0]?.text;
+            // Ein Platzhalter ("Bitte auswählen") hat keinen Wert und gehört nicht in die Suche.
+            return element.value ? element.selectedOptions[0]?.text : null;
         }
 
         return null;

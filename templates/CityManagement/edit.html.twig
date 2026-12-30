@@ -15,16 +15,18 @@
         {{ breadcrumb.active(title) }}
     {% else %}
         {{ breadcrumb.item('Verzeichnis', path('caldera_criticalmass_region_world')) }}
-        {% if (region.parent and region.parent.parent and region.parent.parent.parent and not region.parent.parent.parent.isWorld()) %}
-            {{ breadcrumb.item(region.parent.parent.parent.name, object_path(region.parent.parent.parent)) }}
+        {% if region %}
+            {% if (region.parent and region.parent.parent and region.parent.parent.parent and not region.parent.parent.parent.isWorld()) %}
+                {{ breadcrumb.item(region.parent.parent.parent.name, object_path(region.parent.parent.parent)) }}
+            {% endif %}
+            {% if (region.parent and region.parent.parent and not region.parent.parent.isWorld()) %}
+                {{ breadcrumb.item(region.parent.parent.name, object_path(region.parent.parent)) }}
+            {% endif %}
+            {% if (region.parent and not region.parent.isWorld()) %}
+                {{ breadcrumb.item(region.parent.name, object_path(region.parent)) }}
+            {% endif %}
+            {{ breadcrumb.item(region.name, object_path(region)) }}
         {% endif %}
-        {% if (region.parent and region.parent.parent and not region.parent.parent.isWorld()) %}
-            {{ breadcrumb.item(region.parent.parent.name, object_path(region.parent.parent)) }}
-        {% endif %}
-        {% if (region.parent and not region.parent.isWorld()) %}
-            {{ breadcrumb.item(region.parent.name, object_path(region.parent)) }}
-        {% endif %}
-        {{ breadcrumb.item(region.name, object_path(region)) }}
         {{ breadcrumb.active('Stadt hinzufügen') }}
     {% endif %}
 {% endblock %}
@@ -218,7 +220,7 @@
                             Abbrechen
                         </a>
                     {% else %}
-                        <a href="{{ object_path(region) }}" class="btn btn-secondary">
+                        <a href="{{ region ? object_path(region) : path('caldera_criticalmass_region_world') }}" class="btn btn-secondary">
                             Abbrechen
                         </a>
                     {% endif %}

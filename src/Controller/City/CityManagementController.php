@@ -45,33 +45,37 @@ class CityManagementController extends AbstractController
         ?string $citySlug = null
     ): Response {
         $city = null;
+        $region = null;
 
-        if ($citySlug) {
-            $city = $nominatimCityBridge->lookupCity($citySlug);
-            $region = $city?->getRegion();
-            $region = null !== $region && $newCityCheck->acceptsCities($region) ? $region : null;
+        if (null !== $citySlug) {
+            // Beim Absenden steht alles im Formular, Nominatim wird nicht noch einmal gefragt.
+            if (!$request->isMethod(Request::METHOD_POST)) {
+                $city = $nominatimCityBridge->lookupCity($citySlug)
+                    ?? throw $this->createNotFoundException('City not found');
+                $region = $city->getRegion();
+            }
         } else {
             $region = match (true) {
                 null !== $slug3 => $newCityCheck->findRegion($slug3, $slug2),
                 null !== $slug2 => $newCityCheck->findRegion($slug2, $slug1),
                 default => $newCityCheck->findRegion((string) $slug1),
-            };
-        }
-
-        if (null === $region) {
-            throw $this->createNotFoundException('Region not found');
+            } ?? throw $this->createNotFoundException('Region not found');
         }
 
         if (null === $city) {
-            $cityFactory
-                ->withUser($user)
-                ->withRegion($region);
+            $cityFactory->withUser($user);
+
+            if (null !== $region) {
+                $cityFactory->withRegion($region);
+            }
 
             $city = $cityFactory->build();
         }
 
         $form = $this->createForm(CityType::class, $city, [
-            'action' => $objectRouter->generate($region, 'caldera_criticalmass_city_add'),
+            'action' => null === $region
+                ? $this->generateUrl('caldera_criticalmass_city_add_slug', ['citySlug' => $citySlug])
+                : $objectRouter->generate($region, 'caldera_criticalmass_city_add'),
         ]);
 
         if (Request::METHOD_POST == $request->getMethod()) {
@@ -86,15 +90,15 @@ class CityManagementController extends AbstractController
         EventDispatcherInterface $eventDispatcher,
         ObjectRouterInterface $objectRouter,
         City $city,
-        Region $region,
+        ?Region $region,
         FormInterface $form,
         ?UserInterface $user = null
     ): Response {
         return $this->render('CityManagement/edit.html.twig', [
             'city' => $city,
             'form' => $form->createView(),
-            'country' => $region->getParent()->getName(),
-            'state' => $region->getName(),
+            'country' => $region?->getParent()?->getName(),
+            'state' => $region?->getName(),
             'region' => $region,
         ]);
     }
@@ -104,7 +108,7 @@ class CityManagementController extends AbstractController
         EventDispatcherInterface $eventDispatcher,
         ObjectRouterInterface $objectRouter,
         City $city,
-        Region $region,
+        ?Region $region,
         FormInterface $form,
         ImageFormThrottle $imageFormThrottle,
         ?UserInterface $user = null
@@ -138,8 +142,8 @@ class CityManagementController extends AbstractController
         $response = $this->render('CityManagement/edit.html.twig', [
             'city' => $city,
             'form' => $form->createView(),
-            'country' => $region->getParent()->getName(),
-            'state' => $region->getName(),
+            'country' => $region?->getParent()?->getName(),
+            'state' => $region?->getName(),
             'region' => $region,
         ]);
 

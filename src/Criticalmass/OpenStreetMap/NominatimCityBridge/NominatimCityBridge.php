@@ -5,10 +5,27 @@ namespace App\Criticalmass\OpenStreetMap\NominatimCityBridge;
 use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Entity\City;
 use App\Entity\Region;
+use App\Repository\RegionRepository;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
 
 class NominatimCityBridge extends AbstractNominatimCityBridge
 {
+    /**
+     * Laender, die im Verzeichnis anders heissen als in der englischen Liste von ICU.
+     * Polen gibt es dort doppelt; die Woiwodschaften liegen unter Polska.
+     */
+    private const array COUNTRY_NAMES = [
+        'BA' => 'Bosnia and Herzegovina',
+        'CD' => 'DR Congo',
+        'CI' => 'Ivory Coast',
+        'CZ' => 'Czech Republic',
+        'MK' => 'Macedonia',
+        'MM' => 'Myanmar',
+        'PL' => 'Polska',
+        'TR' => 'Turkey',
+        'TT' => 'Trinidad and Tobago',
+    ];
+
     /** Teile von Pfaden, die Scanner abklappern und die nie eine Stadt sind. */
     private const array SCANNERWOERTER = [
         'admin', 'administrator', 'wp', 'wordpress', 'phpmyadmin', 'pma', 'php', 'cgi', 'bin', 'xmlrpc',
@@ -183,28 +200,75 @@ class NominatimCityBridge extends AbstractNominatimCityBridge
     }
 
     /**
+     * Die Region fehlt, wenn die Adresse zu keiner im Verzeichnis passt. Portugal etwa
+     * ist dort in Norte, Centro, … geteilt, Nominatim nennt nur den Distrikt (#923).
+     * Dann waehlt sie, wer die Stadt anlegt.
+     *
      * @param array<string, mixed> $result
      */
     protected function createCity(array $result): ?City
     {
-        $state = $result['address']['state'] ?? $this->getCityStateFromResult($result);
-        $region = $state !== null ? $this->doctrine->getRepository(Region::class)->findOneByName($state) : null;
-
         $cityName = $this->getCityNameFromResult($result);
 
-        if (!$region || !$cityName) {
+        if (!$cityName) {
             return null;
         }
+
+        /** @var RegionRepository $regionRepository */
+        $regionRepository = $this->doctrine->getRepository(Region::class);
+        $region = $regionRepository->findForAddress(
+            $this->getStateNamesFromResult($result),
+            $this->getCountryNamesFromResult($result),
+        );
 
         $this->cityFactory
             ->withLatitude((float) $result['lat'])
             ->withLongitude((float) $result['lon'])
             ->withName($cityName)
             ->withTitle(sprintf('Critical Mass %s', $cityName))
-            ->withRegion($region)
         ;
 
+        if (null !== $region) {
+            $this->cityFactory->withRegion($region);
+        }
+
         return $this->cityFactory->build();
+    }
+
+    /**
+     * Je nach Land nennt Nominatim die Ebene unter dem Land anders: Canberra liegt in
+     * einem "territory", Dublin in einer "region".
+     *
+     * @param array<string, mixed> $result
+     *
+     * @return list<string>
+     */
+    private function getStateNamesFromResult(array $result): array
+    {
+        $address = $result['address'];
+
+        return array_values(array_filter([
+            $address['state'] ?? $this->getCityStateFromResult($result),
+            $address['territory'] ?? null,
+            $address['province'] ?? null,
+            $address['region'] ?? null,
+        ], is_string(...)));
+    }
+
+    /**
+     * @param array<string, mixed> $result
+     *
+     * @return list<string>
+     */
+    private function getCountryNamesFromResult(array $result): array
+    {
+        $code = strtoupper((string) ($result['address']['country_code'] ?? ''));
+
+        if (1 !== preg_match('/^[A-Z]{2}$/', $code)) {
+            return [];
+        }
+
+        return [self::COUNTRY_NAMES[$code] ?? \Locale::getDisplayRegion('-' . $code, 'en')];
     }
 
     /**

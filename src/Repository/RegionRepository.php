@@ -88,6 +88,56 @@ class RegionRepository extends ServiceEntityRepository
         return $builder;
     }
 
+    /**
+     * Die Region einer neuen Stadt anhand ihrer Adresse: das Bundesland, sonst das Land,
+     * wenn es im Verzeichnis keine Unterregionen hat. Null, wenn beides nicht passt.
+     *
+     * @param list<string> $stateNames   moegliche Namen des Bundeslandes, der erste Treffer gilt
+     * @param list<string> $countryNames Namen des Landes; leer, wenn es unbekannt ist
+     */
+    public function findForAddress(array $stateNames, array $countryNames = []): ?Region
+    {
+        if ([] !== $stateNames) {
+            $builder = $this->createCityRegionQueryBuilder()
+                ->andWhere('region.name IN (:stateNames)')
+                ->setParameter('stateNames', $stateNames)
+                ->addOrderBy('region.id', 'ASC');
+
+            // Einige Namen gibt es mehrfach, etwa Georgia in den USA und in Asien.
+            if ([] !== $countryNames) {
+                $builder
+                    ->andWhere('region2.name IN (:countryNames)')
+                    ->setParameter('countryNames', $countryNames);
+            }
+
+            /** @var list<Region> $regions */
+            $regions = $builder->getQuery()->getResult();
+
+            foreach ($stateNames as $stateName) {
+                foreach ($regions as $region) {
+                    if ($region->getName() === $stateName) {
+                        return $region;
+                    }
+                }
+            }
+        }
+
+        if ([] === $countryNames) {
+            return null;
+        }
+
+        return $this->createCityRegionQueryBuilder()
+            ->andWhere('region.name IN (:countryNames)')
+            // Ein Land liegt direkt unter einem Kontinent.
+            ->andWhere('region3.id IS NOT NULL')
+            ->andWhere('region3.parent IS NULL')
+            ->setParameter('countryNames', $countryNames)
+            ->addOrderBy('region.id', 'ASC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
     public function countChildren(Region $region): int
     {
         $builder = $this->createQueryBuilder('r');

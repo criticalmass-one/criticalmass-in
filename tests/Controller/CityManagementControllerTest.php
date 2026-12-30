@@ -5,9 +5,20 @@ namespace Tests\Controller;
 use App\Entity\City;
 use App\Entity\Region;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\BrowserKit\Cookie;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 class CityManagementControllerTest extends AbstractControllerTestCase
 {
+    protected function tearDown(): void
+    {
+        unset($_ENV['FEATURE_DESIGN_V2']);
+
+        parent::tearDown();
+    }
+
     public function testCityEditAccessibleWhenLoggedIn(): void
     {
         $client = static::createClient();
@@ -307,6 +318,103 @@ class CityManagementControllerTest extends AbstractControllerTestCase
         } finally {
             $em->getConnection()->rollBack();
         }
+    }
+
+    /**
+     * Der Weg ueber die Seite einer unbekannten Stadt (#923): Portugal ist im Verzeichnis in
+     * Regionen geteilt, die Nominatim nicht nennt. Die Region waehlt dann, wer die Stadt anlegt.
+     */
+    #[DataProvider('designs')]
+    public function testACityWithoutKnownRegionCanBeAddedFromItsMissingPage(string $design): void
+    {
+        $client = $this->clientWithNominatimAnswer($design, ['county' => 'Aveiro', 'country' => 'Portugal', 'country_code' => 'pt'], $name, $slug);
+        $em = static::getContainer()->get('doctrine')->getManager();
+
+        try {
+            $portugal = (new Region())->setName('Portugal')->setSlug('portugal')->setParent($em->getRepository(Region::class)->findOneBy(['slug' => 'europe']));
+            $centro = (new Region())->setName('Centro')->setSlug('centro')->setParent($portugal);
+            $em->persist($portugal);
+            $em->persist($centro);
+            $em->flush();
+            $centroId = (string) $centro->getId();
+
+            $crawler = $client->request('GET', '/' . $slug);
+            $this->assertSame('v2' === $design, $crawler->filter('.cm-missing')->count() > 0);
+            $form = $client->click($crawler->filter(sprintf('a[href="/%s/add"]', $slug))->link())->selectButton('Speichern')->form();
+            $this->assertStringEndsWith(sprintf('/%s/add', $slug), $form->getUri());
+            $this->assertSame('', $form['city[region]']->getValue());
+            $this->assertSame($name, $form['city[city]']->getValue());
+
+            // Ohne Region wird nichts gespeichert, das Formular kommt mit einer Meldung zurueck.
+            $form['city[timezone]'] = 'Europe/Lisbon';
+            $crawler = $client->submit($form);
+            $this->assertStringContainsString('Bitte wähle die Region der Stadt aus.', $crawler->text());
+            $this->assertNull($em->getRepository(City::class)->findOneBy(['city' => $name]));
+
+            $form = $crawler->selectButton('Speichern')->form();
+            $form['city[region]'] = $centroId;
+            $client->submit($form);
+            $this->assertResponseRedirects();
+
+            $em->clear();
+            $city = $em->getRepository(City::class)->findOneBy(['city' => $name]);
+            $this->assertInstanceOf(City::class, $city);
+            $this->assertSame('centro', $city->getRegion()?->getSlug());
+            $this->assertSame('testuser@criticalmass.in', $city->getUser()?->getEmail());
+        } finally {
+            $em->getConnection()->rollBack();
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function designs(): iterable
+    {
+        yield 'bisherige Ansicht' => ['v1'];
+        yield 'neue Ansicht' => ['v2'];
+    }
+
+    public function testACityInACountryWithoutRegionsGetsTheCountry(): void
+    {
+        $client = $this->clientWithNominatimAnswer('v1', ['country' => 'Singapore', 'country_code' => 'sg'], $name, $slug);
+        $em = static::getContainer()->get('doctrine')->getManager();
+
+        try {
+            $singapore = (new Region())->setName('Singapore')->setSlug('singapore')->setParent($em->getRepository(Region::class)->findOneBy(['slug' => 'europe']));
+            $em->persist($singapore);
+            $em->flush();
+
+            $form = $client->request('GET', sprintf('/%s/add', $slug))->selectButton('Speichern')->form();
+            $this->assertStringEndsWith('/world/europe/singapore/addcity', $form->getUri());
+            $this->assertSame((string) $singapore->getId(), $form['city[region]']->getValue());
+        } finally {
+            $em->getConnection()->rollBack();
+        }
+    }
+
+    /**
+     * Angemeldeter Client in einer offenen Transaktion; Nominatim kennt nur die eine Stadt.
+     *
+     * @param array<string, string> $address
+     * @param-out string $name
+     * @param-out string $slug
+     */
+    private function clientWithNominatimAnswer(string $design, array $address, ?string &$name, ?string &$slug): KernelBrowser
+    {
+        // Je Lauf ein neuer Name, weil sich der Pool cache.nominatim die Antwort merkt.
+        $slug = 'ort' . strtr(bin2hex(random_bytes(6)), '0123456789', 'ghijklmnop');
+        $name = ucfirst($slug);
+
+        $_ENV['FEATURE_DESIGN_V2'] = 'v2' === $design ? 'true' : 'false';
+        $client = static::createClient();
+        $client->disableReboot();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $client->getCookieJar()->set(new Cookie('cm_design', $design));
+        static::getContainer()->set('http_client', new MockHttpClient(new MockResponse(json_encode([
+            ['lat' => '40.64', 'lon' => '-8.65', 'addresstype' => 'city', 'address' => $address + ['city' => $name]],
+        ], JSON_THROW_ON_ERROR))));
+        static::getContainer()->get('doctrine')->getManager()->getConnection()->beginTransaction();
+
+        return $client;
     }
 
     #[DataProvider('pathsWithoutRegion')]
