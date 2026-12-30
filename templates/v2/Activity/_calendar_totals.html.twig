@@ -1,0 +1,5 @@
+<div class="cm-figures" id="activity-calendar-totals">
+    <div><b>{{ (totals.movingSeconds / 3600)|number_format(0, ',', '.') }}</b><small>Stunden</small></div>
+    <div><b>{{ totals.distance|number_format(1, ',', '.') }}</b><small>Kilometer</small></div>
+    <div><b>{{ totals.count|number_format(0, ',', '.') }}</b><small>{{ totals.count == 1 ? 'Aktivität' : 'Aktivitäten' }}</small></div>
+</div>

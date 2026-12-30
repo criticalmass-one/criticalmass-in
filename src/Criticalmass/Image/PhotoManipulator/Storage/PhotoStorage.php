@@ -73,7 +73,7 @@ class PhotoStorage extends AbstractPhotoStorage
             $photo->setImageName($formerName);
             $photo->setBackupName($formerBackupName);
 
-            if ($photo instanceof Photo && null !== $formerUpdatedAt) {
+            if ($photo instanceof Photo) {
                 $photo->setUpdatedAt($formerUpdatedAt);
             }
 

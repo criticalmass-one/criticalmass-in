@@ -292,7 +292,7 @@ final class FitReader
 
                     if (null !== $raw) {
                         [$name, $scale, $offset] = self::RECORD_FIELDS[$number];
-                        $values[$name] = 1 === $scale && 0 === $offset ? $raw : $raw / $scale - $offset;
+                        $values[$name] = $raw / $scale - $offset;
                     }
                 }
 

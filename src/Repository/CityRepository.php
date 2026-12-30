@@ -2,9 +2,11 @@
 
 namespace App\Repository;
 
+use App\Entity\BlockedCity;
 use App\Entity\City;
 use App\Entity\Region;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\Query\ResultSetMappingBuilder;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -231,8 +233,12 @@ class CityRepository extends ServiceEntityRepository
         $builder = $this->createQueryBuilder('c');
 
         $builder
-            ->select('c', 's')
+            // Region and country (the region's parent) are shown by v2/CityList/list.html.twig;
+            // without the joins every region proxy is loaded with a query of its own
+            ->select('c', 's', 'r', 'rp')
             ->leftJoin('c.mainSlug', 's')
+            ->leftJoin('c.region', 'r')
+            ->leftJoin('r.parent', 'rp')
             ->where($builder->expr()->eq('c.enabled', ':enabled'))
             ->orderBy('c.city', 'ASC')
             ->setParameter('enabled', true);
@@ -492,8 +498,10 @@ class CityRepository extends ServiceEntityRepository
         $rsm->addRootEntityFromClassMetadata(City::class, 'c');
 
         // ST_DWithin statt einer von Hand geschriebenen Haversine-Formel: Die
-        // Bedingung kann den GiST-Index auf coordinates nutzen, die Formel
+        // Bedingung nutzt den GiST-Index auf (coordinates::geography), die Formel
         // konnte das nicht — sie musste jede Zeile anfassen und durchrechnen.
+        // Der Ausdruck muss dem Index gleichen (Version20261229210000); der Index
+        // auf coordinates allein gilt nur fuer geometry und hilft hier nicht.
         //
         // Ueber geography gerechnet, also auf dem WGS84-Ellipsoid und in Metern;
         // die alte Formel nahm eine Kugel mit 6371 km Radius an. Die Ergebnisse
@@ -541,6 +549,7 @@ SQL;
             // vorgegebenen Kollation ohnehin schreibungsblind, PostgreSQL dagegen
             // nicht. Ohne LOWER() faende eine Suche nach "hamburg" dort nichts.
             $likeExpr = $expr->orX(
+                $expr->like('LOWER(c.city)', ':q'),
                 $expr->like('LOWER(c.title)', ':q'),
                 $expr->like('LOWER(c.description)', ':q'),
             );
@@ -548,9 +557,9 @@ SQL;
             $suchwort = mb_strtolower($query);
             $qb->setParameter('q', '%' . $suchwort . '%');
 
-            // Wortanfang im Titel vor Wortinnerem, Treffer nur in der Beschreibung zuletzt.
+            // Wortanfang in Stadtname oder Titel vor Wortinnerem, Treffer nur in der Beschreibung zuletzt.
             $qb
-                ->addSelect('CASE WHEN LOWER(c.title) LIKE :anfang OR LOWER(c.title) LIKE :wortanfang THEN 0 WHEN LOWER(c.title) LIKE :q THEN 1 ELSE 2 END AS HIDDEN treffer')
+                ->addSelect('CASE WHEN LOWER(c.city) LIKE :anfang OR LOWER(c.city) LIKE :wortanfang OR LOWER(c.title) LIKE :anfang OR LOWER(c.title) LIKE :wortanfang THEN 0 WHEN LOWER(c.city) LIKE :q OR LOWER(c.title) LIKE :q THEN 1 ELSE 2 END AS HIDDEN treffer')
                 ->setParameter('anfang', $suchwort . '%')
                 ->setParameter('wortanfang', '% ' . $suchwort . '%')
                 ->orderBy('treffer', 'ASC');
@@ -565,4 +574,32 @@ SQL;
         return $qb->getQuery()->getResult();
     }
 
+    /**
+     * Was die Sitemap von einer Stadt braucht, ohne die Entitaeten zu laden:
+     * Hauptslug und Aenderungsdatum. Sichtbar wie bei CityVisibility (enabled
+     * NULL zaehlt als eingeschaltet), ohne gesperrte Staedte: Dort steht nur
+     * die Sperrseite.
+     *
+     * @return iterable<array{citySlug: ?string, lastmod: ?\DateTime}>
+     */
+    public function findSitemapRows(): iterable
+    {
+        $query = $this->getEntityManager()->createQuery(
+            'SELECT ms.slug AS citySlug, c.updatedAt AS updatedAt, c.createdAt AS createdAt
+             FROM ' . City::class . ' c
+             JOIN c.mainSlug ms
+             WHERE (c.enabled = true OR c.enabled IS NULL)
+               AND NOT EXISTS (SELECT b.id FROM ' . BlockedCity::class . ' b WHERE b.city = c)
+             ORDER BY ms.slug ASC, c.id ASC'
+        );
+
+        // HYDRATE_ARRAY statt HYDRATE_SCALAR: Nur so kommen die Zeiten als
+        // DateTime in UTC an und nicht als Zeichenkette.
+        foreach ($query->toIterable([], AbstractQuery::HYDRATE_ARRAY) as $row) {
+            yield [
+                'citySlug' => $row['citySlug'],
+                'lastmod' => $row['updatedAt'] ?? $row['createdAt'],
+            ];
+        }
+    }
 }

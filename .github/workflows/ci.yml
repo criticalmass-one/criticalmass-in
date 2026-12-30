@@ -47,9 +47,13 @@ jobs:
     # Seit dem 5. September 2026 laeuft die Produktion auf PostgreSQL 17. Die CI
     # prueft deshalb dagegen — eine Suite gegen MariaDB waere seither keine
     # Aussage mehr ueber das, was tatsaechlich laeuft.
+    #
+    # Der Digest haelt das Image fest, der Tag davor dient nur der Lesbarkeit.
+    # Dependabot pflegt Service-Images nicht, neue Staende also von Hand eintragen:
+    # docker buildx imagetools inspect postgis/postgis:<Tag>
     services:
       postgres:
-        image: postgis/postgis:17-3.5
+        image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
         env:
           POSTGRES_DB: criticalmass
           POSTGRES_USER: criticalmass
@@ -96,3 +100,33 @@ jobs:
       - run: composer test:run
         env:
           DATABASE_URL: "postgresql://criticalmass:criticalmass@127.0.0.1:5432/criticalmass?serverVersion=17&charset=utf8"
+
+  js-tests:
+    name: JS-Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # Kein "npm ci": Das Font-Awesome-Paket liegt in einer Registry mit Zugangsdaten,
+      # die die CI nicht hat. Die Tests brauchen nur polyline-encoded, in der Version
+      # und mit der Pruefsumme aus package-lock.json.
+      - name: polyline-encoded bereitstellen
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package-lock.json').packages['node_modules/polyline-encoded'].version")
+          integrity=$(node -p "require('./package-lock.json').packages['node_modules/polyline-encoded'].integrity")
+          mkdir "$RUNNER_TEMP/js-deps"
+          cd "$RUNNER_TEMP/js-deps"
+          npm init -y > /dev/null
+          npm install --ignore-scripts --no-audit --no-fund "polyline-encoded@$version"
+          test "$(node -p "require('./package-lock.json').packages['node_modules/polyline-encoded'].integrity")" = "$integrity"
+          ln -s "$RUNNER_TEMP/js-deps/node_modules" "$GITHUB_WORKSPACE/node_modules"
+
+      - run: npm test

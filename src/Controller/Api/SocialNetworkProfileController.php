@@ -110,6 +110,8 @@ class SocialNetworkProfileController extends BaseController
 
     /**
      * Create a new social network profile and assign it to the provided city.
+     *
+     * The field <code>feeds_sync</code> of the response tells whether the profile was also registered for fetching (<code>ok</code> or <code>failed</code>). The profile itself is created in both cases.
      */
     #[Route(path: '/api/{citySlug}/socialnetwork-profiles', name: 'caldera_criticalmass_rest_socialnetwork_profiles_create', methods: ['PUT'], priority: 190)]
     #[OA\Tag(name: 'Social Network Profile')]
@@ -158,11 +160,10 @@ class SocialNetworkProfileController extends BaseController
 
         // Surface the feeds-sync outcome so a failed enrichment is not mistaken for a
         // fully successful create (feeds_profile_id is null when sync failed).
-        return $this->createStandardResponse(
-            $newSocialNetworkProfile,
-            ['groups' => self::WRITE_GROUPS],
-            headerList: ['X-Feeds-Sync' => $feedsSynced ? 'ok' : 'failed'],
-        );
+        $feedsSync = $feedsSynced ? 'ok' : 'failed';
+        $data = json_decode($this->serializer->serialize($newSocialNetworkProfile, 'json', ['groups' => self::WRITE_GROUPS]), true, flags: JSON_THROW_ON_ERROR);
+
+        return new JsonResponse($data + ['feeds_sync' => $feedsSync], headers: ['X-Feeds-Sync' => $feedsSync]);
     }
 
     /**

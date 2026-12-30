@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\Region;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 class RegionRepository extends ServiceEntityRepository
@@ -18,18 +19,31 @@ class RegionRepository extends ServiceEntityRepository
      * Brotkrumenpfad und der RegionRouter sonst Stufe fuer Stufe nachladen.
      * Einige Slugs sind doppelt vergeben; ORDER BY r.id trifft dieselbe Region wie
      * bisher findOneBySlug() (dort ohne Sortierung, faktisch die kleinste id).
+     *
+     * @param string|null $parentSlug Slug der Elternregion aus der Adresse. Er entscheidet zwischen
+     *                                gleichnamigen Regionen (Georgia in den USA und in Asien), schliesst
+     *                                aber keine aus: Adressen mit falschem Elternteil gelten weiter.
      */
-    public function findOneBySlugWithParents(string $slug): ?Region
+    public function findOneBySlugWithParents(string $slug, ?string $parentSlug = null): ?Region
     {
-        return $this->createQueryBuilder('r')
+        $builder = $this->createQueryBuilder('r')
             ->addSelect('p1', 'p2', 'p3')
             ->leftJoin('r.parent', 'p1')
             ->leftJoin('p1.parent', 'p2')
             ->leftJoin('p2.parent', 'p3')
             ->where('r.slug = :slug')
             ->setParameter('slug', $slug)
-            ->orderBy('r.id', 'ASC')
-            ->setMaxResults(1)
+            ->setMaxResults(1);
+
+        if (null !== $parentSlug) {
+            $builder
+                ->addSelect('CASE WHEN p1.slug = :parentSlug THEN 0 ELSE 1 END AS HIDDEN parentRank')
+                ->setParameter('parentSlug', $parentSlug)
+                ->orderBy('parentRank', 'ASC');
+        }
+
+        return $builder
+            ->addOrderBy('r.id', 'ASC')
             ->getQuery()
             ->getOneOrNullResult();
     }
@@ -47,6 +61,31 @@ class RegionRepository extends ServiceEntityRepository
         $query = $builder->getQuery();
 
         return $query->getResult();
+    }
+
+    /**
+     * Die Regionen, in denen Staedte liegen duerfen (NewCityCheck::acceptsCities()).
+     *
+     * @param Region|null $current Region der bearbeiteten Stadt. Sie bleibt immer waehlbar, sonst
+     *                             zoege die Stadt beim Speichern still in die erste Region der Liste um.
+     */
+    public function createCityRegionQueryBuilder(?Region $current = null): QueryBuilder
+    {
+        $builder = $this->createQueryBuilder('region')
+            ->join('region.parent', 'region2')
+            ->leftJoin('region2.parent', 'region3')
+            ->where('region3.parent IS NOT NULL')
+            ->orWhere(sprintf('NOT EXISTS (SELECT child.id FROM %s child WHERE child.parent = region)', Region::class))
+            ->orderBy('region2.name', 'ASC')
+            ->addOrderBy('region.name', 'ASC');
+
+        if (null !== $current) {
+            $builder
+                ->orWhere('region = :current')
+                ->setParameter('current', $current);
+        }
+
+        return $builder;
     }
 
     public function countChildren(Region $region): int

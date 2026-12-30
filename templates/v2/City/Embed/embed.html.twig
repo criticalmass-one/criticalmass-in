@@ -1,0 +1,52 @@
+{% extends 'v2/Layout/standard.html.twig' %}
+
+{% block title %}{{ city.city }} einbinden{% endblock %}
+
+{% macro snippet(id, label, value) %}
+    <div class="mb-3" data-controller="clipboard">
+        <label class="form-label" for="{{ id }}">{{ label }}</label>
+        <div class="d-flex gap-2 align-items-start">
+            <textarea id="{{ id }}" class="form-control font-monospace" rows="2" readonly data-clipboard-target="source">{{ value }}</textarea>
+            <button type="button" class="cm-btn" data-action="clipboard#copy" aria-label="{{ label }} kopieren">Kopieren</button>
+        </div>
+    </div>
+{% endmacro %}
+
+{% block content %}
+    {% set cityTitle = city.title ?: 'Critical Mass ' ~ city.city %}
+    {# Die Schnipsel landen roh auf fremden Seiten, den Titel kann jedes Konto
+       aendern: maskiert wie in der bisherigen Ansicht. #}
+    {% set cityTitleAttr = cityTitle|e('html') %}
+    {% set cityTitleMarkdown = cityTitle|replace({'\\': '\\\\', '[': '\\[', ']': '\\]'}) %}
+    {% set cityUrlAttr = cityUrl|e('html') %}
+    {% set bannerUrlAttr = bannerUrl|e('html') %}
+    {% set widgetUrlAttr = widgetUrl|e('html') %}
+
+    <div class="cm-crumb-link">
+        <a href="{{ path('caldera_criticalmass_city_list') }}">Städte</a> / <a href="{{ object_path(city) }}">{{ city.city }}</a>
+    </div>
+    <div class="cm-page-head">
+        <h1>{{ city.city }} einbinden</h1>
+    </div>
+
+    <section class="cm-card cm-sect" id="embed-banner">
+        <h2>Terminbild</h2>
+        <img src="{{ bannerUrl }}" alt="{{ cityTitle }}" class="img-fluid mb-3" width="1200" height="400">
+        {{ _self.snippet('embed-banner-url', 'Bild-Adresse', bannerUrl) }}
+        {{ _self.snippet('embed-banner-html', 'HTML', '<a href="' ~ cityUrlAttr ~ '"><img src="' ~ bannerUrlAttr ~ '" alt="' ~ cityTitleAttr ~ '" width="600" height="200"></a>') }}
+        {{ _self.snippet('embed-banner-markdown', 'Markdown', '[![' ~ cityTitleMarkdown ~ '](' ~ bannerUrl ~ ')](' ~ cityUrl ~ ')') }}
+        {{ _self.snippet('embed-banner-bbcode', 'BB-Code', '[url=' ~ cityUrl ~ '][img]' ~ bannerUrl ~ '[/img][/url]') }}
+    </section>
+
+    <section class="cm-card cm-sect" id="embed-square">
+        <h2>Quadratisches Bild</h2>
+        <img src="{{ squareUrl }}" alt="{{ cityTitle }}" class="img-fluid mb-3" width="1080" height="1080">
+        {{ _self.snippet('embed-square-url', 'Bild-Adresse', squareUrl) }}
+    </section>
+
+    <section class="cm-card cm-sect" id="embed-widget">
+        <h2>Widget</h2>
+        <iframe src="{{ widgetUrl }}" title="{{ cityTitle }}" class="w-100 border-0 mb-3" height="300" loading="lazy"></iframe>
+        {{ _self.snippet('embed-widget-html', 'HTML', '<iframe src="' ~ widgetUrlAttr ~ '" title="' ~ cityTitleAttr ~ '" width="100%" height="300" style="border:0" loading="lazy"></iframe>') }}
+    </section>
+{% endblock %}

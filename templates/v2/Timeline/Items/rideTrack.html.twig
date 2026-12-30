@@ -1,0 +1,19 @@
+{% set action %}hat einen Track von der <a href="{{ object_path(item.ride) }}">{{ item.rideTitle }}</a> hochgeladen{% endset %}
+<article class="cm-card cm-post{% if not item.rideEnabled %} cm-post-disabled{% endif %}">
+    {% set where %}{% include 'v2/Timeline/_includes/ride_when.html.twig' with { ride: item.ride } %}{% endset %}
+    {% include 'v2/Timeline/_includes/head.html.twig' with { action: action, where: where } %}
+
+    {% if item.polyline %}
+        {# Farbe wie in der bisherigen Ansicht: TrackMapImageListener löscht das Bild eines zurückgezogenen Tracks nur unter genau dieser Farbe. #}
+        {% include 'v2/Timeline/_includes/static_map.html.twig' with {
+            mapUrl: static_map_polyline(item.polyline, item.track.user.color),
+            link: object_path(item.ride),
+            alt: item.rideTitle,
+        } only %}
+    {% endif %}
+
+    <div class="cm-figures">
+        <div><b>{{ item.distance|number_format(1, ',', '.') }} km</b><small>Strecke</small></div>
+        <div><b>{{ human_duration(item.duration) }}</b><small>unterwegs</small></div>
+    </div>
+</article>

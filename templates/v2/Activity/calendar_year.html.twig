@@ -1,0 +1,53 @@
+{% extends 'v2/Layout/wide.html.twig' %}
+
+{% set monthNames = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'] %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Kalender {{ calendar.year }}{% endblock %}
+
+{% block content %}
+    <div id="activity-calendar-year">
+        {% include 'v2/Activity/_head.html.twig' with { heading: 'Kalender ' ~ calendar.year } %}
+
+        <section class="cm-card">
+            <div class="cm-month-nav">
+                {% if yearRange and calendar.year > yearRange[0] %}
+                    <a class="cm-btn" rel="prev" href="{{ path('caldera_activity_calendar_year', { year: calendar.year - 1 }) }}">{{ calendar.year - 1 }}</a>
+                {% else %}<span></span>{% endif %}
+                <h2>{{ calendar.year }}</h2>
+                {% if yearRange and calendar.year < yearRange[1] %}
+                    <a class="cm-btn" rel="next" href="{{ path('caldera_activity_calendar_year', { year: calendar.year + 1 }) }}">{{ calendar.year + 1 }}</a>
+                {% else %}<span></span>{% endif %}
+            </div>
+
+            <div class="cm-pad cm-act-year">
+                {% include 'v2/Activity/_calendar_totals.html.twig' with { totals: calendar.totals } only %}
+
+                <div class="cm-act-bars" role="img" aria-label="Bewegungszeit je Woche">
+                    {% for seconds in calendar.weeks %}
+                        <span style="height: {{ (seconds / calendar.maxWeekSeconds * 100)|round(1) }}%" title="{{ (seconds / 3600)|number_format(1, ',', '.') }} h"></span>
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+
+        <div class="cm-act-months">
+            {% for month in calendar.months %}
+                <a class="cm-card cm-pad" href="{{ path('caldera_activity_calendar_month', { year: calendar.year, month: '%02d'|format(month.month) }) }}">
+                    <h2>{{ monthNames[month.month - 1] }}</h2>
+                    <p>
+                        <b>{{ (month.movingSeconds / 3600)|number_format(0, ',', '.') }}&nbsp;h</b>
+                        {{ month.distance|number_format(0, ',', '.') }}&nbsp;km<br>
+                        {{ month.count }}&nbsp;{{ month.count == 1 ? 'Aktivität' : 'Aktivitäten' }}
+                    </p>
+                    <div class="cm-act-bars" aria-hidden="true">
+                        {% for seconds in month.days %}
+                            <span style="height: {{ (seconds / calendar.maxDaySeconds * 100)|round(1) }}%"></span>
+                        {% endfor %}
+                    </div>
+                </a>
+            {% endfor %}
+        </div>
+    </div>
+{% endblock %}

@@ -3,12 +3,14 @@
 namespace App\Controller\Activity;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\PlaceSuggest\PlaceSuggesterInterface;
 use App\Criticalmass\PlannedRoute\PlannedRouteEditException;
 use App\Criticalmass\PlannedRoute\PlannedRouteEditor;
 use App\Criticalmass\PlannedRoute\PlannedRouteGpxWriter;
 use App\Criticalmass\PlannedRoute\PlannedRouteImporter;
 use App\Criticalmass\PlannedRoute\PlannedRouteImportException;
 use App\Criticalmass\PlannedRoute\RouteGeometry;
+use App\Criticalmass\PlannedRoute\Routing\RoutingPreference;
 use App\Criticalmass\PlannedRoute\Routing\RoutingProfile;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRouterInterface;
 use App\Criticalmass\Util\PageNumber;
@@ -52,7 +54,14 @@ class PlannedRouteController extends AbstractController
     /** Unter diesem Namen merkt sich die Sitzung je Route, welcher Entwurf mit dem Speichern erledigt ist. */
     private const string SAVED_DRAFT = 'planned_route_saved_draft_';
 
-    public function __construct(ManagerRegistry $managerRegistry, private readonly ActivityRepository $activityRepository)
+    /** Unter diesem Namen merkt sich die Sitzung je Route, dass sie eben im Editor entstanden ist und noch ihren automatischen Titel trägt. */
+    private const string FRESH = 'planned_route_fresh_';
+
+    public function __construct(
+        ManagerRegistry $managerRegistry,
+        private readonly ActivityRepository $activityRepository,
+        private readonly PlaceSuggesterInterface $placeSuggester,
+    )
     {
         parent::__construct($managerRegistry);
     }
@@ -113,13 +122,14 @@ class PlannedRouteController extends AbstractController
     public function newAction(
         Request $request,
         #[CurrentUser] User $user,
+        PlannedRouteRepository $repository,
         PlannedRouteEditor $editor,
         SegmentRouterInterface $router,
         #[Target] RateLimiterFactoryInterface $trackEditLimiter,
     ): Response {
         $plannedRoute = (new PlannedRoute())->setUser($user)->setSource(PlannedRoute::SOURCE_EDITOR);
 
-        return $this->edit($request, $plannedRoute, $editor, $router, $trackEditLimiter);
+        return $this->edit($request, $plannedRoute, $repository, $editor, $router, $trackEditLimiter);
     }
 
     #[Route('/aktivitaeten/routen/{id}/bearbeiten', name: 'caldera_planned_route_edit', requirements: ['id' => self::ID], methods: ['GET', 'POST'], priority: 260)]
@@ -132,7 +142,7 @@ class PlannedRouteController extends AbstractController
         SegmentRouterInterface $router,
         #[Target] RateLimiterFactoryInterface $trackEditLimiter,
     ): Response {
-        return $this->edit($request, $this->findOwnRoute($id, $user, $repository), $editor, $router, $trackEditLimiter);
+        return $this->edit($request, $this->findOwnRoute($id, $user, $repository), $repository, $editor, $router, $trackEditLimiter);
     }
 
     #[Route('/aktivitaeten/routen/{id}', name: 'caldera_planned_route_view', requirements: ['id' => self::ID], methods: ['GET'], priority: 260)]
@@ -144,7 +154,10 @@ class PlannedRouteController extends AbstractController
         // Der Browser räumt ihn weg, sobald er diese Antwort zeichnet — nicht vorher.
         $savedDraft = $request->hasSession() ? $request->getSession()->remove(self::SAVED_DRAFT . $id) : null;
 
-        return $this->view($plannedRoute, $this->titleForm($plannedRoute), $formFactory, is_string($savedDraft) ? $savedDraft : '');
+        // Einmal nach dem Anlegen: Das Titelfeld steht leer oben, der automatische Titel ist nur Platzhalter.
+        $fresh = $request->hasSession() && true === $request->getSession()->remove(self::FRESH . $id);
+
+        return $this->view($plannedRoute, $this->titleForm($plannedRoute, $fresh ? '' : null), $formFactory, is_string($savedDraft) ? $savedDraft : '', $fresh);
     }
 
     #[Route('/aktivitaeten/routen/{id}/gpx', name: 'caldera_planned_route_gpx', requirements: ['id' => self::ID], methods: ['GET'], priority: 260)]
@@ -225,6 +238,7 @@ class PlannedRouteController extends AbstractController
     private function edit(
         Request $request,
         PlannedRoute $plannedRoute,
+        PlannedRouteRepository $repository,
         PlannedRouteEditor $editor,
         SegmentRouterInterface $router,
         RateLimiterFactoryInterface $trackEditLimiter,
@@ -243,14 +257,21 @@ class PlannedRouteController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
+                $isNew = null === $plannedRoute->getId();
+
                 $editor->apply(
                     $plannedRoute,
                     (string) $form->get('polyline')->getData(),
                     (string) $form->get('waypoints')->getData(),
                     (string) $form->get('elevations')->getData(),
                     (string) $form->get('profile')->getData(),
+                    (string) $form->get('preference')->getData(),
                 );
-                $plannedRoute->setTitle((string) $form->get('title')->getData());
+
+                // Der Editor hat kein Titelfeld: Eine neue Route bekommt ihren Titel hier, eine vorhandene behält ihn.
+                if ($isNew) {
+                    $plannedRoute->setTitle(PlannedRoute::defaultTitle($plannedRoute->getCreatedAt()));
+                }
 
                 $manager = $this->managerRegistry->getManager();
                 $manager->persist($plannedRoute);
@@ -258,6 +279,10 @@ class PlannedRouteController extends AbstractController
 
                 if ($request->hasSession()) {
                     $request->getSession()->set(self::SAVED_DRAFT . $plannedRoute->getId(), $draftKey);
+
+                    if ($isNew) {
+                        $request->getSession()->set(self::FRESH . $plannedRoute->getId(), true);
+                    }
                 }
 
                 return $this->keepPrivate($this->redirectToRoute('caldera_planned_route_view', ['id' => $plannedRoute->getId()]));
@@ -272,6 +297,10 @@ class PlannedRouteController extends AbstractController
             'heatUrls' => $this->heatUrls($plannedRoute->getUser()),
             'draftKey' => $draftKey,
             'routing' => $router->isAvailable(),
+            // Ohne Dienst für Ortsvorschläge sucht das Feld nur auf Enter und Knopf.
+            'placeSuggest' => $this->placeSuggester->isAvailable(),
+            // Wo eine neue Route anfängt, wenn die Heatmap nichts vorgibt: bei der zuletzt geänderten.
+            'fallbackBounds' => null === $plannedRoute->getId() ? $this->latestBounds($plannedRoute->getUser(), $repository) : null,
         ]);
 
         if (null !== $retryAfter) {
@@ -282,15 +311,34 @@ class PlannedRouteController extends AbstractController
         return $this->keepPrivate($response);
     }
 
-    private function view(PlannedRoute $plannedRoute, FormInterface $titleForm, FormFactoryInterface $formFactory, string $savedDraft = ''): Response
+    /**
+     * Die Grenzen der zuletzt geänderten Route, grob gerundet. Sie stehen nur im HTML der
+     * privaten Seite, nie in einem Log.
+     *
+     * @return array{array{float, float}, array{float, float}}|null
+     */
+    private function latestBounds(User $user, PlannedRouteRepository $repository): ?array
     {
+        $latest = $repository->findLatestWithCourse($user);
+
+        return null !== $latest ? RouteGeometry::bounds(RouteGeometry::decode((string) $latest->getPolyline())) : null;
+    }
+
+    private function view(PlannedRoute $plannedRoute, FormInterface $titleForm, FormFactoryInterface $formFactory, string $savedDraft = '', bool $fresh = false): Response
+    {
+        $preference = RoutingPreference::tryFrom((string) $plannedRoute->getPreference());
+
         return $this->keepPrivate($this->render('PlannedRoute/view.html.twig', [
             'route' => $plannedRoute,
             'titleForm' => $titleForm,
             'deleteForm' => $this->deleteForm($formFactory, $plannedRoute)->createView(),
             'heatUrls' => $this->heatUrls($plannedRoute->getUser()),
             'savedDraft' => $savedDraft,
-            'profile' => RoutingProfile::tryFrom((string) $plannedRoute->getProfile()),
+            'fresh' => $fresh,
+            // Bei der kürzesten Strecke hat das Radprofil nicht gewirkt.
+            'profile' => RoutingPreference::Shortest === $preference ? null : RoutingProfile::tryFrom((string) $plannedRoute->getProfile()),
+            // „Ausgewogen“ ist der gewöhnliche Fall und keine eigene Angabe wert.
+            'preference' => RoutingPreference::DEFAULT === $preference ? null : $preference,
             // Das Höhenprofil: dieselbe Form wie die Messreihen einer Aufzeichnung.
             'series' => RouteGeometry::profileSeries(RouteGeometry::decode($plannedRoute->getPolyline(), $plannedRoute->getElevations())),
         ]));
@@ -340,9 +388,10 @@ class PlannedRouteController extends AbstractController
         return $plannedRoute;
     }
 
-    private function titleForm(PlannedRoute $plannedRoute): FormInterface
+    /** `$value` belegt das Feld anders vor als mit dem gespeicherten Titel. */
+    private function titleForm(PlannedRoute $plannedRoute, ?string $value = null): FormInterface
     {
-        return $this->createForm(PlannedRouteTitleType::class, ['title' => $plannedRoute->getTitle()], [
+        return $this->createForm(PlannedRouteTitleType::class, ['title' => $value ?? $plannedRoute->getTitle()], [
             'action' => $this->generateUrl('caldera_planned_route_rename', ['id' => $plannedRoute->getId()]),
         ]);
     }

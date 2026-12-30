@@ -12,7 +12,8 @@
 //
 // Zur Route gehoert das Profil, mit dem der Routing-Dienst ihre Abschnitte
 // rechnet. Es ist Teil des Verlaufs: „Rueckgaengig“ nimmt auch einen
-// Profilwechsel zurueck.
+// Profilwechsel zurueck. Dasselbe gilt fuer die Streckenfuehrung (kuerzeste,
+// angenehmste, wenig oder viele Hoehenmeter).
 
 import polylineEncoded from 'polyline-encoded';
 
@@ -33,6 +34,14 @@ const MODES = [MODE_ROUTED, MODE_STRAIGHT, MODE_IMPORTED];
 
 /** Gilt, solange niemand ein Profil nennt — der Standard des Servers (RoutingProfile::DEFAULT). */
 export const DEFAULT_PROFILE = 'trekking';
+
+// Die Streckenfuehrung; die Werte sind die des Servers (RoutingPreference).
+/** Gilt, solange niemand eine Streckenfuehrung nennt (RoutingPreference::DEFAULT). */
+export const DEFAULT_PREFERENCE = 'balanced';
+/** Der Dienst rechnet mit einem eigenen Profil; das Radprofil wirkt dabei nicht. */
+export const PREFERENCE_SHORTEST = 'shortest';
+/** Der Server rechnet je Abschnitt mehrere Alternativen und nimmt nur einen Abschnitt je Aufruf an. */
+export const PREFERENCE_HILLY = 'hilly';
 
 // Dieselben Grenzen prueft der Server (PlannedRoute::MAX_POINTS, RouteWaypointDeriver::MAX_WAYPOINTS).
 export const MAX_WAYPOINTS = 250;
@@ -116,6 +125,7 @@ export class RouteModel {
         this.waypoints = [];
         this.segments = [];
         this.profile = DEFAULT_PROFILE;
+        this.preference = DEFAULT_PREFERENCE;
         this.undoStack = [];
         this.redoStack = [];
     }
@@ -123,17 +133,22 @@ export class RouteModel {
     /**
      * Liest, was der Server liefert: die kodierte Polylinie, die Hoehen (ein Wert
      * je Punkt oder null), die Stuetzpunkte [{i, mode, pending}] mit ihrem Index in
-     * der Polylinie und das Profil. `mode` und `pending` gehoeren zu dem Abschnitt,
-     * der am Stuetzpunkt ankommt.
+     * der Polylinie, das Profil und die Streckenfuehrung. `mode` und `pending`
+     * gehoeren zu dem Abschnitt, der am Stuetzpunkt ankommt. Ohne Streckenfuehrung
+     * (aelterer Entwurf) gilt der Standard.
      *
      * Passen die Stuetzpunkte nicht zur Polylinie, bleibt der Verlauf als ein
      * einziger Abschnitt erhalten.
      */
-    static fromSaved({ polyline, elevations, waypoints, profile } = {}) {
+    static fromSaved({ polyline, elevations, waypoints, profile, preference } = {}) {
         const model = new RouteModel();
 
         if ('string' === typeof profile && '' !== profile) {
             model.profile = profile;
+        }
+
+        if ('string' === typeof preference && '' !== preference) {
+            model.preference = preference;
         }
 
         const coordinates = decodePolyline('string' === typeof polyline ? polyline : '');
@@ -206,6 +221,7 @@ export class RouteModel {
             elevations: heights.some((height) => null !== height) ? heights : null,
             waypoints: marks,
             profile: this.profile,
+            preference: this.preference,
         };
     }
 
@@ -276,8 +292,10 @@ export class RouteModel {
 
     /**
      * Versetzt einen Stuetzpunkt. Die beiden Abschnitte daneben werden neu
-     * gebildet: in ihrer Art, importierte in `mode` — ihr alter Verlauf passt
-     * nicht mehr zum neuen Ort.
+     * gebildet: Was Wegen folgt, folgt weiter Wegen. Gerade und importierte
+     * Abschnitte entstehen in `mode` — der Art, in der der Editor neue Abschnitte
+     * anlegt. Mit Routing-Dienst wird so aus einer angefassten Geraden ein
+     * Abschnitt auf Wegen, ohne ihn bleibt sie gerade.
      */
     move(index, place, mode) {
         const waypoint = placed(place);
@@ -294,7 +312,7 @@ export class RouteModel {
 
         for (const k of [index - 1, index]) {
             if (k >= 0 && k < segments.length) {
-                segments[k] = straight(waypoints[k], waypoints[k + 1], MODE_IMPORTED === segments[k].mode ? mode : segments[k].mode);
+                segments[k] = straight(waypoints[k], waypoints[k + 1], MODE_ROUTED === segments[k].mode ? MODE_ROUTED : mode);
             }
         }
 
@@ -358,7 +376,7 @@ export class RouteModel {
 
     /**
      * Entfernt einen Stuetzpunkt. Aus den zwei Abschnitten daneben wird einer:
-     * in ihrer gemeinsamen Art, sonst (und bei importierten) in `mode`.
+     * Folgen beide Wegen, tut er es auch; sonst entsteht er in `mode`.
      */
     remove(index, mode) {
         if (!this.waypoints[index]) {
@@ -377,7 +395,7 @@ export class RouteModel {
             segments.pop();
         } else {
             const [before, after] = [segments[index - 1], segments[index]];
-            const merged = before.mode === after.mode && MODE_IMPORTED !== before.mode ? before.mode : mode;
+            const merged = before.mode === after.mode && MODE_ROUTED === before.mode ? MODE_ROUTED : mode;
 
             segments.splice(index - 1, 2, straight(waypoints[index - 1], waypoints[index + 1], merged));
         }
@@ -409,19 +427,20 @@ export class RouteModel {
         return true;
     }
 
-    /** Stellt einen Abschnitt auf „gerade“ oder „Wege folgen“ um. */
-    setMode(segmentIndex, mode) {
-        const segment = this.segments[segmentIndex];
-
-        if (!segment || segment.mode === mode || ![MODE_ROUTED, MODE_STRAIGHT].includes(mode)) {
+    /**
+     * Wechselt die Streckenfuehrung — wie ein Profilwechsel: ein Schritt im
+     * Verlauf, und alle Abschnitte, die Wegen folgen, werden neu geholt und
+     * behalten bis dahin ihren Verlauf.
+     */
+    setPreference(preference) {
+        if ('string' !== typeof preference || '' === preference || preference === this.preference) {
             return false;
         }
 
         this.record();
-
-        const segments = this.segments.slice();
-        segments[segmentIndex] = straight(this.waypoints[segmentIndex], this.waypoints[segmentIndex + 1], mode);
-        this.segments = segments;
+        this.preference = preference;
+        // Neue Nummern: Eine Antwort, die noch fuer die alte Streckenfuehrung unterwegs ist, passt nicht mehr.
+        this.segments = this.segments.map((segment) => (MODE_ROUTED === segment.mode ? makeSegment(MODE_ROUTED, segment.points, true) : segment));
 
         return true;
     }
@@ -471,6 +490,7 @@ export class RouteModel {
         this.waypoints = other.waypoints;
         this.segments = other.segments;
         this.profile = other.profile;
+        this.preference = other.preference;
 
         return true;
     }
@@ -509,13 +529,14 @@ export class RouteModel {
     }
 
     snapshot() {
-        return { waypoints: this.waypoints, segments: this.segments, profile: this.profile };
+        return { waypoints: this.waypoints, segments: this.segments, profile: this.profile, preference: this.preference };
     }
 
-    restore({ waypoints, segments, profile }) {
+    restore({ waypoints, segments, profile, preference }) {
         this.waypoints = waypoints;
         this.segments = segments;
         this.profile = profile;
+        this.preference = preference;
     }
 
     // ---------- Routing ----------

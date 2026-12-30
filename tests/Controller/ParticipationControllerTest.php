@@ -50,7 +50,7 @@ class ParticipationControllerTest extends AbstractControllerTestCase
 
     private function buildRideUrl(Ride $ride): string
     {
-        return sprintf('/%s/%s', $ride->getCity()->getMainSlugString(), $ride->getDateTime()->format('Y-m-d'));
+        return sprintf('/%s/%s', $ride->getCity()->getMainSlugString(), $ride->getSlug() ?? $ride->getDateTime()->format('Y-m-d'));
     }
 
     public function testParticipationRedirectsWithoutLogin(): void
@@ -91,7 +91,7 @@ class ParticipationControllerTest extends AbstractControllerTestCase
         $this->assertEquals(302, $client->getResponse()->getStatusCode());
     }
 
-    private function postParticipation(KernelBrowser $client, Ride $ride, string $status): void
+    private function postParticipation(KernelBrowser $client, Ride $ride, string $status, int $expectedStatusCode = 302): void
     {
         $client->request('GET', $this->buildRideUrl($ride));
         $session = $client->getRequest()->getSession();
@@ -99,7 +99,7 @@ class ParticipationControllerTest extends AbstractControllerTestCase
         $session->save();
 
         $client->request('POST', $this->buildRideUrl($ride) . '/participation/' . $status, ['_token' => 'test_csrf_token']);
-        $this->assertEquals(302, $client->getResponse()->getStatusCode());
+        $this->assertEquals($expectedStatusCode, $client->getResponse()->getStatusCode());
     }
 
     private function em(): EntityManagerInterface
@@ -107,15 +107,17 @@ class ParticipationControllerTest extends AbstractControllerTestCase
         return static::getContainer()->get('doctrine')->getManager();
     }
 
-    private function createRide(bool $enabled = true): Ride
+    private function createRide(bool $enabled = true, ?\DateTime $dateTime = null): Ride
     {
+        // Zu einem vorgegebenen Tag kann es schon eine Hamburger Tour geben, dann braucht es einen Slug.
+        $slug = null === $dateTime ? null : 'teilnahmetest-' . uniqid();
         $hamburgRide = $this->getFirstRideForCity('hamburg');
         $this->assertNotNull($hamburgRide);
         $city = $hamburgRide->getCity();
 
         // Eigener Tag je Tour, damit die Adresse eindeutig ist.
-        $dateTime = new \DateTime(sprintf('2031-01-01 +%d days 18:00', random_int(0, 3000)));
-        $ride = (new Ride())->setCity($city)->setTitle('Teilnahmetest')->setDateTime($dateTime)->setEnabled($enabled);
+        $dateTime ??= new \DateTime(sprintf('2031-01-01 +%d days 18:00', random_int(0, 3000)));
+        $ride = (new Ride())->setCity($city)->setTitle('Teilnahmetest')->setDateTime($dateTime)->setEnabled($enabled)->setSlug($slug);
         $this->em()->persist($ride);
         $this->em()->flush();
         $this->createdRideIds[] = (int) $ride->getId();
@@ -246,5 +248,89 @@ class ParticipationControllerTest extends AbstractControllerTestCase
         yield 'yes' => ['yes', ['no']];
         yield 'maybe' => ['maybe', ['no']];
         yield 'no' => ['no', []];
+    }
+
+    public function testParticipationCanBeAddedShortlyAfterTheRide(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $ride = $this->createRide(dateTime: new \DateTime(sprintf('-%d hours', 24 * Ride::PARTICIPATION_DAYS_AFTER_RIDE - 1)));
+
+        $this->assertSame(['yes', 'no'], $this->offeredStatuses($client, $ride));
+
+        $this->postParticipation($client, $ride, 'yes');
+
+        $this->assertCount(1, $this->participationsOf($ride));
+    }
+
+    public function testParticipationClosesAfterTheRide(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $ride = $this->createRide(dateTime: new \DateTime(sprintf('-%d hours', 24 * Ride::PARTICIPATION_DAYS_AFTER_RIDE + 1)));
+
+        $this->assertSame([], $this->offeredStatuses($client, $ride));
+
+        $this->postParticipation($client, $ride, 'yes');
+        $this->postParticipation($client, $ride, 'maybe');
+
+        $this->assertCount(0, $this->participationsOf($ride));
+    }
+
+    public function testExistingParticipationInAnOldRideCanOnlyBeWithdrawn(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $ride = $this->createRide(dateTime: new \DateTime('2025-03-28 18:00'));
+        $participation = (new Participation())
+            ->setRide($this->em()->getReference(Ride::class, $ride->getId()))
+            ->setUser($this->em()->getReference(User::class, $this->getUser('testuser@criticalmass.in')->getId()))
+            ->setGoingYes(false)->setGoingMaybe(true)->setGoingNo(false);
+        $this->em()->persist($participation);
+        $this->em()->flush();
+
+        $this->assertSame(['no'], $this->offeredStatuses($client, $ride));
+
+        $this->updateInProfile($client, $participation, 'yes');
+        $this->assertTrue($this->participationsOf($ride)[0]->getGoingMaybe());
+
+        $this->updateInProfile($client, $participation, 'no');
+        $this->assertTrue($this->participationsOf($ride)[0]->getGoingNo());
+        $this->assertSame([], $this->offeredStatuses($client, $ride));
+    }
+
+    /** @return list<string> */
+    private function offeredStatuses(KernelBrowser $client, Ride $ride): array
+    {
+        $crawler = $client->request('GET', $this->buildRideUrl($ride));
+        $this->assertResponseIsSuccessful();
+
+        return $crawler->filter('form[action*="/participation/"]')->each(
+            static fn (Crawler $form): string => basename((string) $form->attr('action'))
+        );
+    }
+
+    private function updateInProfile(KernelBrowser $client, Participation $participation, string $status): void
+    {
+        $session = $client->getRequest()->getSession();
+        $session->set('_csrf/participation_update_' . $participation->getId(), 'test_csrf_token');
+        $session->save();
+
+        $client->request('POST', sprintf('/profile/participation/%d/update', $participation->getId()), [
+            '_token' => 'test_csrf_token',
+            'status' => $status,
+        ]);
+        $this->assertResponseRedirects('/profile/participation/list');
+    }
+
+    public function testUnknownStatusIsRejected(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, 'testuser@criticalmass.in');
+        $ride = $this->createRide();
+
+        $this->postParticipation($client, $ride, 'vielleicht', 400);
+
+        $this->assertCount(0, $this->participationsOf($ride));
     }
 }

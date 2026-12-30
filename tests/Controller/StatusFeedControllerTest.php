@@ -10,6 +10,7 @@ use App\Entity\CitySlug;
 use App\Entity\Post;
 use App\Entity\Ride;
 use App\Enum\PostKindEnum;
+use App\Repository\PostRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -19,6 +20,9 @@ class StatusFeedControllerTest extends AbstractControllerTestCase
 {
     private const string AUTHOR = 'cyclist@criticalmass.in';
     private const string OTHER = 'testuser@criticalmass.in';
+
+    /** @var list<int> */
+    private array $createdCityIds = [];
 
     protected function setUp(): void
     {
@@ -30,6 +34,17 @@ class StatusFeedControllerTest extends AbstractControllerTestCase
     protected function tearDown(): void
     {
         unset($_ENV['FEATURE_STATUS_POSTS']);
+
+        $connection = static::getContainer()->get('doctrine')->getConnection();
+
+        foreach ($this->createdCityIds as $cityId) {
+            $connection->executeStatement('DELETE FROM post WHERE city_id = ?', [$cityId]);
+            $connection->executeStatement('UPDATE city SET main_slug_id = NULL WHERE id = ?', [$cityId]);
+            $connection->executeStatement('DELETE FROM cityslug WHERE city_id = ?', [$cityId]);
+            $connection->executeStatement('DELETE FROM city WHERE id = ?', [$cityId]);
+        }
+
+        $this->createdCityIds = [];
 
         parent::tearDown();
     }
@@ -50,7 +65,7 @@ class StatusFeedControllerTest extends AbstractControllerTestCase
             ->getSingleResult();
     }
 
-    private function createPost(string $text, string $email = self::AUTHOR, ?City $city = null, PostKindEnum $kind = PostKindEnum::STATUS, bool $enabled = true): Post
+    private function createPost(string $text, string $email = self::AUTHOR, ?City $city = null, PostKindEnum $kind = PostKindEnum::STATUS, bool $enabled = true, ?\DateTime $dateTime = null): Post
     {
         $post = (new Post())
             ->setCity($city ?? $this->hamburg())
@@ -59,10 +74,39 @@ class StatusFeedControllerTest extends AbstractControllerTestCase
             ->setEnabled($enabled)
             ->setText($text);
 
+        if (null !== $dateTime) {
+            $post->setDateTime($dateTime);
+        }
+
         $this->em()->persist($post);
         $this->em()->flush();
 
         return $post;
+    }
+
+    private function createCity(string $citySlug, bool $enabled = true): City
+    {
+        $em = $this->em();
+
+        $slug = (new CitySlug())->setSlug(strtolower($citySlug));
+        // Einige Setter von City sind auf Interfaces getypt; deshalb keine Kette.
+        $city = new City();
+        $city->setCity($citySlug);
+        $city->setTitle('Critical Mass ' . $citySlug);
+        $city->setLatitude(53.5);
+        $city->setLongitude(10.0);
+        $city->setRegion($this->hamburg()->getRegion());
+        $city->setTimezone('Europe/Berlin');
+        $city->setEnabled($enabled);
+        $city->setMainSlug($slug);
+        $city->addSlug($slug);
+        $slug->setCity($city);
+        $em->persist($slug);
+        $em->persist($city);
+        $em->flush();
+        $this->createdCityIds[] = (int) $city->getId();
+
+        return $city;
     }
 
     public function testSwitchedOffBothPagesAreMissing(): void
@@ -114,24 +158,7 @@ class StatusFeedControllerTest extends AbstractControllerTestCase
     public function testPostsFromDisabledCitiesStayHidden(): void
     {
         $client = static::createClient();
-        $em = $this->em();
-        $hamburg = $this->hamburg();
-
-        $slug = (new CitySlug())->setSlug('abgeschaltet-' . uniqid());
-        // Einige Setter von City sind auf Interfaces getypt; deshalb keine Kette.
-        $city = new City();
-        $city->setCity('Abgeschaltet');
-        $city->setTitle('Critical Mass Abgeschaltet');
-        $city->setLatitude(53.5);
-        $city->setLongitude(10.0);
-        $city->setRegion($hamburg->getRegion());
-        $city->setTimezone('Europe/Berlin');
-        $city->setEnabled(false);
-        $city->addSlug($slug);
-        $slug->setCity($city);
-        $em->persist($slug);
-        $em->persist($city);
-        $em->flush();
+        $city = $this->createCity('abgeschaltet-' . uniqid(), enabled: false);
 
         $text = 'Aus einer abgeschalteten Stadt ' . uniqid();
         $this->createPost($text, city: $city);
@@ -156,6 +183,30 @@ class StatusFeedControllerTest extends AbstractControllerTestCase
         $text = $crawler->filter('.post-list')->text();
         self::assertStringContainsString('Von cyclist ' . $run, $text);
         self::assertStringNotContainsString('Von testuser ' . $run, $text);
+    }
+
+    public function testNewsShowNoPostsOlderThanAYear(): void
+    {
+        $client = static::createClient();
+        $run = uniqid();
+
+        // Eigene Stadt: Die Stadtseite zeigt nur die juengsten Beitraege, in Hamburg liegen viele.
+        $city = $this->createCity('Archivstadt-' . $run);
+        $old = $this->createPost('Alt ' . $run, city: $city, dateTime: new \DateTime('-366 days'));
+        $this->createPost('Noch neu ' . $run, city: $city, dateTime: new \DateTime('-364 days'));
+
+        $statusPosts = static::getContainer()->get(PostRepository::class)->queryStatusPosts()->getResult();
+        $texts = array_map(static fn (Post $post): ?string => $post->getText(), $statusPosts);
+        self::assertContains('Noch neu ' . $run, $texts);
+        self::assertNotContains('Alt ' . $run, $texts);
+
+        $text = $client->request('GET', '/' . $city->getMainSlugString())->filter('.post-list')->text();
+        self::assertStringContainsString('Noch neu ' . $run, $text);
+        self::assertStringNotContainsString('Alt ' . $run, $text);
+
+        // Auf der Seite der Person bleibt der Beitrag erreichbar.
+        $personal = static::getContainer()->get(PostRepository::class)->queryStatusPosts($old->getUser())->getResult();
+        self::assertContains('Alt ' . $run, array_map(static fn (Post $post): ?string => $post->getText(), $personal));
     }
 
     public function testAuthorNamesOfStatusPostsLeadToTheirPosts(): void

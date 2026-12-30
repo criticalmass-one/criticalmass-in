@@ -2,48 +2,46 @@
 
 namespace App\Controller\Track;
 
-use League\Flysystem\Filesystem;
 use App\Controller\AbstractController;
 use App\Entity\Track;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
-use Vich\UploaderBundle\Templating\Helper\UploaderHelper;
 
 class TrackDownloadController extends AbstractController
 {
     #[IsGranted('edit', 'track')]
     #[Route('/track/download/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_track_download', priority: 270)]
-    public function downloadAction(Track $track, UploaderHelper $uploaderHelper): Response
-    {
-        /** @var Filesystem $filesystem */
-        $filesystem = $this->get('oneup_flysystem.flysystem_track_track_filesystem');
-        $trackContent = $filesystem->read($track->getTrackFilename());
+    public function downloadAction(
+        Track $track,
+        #[Autowire('%upload_destination.track%')] string $trackDirectory,
+    ): BinaryFileResponse {
+        $path = sprintf('%s/%s', $trackDirectory, $track->getTrackFilename());
 
-        $response = new Response();
-        $response->headers->add([
-            'Content-disposition' => sprintf('attachment; filename=%s', $this->generateHumanFriendlyFilename($track)),
-            'Content-type' => 'application/gpx+xml',
-        ]);
+        if (!is_file($path)) {
+            throw $this->createNotFoundException();
+        }
 
-        $response->setContent($trackContent);
+        $response = new BinaryFileResponse($path, public: false);
+        $response->headers->set('Content-Type', 'application/gpx+xml');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('Content-Disposition', $this->contentDisposition($track));
 
         return $response;
     }
 
-    protected function generateHumanFriendlyFilename(Track $track): string
+    private function contentDisposition(Track $track): string
     {
-        $filename = sprintf(
-            'Critical Mass %s %s',
-            $track->getRide()->getCity()->getCity(),
-            $track->getRide()->getDateTime()->format('Y-m-d')
-        );
+        $ride = $track->getRide();
+        $city = $ride->getCity();
+        $date = (clone $ride->getDateTime())->setTimezone(new \DateTimeZone($city->getTimezone()))->format('Y-m-d');
 
-        return str_replace(["\r", "\n"], ' ', sprintf('%s.gpx', $filename));
-    }
+        // Schrägstriche und Prozentzeichen lehnt HeaderUtils ab.
+        $filename = str_replace(['/', '\\', '%'], '-', sprintf('Critical Mass %s %s.gpx', $city->getCity(), $date));
+        $fallback = (string) preg_replace('/[^\x20-\x7e]/', '_', $filename);
 
-    protected function getTrackFilename(Track $track, UploaderHelper $uploaderHelper): string
-    {
-        return $uploaderHelper->asset($track, 'trackFile');
+        return HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $filename, $fallback);
     }
 }

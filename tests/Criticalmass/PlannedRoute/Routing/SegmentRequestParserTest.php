@@ -2,6 +2,7 @@
 
 namespace Tests\Criticalmass\PlannedRoute\Routing;
 
+use App\Criticalmass\PlannedRoute\Routing\RoutingPreference;
 use App\Criticalmass\PlannedRoute\Routing\RoutingProfile;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRequestException;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRequestParser;
@@ -26,6 +27,33 @@ class SegmentRequestParserTest extends TestCase
         $this->assertSame(10.42, $batch->segments[0]->to->longitude);
         $this->assertSame(53.0, $batch->segments[1]->to->latitude);
         $this->assertNull($batch->segments[0]->from->elevation);
+        // Ein Editor von vor der Streckenführung schickt keine: Dann gilt der Standard.
+        $this->assertSame(RoutingPreference::Balanced, $batch->preference);
+    }
+
+    public function testEveryPreferenceIsAccepted(): void
+    {
+        $parser = new SegmentRequestParser();
+
+        foreach (RoutingPreference::cases() as $preference) {
+            $batch = $parser->parse((string) json_encode(['profile' => 'gravel', 'preference' => $preference->value, 'segments' => [['from' => [53.25, 10.41], 'to' => [53.26, 10.42]]]]));
+
+            $this->assertSame($preference, $batch->preference);
+            $this->assertSame('gravel', $batch->profile);
+        }
+    }
+
+    public function testManyMetersOfClimbTakeOneSegmentPerCall(): void
+    {
+        $segment = ['from' => [53.25, 10.41], 'to' => [53.26, 10.42]];
+        $parser = new SegmentRequestParser();
+
+        $this->assertCount(1, $parser->parse((string) json_encode(['profile' => 'trekking', 'preference' => 'hilly', 'segments' => [$segment]]))->segments);
+        // Jede andere Streckenführung nimmt weiter acht.
+        $this->assertCount(8, $parser->parse((string) json_encode(['profile' => 'trekking', 'preference' => 'flat', 'segments' => array_fill(0, 8, $segment)]))->segments);
+
+        $this->expectException(SegmentRequestException::class);
+        $parser->parse((string) json_encode(['profile' => 'trekking', 'preference' => 'hilly', 'segments' => [$segment, $segment]]));
     }
 
     public function testEightSegmentsAreTheMost(): void
@@ -68,6 +96,15 @@ class SegmentRequestParserTest extends TestCase
         yield 'hochgeladenes Profil' => ['{"profile": "custom_1400767688382", "segments": [' . $segment . ']}'];
         yield 'Profil als Pfad' => ['{"profile": "../trekking", "segments": [' . $segment . ']}'];
         yield 'Profil als Zahl' => ['{"profile": 1, "segments": [' . $segment . ']}'];
+        yield 'unbekannte Streckenführung' => ['{"profile": "trekking", "preference": "scenic", "segments": [' . $segment . ']}'];
+        yield 'Streckenführung in anderer Schreibweise' => ['{"profile": "trekking", "preference": "Flat", "segments": [' . $segment . ']}'];
+        yield 'Streckenführung als Parameter des Dienstes' => ['{"profile": "trekking", "preference": "profile:uphillcost=200", "segments": [' . $segment . ']}'];
+        yield 'Streckenführung leer' => ['{"profile": "trekking", "preference": "", "segments": [' . $segment . ']}'];
+        yield 'Streckenführung als Zahl' => ['{"profile": "trekking", "preference": 1, "segments": [' . $segment . ']}'];
+        yield 'Streckenführung als null' => ['{"profile": "trekking", "preference": null, "segments": [' . $segment . ']}'];
+        yield 'Streckenführung als Liste' => ['{"profile": "trekking", "preference": ["flat"], "segments": [' . $segment . ']}'];
+        yield 'viele Höhenmeter mit zwei Abschnitten' => ['{"profile": "trekking", "preference": "hilly", "segments": [' . $segment . ', ' . $segment . ']}'];
+        yield 'kürzeste Strecke als Profil' => ['{"profile": "shortest", "segments": [' . $segment . ']}'];
         yield 'Abschnitt als Zahl' => ['{"profile": "trekking", "segments": [7]}'];
         yield 'Ziel fehlt' => ['{"profile": "trekking", "segments": [{"from": [53.25, 10.41]}]}'];
         yield 'Punkt mit drei Werten' => ['{"profile": "trekking", "segments": [{"from": [53.25, 10.41, 5], "to": [53.26, 10.42]}]}'];

@@ -1,0 +1,9 @@
+{{ form_start(form, { attr: { class: 'cm-act-filter', 'data-controller': 'auto-submit' } }) }}
+    {% for field in [form.sport, form.year] %}
+        <div>
+            {{ form_label(field) }}
+            {{ form_widget(field, { attr: { class: 'form-select', 'data-action': 'change->auto-submit#submit' } }) }}
+        </div>
+    {% endfor %}
+    <noscript><button type="submit" class="cm-btn cm-btn-go">Anzeigen</button></noscript>
+{{ form_end(form) }}

@@ -5,6 +5,7 @@ namespace App\Controller\Ride;
 use App\Controller\AbstractController;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\SeoPage\SeoPageInterface;
+use App\Design\DesignChoice;
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
 use App\Entity\Weather;
@@ -14,7 +15,6 @@ use App\Repository\LocationRepository;
 use App\Repository\ParticipationRepository;
 use App\Repository\PhotoRepository;
 use App\Repository\RideEstimateRepository;
-use App\Repository\RideRepository;
 use App\Repository\RideRouteRepository;
 use App\Repository\SubrideRepository;
 use App\Repository\TrackRepository;
@@ -24,23 +24,6 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class RideController extends AbstractController
 {
-    public function listAction(
-        RideRepository $rideRepository
-    ): Response {
-        $ridesResult = $rideRepository->findRidesInInterval();
-
-        $rides = [];
-
-        /** @var Ride $ride */
-        foreach ($ridesResult as $ride) {
-            $rides[$ride->getDateTime()->format('Y-m-d')][] = $ride;
-        }
-
-        return $this->render('Ride/list.html.twig', [
-            'rides' => $rides,
-        ]);
-    }
-
     #[Route(
         '/{citySlug}/{rideIdentifier}',
         name: 'caldera_criticalmass_ride_show',
@@ -59,6 +42,7 @@ class RideController extends AbstractController
         PhotoRepository $photoRepository,
         RideEstimateRepository $rideEstimateRepository,
         SeoPageInterface $seoPage,
+        DesignChoice $designChoice,
         RideRouteRepository $rideRouteRepository,
         ?Ride $ride = null
     ): Response {
@@ -132,6 +116,8 @@ class RideController extends AbstractController
             'tracks' => $showRideTabs ? $trackRepository->findTracksByRide($ride) : [],
             'estimates' => $showRideTabs ? $rideEstimateRepository->findEstimatesByRide($ride) : [],
             'photoCount' => $showRideTabs ? $photoRepository->countDisplayedPhotosByRide($ride) : 0,
+            // Only v2/Ride/show.html.twig reads the photo list (preview and photographers), the old page gets by with the counter
+            'photos' => $showRideTabs && $designChoice->isV2() ? $photoRepository->findPhotosByRide($ride) : [],
             'subrides' => $subrideRepository->getSubridesForRide($ride),
             'dateTime' => $now,
             'weatherForecast' => $weatherForecast,

@@ -1,0 +1,56 @@
+<footer class="cm-footer">
+    <p>
+        <a href="https://criticalmass.blog/criticalmass-one/ueber-criticalmass-in/">Über criticalmass.in</a>,
+        <a href="{{ path('caldera_criticalmass_static_display', { slug: 'about' }) }}">Über die Critical Mass</a>,
+        <a href="{{ path('caldera_criticalmass_static_display', { slug: 'faq' }) }}">Häufige Fragen</a>,
+        <a href="https://criticalmass.blog/criticalmass-one/hilfe/">Hilfe</a>,
+        {% if app.environment in ['dev', 'test'] %}<a href="{{ path('app.swagger_ui') }}">API</a>,{% endif %}
+        <a href="https://github.com/criticalmass-one/criticalmass-in">Quellcode</a>,
+        <a href="https://status.caldera.cc/">Status</a>
+    </p>
+
+    <ul class="cm-foot-line cm-foot-short">
+        <li><a href="{{ path('caldera_criticalmass_city_list') }}">Städteliste</a></li>
+        <li><a href="{{ path('caldera_criticalmass_region_world') }}">Verzeichnis</a></li>
+        <li><a href="{{ path('caldera_criticalmass_ride_map') }}">Übersichtskarte</a></li>
+        {{ render(controller('App\\Controller\\Template\\FooterController::cityListAction')) }}
+    </ul>
+
+    {% set promotions %}{{ render(controller('App\\Controller\\Template\\FooterController::promotionListAction')) }}{% endset %}
+    {% if promotions|trim is not empty %}
+        <div class="cm-foot-line">Aktionen: <ul class="cm-foot-short">{{ promotions }}</ul></div>
+    {% endif %}
+
+    {% set articles = blog_articles()|slice(0, 3) %}
+    {% if articles is not empty %}
+        <div class="cm-foot-line"><a href="https://criticalmass.blog/">Aus dem Blog</a>: <ul>
+            {% for article in articles %}
+                {% set permalink = article.permalink|safe_url %}
+                <li>{% if permalink %}<a href="{{ permalink }}">{{ article.title }}</a>{% else %}{{ article.title }}{% endif %} ({{ article.dateTime|date('d.m.Y') }})</li>
+            {% endfor %}
+        </ul></div>
+    {% endif %}
+
+    <p>
+        Kartendaten und Geocoding von <a href="https://www.openstreetmap.org/">OpenStreetMap</a>,
+        &copy; OpenStreetMap-Mitwirkende,
+        <a href="https://www.openstreetmap.org/copyright">lizenziert unter CC BY-SA 2.0</a>.
+        Wetterdaten von <a href="https://open-meteo.com/">Open-Meteo.com</a>,
+        <a href="https://creativecommons.org/licenses/by/4.0/">lizenziert unter CC BY 4.0</a>.
+    </p>
+
+    <p>
+        <a href="https://luft.jetzt/">Luft jetzt</a>,
+        <a href="https://radverkehrsforum.de/">Radverkehrsforum</a>,
+        <a href="https://fahrradsternfahrt.hamburg/">Fahrradsternfahrt Hamburg</a>,
+        <a href="https://luenedrohne.de/">Lünedrohne</a>
+    </p>
+
+    <p>
+        <a href="{{ path('caldera_criticalmass_static_display', { slug: 'impress' }) }}">Impressum</a>,
+        <a href="{{ path('caldera_criticalmass_static_display', { slug: 'privacy' }) }}">Datenschutz</a>
+    </p>
+    {% if design_switch_available() %}
+        <p>{% include 'v2/Layout/_design_switch.html.twig' %}</p>
+    {% endif %}
+</footer>

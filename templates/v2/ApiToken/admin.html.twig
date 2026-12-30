@@ -1,0 +1,56 @@
+{% extends 'v2/Layout/wide.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}API-Tokens freigeben{% endblock %}
+
+{% block content %}
+    <header class="cm-page-head"><h1>API-Tokens</h1></header>
+
+    <div id="api-token-admin">
+        {% for apiToken in apiTokens %}
+            <section class="cm-card cm-pad" id="api-token-{{ apiToken.id }}">
+                <div class="cm-adm-token">
+                    <div class="cm-adm-main">
+                        <b>{{ apiToken.name }}</b>
+                        <span>von {{ apiToken.user.username }}, {% include 'v2/ApiToken/_admin_status.html.twig' %}</span>
+                    </div>
+                    <div class="cm-adm-acts">
+                        <a class="cm-btn" href="{{ path('caldera_criticalmass_moderation_api_token_log', { id: apiToken.id }) }}">Zugriffe</a>
+                        {% if revokeForms[apiToken.id] is defined %}
+                            {% set revoke = revokeForms[apiToken.id] %}
+                            {{ form_start(revoke, { attr: {
+                                'data-controller': 'confirm-submit',
+                                'data-confirm-submit-message-value': 'Das API-Token „' ~ apiToken.name ~ '“ funktioniert danach nicht mehr.',
+                                'data-action': 'submit->confirm-submit#confirm',
+                            } }) }}
+                                {{ form_widget(revoke.revoke, { attr: { class: 'cm-btn' } }) }}
+                            {{ form_end(revoke) }}
+                        {% endif %}
+                    </div>
+                </div>
+
+                <p>{{ apiToken.purpose|nl2br }}</p>
+
+                <p class="cm-dim">
+                    <code>{{ apiToken.tokenHint }}…</code>, angelegt {{ apiToken.createdAt|date('d.m.Y H:i') }},
+                    {{ apiToken.lastUsedAt ? 'zuletzt benutzt ' ~ apiToken.lastUsedAt|date('d.m.Y H:i') : 'noch nicht benutzt' }}
+                    {%- if apiToken.decidedAt %}, entschieden {{ apiToken.decidedAt|date('d.m.Y H:i') }}{% if apiToken.decidedBy %} von {{ apiToken.decidedBy.username }}{% endif %}{% endif %}
+                </p>
+
+                {% if decisionForms[apiToken.id] is defined %}
+                    {% set decision = decisionForms[apiToken.id] %}
+                    {{ form_start(decision) }}
+                        {{ form_errors(decision) }}
+                        {{ form_widget(decision.grantedScopes) }}
+                        <div class="mt-2">{{ form_widget(decision.save, { attr: { class: 'cm-btn cm-btn-go' } }) }}</div>
+                    {{ form_end(decision) }}
+                {% endif %}
+            </section>
+        {% else %}
+            <p class="cm-dim">Keine API-Tokens.</p>
+        {% endfor %}
+    </div>
+
+    {% include 'v2/Board/_pager.html.twig' with { items: apiTokens } %}
+{% endblock %}

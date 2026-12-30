@@ -13,6 +13,7 @@ require dirname(__DIR__).'/vendor/autoload.php';
 // gestellt ist (withClockMock(false)), liefert der Mock die echte Zeit.
 ClockMock::register(App\Repository\RideRepository::class);
 ClockMock::register(App\Criticalmass\ApiToken\ApiTokenDailyLimit::class);
+ClockMock::register(App\Entity\PlannedRoute::class);
 
 if (file_exists(dirname(__DIR__).'/config/bootstrap.php')) {
     require dirname(__DIR__).'/config/bootstrap.php';

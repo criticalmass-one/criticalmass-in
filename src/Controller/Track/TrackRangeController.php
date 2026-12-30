@@ -12,6 +12,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -28,6 +29,7 @@ class TrackRangeController extends AbstractController
         EventDispatcherInterface $eventDispatcher,
         EntityManagerInterface $entityManager,
         #[Target] RateLimiterFactoryInterface $trackEditLimiter,
+        #[Autowire('%upload_destination.track%')] string $trackDirectory,
     ): Response {
         $form = $this->createForm(TrackRangeType::class, $track);
 
@@ -35,6 +37,10 @@ class TrackRangeController extends AbstractController
             $this->throttle($trackEditLimiter);
 
             return $this->rangePostAction($request, $track, $form, $eventDispatcher, $entityManager);
+        }
+
+        if (!is_file(sprintf('%s/%s', $trackDirectory, $track->getTrackFilename()))) {
+            throw $this->createNotFoundException();
         }
 
         return $this->rangeGetAction($track, $form, $gpxService);

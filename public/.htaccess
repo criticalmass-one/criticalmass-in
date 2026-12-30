@@ -76,8 +76,10 @@ DirectoryIndex index.php
 # Härtung der Upload-Verzeichnisse (#1395). Diese liegen im Web-Root; als
 # Defense-in-Depth wird hier für sie die Ausführung von Skripten unterbunden und
 # MIME-Sniffing abgeschaltet. Greift zusätzlich zum content-basierten Vich-Namer.
+# Gesperrt ist die Endung an jeder Stelle: x.php, x.php.jpg (mod_mime wertet jede
+# Endung aus) und x.php/y.jpg (PATH_INFO).
 <IfModule mod_authz_core.c>
-    <If "%{REQUEST_URI} =~ m#^/(tracks|photos|cities|rides|teaser|users)/.+\.(?i:php[0-9]?|phtml|phar|pl|py|cgi|asp|sh)$#">
+    <If "%{REQUEST_URI} =~ m#^/(tracks|photos|cities|rides|teaser|users|media)/.*\.(?i:php[0-9]*|pht|phtml|phps|phar|inc|pl|py|cgi|fcgi|aspx?|jsp|sh|shtml|htaccess|htpasswd|user\.ini)([./]|$)#">
         Require all denied
     </If>
 </IfModule>

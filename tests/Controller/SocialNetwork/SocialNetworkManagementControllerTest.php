@@ -77,7 +77,7 @@ class SocialNetworkManagementControllerTest extends AbstractControllerTestCase
                 return [];
             }
 
-            public function getItems(?array $profileIds = null, int $page = 1, string $orderDirection = 'desc'): array
+            public function getItems(?array $profileIds = null, int $page = 1, string $orderDirection = 'desc', ?\DateTimeInterface $since = null): array
             {
                 return [];
             }

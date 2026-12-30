@@ -134,6 +134,20 @@ class CityStatusPostControllerTest extends AbstractControllerTestCase
         );
     }
 
+    public function testFailurePageLeadsBackToTheCityPage(): void
+    {
+        $client = static::createClient();
+        $this->loginAs($client, self::USER);
+
+        $this->writeStatusPost($client, '');
+
+        self::assertResponseIsSuccessful();
+
+        $cancel = $client->getCrawler()->filter('#form-post')->selectLink('Abbrechen');
+        self::assertCount(1, $cancel);
+        self::assertSame('/hamburg', $cancel->attr('href'));
+    }
+
     public function testWithdrawnPostsDisappear(): void
     {
         $client = static::createClient();

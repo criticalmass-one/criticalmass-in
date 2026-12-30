@@ -14,6 +14,11 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * fest, dass sie weg bleiben und dass die noch gelesenen Nachbarn — vor allem
  * notification.mail.sender_address, das per #[Autowire] in LoginController,
  * ForumNotifier und ModerationMailer steckt — erhalten sind.
+ *
+ * Ebenso ohne Leser waren track.gap_width, facebook.default_token,
+ * timeline.ttl und assets_version. facebook.app_id und facebook.app_secret
+ * (hwi_oauth.yaml) sowie upload_destination.user_photo (oneup_flysystem.yaml)
+ * werden gelesen und bleiben.
  */
 class ServiceParametersTest extends KernelTestCase
 {
@@ -28,6 +33,10 @@ class ServiceParametersTest extends KernelTestCase
             'mailer_port',
             'strava.token',
             'photo_tsv.access_key',
+            'track.gap_width',
+            'facebook.default_token',
+            'timeline.ttl',
+            'assets_version',
         ] as $name) {
             yield $name => [$name];
         }
@@ -48,8 +57,10 @@ class ServiceParametersTest extends KernelTestCase
             'notification.mail.sender_address',
             'strava.client_id',
             'strava.secret',
-            'timeline.ttl',
             'feeds.cache_ttl',
+            'facebook.app_id',
+            'facebook.app_secret',
+            'upload_destination.user_photo',
         ] as $name) {
             yield $name => [$name];
         }
@@ -75,5 +86,22 @@ class ServiceParametersTest extends KernelTestCase
 
         $this->assertSame(80, $container->getParameter('request_listener.http_port'));
         $this->assertSame(443, $container->getParameter('request_listener.https_port'));
+    }
+
+    /** #1395: Eine leere Angabe darf die Uploads nicht ins Wurzelverzeichnis schicken. */
+    public function testEmptyUploadDirectoryFallsBackToTheDefault(): void
+    {
+        $_ENV['UPLOAD_DIR_TRACKS'] = $_SERVER['UPLOAD_DIR_TRACKS'] = '';
+
+        try {
+            self::bootKernel();
+
+            $this->assertSame(
+                self::getContainer()->getParameter('kernel.project_dir') . '/public/tracks',
+                self::getContainer()->getParameter('upload_destination.track'),
+            );
+        } finally {
+            unset($_ENV['UPLOAD_DIR_TRACKS'], $_SERVER['UPLOAD_DIR_TRACKS']);
+        }
     }
 }

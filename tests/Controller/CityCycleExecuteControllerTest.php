@@ -18,6 +18,9 @@ class CityCycleExecuteControllerTest extends AbstractControllerTestCase
     /** Anfragen an den ride-generator, die der Test gesehen hat. */
     private int $generatorCalls = 0;
 
+    /** Antwort des ride-generators. */
+    private string $generatorResponse = '[]';
+
     /** @var list<string> Kopfzeilen der letzten Anfrage an den ride-generator. */
     private array $generatorHeaders = [];
 
@@ -35,12 +38,12 @@ class CityCycleExecuteControllerTest extends AbstractControllerTestCase
 
         $this->generatorCalls = 0;
 
-        // Der Tourengenerator liefert keine Touren, so legt der Test nichts an.
+        // Der Tourengenerator liefert ohne Vorgabe keine Touren, so legt der Test nichts an.
         static::getContainer()->set('http_client', new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
             ++$this->generatorCalls;
             $this->generatorHeaders = $options['headers'];
 
-            return new MockResponse('[]');
+            return new MockResponse($this->generatorResponse);
         }));
 
         $this->loginAs($client, self::USER);
@@ -142,6 +145,24 @@ class CityCycleExecuteControllerTest extends AbstractControllerTestCase
         self::assertCount(1, $alert);
         self::assertSame('Es wurden 0 Touren automatisch angelegt.', trim($alert->text()));
         self::assertSame(2, $this->generatorCalls, 'Vorschau und Speichern fragen je einmal den Generator.');
+    }
+
+    public function testPersistNeedsPostAndAValidToken(): void
+    {
+        $client = $this->client();
+        $cycle = $this->cycle('hamburg');
+
+        $form = $this->preview($client, 'hamburg', $cycle)->filter('form[action*="execute-persist"]')->form();
+        $callsAfterPreview = $this->generatorCalls;
+        $target = sprintf('/hamburg/cycles/%d/execute', $cycle->getId());
+
+        $client->request('GET', $form->getUri(), $form->getPhpValues());
+        $this->assertResponseRedirects($target);
+
+        $client->request('POST', $form->getUri(), ['_token' => 'falsch'] + $form->getPhpValues());
+        $this->assertResponseRedirects($target);
+
+        self::assertSame($callsAfterPreview, $this->generatorCalls);
     }
 
     /**
@@ -280,5 +301,48 @@ class CityCycleExecuteControllerTest extends AbstractControllerTestCase
         self::assertCount(1, $crawler->filter('.alert-danger'));
 
         $this->resetLimiter();
+    }
+
+    /**
+     * Die Meldung zaehlt nur gespeicherte Touren, nicht die an der Validierung
+     * gescheiterten, und die Tourenliste bekommt keinen fremden Parameter.
+     */
+    public function testPersistCountsOnlyStoredRidesAndRedirectsToTheRideList(): void
+    {
+        $client = $this->client();
+        $cycle = $this->cycle('hamburg');
+        $em = static::getContainer()->get('doctrine')->getManager();
+
+        $newRide = static fn (string $title, string $dateTime): Ride => (new Ride())
+            ->setTitle($title)
+            ->setDateTime(new \DateTime($dateTime));
+
+        // An diesem Tag gibt es schon eine Tour, die zweite faellt durch die Validierung.
+        $existing = $newRide('Zaehlprobe vorhanden', '2032-03-01 19:00')
+            ->setCity($cycle->getCity())
+            ->setCreatedAt(new \DateTime());
+        $em->persist($existing);
+        $em->flush();
+
+        $this->generatorResponse = static::getContainer()->get('serializer')->serialize([
+            $newRide('Zaehlprobe neu', '2032-03-08 19:00'),
+            $newRide('Zaehlprobe doppelt', '2032-03-01 19:00'),
+        ], 'json', ['groups' => ['api-write'], 'skip_null_values' => true]);
+
+        try {
+            $crawler = $this->preview($client, 'hamburg', $cycle);
+            $client->submit($crawler->filter('form[action*="execute-persist"]')->form());
+
+            $this->assertResponseRedirects('/hamburg/list');
+            $crawler = $client->followRedirect();
+            self::assertSame('Es wurden 1 Touren automatisch angelegt.', trim($crawler->filter('.alert-success')->text()));
+
+            $repository = static::getContainer()->get('doctrine')->getRepository(Ride::class);
+            self::assertSame(1, $repository->count(['title' => 'Zaehlprobe neu']));
+            self::assertSame(0, $repository->count(['title' => 'Zaehlprobe doppelt']));
+        } finally {
+            static::getContainer()->get('doctrine')->getConnection()
+                ->executeStatement("DELETE FROM ride WHERE title LIKE 'Zaehlprobe %'");
+        }
     }
 }

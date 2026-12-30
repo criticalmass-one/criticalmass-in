@@ -16,6 +16,10 @@ use Tests\Criticalmass\Activity\ActivityTestFiles;
  */
 class ActivityControllerTest extends AbstractControllerTestCase
 {
+    protected const string YEAR_ACTIVITIES = 'Aktivitäten 2';
+    protected const string YEAR_HOURS = 'Stunden 1';
+    protected const string MONTH_COUNT = '· ';
+
     private const string OWNER_EMAIL = 'testuser@criticalmass.in';
     private const string SOURCE = 'test';
 
@@ -190,14 +194,14 @@ class ActivityControllerTest extends AbstractControllerTestCase
 
         $this->assertResponseIsSuccessful();
         $totals = preg_replace('/\s+/', ' ', $crawler->filter('#activity-calendar-totals')->text());
-        $this->assertStringContainsString('Aktivitäten 2', $totals);
-        $this->assertStringContainsString('Stunden 1', $totals);
+        $this->assertStringContainsString(static::YEAR_ACTIVITIES, $totals);
+        $this->assertStringContainsString(static::YEAR_HOURS, $totals);
 
         $may = $crawler->filter('a[href="/aktivitaeten/kalender/2024/05"]');
         $this->assertCount(1, $may);
         $this->assertStringContainsString('Mai', $may->text());
-        $this->assertStringContainsString('· 2', $may->text());
-        $this->assertStringContainsString('· 0', $crawler->filter('a[href="/aktivitaeten/kalender/2024/06"]')->text());
+        $this->assertStringContainsString(static::MONTH_COUNT . '2', $may->text());
+        $this->assertStringContainsString(static::MONTH_COUNT . '0', $crawler->filter('a[href="/aktivitaeten/kalender/2024/06"]')->text());
     }
 
     public function testTheMonthCalendarPutsAnActivityOnItsLocalDay(): void

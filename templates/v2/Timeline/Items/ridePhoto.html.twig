@@ -1,0 +1,14 @@
+{% set action %}hat <a href="{{ object_path(item.ride, 'caldera_criticalmass_photo_ride_list') }}">{{ item.counter }} {{ item.counter == 1 ? 'Foto' : 'Fotos' }}</a> von der <a href="{{ object_path(item.ride) }}">{{ item.ride.title }}</a> hochgeladen{% endset %}
+<article class="cm-card cm-post{% if not item.rideEnabled %} cm-post-disabled{% endif %}">
+    {% set where %}{% include 'v2/Timeline/_includes/ride_when.html.twig' with { ride: item.ride } %}{% endset %}
+    {% include 'v2/Timeline/_includes/head.html.twig' with { action: action, where: where } %}
+
+    <div class="cm-thumbs cm-thumbs-{{ item.previewPhotoList|length }}">
+        {% for previewPhoto in item.previewPhotoList %}
+            <a href="{{ object_path(previewPhoto) }}">
+                {# Das fertige HTML liegt im gemeinsamen Cache, deshalb immer die Fassung fuer Gaeste. #}
+                {% include 'v2/Photo/_image.html.twig' with { photo: previewPhoto, large: item.previewPhotoList|length == 1, guest: true } only %}
+            </a>
+        {% endfor %}
+    </div>
+</article>

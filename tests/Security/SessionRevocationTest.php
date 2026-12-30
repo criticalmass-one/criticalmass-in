@@ -33,6 +33,8 @@ final class SessionRevocationTest extends AbstractControllerTestCase
         self::getContainer()->get('cache.rate_limiter')->clear();
         // Verbrauchte Links: Ein Link derselben Sekunde aus einem frueheren Test waere schon verbraucht.
         self::getContainer()->get('cache.login_link')->clear();
+        // Beendete Cookies ebenso: Zwei derselben Sekunde sind gleich, das neue waere sofort beendet.
+        self::getContainer()->get('cache.remember_me')->clear();
     }
 
     protected function tearDown(): void

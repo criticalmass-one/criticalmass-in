@@ -15,6 +15,24 @@
 {% endblock %}
 
 {% block content %}
+    {# Eben im Editor angelegt oder ein abgelehnter Titel: Das Titelfeld steht dann oben. #}
+    {% set titleOnTop = fresh or not titleForm.vars.valid %}
+
+    {% set titleCard %}
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                {{ form_start(titleForm, { attr: { id: 'planned-route-title' } }) }}
+                    {% if titleOnTop %}
+                        {{ form_row(titleForm.title, { attr: { autofocus: 'autofocus', placeholder: route.title } }) }}
+                    {% else %}
+                        {{ form_row(titleForm.title) }}
+                    {% endif %}
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Umbenennen</button>
+                {{ form_end(titleForm) }}
+            </div>
+        </div>
+    {% endset %}
+
     <div class="container main-container" id="planned-route-view">
         <div class="row">
             <div class="col-md-12">
@@ -37,6 +55,8 @@
             </div>
         </div>
 
+        {% if titleOnTop %}{{ titleCard }}{% endif %}
+
         <div class="row mb-4">
             <div class="col-md-12">
                 <div class="card border-0 shadow-sm overflow-hidden">
@@ -46,6 +66,7 @@
                             style="height: 400px;"
                             data-controller="map--planned-route-map"
                             data-map--planned-route-map-polyline-value="{{ route.polyline }}"
+                            data-map--planned-route-map-waypoints-value="{{ (route.waypoints ?? [])|map(mark => {i: mark.i ?? null, mode: mark.mode ?? null, pending: mark.pending ?? false})|json_encode }}"
                             data-map--planned-route-map-heat-urls-value="{{ heatUrls|json_encode }}"
                             data-map--planned-route-map-saved-draft-value="{{ savedDraft }}"
                     ></div>
@@ -65,6 +86,9 @@
                             {% if profile %}
                                 {{ macros.tile('bicycle', 'primary', 'Profil', profile.label|e, 'col-12 col-md-4 col-lg-3') }}
                             {% endif %}
+                            {% if preference %}
+                                {{ macros.tile('directions', 'primary', 'Streckenführung', preference.label|e, 'col-12 col-md-4 col-lg-3') }}
+                            {% endif %}
                         </div>
 
                         {# Dieselbe Kurve wie bei einer Aufzeichnung; die Karte oben zeigt die Stelle unter dem Zeiger. #}
@@ -79,13 +103,6 @@
             </div>
         </div>
 
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body">
-                {{ form_start(titleForm, { attr: { id: 'planned-route-title' } }) }}
-                    {{ form_row(titleForm.title) }}
-                    <button type="submit" class="btn btn-outline-primary btn-sm">Umbenennen</button>
-                {{ form_end(titleForm) }}
-            </div>
-        </div>
+        {% if not titleOnTop %}{{ titleCard }}{% endif %}
     </div>
 {% endblock %}

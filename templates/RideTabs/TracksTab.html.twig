@@ -47,9 +47,7 @@
                     <table class="table table-hover align-middle" data-controller="datatable">
                         <thead class="table-light">
                             <tr>
-                                <th class="text-center" style="width: 40px;" data-orderable="false">
-                                    <input type="checkbox" class="form-check-input allgroups-visibility-toggle" checked="checked" title="Alle ein-/ausblenden"/>
-                                </th>
+                                <th style="width: 40px;" data-orderable="false" aria-label="Farbe auf der Karte"></th>
                                 <th>Teilnehmer</th>
                                 <th class="text-end">Dauer</th>
                                 <th class="text-end">Länge</th>
@@ -59,9 +57,7 @@
                         <tbody>
                             {% for track in tracks %}
                                 <tr>
-                                    <td class="text-center" style="background-color: rgba({{ track.getColorRed() }}, {{ track.getColorGreen() }}, {{ track.getColorBlue() }}, 0.3);">
-                                        <input type="checkbox" class="form-check-input track-visibility-toggle" data-track-id="{{ track.id }}" checked="checked"/>
-                                    </td>
+                                    <td style="background-color: rgba({{ track.getColorRed() }}, {{ track.getColorGreen() }}, {{ track.getColorBlue() }}, 0.3);"></td>
                                     <td>
                                         <i class="far fa-user text-muted me-1"></i>{{ track.user.username }}
                                     </td>

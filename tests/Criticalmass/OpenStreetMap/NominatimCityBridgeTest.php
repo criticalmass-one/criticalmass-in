@@ -5,9 +5,11 @@ namespace Tests\Criticalmass\OpenStreetMap;
 use App\Criticalmass\OpenStreetMap\NominatimCityBridge\NominatimCityBridge;
 use App\Entity\City;
 use App\Entity\Region;
+use App\Factory\City\CityFactory;
 use App\Factory\City\CityFactoryInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -34,7 +36,7 @@ use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
  */
 class NominatimCityBridgeTest extends TestCase
 {
-    private function bruecke(MockHttpClient $client, int $kontingent = 60, ?ArrayAdapter $cache = null, ?RateLimiterFactory $limiter = null, ?RateLimiterFactory $clientLimiter = null, ?RequestStack $requestStack = null): NominatimCityBridge
+    private function bruecke(MockHttpClient $client, int $kontingent = 60, ?ArrayAdapter $cache = null, ?RateLimiterFactory $limiter = null, ?RateLimiterFactory $clientLimiter = null, ?RequestStack $requestStack = null, ?CityFactoryInterface $cityFactory = null): NominatimCityBridge
     {
         $region = new Region();
         $region->setName('Hamburg');
@@ -93,7 +95,7 @@ class NominatimCityBridgeTest extends TestCase
 
         return new NominatimCityBridge(
             $doctrine,
-            $factory,
+            $cityFactory ?? $factory,
             $client,
             $cache ?? new ArrayAdapter(),
             $limiter ?? new RateLimiterFactory(
@@ -364,5 +366,49 @@ class NominatimCityBridgeTest extends TestCase
         self::assertSame('são paulo', NominatimCityBridge::normalisieren('São_Paulo'));
         self::assertSame("l'aquila", NominatimCityBridge::normalisieren("l'aquila"));
         self::assertSame('münchen', NominatimCityBridge::normalisieren('münchen'));
+    }
+
+    /**
+     * Antworten in der Form, die Nominatim am 29.12.2026 gab: Stadtstaaten stehen ohne
+     * "state" da, Stadtteile nennen zusaetzlich ihre Stadt.
+     *
+     * @param array<string, string> $address
+     */
+    #[DataProvider('cityStateAnswers')]
+    public function testCityStatesAndTheirDistrictsAreFound(string $type, array $address, string $expectedName): void
+    {
+        $client = new MockHttpClient([new MockResponse(json_encode([[
+            'lat' => '53.55',
+            'lon' => '9.93',
+            'addresstype' => $type,
+            'address' => $address + ['city' => 'Hamburg', 'ISO3166-2-lvl4' => 'DE-HH', 'country' => 'Deutschland'],
+        ]]))]);
+
+        $city = $this->bruecke($client, cityFactory: new CityFactory())->lookupCity('irgendwo');
+
+        self::assertSame($expectedName, $city?->getCity());
+        self::assertSame('Critical Mass ' . $expectedName, $city->getTitle());
+        self::assertSame('Hamburg', $city->getRegion()?->getName());
+    }
+
+    /** @return iterable<string, array{string, array<string, string>, string}> */
+    public static function cityStateAnswers(): iterable
+    {
+        yield 'Stadtstaat' => ['city', [], 'Hamburg'];
+        yield 'Bezirk' => ['city_district', ['city_district' => 'Altona'], 'Altona'];
+        yield 'Stadtteil' => ['suburb', ['suburb' => 'Ottensen', 'city_district' => 'Altona'], 'Ottensen'];
+    }
+
+    /** Ohne "state" und ohne Kennung der obersten Ebene ist der Stadtname keine Region. */
+    public function testACityIsNotTakenForItsOwnRegion(): void
+    {
+        $client = new MockHttpClient([new MockResponse(json_encode([[
+            'lat' => '38.7',
+            'lon' => '-9.1',
+            'addresstype' => 'city',
+            'address' => ['city' => 'Hamburg', 'ISO3166-2-lvl6' => 'PT-11'],
+        ]]))]);
+
+        self::assertNull($this->bruecke($client)->lookupCity('irgendwo'));
     }
 }

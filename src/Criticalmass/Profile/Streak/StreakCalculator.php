@@ -92,7 +92,7 @@ class StreakCalculator implements StreakCalculatorInterface
             }
         }
 
-        if ($startDateTime && $endDateTime && count($rideList) > 0) {
+        if ($endDateTime) {
             return new Streak($startDateTime, $endDateTime, $rideList);
         }
 

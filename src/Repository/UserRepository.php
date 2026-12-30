@@ -106,6 +106,20 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
         return $user instanceof User && $user->hasMailLogin() ? $user : null;
     }
 
+    /**
+     * Laesst gleichzeitige Anfragen, die dieselbe Adresse vergeben wollen,
+     * nacheinander laufen: vor isEmailTaken() innerhalb der Transaktion aufrufen,
+     * die danach schreibt. Die Sperre endet mit der Transaktion. Dahinter steht der
+     * eindeutige Index app_user_email_lower_unique.
+     */
+    public function lockEmail(string $email): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'SELECT pg_advisory_xact_lock(hashtextextended(:email, 0))',
+            ['email' => 'app_user.email:' . mb_strtolower(trim($email))],
+        );
+    }
+
     public function isEmailTaken(string $email, ?User $except = null): bool
     {
         $builder = $this->createQueryBuilder('u')

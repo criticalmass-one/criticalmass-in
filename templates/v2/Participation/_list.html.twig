@@ -1,0 +1,38 @@
+<section class="cm-card cm-pad">
+    {% if participationList|length > 0 %}
+        <table class="cm-acc-log">
+            {% for participation in participationList %}
+                {% set ride = participation.ride %}
+                <tr>
+                    <td class="d">{{ ride.dateTime|date('d.m.Y', ride.city.timezone) }}</td>
+                    <td class="t">
+                        <a href="{{ object_path(ride) }}">{{ ride.title }}</a>
+                        <span><a href="{{ object_path(ride.city) }}">{{ ride.city.city }}</a>, {{ ride.dateTime|date('H:i', ride.city.timezone) }}&nbsp;Uhr</span>
+                    </td>
+                    <td class="a">
+                        {% if ride.acceptsParticipation and not participation.goingYes %}
+                            <form method="post" action="{{ path('criticalmass_user_participation_update', { id: participation.id }) }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('participation_update_' ~ participation.id) }}">
+                                <input type="hidden" name="status" value="yes">
+                                <button type="submit" class="cm-link-btn" title="Deine Teilnahme speichern">Dabei</button>
+                            </form>
+                        {% endif %}
+                        {% if not participation.goingNo %}
+                            <form method="post" action="{{ path('criticalmass_user_participation_update', { id: participation.id }) }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('participation_update_' ~ participation.id) }}">
+                                <input type="hidden" name="status" value="no">
+                                <button type="submit" class="cm-link-btn" title="Deine Teilnahme zurückziehen">Nicht dabei</button>
+                            </form>
+                        {% endif %}
+                        <form method="post" action="{{ path('criticalmass_user_participation_delete', { id: participation.id }) }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token('participation_delete_' ~ participation.id) }}">
+                            <button type="submit" class="cm-link-btn" title="Diesen Eintrag komplett löschen">Löschen</button>
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+        </table>
+    {% else %}
+        <p class="cm-dim mb-0">Für diese Liste wurden keine Datensätze gefunden.</p>
+    {% endif %}
+</section>

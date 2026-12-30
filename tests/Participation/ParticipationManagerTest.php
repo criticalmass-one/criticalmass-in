@@ -23,6 +23,7 @@ final class ParticipationManagerTest extends TestCase
 {
     private User $user;
     private Ride $ride;
+    private bool $userDetached = false;
     private MockObject&ParticipationRepository $repository;
     private MockObject&EntityManagerInterface $manager;
     private MockObject&EventDispatcherInterface $dispatcher;
@@ -35,6 +36,7 @@ final class ParticipationManagerTest extends TestCase
 
         $this->repository = $this->createMock(ParticipationRepository::class);
         $this->manager = $this->createMock(EntityManagerInterface::class);
+        $this->manager->method('contains')->willReturnCallback(fn (object $entity): bool => $entity === $this->user && !$this->userDetached);
         // Schreibt wie das Original erst, wenn die Funktion fertig ist.
         $this->manager->method('wrapInTransaction')->willReturnCallback(function (callable $function): mixed {
             $result = $function($this->manager);
@@ -125,5 +127,17 @@ final class ParticipationManagerTest extends TestCase
             ->willReturnArgument(0);
 
         $this->participationManager->participate($this->ride, 'yes');
+    }
+
+    #[Test]
+    public function usesTheManagedAccountIfTheOneInTheTokenIsDetached(): void
+    {
+        $this->userDetached = true;
+        $this->user->setId(42);
+        $managed = new User();
+        $this->manager->method('find')->with(User::class, 42)->willReturn($managed);
+        $this->manager->expects(self::once())->method('lock')->with(self::identicalTo($managed), LockMode::PESSIMISTIC_WRITE);
+
+        self::assertSame($managed, $this->participationManager->participate($this->ride, 'yes')->getUser());
     }
 }

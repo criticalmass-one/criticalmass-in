@@ -29,4 +29,16 @@ class PlannedRouteRepository extends ServiceEntityRepository
             ->orderBy('r.updatedAt', 'DESC')
             ->addOrderBy('r.id', 'DESC');
     }
+
+    /**
+     * Die zuletzt geänderte Route des Kontos, die einen Verlauf hat.
+     */
+    public function findLatestWithCourse(User $user): ?PlannedRoute
+    {
+        return $this->createListQueryBuilder($user)
+            ->andWhere("r.polyline <> ''")
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
 }

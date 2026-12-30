@@ -1,0 +1,89 @@
+{% extends 'v2/Layout/wide.html.twig' %}
+
+{% set zone = ride.city.timezone ?: 'UTC' %}
+
+{% block title %}Fotos verorten{% endblock %}
+
+{% macro item(photo, fields, number, timezone) %}
+    {% set time = photo.exifCreationDate ? photo.exifCreationDate|date('H:i:s', timezone) : null %}
+    <button type="button" class="photo-relocate__item" aria-pressed="false"
+            aria-label="Foto {{ number }}{% if time %}, {{ time }} Uhr{% endif %}"
+            data-map--photo-relocate-target="item"
+            data-action="map--photo-relocate#select"
+            data-photo-id="{{ photo.id }}"
+            data-order="{{ number }}"
+            data-latitude="{{ fields.latitude }}"
+            data-longitude="{{ fields.longitude }}">
+        <img loading="lazy" alt="" class="photo-relocate__thumb{% if not photo.enabled %} opacity-50{% endif %}"
+             src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}">
+        <span class="photo-relocate__time">{{ time ?? number }}</span>
+    </button>
+{% endmacro %}
+
+{% block content %}
+    <div class="cm-crumb-link">
+        <a href="{{ object_path(ride.city) }}">{{ ride.city.city }}</a> /
+        <a href="{{ object_path(ride) }}">{{ ride.dateTime|format_datetime(pattern="d. MMMM yyyy", timezone=zone) }}</a> /
+        <a href="{{ returnUrl }}">Fotos bearbeiten</a>
+    </div>
+
+    <div class="cm-page-head">
+        <h1>Fotos verorten</h1>
+    </div>
+
+    {% if photos is empty %}
+        <section class="cm-card cm-pad">
+            <p class="cm-dim">Keine Fotos.</p>
+            <a class="cm-btn" href="{{ returnUrl }}">Zurück</a>
+        </section>
+    {% else %}
+        <section class="cm-card cm-pad cm-pp-tool"
+                 data-controller="map--photo-relocate"
+                 {% if map.center %}
+                     data-map--photo-relocate-center-latitude-value="{{ map.center.latitude }}"
+                     data-map--photo-relocate-center-longitude-value="{{ map.center.longitude }}"
+                     data-map--photo-relocate-zoom-value="{{ map.center.zoom }}"
+                 {% else %}
+                     data-map--photo-relocate-zoom-value="5"
+                 {% endif %}
+                 data-map--photo-relocate-lines-value="{{ map.lines|json_encode }}"
+                 data-map--photo-relocate-route-value="{{ map.route }}">
+            {{ form_start(form, { attr: { 'data-action': 'submit->map--photo-relocate#submit' } }) }}
+                {{ form_errors(form) }}
+
+                <div class="cm-pp-relocate">
+                    <div class="photo-relocate__map" data-map--photo-relocate-target="map"></div>
+
+                    <div class="photo-relocate__lists">
+                        <h2>Ohne Position <span class="cm-dim" data-map--photo-relocate-target="unplacedCount"></span></h2>
+                        <div class="photo-relocate__list" data-map--photo-relocate-target="unplaced">
+                            {%- for photo in photos -%}
+                                {%- if fields[photo.id].latitude == '' -%}
+                                    {{ _self.item(photo, fields[photo.id], loop.index, zone) }}
+                                {%- endif -%}
+                            {%- endfor -%}
+                        </div>
+
+                        <h2>Auf der Karte <span class="cm-dim" data-map--photo-relocate-target="placedCount"></span></h2>
+                        <div class="photo-relocate__list" data-map--photo-relocate-target="placed">
+                            {%- for photo in photos -%}
+                                {%- if fields[photo.id].latitude != '' -%}
+                                    {{ _self.item(photo, fields[photo.id], loop.index, zone) }}
+                                {%- endif -%}
+                            {%- endfor -%}
+                        </div>
+                    </div>
+                </div>
+
+                {{ form_widget(form.positions, { attr: { 'data-map--photo-relocate-target': 'positions' } }) }}
+
+                <div class="cm-form-foot">
+                    <a class="cm-btn" href="{{ returnUrl }}">Abbrechen</a>
+                    <button type="button" class="cm-btn" disabled data-map--photo-relocate-target="remove" data-action="map--photo-relocate#remove">Position entfernen</button>
+                    <button type="button" class="cm-btn" disabled data-map--photo-relocate-target="reset" data-action="map--photo-relocate#reset">Zurücksetzen</button>
+                    <button type="submit" class="cm-btn cm-btn-go" data-map--photo-relocate-target="save">Speichern <span data-map--photo-relocate-target="changedCount" hidden></span></button>
+                </div>
+            {{ form_end(form) }}
+        </section>
+    {% endif %}
+{% endblock %}

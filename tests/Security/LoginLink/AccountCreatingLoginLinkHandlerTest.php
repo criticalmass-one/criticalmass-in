@@ -94,6 +94,7 @@ final class AccountCreatingLoginLinkHandlerTest extends TestCase
         });
 
         $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('wrapInTransaction')->willReturnCallback(static fn (callable $callback): mixed => $callback());
         $entityManager->expects(self::once())->method('persist')->willReturnCallback(static function (User $user) use ($accounts): void {
             $accounts->created = $user;
         });
@@ -101,6 +102,30 @@ final class AccountCreatingLoginLinkHandlerTest extends TestCase
         $user = (new AccountCreatingLoginLinkHandler($inner, $entityManager, $this->createStub(UserRepository::class)))->consumeLoginLink($this->request('neu@example.org'));
 
         self::assertSame('neu@example.org', $user->getUserIdentifier());
+    }
+
+    /** Doppelklick: Der andere Aufruf hat das Konto angelegt, waehrend dieser auf die Sperre wartete. */
+    public function testAccountCreatedMeanwhileIsUsedInsteadOfASecondOne(): void
+    {
+        $notFound = new UserNotFoundException();
+        $notFound->setUserIdentifier('neu@example.org');
+        $existing = User::forEmail('neu@example.org');
+
+        $inner = $this->createStub(LoginLinkHandlerInterface::class);
+        $calls = 0;
+        $inner->method('consumeLoginLink')->willReturnCallback(static function () use (&$calls, $existing, $notFound): User {
+            return 1 < ++$calls ? $existing : throw new InvalidLoginLinkException('User not found.', 0, $notFound);
+        });
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('wrapInTransaction')->willReturnCallback(static fn (callable $callback): mixed => $callback());
+        $entityManager->expects(self::never())->method('persist');
+
+        $repository = $this->createMock(UserRepository::class);
+        $repository->expects(self::once())->method('lockEmail')->with('neu@example.org');
+        $repository->method('isEmailTaken')->willReturn(true);
+
+        self::assertSame($existing, (new AccountCreatingLoginLinkHandler($inner, $entityManager, $repository))->consumeLoginLink($this->request('neu@example.org')));
     }
 
     private function handler(LoginLinkHandlerInterface $inner): AccountCreatingLoginLinkHandler

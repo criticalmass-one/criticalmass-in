@@ -1,0 +1,110 @@
+{% extends 'v2/Layout/standard.html.twig' %}
+
+{% set ride = track.ride %}
+{% set zone = ride.city.timezone %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}{{ ride.title ?: ride.city.title }}{% endblock %}
+
+{% block content %}
+    <div class="cm-page-head cm-tt-head">
+        <div class="cm-crumb">
+            <a href="{{ path('criticalmass_user_usermanagement') }}">Dein Konto</a> / <a href="{{ path('caldera_criticalmass_track_list') }}">Deine Tracks</a>
+        </div>
+        <h1>{{ ride.title ?: ride.city.title }}</h1>
+        <p>
+            <a href="{{ object_path(ride) }}">{{ ride.dateTime|format_datetime(pattern="EEEE, d. MMMM yyyy", timezone=zone) }}, {{ ride.dateTime|date('H:i', zone) }} Uhr</a><br>
+            Treffpunkt {{ ride.location and ride.latitude and ride.longitude ? ride.location : 'nicht bekannt' }}
+        </p>
+    </div>
+
+    {% if not track.reviewed %}
+        <section class="cm-card cm-pad cm-tt-review">
+            <p><b>Dein Track ist noch nicht bestätigt.</b> Er soll nur die Strecke der Critical Mass zeigen, ohne An- und Abfahrt.</p>
+            <div class="cm-btn-row">
+                <a class="cm-btn cm-btn-go" href="{{ object_path(track, 'caldera_criticalmass_track_range') }}">Beschneiden</a>
+                <form method="post" action="{{ object_path(track, 'caldera_criticalmass_track_approve') }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('track_approve_' ~ track.id) }}">
+                    <button type="submit" class="cm-btn">Bestätigen</button>
+                </form>
+            </div>
+        </section>
+    {% endif %}
+
+    <section class="cm-card cm-route">
+        <div class="cm-route-map">
+            <div data-controller="map--map"
+                 data-map--map-polyline-value="{{ track.getPolylineString(constant('App\\Enum\\PolylineResolution::MEDIUM')) }}"
+                 data-map--map-polyline-color-value="{{ track.user.color }}"></div>
+        </div>
+
+        <div class="cm-pad">
+            <div class="cm-figures">
+                <div><b>{{ track.distance|number_format(1, ',', '.') }} km</b><small>Strecke</small></div>
+                <div><b>{{ human_duration(track.durationInSeconds) }}</b><small>Dauer</small></div>
+                {% if track.startDateTime and track.endDateTime %}
+                    <div><b>{{ track.startDateTime|date('H:i', zone) }}–{{ track.endDateTime|date('H:i', zone) }}</b><small>Start und Ende</small></div>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    {% if analysis %}
+        <section class="cm-card cm-pad cm-tt-analysis">
+            <h2>Analyse</h2>
+            <div class="cm-figures">
+                <div><b>{{ human_duration(analysis.movingSeconds) }}</b><small>Bewegungszeit</small></div>
+                {% if analysis.averageSpeedKmh %}
+                    <div><b>{{ analysis.averageSpeedKmh|number_format(1, ',', '.') }}&nbsp;km/h</b><small>Ø Tempo</small></div>
+                {% endif %}
+                {% if analysis.maxSpeedKmh %}
+                    <div><b>{{ analysis.maxSpeedKmh|number_format(1, ',', '.') }}&nbsp;km/h</b><small>Höchsttempo</small></div>
+                {% endif %}
+                {% if analysis.elevationGain is not null %}
+                    <div><b>{{ analysis.elevationGain|number_format(0, ',', '.') }}&nbsp;m</b><small>Anstieg</small></div>
+                {% endif %}
+                {% if analysis.heartRate %}
+                    <div><b>Ø {{ analysis.heartRate.average|number_format(0) }} / max. {{ analysis.heartRate.max|number_format(0) }}&nbsp;bpm</b><small>Herzfrequenz</small></div>
+                {% endif %}
+                {% if analysis.cadence %}
+                    <div><b>Ø {{ analysis.cadence.average|number_format(0) }}&nbsp;U/min</b><small>Trittfrequenz</small></div>
+                {% endif %}
+                {% if analysis.power %}
+                    <div><b>Ø {{ analysis.power.average|number_format(0) }} / max. {{ analysis.power.max|number_format(0) }}&nbsp;W</b><small>Leistung</small></div>
+                {% endif %}
+                {% if analysis.temperature %}
+                    <div><b>{{ analysis.temperature.min|number_format(0) }}–{{ analysis.temperature.max|number_format(0) }}&nbsp;°C</b><small>Temperatur</small></div>
+                {% endif %}
+            </div>
+
+            {% if analysis.series.distance is defined %}
+                <div class="cm-tt-curves"
+                     data-controller="track-analysis"
+                     data-track-analysis-series-value="{{ analysis.series|json_encode }}"></div>
+            {% endif %}
+
+            {% include 'v2/Activity/_best_efforts.html.twig' with { efforts: analysis.bestEfforts } only %}
+        </section>
+    {% endif %}
+
+    {% set previousTrack = previous_entity(track) %}
+    {% set nextTrack = next_entity(track) %}
+    {% if previousTrack or nextTrack %}
+        <nav class="cm-card cm-pager-card" aria-label="Weitere Tracks">
+            {% for item in [{ track: previousTrack, label: 'Voriger Track' }, { track: nextTrack, label: 'Nächster Track' }] %}
+                {% if item.track %}
+                    <a href="{{ object_path(item.track) }}">
+                        <b>{{ item.label }}</b>
+                    </a>
+                {% else %}
+                    <span></span>
+                {% endif %}
+            {% endfor %}
+        </nav>
+    {% endif %}
+{% endblock %}
+
+{% block rail %}
+    {% include 'v2/ProfileManagement/_rail.html.twig' %}
+{% endblock %}

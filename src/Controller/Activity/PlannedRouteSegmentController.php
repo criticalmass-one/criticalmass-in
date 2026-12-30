@@ -29,12 +29,20 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * stünden sonst im Zugriffslog. Aus demselben Grund nennt keine Antwort und keine
  * Ausnahme hier eine Koordinate.
  *
- * Antworten: 200 mit einem Eintrag je Abschnitt (null, wo kein Weg gefunden wurde),
+ * Antworten: 200 mit einem Eintrag je Abschnitt (null, wo kein Weg gefunden wurde;
+ * `{"failed": true}`, wo der Dienst nur für diesen Abschnitt ausgefallen ist;
+ * `{"failed": true, "timeout": true}`, wo er die Rechnung nach seiner eigenen Frist
+ * abgebrochen hat — dafür fragt der Editor nicht von selbst erneut),
  * 400 bei unbrauchbarer Anfrage, 403 ohne gültiges Token oder wenn die Sitzung während
  * des Rechnens endete, 429 mit `Retry-After`, wenn das Kontingent leer ist oder für das
  * Konto schon gerechnet wird, 503 ohne Routing-Dienst oder wenn er für keinen Abschnitt
- * antwortet. Auf 429 wartet der Editor und holt nach; auf 503 bleiben die Abschnitte
- * offen, und nach drei Ausfällen in Folge fragt die Seite nicht mehr.
+ * antwortet. Auf 429 wartet der Editor und holt nach; auf 503 und auf ausgefallene
+ * Abschnitte versucht er es noch zweimal und zeigt dann „Erneut versuchen“
+ * (assets/lib/route_segment_queue.js).
+ *
+ * Die Streckenführung (`preference`) reist neben dem Profil mit. „Viele Höhenmeter“ rechnet
+ * je Abschnitt vier Kandidaten: Ein Aufruf nimmt dann nur einen Abschnitt und zählt im
+ * Kontingent vierfach.
  *
  * Je Konto rechnet nur ein Aufruf zugleich. Der Routing-Dienst hat so viele Threads, wie
  * ein Aufruf Abschnitte zugleich schickt (`BRouterClient::PARALLEL`), und bricht bei mehr
@@ -95,13 +103,16 @@ class PlannedRouteSegmentController extends AbstractController
 
         if ($this->acquire($lock)) {
             try {
-                // Gezählt wird je Abschnitt, nicht je Aufruf — und erst mit der Sperre: Wer
-                // nur auf den vorigen Aufruf wartet, verbraucht kein Kontingent.
-                $limit = $routeSegmentLimiter->create('user-' . $user->getId())->consume(count($batch->segments));
+                // Gezählt wird je Rechnung am Dienst, nicht je Aufruf — ein Abschnitt mit
+                // Alternativen sind mehrere — und erst mit der Sperre: Wer nur auf den vorigen
+                // Aufruf wartet, verbraucht kein Kontingent. Den zweiten Versuch mit Treppen, den
+                // der Client für `mtb` nach „kein Weg“ anhängt, zählt niemand: höchstens eine
+                // weitere Rechnung je Abschnitt, und der Editor merkt sich „kein Weg“.
+                $limit = $routeSegmentLimiter->create('user-' . $user->getId())->consume(count($batch->segments) * $batch->preference->alternatives());
 
                 if ($limit->isAccepted()) {
                     try {
-                        $routed = $router->route($batch->profile, $batch->segments);
+                        $routed = $router->route($batch->profile, $batch->segments, $batch->preference);
                     } catch (SegmentRoutingException) {
                         // Bleibt null: 503.
                     }
@@ -141,10 +152,17 @@ class PlannedRouteSegmentController extends AbstractController
             return $this->answer(Response::HTTP_SERVICE_UNAVAILABLE);
         }
 
-        return $this->answer(Response::HTTP_OK, ['segments' => array_map(static fn (?RoutedSegment $segment): ?array => null !== $segment && count($segment->points) > 1 ? [
-            'polyline' => RouteGeometry::encodePolyline($segment->points),
-            'elevations' => RouteGeometry::elevations($segment->points),
-        ] : null, $routed)]);
+        return $this->answer(Response::HTTP_OK, ['segments' => array_map(static function (?RoutedSegment $segment): ?array {
+            // Ausgefallen ist nicht „kein Weg“: Der Editor fragt dafür noch einmal.
+            if (null !== $segment && $segment->failed) {
+                return $segment->timedOut ? ['failed' => true, 'timeout' => true] : ['failed' => true];
+            }
+
+            return null !== $segment && count($segment->points) > 1 ? [
+                'polyline' => RouteGeometry::encodePolyline($segment->points),
+                'elevations' => RouteGeometry::elevations($segment->points),
+            ] : null;
+        }, $routed)]);
     }
 
     /**

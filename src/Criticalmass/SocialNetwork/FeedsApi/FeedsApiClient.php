@@ -61,6 +61,11 @@ class FeedsApiClient implements FeedsApiClientInterface
             'autoFetch' => true,
         ]);
 
+        // Ohne gueltige Kennung hat feeds nichts angelegt, auch wenn der Status stimmt (#1452).
+        if (!\is_int($data['id'] ?? null) || $data['id'] < 1) {
+            throw new \RuntimeException('Feeds API returned no profile id for POST /api/profiles');
+        }
+
         return Profile::fromApiResponse($data);
     }
 
@@ -154,6 +159,7 @@ class FeedsApiClient implements FeedsApiClientInterface
         ?array $profileIds = null,
         int $page = 1,
         string $orderDirection = 'desc',
+        ?\DateTimeInterface $since = null,
     ): array {
         $query = [
             'page' => $page,
@@ -162,6 +168,10 @@ class FeedsApiClient implements FeedsApiClientInterface
 
         if ($profileIds) {
             $query['profile'] = $profileIds;
+        }
+
+        if ($since) {
+            $query['dateTime[after]'] = $since->format(\DateTimeInterface::ATOM);
         }
 
         $data = $this->request('GET', '/api/items', queryParams: $query);

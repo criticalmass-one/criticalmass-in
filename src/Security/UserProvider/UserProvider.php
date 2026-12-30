@@ -7,8 +7,8 @@ use App\Criticalmass\Profile\Username\UsernameGuard;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityRepository;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
-use Doctrine\Persistence\ObjectManager;
 use Doctrine\Persistence\ObjectRepository;
 use HWI\Bundle\OAuthBundle\OAuth\Response\UserResponseInterface;
 use HWI\Bundle\OAuthBundle\Security\Core\Exception\AccountNotLinkedException;
@@ -23,7 +23,8 @@ use Symfony\Component\Security\Core\User\UserProviderInterface;
 
 class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInterface
 {
-    private ObjectManager $em;
+    private EntityManagerInterface $em;
+    /** @var class-string<User> */
     private string $class = User::class;
     private ?ObjectRepository $repository = null;
 
@@ -61,7 +62,13 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
         private readonly LoggerInterface $logger,
         ?string $managerName = null,
     ) {
-        $this->em = $registry->getManager($managerName);
+        $em = $registry->getManager($managerName);
+
+        if (!$em instanceof EntityManagerInterface) {
+            throw new \LogicException(sprintf('Expected %s, got %s.', EntityManagerInterface::class, get_debug_type($em)));
+        }
+
+        $this->em = $em;
         $this->properties = array_merge($this->properties, $properties);
     }
 
@@ -246,15 +253,20 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
 
         $email = $this->adoptableEmail($response, $resourceOwnerName);
 
-        if (null !== $email) {
-            $user->setEmail($email);
-        } else {
-            // Kennung `account:<Handle>` steht vor der Anmeldung in der Datenbank.
-            $user->ensureWebauthnUserHandle();
-        }
+        $this->em->wrapInTransaction(function () use ($user, $email): void {
+            if (null !== $email) {
+                $this->userRepository()->lockEmail($email);
+            }
 
-        $this->em->persist($user);
-        $this->em->flush();
+            if (null !== $email && !$this->userRepository()->isEmailTaken($email)) {
+                $user->setEmail($email);
+            } else {
+                // Kennung `account:<Handle>` steht vor der Anmeldung in der Datenbank.
+                $user->ensureWebauthnUserHandle();
+            }
+
+            $this->em->persist($user);
+        });
 
         return $user;
     }

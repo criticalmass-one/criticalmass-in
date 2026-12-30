@@ -125,4 +125,29 @@ class SearchByQueryTest extends KernelTestCase
 
         self::assertSame(['Suchprobe C', 'Suchprobe D', 'Suchprobe A', 'Suchprobe B'], $treffer);
     }
+
+    /** @return array<int, string> */
+    private function staedte(string $suchwort): array
+    {
+        return array_map(
+            static fn (City $stadt): string => (string) $stadt->getCity(),
+            static::getContainer()->get(CityRepository::class)->searchByQuery($suchwort)
+        );
+    }
+
+    public function testCitySearchFindsACityByItsNameAlone(): void
+    {
+        $this->stadt('Rueblihausen', 'Fahrrad-Demo am Marktplatz');
+
+        self::assertSame(['Suchprobe Rueblihausen'], $this->staedte('RUEBLIhausen'));
+    }
+
+    public function testCitySearchRanksNamesLikeTitles(): void
+    {
+        $this->stadt('A', 'Fahrrad-Demo', 'Bekannt fuer Zwiebelkuchen');
+        $this->stadt('Grosszwiebelkuchenbach', 'Fahrrad-Demo');
+        $this->stadt('Zwiebelkuchen', 'Fahrrad-Demo');
+
+        self::assertSame(['Suchprobe Zwiebelkuchen', 'Suchprobe Grosszwiebelkuchenbach', 'Suchprobe A'], $this->staedte(self::SUCHWORT));
+    }
 }

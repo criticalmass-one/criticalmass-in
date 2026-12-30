@@ -39,7 +39,7 @@ final class EmailChangerTest extends TestCase
         $changer = new EmailChanger(
             new ArrayAdapter(),
             $this->createStub(UserRepository::class),
-            $this->createStub(EntityManagerInterface::class),
+            $this->entityManager(),
             $mailer,
             $revoker,
         );
@@ -83,7 +83,7 @@ final class EmailChangerTest extends TestCase
         $changer = new EmailChanger(
             new ArrayAdapter(),
             $this->createStub(UserRepository::class),
-            $this->createStub(EntityManagerInterface::class),
+            $this->entityManager(),
             $mailer,
             $revoker,
         );
@@ -93,5 +93,13 @@ final class EmailChangerTest extends TestCase
 
         self::assertSame(['account:11111111-2222-4333-8444-555555555555'], $revoked);
         self::assertSame('neu@example.com', $user->getUserIdentifier());
+    }
+
+    private function entityManager(): EntityManagerInterface
+    {
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('wrapInTransaction')->willReturnCallback(static fn (callable $callback): mixed => $callback());
+
+        return $entityManager;
     }
 }

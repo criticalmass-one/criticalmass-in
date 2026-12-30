@@ -122,6 +122,82 @@ class TrackReviewControllerTest extends AbstractControllerTestCase
         $this->assertSame($before + 1, $this->countTracks($ride));
     }
 
+    /**
+     * Ein gescheiterter Import setzt den EntityManager zurück; die übrigen Dateien der
+     * Sammelaktion müssen trotzdem durchlaufen, samt Zusage zur Tour.
+     */
+    public function testABrokenFileDoesNotHoldUpTheOthers(): void
+    {
+        $client = $this->client();
+        $ride = $this->ride();
+        $first = $this->candidate($ride, $ride);
+        $broken = $this->candidate($ride, $ride);
+        $last = $this->candidate($ride, $ride);
+        $this->filesystem()->write((string) $broken->getTrackFilename(), $this->unreadableGpx());
+        $before = $this->countTracks($ride);
+
+        $crawler = $client->request('GET', self::REVIEW_URL);
+        $client->submit($crawler->filter('button[name="track_review_bulk[confirmAll]"]')->form());
+
+        $this->assertResponseRedirects(self::REVIEW_URL);
+        $this->assertNull($this->em()->find(TrackImportCandidate::class, $first->getId()));
+        $this->assertNotNull($this->em()->find(TrackImportCandidate::class, $broken->getId()));
+        $this->assertNull($this->em()->find(TrackImportCandidate::class, $last->getId()));
+        $this->assertSame($before + 2, $this->countTracks($ride));
+        $this->assertTrue($this->filesystem()->fileExists((string) $broken->getTrackFilename()));
+
+        $text = $client->followRedirect()->filter('body')->text();
+        $this->assertStringContainsString('2 Track(s) übernommen.', $text);
+        $this->assertStringContainsString('1 Datei(en) konnten nicht übernommen werden', $text);
+    }
+
+    public function testAFailedConfirmationKeepsTheCandidateForAnotherTry(): void
+    {
+        $client = $this->client();
+        $ride = $this->ride();
+        $candidate = $this->candidate($ride, null);
+        $id = $candidate->getId();
+        $path = (string) $candidate->getTrackFilename();
+        $content = $this->filesystem()->read($path);
+        $this->filesystem()->write($path, $this->unreadableGpx());
+        $before = $this->countTracks($ride);
+
+        $crawler = $client->request('GET', self::REVIEW_URL);
+        $form = $crawler->filter(sprintf('button[name="track_%d[confirm]"]', $id))->form([
+            sprintf('track_%d[ride]', $id) => (string) $ride->getId(),
+        ]);
+        $client->submit($form);
+
+        $this->assertResponseRedirects(self::REVIEW_URL);
+        $this->assertStringContainsString('konnte nicht übernommen werden', $client->followRedirect()->filter('body')->text());
+        $this->assertSame($before, $this->countTracks($ride));
+
+        $this->filesystem()->write($path, $content);
+        $client->submit($form);
+
+        $this->assertNull($this->em()->find(TrackImportCandidate::class, $id));
+        $this->assertSame($before + 1, $this->countTracks($ride));
+    }
+
+    public function testASecondClickReturnsToTheReviewPage(): void
+    {
+        $client = $this->client();
+        $ride = $this->ride();
+        $id = $this->candidate($ride, null)->getId();
+        $before = $this->countTracks($ride);
+
+        $crawler = $client->request('GET', self::REVIEW_URL);
+        $form = $crawler->filter(sprintf('button[name="track_%d[confirm]"]', $id))->form([
+            sprintf('track_%d[ride]', $id) => (string) $ride->getId(),
+        ]);
+        $client->submit($form);
+        $client->submit($form);
+
+        $this->assertResponseRedirects(self::REVIEW_URL);
+        $this->assertSame($before + 1, $this->countTracks($ride));
+        $this->assertStringContainsString('bereits übernommen oder verworfen', $client->followRedirect()->filter('body')->text());
+    }
+
     public function testTheBulkFormNeedsItsToken(): void
     {
         $client = $this->client();
@@ -230,6 +306,11 @@ class TrackReviewControllerTest extends AbstractControllerTestCase
         }
 
         return $gpx . '</trkseg></trk></gpx>';
+    }
+
+    private function unreadableGpx(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="test"><trk><trkseg><trkpt lat="53.55" lon="9.99"><time>kaputt</time></trkpt></trkseg></trk></gpx>';
     }
 
     private function countTracks(Ride $ride, ?User $user = null): int

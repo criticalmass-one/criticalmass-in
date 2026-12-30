@@ -44,6 +44,13 @@ class PlannedRoute
     #[ORM\Column(type: 'string', length: 32, nullable: true)]
     private ?string $profile = null;
 
+    /**
+     * Streckenführung, mit der die Abschnitte gerechnet wurden (RoutingPreference); null bei
+     * Routen ohne gerechnete Abschnitte und bei allen, die älter sind als die Auswahl.
+     */
+    #[ORM\Column(type: 'string', length: 16, nullable: true)]
+    private ?string $preference = null;
+
     /** Der ganze Verlauf als kodierte Polylinie. */
     #[ORM\Column(type: 'text')]
     private string $polyline = '';
@@ -121,6 +128,17 @@ class PlannedRoute
     }
 
     /**
+     * Der Titel einer Route, die im Editor entsteht: Dort gibt es kein Titelfeld. Der Tag
+     * zählt in Berliner Zeit, wie in der Liste der Routen.
+     */
+    public static function defaultTitle(\DateTimeInterface $at): string
+    {
+        $day = \DateTimeImmutable::createFromInterface($at)->setTimezone(new \DateTimeZone('Europe/Berlin'));
+
+        return 'Route vom ' . $day->format('d.m.Y');
+    }
+
+    /**
      * Titel kommen aus Formularen, aus `<name>` einer Datei oder aus einem Dateinamen:
      * ohne Steuerzeichen (PostgreSQL nimmt kein NUL), gültiges UTF-8, höchstens eine Zeile.
      */
@@ -139,6 +157,18 @@ class PlannedRoute
     public function setProfile(?string $profile): self
     {
         $this->profile = $profile;
+
+        return $this;
+    }
+
+    public function getPreference(): ?string
+    {
+        return $this->preference;
+    }
+
+    public function setPreference(?string $preference): self
+    {
+        $this->preference = $preference;
 
         return $this;
     }

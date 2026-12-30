@@ -80,17 +80,26 @@ class EmailChanger
 
         $this->cache->deleteItem($this->key($token));
 
-        if ($this->userRepository->isEmailTaken($pending->newEmail, $user)) {
+        $changed = $this->entityManager->wrapInTransaction(function () use ($user, $pending): bool {
+            $this->userRepository->lockEmail($pending->newEmail);
+
+            if ($this->userRepository->isEmailTaken($pending->newEmail, $user)) {
+                return false;
+            }
+
+            // Aeltere OAuth-Tokens haengen noch an der Adresse und gingen sonst an das
+            // Konto ueber, das sie als naechstes benutzt. Die Kennung ist nie leer, das
+            // Widerrufen trifft also nur Tokens dieses Kontos.
+            $this->credentialsRevoker?->revokeCredentialsForUser($user);
+
+            $user->setEmail($pending->newEmail);
+
+            return true;
+        });
+
+        if (!$changed) {
             return false;
         }
-
-        // Aeltere OAuth-Tokens haengen noch an der Adresse und gingen sonst an das
-        // Konto ueber, das sie als naechstes benutzt. Die Kennung ist nie leer, das
-        // Widerrufen trifft also nur Tokens dieses Kontos.
-        $this->credentialsRevoker?->revokeCredentialsForUser($user);
-
-        $user->setEmail($pending->newEmail);
-        $this->entityManager->flush();
 
         if ($pending->currentEmail) {
             $this->mailer->sendChanged($pending->currentEmail);

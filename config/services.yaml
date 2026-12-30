@@ -14,6 +14,12 @@ parameters:
     # Adresse ohne Pfad, etwa http://127.0.0.1:17777. Leer heisst: kein Dienst,
     # der Editor zeichnet gerade Linien.
     env(ROUTING_URL): ''
+    # Ortsvorschlaege im Suchfeld des Routeneditors (Photon): die ganze Adresse
+    # der Schnittstelle, etwa https://photon.komoot.io/api/. Leer heisst: keine
+    # Vorschlaege, das Feld sucht nur auf Enter und Knopf.
+    env(PLACE_SUGGEST_URL): ''
+    # Ansicht fuer alle, die nichts gewaehlt haben: v1 oder v2 (nur mit FEATURE_DESIGN_V2=true).
+    env(DESIGN_DEFAULT): 'v1'
     # Geheimnis fuer den ride-generator (Kopf X-API-Token), derselbe Wert wie
     # API_AUTH_TOKEN dort. Leer heisst: Der Kopf wird nicht mitgeschickt.
     env(CRITICALMASS_RIDE_GENERATOR_TOKEN): ''
@@ -24,13 +30,10 @@ parameters:
     # gelesen, verlangten aber Umgebungsvariablen, die es nicht gibt, und
     # nannten mit pdo_mysql eine Plattform, die so nicht mehr feststeht.
     # Die Verbindung kommt allein aus DATABASE_URL.
-    track.gap_width: 10
     strava.client_id: '%env(STRAVA_CLIENT_ID)%'
     strava.secret: '%env(STRAVA_SECRET)%'
     facebook.app_id: '%env(FACEBOOK_APP_ID)%'
     facebook.app_secret: '%env(FACEBOOK_APP_SECRET)%'
-    facebook.default_token: '%env(FACEBOOK_DEFAULT_TOKEN)%'
-    timeline.ttl: 60
 
     # Feed items are pulled from feeds.maltehuebner.dev and refreshed by
     # criticalmass:social-network:warm-feeds-cache every 30 minutes. The TTL has
@@ -42,12 +45,21 @@ parameters:
     # niemand ist vertrauenswuerdig, alle teilen sich das enge Kontingent.
     api.own_service_token: '%env(string:default::CRITICALMASS_API_TOKEN)%'
     notification.mail.sender_address: '%env(MAILER_SENDER)%'
-    upload_destination.track: '%kernel.project_dir%/public/tracks'
-    upload_destination.photo: '%kernel.project_dir%/public/photos'
-    upload_destination.city_photo: '%kernel.project_dir%/public/cities'
-    upload_destination.ride_photo: '%kernel.project_dir%/public/rides'
-    upload_destination.frontpage_teaser: '%kernel.project_dir%/public/teaser'
-    upload_destination.user_photo: '%kernel.project_dir%/public/users'
+    # Ablage der Uploads, je Art per Umgebungsvariable verlegbar (#1395). Ohne oder mit leerer Angabe
+    # bleibt es beim heutigen Ort unter public/. Dateien verschiebt die Anwendung nicht, siehe
+    # CLAUDE.md, „Ablage der Uploads“.
+    upload_destination_default.track: '%kernel.project_dir%/public/tracks'
+    upload_destination_default.photo: '%kernel.project_dir%/public/photos'
+    upload_destination_default.city_photo: '%kernel.project_dir%/public/cities'
+    upload_destination_default.ride_photo: '%kernel.project_dir%/public/rides'
+    upload_destination_default.frontpage_teaser: '%kernel.project_dir%/public/teaser'
+    upload_destination_default.user_photo: '%kernel.project_dir%/public/users'
+    upload_destination.track: '%env(default:upload_destination_default.track:UPLOAD_DIR_TRACKS)%'
+    upload_destination.photo: '%env(default:upload_destination_default.photo:UPLOAD_DIR_PHOTOS)%'
+    upload_destination.city_photo: '%env(default:upload_destination_default.city_photo:UPLOAD_DIR_CITIES)%'
+    upload_destination.ride_photo: '%env(default:upload_destination_default.ride_photo:UPLOAD_DIR_RIDES)%'
+    upload_destination.frontpage_teaser: '%env(default:upload_destination_default.frontpage_teaser:UPLOAD_DIR_TEASER)%'
+    upload_destination.user_photo: '%env(default:upload_destination_default.user_photo:UPLOAD_DIR_USERS)%'
     # Staging für hochgeladene, noch nicht bestätigte Fotos — bewusst AUSSERHALB
     # public/ (kein Web-Root, #1395), wird bei Bestätigung/Verwerfen geleert.
     upload_destination.photo_candidate: '%kernel.project_dir%/var/photo-candidates'
@@ -57,7 +69,6 @@ parameters:
     photo.hidden_directory: '%kernel.project_dir%/var/photos-hidden'
     # Zaehlerstaende der Drosseln, ausserhalb von var/cache (siehe cache.rate_limiter).
     rate_limiter.directory: '%kernel.project_dir%/var/rate_limiter/%kernel.environment%'
-    assets_version: '%env(ASSETS_VERSION)%'
     # Eigenes Captcha (captcha.maltehuebner.dev); Sitekey und Secret nur in .env.local
     captcha_server_url: '%env(CAPTCHA_SERVER_URL)%'
     captcha_site_key: '%env(CAPTCHA_SITE_KEY)%'
@@ -69,23 +80,16 @@ services:
         autoconfigure: true
         public: false
         bind:
-            $rootDirectory: '%kernel.project_dir%'
             $webRootDir: '%kernel.project_dir%/../public'
-            $gapWidth: '%track.gap_width%'
             $eigenerDienstToken: '%api.own_service_token%'
-            $facebookAppId: '%facebook.app_id%'
-            $facebookAppSecret: '%facebook.app_secret%'
-            $facebookDefaultToken: '%facebook.default_token%'
             $uploadDestinationPhoto: '%upload_destination.photo%'
             $uploadDestinationTrack: '%upload_destination.track%'
-            $uploadDestinationUserPhoto: '%upload_destination.user_photo%'
             $hiddenPhotoDirectory: '%photo.hidden_directory%'
             $trackFilesystem: '@oneup_flysystem.flysystem_track_track_filesystem'
             $photoCandidateFilesystem: '@oneup_flysystem.flysystem_photo_candidate_filesystem'
             $activityFilesystem: '@oneup_flysystem.flysystem_activity_filesystem'
             $stravaClientId: '%strava.client_id%'
             $stravaSecret: '%strava.secret%'
-            $cachedTimelineTtl: '%timeline.ttl%'
             $projectDirectory: '%kernel.project_dir%'
             $criticalmassRideGeneratorUrl: '%env(CRITICALMASS_RIDE_GENERATOR_URL)%'
             $criticalmassRideGeneratorToken: '%env(trim:CRITICALMASS_RIDE_GENERATOR_TOKEN)%'
@@ -98,7 +102,7 @@ services:
     App\:
         resource: '../src/*'
         exclude:
-            - '../src/{DQL,Entity,Manager,Menu,Migrations,Model,Tests,UserProvider}'
+            - '../src/{DQL,Entity,Menu,Model}'
             # Je Speicher eine eigene Instanz, definiert weiter unten.
             - '../src/Criticalmass/Imagine/DataLoader/GuardedImageLoader.php'
             # Adapter eines Cache-Pools, definiert weiter unten.
@@ -188,7 +192,9 @@ services:
     # Eigener HTTP-Client fuer den Routing-Dienst, bewusst nicht der gemeinsame
     # `http_client`: Der schreibt jede Adresse ins Log, und in dieser Adresse
     # stehen die Koordinaten (oft die Haustuer). Dieser hier hat keinen Logger
-    # und taucht in keiner Aufzeichnung des Profilers auf.
+    # und taucht in keiner Aufzeichnung des Profilers auf. Denselben Client
+    # nutzen die Ortsvorschlaege (PhotonPlaceSuggester): In ihrer Adresse steht
+    # der Suchbegriff.
     app.routing_http_client:
         class: Symfony\Contracts\HttpClient\HttpClientInterface
         factory: ['Symfony\Component\HttpClient\HttpClient', 'create']
@@ -202,9 +208,20 @@ services:
     App\Criticalmass\PlannedRoute\Routing\SegmentRouterInterface:
         alias: App\Criticalmass\PlannedRoute\Routing\BRouterClient
 
+    App\Criticalmass\PlaceSuggest\PlaceSuggesterInterface:
+        alias: App\Criticalmass\PlaceSuggest\PhotonPlaceSuggester
+
     App\Criticalmass\Timeline\TimelineInterface:
         alias: App\Criticalmass\Timeline\CachedTimeline
         #alias: App\Criticalmass\Timeline\Timeline
+
+    # autoconfigure aus, sonst haengt ein zweites twig.loader-Tag ohne Prioritaet dran.
+    App\Twig\Loader\DesignAwareLoader:
+        autoconfigure: false
+        arguments:
+            $inner: '@twig.loader.native_filesystem'
+        tags:
+            - { name: twig.loader, priority: 100 }
 
     App\Criticalmass\Imagine\DataLoader\RemoteStreamLoader:
         arguments: ['@liip_imagine']
@@ -346,7 +363,8 @@ services:
             $defaultLifetime: 31536000
             $directory: '%kernel.project_dir%/var/remember_me/%kernel.environment%'
 
-    # Speicher fuer Auswertungen privater Aktivitaeten (Pool cache.activity_analysis).
+    # Speicher fuer Auswertungen privater Aktivitaeten (Pool cache.activity_analysis)
+    # und der Tour-Tracks (Pool cache.track_analysis).
     # Nicht unter var/cache: Kopien dieses Verzeichnisses ueberdauern Deploys, die
     # Eintraege darin verfielen dann nie. Nur fuer den Besitzer des Prozesses lesbar.
     # Verfallene Eintraege raeumt `cache:pool:prune` weg.

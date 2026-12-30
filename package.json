@@ -10,7 +10,8 @@
     "dev-server": "encore dev-server",
     "dev": "encore dev",
     "watch": "encore dev --watch",
-    "build": "encore production --progress"
+    "build": "encore production --progress",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/js/*.test.mjs\""
   },
   "devDependencies": {
     "@symfony/webpack-encore": "^6.0.0",
@@ -34,25 +35,14 @@
     "bootstrap-slider": "^10.6.2",
     "chart.js": "^4.5.1",
     "core-js": "^3.48.0",
-    "datatables.net": "^2.3.6",
     "datatables.net-bs5": "^2.1.0",
-    "dateformat": "^3.0.3",
-    "dropzone": "^5.7.2",
-    "flatpickr": "^4.6.6",
     "handlebars": "^4.7.9",
     "jquery": "^3.5.1",
-    "jquery-select-areas": "^0.1.0",
     "leaflet": "1.9.4",
     "leaflet-extra-markers": "^1.2.1",
-    "leaflet-groupedlayercontrol": "^0.6.1",
-    "leaflet-sleep": "^0.5.2",
-    "leaflet.locatecontrol": "^0.68.0",
     "leaflet.markercluster": "1.5.3",
     "maplibre-gl": "^6.21.0",
     "polyline-encoded": "0.0.8",
-    "regenerator-runtime": "^0.13.2",
-    "requirejs": "^2.3.7",
-    "typeahead.js": "^0.11.1",
     "webpack-cli": "^6.0.1"
   }
 }

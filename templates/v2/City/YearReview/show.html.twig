@@ -1,0 +1,112 @@
+{% extends 'v2/Layout/wide.html.twig' %}
+
+{% set cityTitle = city.title ?: 'Critical Mass ' ~ city.city %}
+{% set monthNames = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'] %}
+
+{% block title %}{{ cityTitle }} {{ review.year }}{% endblock %}
+
+{% macro highlight(label, item, unit) %}
+    {% if item %}
+        <tr>
+            <td>{{ label }}<span class="cm-sub">{{ item.ride.dateTime|format_datetime(pattern="d. MMMM", timezone=item.ride.city.timezone) }}</span></td>
+            <td class="cm-r"><a href="{{ object_path(item.ride) }}">{{ item.value|number_format(item.value == item.value|round ? 0 : 1, ',', '.') }}{{ unit }}</a></td>
+        </tr>
+    {% endif %}
+{% endmacro %}
+
+{% block content %}
+    {% include 'v2/City/Includes/_head.html.twig' with { city: city, tab: 'statistic', heading: cityTitle ~ ' ' ~ review.year } %}
+
+    <div id="year-review">
+        {% if review.previousYear or review.nextYear %}
+            <nav class="cm-pagenav" aria-label="Jahre">
+                {% if review.previousYear %}
+                    <a class="cm-btn" href="{{ path('caldera_criticalmass_city_year_review', { citySlug: city.mainSlugString, year: review.previousYear }) }}" rel="prev">{{ review.previousYear }}</a>
+                {% else %}
+                    <span></span>
+                {% endif %}
+                {% if review.nextYear %}
+                    <a class="cm-btn" href="{{ path('caldera_criticalmass_city_year_review', { citySlug: city.mainSlugString, year: review.nextYear }) }}" rel="next">{{ review.nextYear }}</a>
+                {% else %}
+                    <span></span>
+                {% endif %}
+            </nav>
+        {% endif %}
+
+        <section class="cm-card cm-pad">
+            <div class="cm-figures cm-year-figures" id="year-review-numbers">
+                <div><b>{{ review.rideCount }}</b><small>{{ review.rideCount == 1 ? 'Tour' : 'Touren' }}</small></div>
+                <div><b>{{ review.monthsWithRides }} von 12</b><small>Monate mit Tour</small></div>
+                {% if review.criticalMapsRides > 0 %}
+                    <div><b>{{ review.criticalMapsDevices|number_format(0, ',', '.') }}</b><small>Geräte in Critical Maps</small></div>
+                    <div><b>{{ review.groupRouteKilometers|number_format(0, ',', '.') }} km</b><small>gemeinsam gefahren</small></div>
+                {% endif %}
+                <div><b>{{ review.photoCount|number_format(0, ',', '.') }}</b><small>{{ review.photoCount == 1 ? 'Foto' : 'Fotos' }}</small></div>
+                <div><b>{{ review.trackCount|number_format(0, ',', '.') }}</b><small>{{ review.trackCount == 1 ? 'Track' : 'Tracks' }}</small></div>
+            </div>
+
+            <ol class="cm-months" id="year-review-months">
+                {% for month, count in review.ridesPerMonth %}
+                    <li class="{{ count > 0 ? 'is-on' }}" data-month="{{ month }}" data-rides="{{ count }}">
+                        <small>{{ monthNames[month - 1] }}</small>
+                        <b>{{ count }}</b>
+                    </li>
+                {% endfor %}
+            </ol>
+
+            {% if review.longestMonthStreak > 1 or review.cancelledRides > 0 %}
+                <p class="cm-source">
+                    {%- if review.longestMonthStreak > 1 %}{{ review.longestMonthStreak }} Monate in Folge{% endif -%}
+                    {%- if review.longestMonthStreak > 1 and review.cancelledRides > 0 %}, {% endif -%}
+                    {%- if review.cancelledRides > 0 %}{{ review.cancelledRides }} {{ review.cancelledRides == 1 ? 'Tour' : 'Touren' }} abgesagt{% endif -%}
+                </p>
+            {% endif %}
+        </section>
+
+        <div class="cm-year-cols">
+            <div>
+                {% set highlights %}
+                    {{ _self.highlight('Größte Gruppe in Critical Maps', review.mostDevices, ' Geräte') }}
+                    {{ _self.highlight('Längste Gruppenroute', review.longestGroupRoute, ' km') }}
+                    {{ _self.highlight('Meiste geschätzte Teilnehmer', review.mostEstimatedParticipants, '') }}
+                    {{ _self.highlight('Wärmste Tour', review.warmest, ' °C') }}
+                    {{ _self.highlight('Kälteste Tour', review.coldest, ' °C') }}
+                    {{ _self.highlight('Nasseste Tour', review.wettest, ' mm') }}
+                {% endset %}
+                {% if highlights|trim %}
+                    <section class="cm-card cm-sect" id="year-review-highlights">
+                        <h2>Rekorde</h2>
+                        <table class="cm-tbl"><tbody>{{ highlights }}</tbody></table>
+                    </section>
+                {% endif %}
+
+                {% if review.samplePhotos is not empty %}
+                    <section class="cm-card cm-sect" id="year-review-photos">
+                        <h2>Fotos</h2>
+                        <div class="cm-thumbgrid">
+                            {% for photo in review.samplePhotos %}
+                                <a href="{{ object_path(photo) }}"><img src="{{ photo_image_url(photo, 'gallery_photo_thumb') }}" alt="{{ photo.ride ? photo.ride.title : city.city }}" loading="lazy"></a>
+                            {% endfor %}
+                        </div>
+                    </section>
+                {% endif %}
+
+                <section class="cm-card cm-sect">
+                    <h2>Touren <a id="year-review-routes" href="{{ path('caldera_criticalmass_city_route_overlay', { citySlug: city.mainSlugString, jahr: review.year }) }}">Routen auf der Karte</a></h2>
+                    <ul class="cm-list" id="year-review-rides">
+                        {% for ride in review.rides %}
+                            <li><span class="cm-dim">{{ ride.dateTime|date('d.m.Y', city.timezone) }}</span><a href="{{ object_path(ride) }}">{{ ride.title }}</a></li>
+                        {% endfor %}
+                    </ul>
+                </section>
+            </div>
+
+            {% set imageUrl = path('caldera_criticalmass_city_year_review_image', { citySlug: city.mainSlugString, year: review.year }) %}
+            {% set imageName = city.mainSlugString ~ '-' ~ review.year ~ '.png' %}
+            <section class="cm-card cm-pad cm-year-image">
+                <img src="{{ imageUrl }}" alt="{{ cityTitle }} {{ review.year }}" width="1080" height="1350" loading="lazy">
+                <a class="cm-btn" id="year-review-download" href="{{ imageUrl }}" download="{{ imageName }}">Bild herunterladen</a>
+            </section>
+        </div>
+    </div>
+{% endblock %}

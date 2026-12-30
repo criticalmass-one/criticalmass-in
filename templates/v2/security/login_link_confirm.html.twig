@@ -1,0 +1,24 @@
+{% extends 'v2/Layout/plain.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Anmelden{% endblock %}
+
+{% block content %}
+    <section class="cm-card cm-login">
+        <h1>Anmelden</h1>
+        <p class="cm-login-lead">{{ email }}</p>
+
+        <form method="post" action="{{ path('login_check') }}">
+            {% for name, value in fields %}
+                <input type="hidden" name="{{ name }}" value="{{ value }}">
+            {% endfor %}
+            {% if remember_me %}
+                <input type="hidden" name="_remember_me" value="1">
+            {% endif %}
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('login_link') }}">
+
+            <button type="submit" class="cm-big cm-big-go">Anmelden</button>
+        </form>
+    </section>
+{% endblock %}
