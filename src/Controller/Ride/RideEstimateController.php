@@ -72,6 +72,7 @@ class RideEstimateController extends AbstractController
         ObjectRouterInterface $objectRouter,
         #[Target] RateLimiterFactoryInterface $rideEstimateGuestLimiter,
         #[Target] RateLimiterFactoryInterface $rideEstimateGuestRideLimiter,
+        #[Target] RateLimiterFactoryInterface $rideEstimateGuestRideWideLimiter,
         #[Target] RateLimiterFactoryInterface $rideEstimateGuestRideTotalLimiter,
         #[Target] RateLimiterFactoryInterface $rideEstimateGuestAttemptLimiter,
         CaptchaInterface $captcha,
@@ -92,9 +93,10 @@ class RideEstimateController extends AbstractController
             if (!$this->getUser() instanceof User) {
                 $ip = ClientNetwork::of($request);
                 $hourly = $rideEstimateGuestLimiter->create('ip-' . $ip);
+                $rideWide = $rideEstimateGuestRideWideLimiter->create(sprintf('ip-%s-ride-%d', ClientNetwork::wide($request), $ride->getId()));
                 $rideTotal = $rideEstimateGuestRideTotalLimiter->create(sprintf('ride-%d', $ride->getId()));
 
-                // Erst nachsehen, ob Stundeneimer und Gesamtgrenze der Tour noch etwas
+                // Erst nachsehen, ob Stundeneimer und gemeinsame Grenzen der Tour noch etwas
                 // hergeben, und nur dann die Marke der Tour verbrauchen — sonst kostete
                 // eine abgelehnte Abgabe die Tagesmarke, ohne dass etwas gespeichert wurde.
                 if ($hourly->consume(0)->getRemainingTokens() < 1) {
@@ -103,7 +105,7 @@ class RideEstimateController extends AbstractController
                     return $this->redirect($objectRouter->generate($ride));
                 }
 
-                if ($rideTotal->consume(0)->getRemainingTokens() < 1) {
+                if ($rideWide->consume(0)->getRemainingTokens() < 1 || $rideTotal->consume(0)->getRemainingTokens() < 1) {
                     return $this->rejectFullRide($objectRouter->generate($ride));
                 }
 
@@ -126,7 +128,7 @@ class RideEstimateController extends AbstractController
                     return $this->redirect($objectRouter->generate($ride));
                 }
 
-                if (!$rideTotal->consume()->isAccepted()) {
+                if (!$rideWide->consume()->isAccepted() || !$rideTotal->consume()->isAccepted()) {
                     return $this->rejectFullRide($objectRouter->generate($ride));
                 }
 

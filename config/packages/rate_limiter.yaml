@@ -420,6 +420,14 @@ framework:
             limit: 300
             interval: '1 day'
 
+        # Touren bearbeiten, absagen und wieder einschalten, je Konto (RideChangeLimit),
+        # Webseite und API-Token zusammen. Ein Jahr Termine mehrerer Staedte
+        # nachzutragen passt hinein; Administratoren und Dienste sind ausgenommen.
+        ride_change:
+            policy: sliding_window
+            limit: 200
+            interval: '1 day'
+
         # Neue Social-Media-Profile, pro Konto (F10). Wer die Profile einer Stadt
         # nachtraegt, braucht ein paar; wer hunderte anlegt, will etwas anderes.
         # Jedes neue Profil geht sofort an feeds und loest dort Abrufe aus.
@@ -453,11 +461,18 @@ framework:
             limit: 3
             interval: '1 day'
 
-        # Dieselbe Tour von allen Gaesten zusammen. Ist der Eimer leer, koennen
-        # angemeldete Konten weiter schaetzen.
-        ride_estimate_guest_ride_total:
+        # Dieselbe Tour aus einem groesseren Netz (IPv4 /24, IPv6 /48). Damit fuellt
+        # kein einzelner Anschluss die gemeinsame Grenze darunter.
+        ride_estimate_guest_ride_wide:
             policy: fixed_window
             limit: 20
+            interval: '1 day'
+
+        # Dieselbe Tour von allen Gaesten zusammen: das Zehnfache eines groesseren
+        # Netzes. Ist der Eimer leer, koennen angemeldete Konten weiter schaetzen.
+        ride_estimate_guest_ride_total:
+            policy: fixed_window
+            limit: 200
             interval: '1 day'
 
         # Abgeschickte Gast-Schaetzungen je Client-Netz, gezaehlt vor dem Captcha:
