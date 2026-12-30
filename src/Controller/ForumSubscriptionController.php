@@ -25,6 +25,11 @@ class ForumSubscriptionController extends AbstractController
         ForumSubscriptionRepository $repository,
         Thread $thread
     ): Response {
+        // Wie auf der Themenseite; ein altes Abonnement beendet die Uebersicht.
+        if (!$thread->getEnabled()) {
+            throw $this->createNotFoundException('Dieses Thema wurde zurückgezogen.');
+        }
+
         $this->denyInvalidToken($request, 'forum-subscribe');
         $this->toggle($repository, $thread, null, null, false, 'dieses Thema');
 
