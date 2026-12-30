@@ -8,6 +8,8 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use League\Bundle\OAuth2ServerBundle\Service\CredentialsRevokerInterface;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Tester\CommandTester;
 
 /**
  * „Verbundene Apps“ im Profil: Übersicht und Widerruf erteilter OAuth2-Zugriffe
@@ -82,6 +84,41 @@ final class ConnectedAppsTest extends AbstractOAuth2FlowTestCase
         $this->em()->clear();
 
         self::assertSame(401, $this->health($token['access_token']));
+    }
+
+    public function testABlockedAccountCannotRenewItsTokens(): void
+    {
+        $user = $this->createUser();
+        $this->client->loginUser($user, 'user');
+        $clientId = $this->registerClient();
+        $token = $this->exchangeCode($clientId, $this->obtainCode($clientId));
+
+        $this->em()->getConnection()->executeStatement('UPDATE app_user SET blocked_at = now() WHERE id = ?', [$user->getId()]);
+        $this->em()->clear();
+
+        $this->client->request('POST', '/token', ['grant_type' => 'refresh_token', 'client_id' => $clientId, 'refresh_token' => $token['refresh_token']]);
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame('invalid_grant', json_decode((string) $this->client->getResponse()->getContent(), true)['error'] ?? null);
+    }
+
+    public function testBlockingAnAccountRevokesItsConnectedApps(): void
+    {
+        $user = $this->createUser();
+        $this->client->loginUser($user, 'user');
+        $clientId = $this->registerClient();
+        $token = $this->exchangeCode($clientId, $this->obtainCode($clientId));
+
+        $application = new Application($this->client->getKernel());
+
+        foreach ([[], ['--unblock' => true]] as $options) {
+            (new CommandTester($application->find('criticalmass:user:block')))->execute(['user' => '#' . $user->getId()] + $options);
+        }
+
+        $this->em()->clear();
+        self::assertSame(401, $this->health($token['access_token']));
+        $this->client->request('POST', '/token', ['grant_type' => 'refresh_token', 'client_id' => $clientId, 'refresh_token' => $token['refresh_token']]);
+        self::assertResponseStatusCodeSame(400);
     }
 
     public function testRevokeNeedsAValidCsrfToken(): void
