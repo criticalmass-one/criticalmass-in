@@ -47,6 +47,11 @@ final class MapDataRateLimitSubscriberTest extends KernelTestCase
         }
     }
 
+    public function testTheRoutesOfACityAreLimitedToo(): void
+    {
+        self::assertContains('caldera_criticalmass_city_route_overlay_data', MapDataRateLimitSubscriber::ROUTES);
+    }
+
     public function testTheKernelThrottlesTheMapData(): void
     {
         $kernel = static::bootKernel();
