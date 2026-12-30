@@ -1,7 +1,7 @@
 {# Parameter: forum (Board oder City), name, description #}
 {% set threads = forum.threadNumber ?? 0 %}
 {% set posts = forum.postNumber ?? 0 %}
-{% set last = forum.lastThread and forum.lastThread.lastPost ? forum.lastThread : null %}
+{% set last = forum.lastThread and forum.lastThread.enabled and forum.lastThread.lastPost ? forum.lastThread : null %}
 <tr>
     <td>
         <a class="cm-t" href="{% include 'v2/Board/_forum_link.html.twig' with { forum: forum } %}">{{ name }}</a>

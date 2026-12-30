@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Criticalmass\Forum\ContentWithdrawal;
 use App\Criticalmass\Forum\ForumNotifier;
+use App\Criticalmass\Forum\OpenThreadTransaction;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Router\PostUrlGenerator;
 use App\Criticalmass\TextParser\TextParserInterface;
@@ -41,6 +42,7 @@ class PostController extends AbstractController
         private readonly ForumNotifier $forumNotifier,
         private readonly ForumSubscriptionRepository $subscriptionRepository,
         private readonly FeatureManagerInterface $featureManager,
+        private readonly OpenThreadTransaction $openThreadTransaction,
         #[Target] private readonly RateLimiterFactoryInterface $statusPostLimiter,
         #[Target] private readonly RateLimiterFactoryInterface $forumPostLimiter,
         #[Target] private readonly RateLimiterFactoryInterface $commentPostLimiter,
@@ -187,32 +189,18 @@ class PostController extends AbstractController
             }
 
             $post->setUser($author);
-            $em->persist($post);
 
-            // Threads: zusätzliche Logik
             if ($postable instanceof Thread) {
-                $postable
-                    ->setLastPost($post)
-                    ->incPostNumber();
-
-                $board = $postable->getBoard() ?? $postable->getCity();
-
-                if ($board instanceof BoardInterface) {
-                    $board->incPostNumber();
-                    $board->setLastThread($postable);
+                // Seit der Pruefung oben kann das Thema zurueckgezogen oder geschlossen worden sein.
+                if (!$this->openThreadTransaction->write($postable, fn () => $this->appendToThread($postable, $post, $author))) {
+                    throw $this->createNotFoundException('Dieses Thema nimmt keine Antworten mehr an.');
                 }
 
-                $author->incForumPostCount();
-
-                // Wer antwortet, verfolgt das Thema in aller Regel weiter.
-                $this->subscribeToThread($postable, $author);
-            }
-
-            $em->flush();
-
-            if ($postable instanceof Thread) {
                 // Erst nach dem Speichern: die Mail verweist auf die Id des Beitrags.
                 $this->forumNotifier->notifyAboutPost($post);
+            } else {
+                $em->persist($post);
+                $em->flush();
             }
 
             if ($postable instanceof City) {
@@ -226,6 +214,30 @@ class PostController extends AbstractController
             'form' => $form->createView(),
             'postable' => $postable,
         ]);
+    }
+
+    /**
+     * Traegt die Antwort samt Zaehlern ein; gespeichert wird beim Aufrufer.
+     */
+    private function appendToThread(Thread $thread, Post $post, User $author): void
+    {
+        $this->managerRegistry->getManager()->persist($post);
+
+        $thread
+            ->setLastPost($post)
+            ->incPostNumber();
+
+        $board = $thread->getBoard() ?? $thread->getCity();
+
+        if ($board instanceof BoardInterface) {
+            $board->incPostNumber();
+            $board->setLastThread($thread);
+        }
+
+        $author->incForumPostCount();
+
+        // Wer antwortet, verfolgt das Thema in aller Regel weiter.
+        $this->subscribeToThread($thread, $author);
     }
 
     /**
