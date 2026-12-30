@@ -293,6 +293,48 @@ class GpxService implements GpxServiceInterface
         return $matches;
     }
 
+    public function nearestPositions(Track $track, array $positions, float $maxMeters): array
+    {
+        if (!is_file($this->trackFilePath($track))) {
+            throw new \RuntimeException('Track file is missing.');
+        }
+
+        // Nach Breite in Baender so hoch wie der Abstand sortiert: Je Punkt bleiben nur
+        // die Stellen im eigenen und in den beiden benachbarten Baendern zu vergleichen.
+        $metersPerDegree = 111_320.0;
+        $band = $maxMeters / $metersPerDegree;
+        $bands = [];
+
+        foreach ($positions as $key => $position) {
+            $middle = (int) floor($position['latitude'] / $band);
+            $scale = cos(deg2rad($position['latitude']));
+
+            foreach ([$middle - 1, $middle, $middle + 1] as $row) {
+                $bands[$row][$key] = [$position['latitude'], $position['longitude'], $scale];
+            }
+        }
+
+        $index = $this->pointIndex($track);
+        [$first, $stop] = self::sliceBounds(intdiv(strlen($index), self::POINT_INDEX_BYTES), $track->getStartPoint(), $track->getEndPoint());
+        $distances = [];
+        $nearest = [];
+
+        for ($position = $first; $position < $stop; ++$position) {
+            [, $latitude, $longitude] = self::indexEntry($index, $position);
+
+            foreach ($bands[(int) floor($latitude / $band)] ?? [] as $key => [$wantedLatitude, $wantedLongitude, $scale]) {
+                $distance = $metersPerDegree * hypot($latitude - $wantedLatitude, ($longitude - $wantedLongitude) * $scale);
+
+                if ($distance <= $maxMeters && $distance < ($distances[$key] ?? INF)) {
+                    $distances[$key] = $distance;
+                    $nearest[$key] = ['latitude' => $latitude, 'longitude' => $longitude];
+                }
+            }
+        }
+
+        return $nearest;
+    }
+
     /** Sechs Nachkommastellen, etwa zehn Zentimeter: So weit geben auch Formulare eine Stelle unveraendert zurueck. */
     private static function positionKey(float $latitude, float $longitude): string
     {

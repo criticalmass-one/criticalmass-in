@@ -43,8 +43,8 @@ class WithdrawTrackPositionsCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $dryRun = (bool) $input->getOption('dry-run');
         $rows = [];
-        /** @var array<int, true> $photoIds zwei Tracks koennen dasselbe Foto betreffen */
-        $photoIds = [];
+        /** @var array<int, true> $withdrawnIds zwei Tracks koennen dasselbe Foto betreffen */
+        $withdrawnIds = [];
 
         foreach ($this->trackRepository->findIdsWithWithdrawnPoints() as $trackId) {
             $track = $this->entityManager->find(Track::class, $trackId);
@@ -53,11 +53,13 @@ class WithdrawTrackPositionsCommand extends Command
                 continue;
             }
 
-            $ids = array_keys($this->trackPositionWithdrawal->affectedPhotos($track));
+            $changes = $this->trackPositionWithdrawal->changes($track);
 
-            if ([] !== $ids) {
-                $rows[] = [$trackId, implode(', ', $ids)];
-                $photoIds += array_fill_keys($ids, true);
+            if ([] !== $changes) {
+                $withdrawn = array_keys(array_filter($changes, static fn (array $change): bool => null === $change['position']));
+                $moved = array_keys(array_filter($changes, static fn (array $change): bool => null !== $change['position']));
+                $rows[] = [$trackId, implode(', ', $withdrawn), implode(', ', $moved)];
+                $withdrawnIds += array_fill_keys($withdrawn, true);
 
                 if (!$dryRun) {
                     $this->trackPositionWithdrawal->withdraw($track);
@@ -67,8 +69,8 @@ class WithdrawTrackPositionsCommand extends Command
             $this->entityManager->clear();
         }
 
-        $io->table(['Track', 'Photos'], $rows);
-        $io->success(sprintf($dryRun ? '%d photos would lose their position, nothing changed.' : 'Removed the position of %d photos.', \count($photoIds)));
+        $io->table(['Track', 'Photos without position', 'Photos moved to another track'], $rows);
+        $io->success(sprintf($dryRun ? '%d photos would lose their position, nothing changed.' : 'Removed the position of %d photos.', \count($withdrawnIds)));
 
         return Command::SUCCESS;
     }

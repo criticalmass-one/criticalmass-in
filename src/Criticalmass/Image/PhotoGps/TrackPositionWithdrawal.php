@@ -17,14 +17,21 @@ use Psr\Log\LoggerInterface;
  *
  * Woher eine Position stammt, steht nirgends. Erkannt wird sie daran, dass sie genau
  * auf einem Punkt der Trackdatei liegt; Orte aus der Kamera oder von Hand gesetzte tun
- * das praktisch nie und bleiben. Zeigt ein anderer sichtbarer Track desselben Kontos
- * zur selben Tour die Stelle weiterhin, bleibt sie ebenfalls.
+ * das praktisch nie und bleiben.
+ *
+ * Zeigt ein anderer sichtbarer Track desselben Kontos zur selben Tour die Stelle
+ * weiterhin, wechselt das Foto auf dessen naechsten Punkt. So behalten Fotos ihren Ort,
+ * wenn eine eigene Datei den Strava-Track derselben Fahrt ersetzt, und folgen danach
+ * dem neuen Track.
  *
  * Wird ein Track wieder eingeblendet oder erweitert, kommt keine Position zurueck: Es
  * ist nicht zu erkennen, ob jemand sie selbst entfernt hat.
  */
 class TrackPositionWithdrawal
 {
+    /** Zwei Aufzeichnungen derselben Fahrt weichen einige Meter voneinander ab. */
+    private const float SAME_PLACE_METERS = 25.0;
+
     public function __construct(
         private readonly GpxServiceInterface $gpxService,
         private readonly PhotoRepository $photoRepository,
@@ -34,26 +41,31 @@ class TrackPositionWithdrawal
     ) {
     }
 
-    /** @return int Anzahl der Fotos, die ihre Position verloren haben */
+    /** @return int Anzahl der geaenderten Fotos */
     public function withdraw(Track $track): int
     {
-        $photos = $this->affectedPhotos($track);
+        $changes = $this->changes($track);
 
-        foreach ($photos as $photo) {
+        foreach ($changes as ['photo' => $photo, 'position' => $position]) {
             $photo
-                ->setLatitude(null)
-                ->setLongitude(null);
+                ->setLatitude($position['latitude'] ?? null)
+                ->setLongitude($position['longitude'] ?? null);
+
+            if (null === $position) {
+                // Die Ortsangabe im Text wurde frueher aus der Position bestimmt.
+                $photo->setLocation(null);
+            }
         }
 
-        if ([] !== $photos) {
+        if ([] !== $changes) {
             $this->entityManager->flush();
         }
 
-        return \count($photos);
+        return \count($changes);
     }
 
-    /** @return array<int, Photo> */
-    public function affectedPhotos(Track $track): array
+    /** @return array<int, array{photo: Photo, position: array{latitude: float, longitude: float}|null}> je Foto die neue Position, null ohne */
+    public function changes(Track $track): array
     {
         $user = $track->getUser();
         $ride = $track->getRide();
@@ -77,30 +89,55 @@ class TrackPositionWithdrawal
         }
 
         $visible = $track->getEnabled() && !$track->getDeleted();
-        $withdrawn = array_filter($this->matches($track, $positions), static fn (bool $inRange): bool => !$visible || !$inRange);
+        $matches = $this->compare($track, fn (): array => $this->gpxService->matchPositions($track, $positions));
+        $withdrawn = array_intersect_key($positions, array_filter($matches, static fn (bool $inRange): bool => !$visible || !$inRange));
+        $changes = [];
 
         foreach ($this->trackRepository->findVisibleByUserAndRide($user, $ride) as $other) {
             if ([] === $withdrawn) {
                 break;
             }
 
-            if ($other->getId() !== $track->getId()) {
-                $withdrawn = array_diff_key($withdrawn, array_filter($this->matches($other, array_intersect_key($positions, $withdrawn))));
+            if ($other->getId() === $track->getId()) {
+                continue;
+            }
+
+            foreach ($this->compare($other, fn (): array => $this->gpxService->nearestPositions($other, $withdrawn, self::SAME_PLACE_METERS)) as $id => $position) {
+                if (!self::isSamePosition($position, $withdrawn[$id])) {
+                    $changes[$id] = ['photo' => $photos[$id], 'position' => $position];
+                }
+
+                unset($withdrawn[$id]);
             }
         }
 
-        return array_intersect_key($photos, $withdrawn);
+        foreach (array_keys($withdrawn) as $id) {
+            $changes[$id] = ['photo' => $photos[$id], 'position' => null];
+        }
+
+        return $changes;
     }
 
     /**
-     * @param array<int, array{latitude: float, longitude: float}> $positions
-     *
-     * @return array<int, bool>
+     * @param array{latitude: float, longitude: float} $one
+     * @param array{latitude: float, longitude: float} $other
      */
-    private function matches(Track $track, array $positions): array
+    private static function isSamePosition(array $one, array $other): bool
+    {
+        return abs($one['latitude'] - $other['latitude']) < 0.000001 && abs($one['longitude'] - $other['longitude']) < 0.000001;
+    }
+
+    /**
+     * @template T
+     *
+     * @param \Closure(): array<int, T> $comparison
+     *
+     * @return array<int, T>
+     */
+    private function compare(Track $track, \Closure $comparison): array
     {
         try {
-            return $this->gpxService->matchPositions($track, $positions);
+            return $comparison();
         } catch (\Throwable $exception) {
             // Ohne lesbare Datei laesst sich nichts vergleichen. Das Ausblenden selbst
             // ist gespeichert und soll daran nicht scheitern.

@@ -617,6 +617,22 @@ class GpxServiceTest extends TestCase
         self::assertSame([1 => false, 2 => true, 4 => false], $matches);
     }
 
+    public function testNearestPositionsLooksOnlyAtTheVisibleRange(): void
+    {
+        $points = $this->gpxService->getPoints($this->createMockTrack('braunschweig.gpx', 0, 1000));
+        $north = static fn (int $i, float $degrees): array => ['latitude' => (float) $points[$i]->latitude + $degrees, 'longitude' => (float) $points[$i]->longitude];
+
+        $nearest = $this->gpxService->nearestPositions($this->createMockTrack('braunschweig.gpx', 15, 15), [
+            1 => $north(15, 0.0),
+            2 => $north(15, 0.0002),
+            3 => $north(15, -0.0003),
+            4 => $north(count($points) - 1, 0.0),
+        ], 25.0);
+        ksort($nearest);
+
+        self::assertSame([1 => $north(15, 0.0), 2 => $north(15, 0.0)], $nearest);
+    }
+
     public function testMatchPositionsNeedsTheFile(): void
     {
         $this->expectException(\RuntimeException::class);

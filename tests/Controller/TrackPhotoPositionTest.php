@@ -26,6 +26,9 @@ final class TrackPhotoPositionTest extends KernelTestCase
     private Track $track;
     private string $file;
 
+    /** @var list<string> */
+    private array $copies = [];
+
     /** @var list<array{float, float}> */
     private array $points = [];
 
@@ -68,6 +71,7 @@ final class TrackPhotoPositionTest extends KernelTestCase
     {
         $this->manager->getConnection()->rollBack();
         @unlink($this->file);
+        array_map(unlink(...), $this->copies);
 
         parent::tearDown();
     }
@@ -121,6 +125,39 @@ final class TrackPhotoPositionTest extends KernelTestCase
         self::assertNotNull($this->position($photo));
     }
 
+    /** Eine eigene Datei ersetzt den Track derselben Fahrt; ihre Punkte liegen Meter daneben. */
+    public function testThePhotoFollowsToTheNearestPointOfAReplacingTrack(): void
+    {
+        $photo = $this->placedPhoto($this->points[50]);
+        $second = $this->shiftedCopy();
+
+        $this->track->setEnabled(false);
+        $this->manager->flush();
+        self::getContainer()->get('event_dispatcher')->dispatch(new TrackHiddenEvent($this->track), TrackHiddenEvent::NAME);
+
+        $moved = $this->position($photo);
+        self::assertNotNull($moved);
+        self::assertNotSame($this->points[50][0] . ',' . $this->points[50][1], $moved);
+
+        // Danach gehoert die Stelle zum neuen Track und faellt mit ihm weg.
+        $second->setEnabled(false);
+        $this->manager->flush();
+        self::getContainer()->get('event_dispatcher')->dispatch(new TrackHiddenEvent($second), TrackHiddenEvent::NAME);
+        self::assertNull($this->position($photo));
+    }
+
+    public function testTheWrittenPlaceGoesWithThePosition(): void
+    {
+        $photo = $this->placedPhoto($this->points[50]);
+        $this->manager->find(Photo::class, $photo)?->setLocation('Musterstraße');
+        $this->track->setEnabled(false);
+        $this->manager->flush();
+        self::getContainer()->get('event_dispatcher')->dispatch(new TrackHiddenEvent($this->track), TrackHiddenEvent::NAME);
+
+        self::assertNull($this->position($photo));
+        self::assertNull($this->manager->getConnection()->fetchOne('SELECT location FROM photo WHERE id = ?', [$photo]));
+    }
+
     public function testATrackWithoutItsFileCanStillBeDeleted(): void
     {
         $photo = $this->placedPhoto($this->points[50]);
@@ -150,6 +187,25 @@ final class TrackPhotoPositionTest extends KernelTestCase
         $tester->execute([]);
         $tester->assertCommandIsSuccessful();
         self::assertNull($this->position($photo));
+    }
+
+    private function shiftedCopy(): Track
+    {
+        $name = 'shifted-' . basename($this->file);
+        $this->copies[] = $file = \dirname($this->file) . '/' . $name;
+        file_put_contents($file, preg_replace_callback(
+            '/lat="([0-9.]+)"/',
+            static fn (array $match): string => sprintf('lat="%.7F"', (float) $match[1] + 0.00003),
+            (string) file_get_contents($this->file),
+        ));
+
+        $copy = clone $this->track;
+        (new \ReflectionProperty(Track::class, 'id'))->setValue($copy, null);
+        $copy->setTrackFilename($name);
+        $this->manager->persist($copy);
+        $this->manager->flush();
+
+        return $copy;
     }
 
     /** @param array{float, float} $point */

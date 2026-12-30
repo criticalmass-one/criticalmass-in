@@ -506,10 +506,11 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
   noch zweimal ohne Ausnahme (`removeStaleRenditions()`: je Filter einzeln, der Rest wandert ins private Verzeichnis).
 - **Eine Bearbeitung je Foto zur Zeit:** `open()` sperrt das Foto (`photo-edit-<id>`, wartet höchstens 10 s, sonst 503) und
   lädt es neu, `save()` oder `close()` gibt es frei. Wer nach `open()` nicht speichert, ruft `close()`. Wurde das Bild
-  zwischen Anzeige und Absenden ersetzt, wendet die Zensurseite die Flächen nicht an (422).
+  zwischen Anzeige und Absenden ersetzt (Feld `image`), wendet die Zensurseite die Flächen nicht an (422).
 - **Positionen aus Tracks:** Fotos ohne GPS-Angabe bekommen beim Hochladen die Stelle des nächsten Trackpunkts. Beim
   Beschneiden, Ausblenden und Löschen eines Tracks entfernt `TrackPhotoPositionSubscriber` die Positionen, die exakt auf
-  einem nicht mehr sichtbaren Punkt liegen (`TrackPositionWithdrawal`); andere Orte bleiben. Einblenden stellt nichts wieder
+  einem nicht mehr sichtbaren Punkt liegen (`TrackPositionWithdrawal`); andere Orte bleiben. Zeigt ein anderer
+  sichtbarer Track desselben Kontos zur Tour die Stelle (bis 25 m), wechselt das Foto auf dessen nächsten Punkt. Einblenden stellt nichts wieder
   her. Bestand: `criticalmass:photos:withdraw-track-positions [--dry-run]`; Tracks ohne lesbare Datei bleiben außen vor.
 - **Verorten** (`/photo/{id}/place`, `PhotoCoordType`, `map/photo_place_controller.js`) und **Fotos einer Tour verorten**
   (`/{stadt}/{tour}/relocatephotos`, `PhotoPositionsType` mit **einem** JSON-Feld der geänderten Fotos,

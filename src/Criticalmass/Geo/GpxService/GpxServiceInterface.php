@@ -56,6 +56,17 @@ interface GpxServiceInterface
      */
     public function matchPositions(Track $track, array $positions): array;
 
+    /**
+     * Der naechste Punkt im Bereich des Tracks zu jeder Stelle, hoechstens $maxMeters entfernt.
+     *
+     * @param array<int, array{latitude: float, longitude: float}> $positions
+     *
+     * @return array<int, array{latitude: float, longitude: float}> je Schluessel; ohne Eintrag liegt kein Punkt so nah
+     *
+     * @throws \RuntimeException wenn die Datei fehlt
+     */
+    public function nearestPositions(Track $track, array $positions, float $maxMeters): array;
+
     public function generatePolylineAtResolution(Track $track, PolylineResolution $resolution): string;
 
     public function calculateDistance(Track $track): float;
