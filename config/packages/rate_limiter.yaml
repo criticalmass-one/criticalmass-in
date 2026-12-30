@@ -323,6 +323,13 @@ framework:
             limit: 300
             rate: { interval: '1 minute', amount: 120 }
 
+        # Textsuchen der Webseite (Forum, Staedte und Touren), je Client-Netz
+        # (SearchRateLimitSubscriber). Blaettern in den Treffern zaehlt mit.
+        site_search:
+            policy: token_bucket
+            limit: 120
+            rate: { interval: '1 minute', amount: 60 }
+
         # Fehlgeschlagene Anmeldungen mit einem Nutzer-Token (falsch oder
         # widerrufen), je Client-Netz. Ist der Eimer leer, bekommen weitere falsche
         # Tokens 429 statt 401. Gueltige Tokens hinter derselben Adresse kommen
