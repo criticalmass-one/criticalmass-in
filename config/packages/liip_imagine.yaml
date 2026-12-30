@@ -45,7 +45,7 @@ liip_imagine:
                     size: 0.15
                     position: bottomright
         gallery_photo_blurred:
-            data_loader: photo_guarded_loader
+            data_loader: photo_blurred_guarded_loader
             quality: 30
             filters:
                 thumbnail: { size: [800, 800], mode: inset }

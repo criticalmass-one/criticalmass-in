@@ -33,7 +33,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
 #[AsEventListener(event: ConsoleEvents::TERMINATE, method: 'sweepAgain')]
 class PhotoVisibilityListener
 {
-    private const array PHOTO_FIELDS = ['enabled', 'deleted', 'ride', 'imageName', 'backupName'];
+    private const array PHOTO_FIELDS = ['enabled', 'deleted', 'ride', 'imageName', 'backupName', 'user', 'blurredWithoutOwner'];
 
     /** @var array<int, Photo> */
     private array $pending = [];
@@ -99,11 +99,10 @@ class PhotoVisibilityListener
     private function apply(Photo $photo): void
     {
         try {
-            if ($photo->isPubliclyVisible()) {
-                $this->hiddenPhotoCache->reveal($photo);
-            } else {
-                $this->hiddenPhotoCache->conceal($photo);
-            }
+            // Beides, denn ein oeffentliches Foto kann vor Gaesten verschwimmen: Dann
+            // gehoert nur seine verschwommene Fassung nach public/.
+            $this->hiddenPhotoCache->conceal($photo);
+            $this->hiddenPhotoCache->reveal($photo);
         } catch (\Throwable $exception) {
             // Das Ausblenden selbst ist gespeichert; die Dateien raeumt
             // criticalmass:photos:conceal-renditions nach.

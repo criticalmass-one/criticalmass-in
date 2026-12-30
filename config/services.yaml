@@ -106,6 +106,7 @@ services:
             - '../src/{DQL,Entity,Menu,Model}'
             # Je Speicher eine eigene Instanz, definiert weiter unten.
             - '../src/Criticalmass/Imagine/DataLoader/GuardedImageLoader.php'
+            - '../src/Criticalmass/Imagine/DataLoader/PhotoRenditionFallbackLoader.php'
             # Adapter eines Cache-Pools, definiert weiter unten.
             - '../src/Criticalmass/Activity/PrivateFilesystemAdapter.php'
             # Legt HWIOAuthBundle selbst an, siehe config/packages/hwi_oauth.yaml.
@@ -255,6 +256,17 @@ services:
             $policy: '@App\Criticalmass\Imagine\DataLoader\AccessPolicy\PhotoImageAccessPolicy'
         tags:
             - { name: liip_imagine.binary.loader, loader: photo_guarded_loader }
+    app.imagine.loader.photo_blurred:
+        class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
+        arguments:
+            $inner: !service
+                class: App\Criticalmass\Imagine\DataLoader\PhotoRenditionFallbackLoader
+                arguments:
+                    $inner: '@liip_imagine.binary.loader.photo_flysystem_loader'
+                    $hiddenPhotoCache: '@App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache'
+            $policy: '@App\Criticalmass\Imagine\DataLoader\AccessPolicy\PhotoImageAccessPolicy'
+        tags:
+            - { name: liip_imagine.binary.loader, loader: photo_blurred_guarded_loader }
     app.imagine.loader.user_photo:
         class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
         arguments:

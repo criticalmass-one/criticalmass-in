@@ -98,7 +98,7 @@ class StripRenditionMetadataCommand extends Command
 
                     // Nur fuer oeffentliche Galerie-Fassungen von Belang, siehe concealIfHiddenMeanwhile().
                     $watch = !$dryRun && 'public' === $label && str_starts_with($filter, self::GALLERY_FILTER_PREFIX) && !str_contains($name, '/');
-                    $wasPublic = $watch && $this->publicPhotoImages->contains($name);
+                    $wasPublic = $watch && $this->publicPhotoImages->contains($name, $filter);
                     $result = $this->fileStripper->strip($file, $dryRun);
                     ++$counts['files'];
 
@@ -174,7 +174,7 @@ class StripRenditionMetadataCommand extends Command
      */
     private function concealIfHiddenMeanwhile(string $filter, string $name): void
     {
-        if (!$this->publicPhotoImages->contains($name)) {
+        if (!$this->publicPhotoImages->contains($name, $filter)) {
             $this->hiddenPhotoCache->concealRendition($filter, $name);
         }
     }

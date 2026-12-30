@@ -41,17 +41,19 @@ class HiddenPhotoController extends AbstractController
     }
 
     /**
-     * Galerie-Fassung eines nicht öffentlichen Fotos (deaktiviert, gelöscht oder
-     * Tour mit eingeschränktem Fotozugriff) für alle, die es sehen dürfen. Über
+     * Galerie-Fassung, die nicht öffentlich liegt (Foto deaktiviert, gelöscht, Tour
+     * mit eingeschränktem Fotozugriff oder vor Gästen verschwommen), für alle, die sie
+     * sehen dürfen. Über
      * Liip ginge das nicht: Jede Fassung dort landet in `public/media/cache`,
      * und nginx liefert sie jedem aus.
      */
     #[Route('/photo/{id}/image/{filter}', requirements: ['id' => '\d+', 'filter' => 'gallery_photo_(thumb|standard|large)'], name: 'caldera_criticalmass_photo_private_image', methods: ['GET'], priority: 180)]
     public function privateImageAction(Request $request, Photo $photo, string $filter, PhotoViewAccess $viewAccess, PrivatePhotoRenderer $renderer, PhotoImageTwigExtension $photoImage): Response
     {
-        // Oeffentliche Fotos rendert die Route nicht privat: Sonst legte jeder
-        // anonyme Aufruf eine zweite Kopie unter var/photos-hidden an.
-        if ($photo->isPubliclyVisible()) {
+        // Was oeffentlich liegt, rendert die Route nicht privat: Sonst legte jeder
+        // anonyme Aufruf eine zweite Kopie unter var/photos-hidden an. Verschwimmt
+        // das Foto vor Gaesten, werden sie auf die verschwommene Fassung geleitet.
+        if ($photo->isRenditionPublic($filter) || ($photo->isPubliclyVisible() && null === $this->getUser())) {
             return new RedirectResponse($photoImage->photoImageUrl($photo, $filter));
         }
 

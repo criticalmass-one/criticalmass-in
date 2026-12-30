@@ -5,6 +5,7 @@ namespace Tests\Criticalmass\Image\HiddenPhoto;
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
 use App\Entity\Photo;
 use App\Entity\Ride;
+use App\Entity\User;
 use App\Repository\PhotoRepository;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -122,6 +123,27 @@ class HiddenPhotoCacheTest extends TestCase
 
         self::assertSame(0, $this->cache()->conceal($hidden));
         self::assertFileExists($this->publicPath('gallery_photo_thumb', 'shared.jpg'));
+    }
+
+    /** Verschwimmt ein Foto vor Gaesten, liegt nur seine verschwommene Fassung oeffentlich. */
+    public function testClearRenditionsOfABlurredPhotoArePrivate(): void
+    {
+        $photo = $this->photo('current.jpg', null, enabled: true);
+        $photo->setUser((new User())->setBlurGalleries(true));
+        $this->photosInDatabase[] = $photo;
+        $this->publicFile('gallery_photo_standard', 'current.jpg', 'clear');
+        $this->publicFile('gallery_photo_blurred', 'current.jpg', 'blurred');
+
+        self::assertSame(1, $this->cache()->conceal($photo));
+        self::assertSame(0, $this->cache()->reveal($photo));
+        self::assertFileDoesNotExist($this->publicPath('gallery_photo_standard', 'current.jpg'));
+        self::assertStringEqualsFile($this->hiddenPath('gallery_photo_standard', 'current.jpg'), 'clear');
+        self::assertFileExists($this->publicPath('gallery_photo_blurred', 'current.jpg'));
+        self::assertSame($this->hiddenPath('gallery_photo_standard', 'current.jpg'), $this->cache()->largestRendition('current.jpg'));
+
+        $photo->getUser()?->setBlurGalleries(false);
+        self::assertSame(1, $this->cache()->reveal($photo));
+        self::assertStringEqualsFile($this->publicPath('gallery_photo_standard', 'current.jpg'), 'clear');
     }
 
     public function testPathLikeNamesAreIgnored(): void
