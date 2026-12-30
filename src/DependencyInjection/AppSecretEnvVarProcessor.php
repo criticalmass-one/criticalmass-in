@@ -26,6 +26,7 @@ final readonly class AppSecretEnvVarProcessor implements EnvVarProcessorInterfac
         'fa8f7ed23f7ce2ada1d8c9c80e90895eb8b25b9f5f989e29d99ed6e74498eae3',
         '982def2bc68a91c60e66bdfe27feef36cfe42ae8cf72c1b215ae4c7ab6b19a07',
         '4009ac3022cd625bfa74093afa2c9a3de8d956fe40cbdf3bb1586c730fbf2912',
+        '7656116124554eb76e77266748bad0d6e14cfcb8e819cf7439eb67cccfb80514',
     ];
 
     public function __construct(
