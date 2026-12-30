@@ -2,6 +2,7 @@
 
 namespace App\Security\Authorization\Voter;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Entity\Post;
 use App\Entity\User;
 
@@ -17,7 +18,7 @@ class PostVoter extends AbstractVoter
             return true;
         }
 
-        if ($user !== $post->getUser() || !$post->getEnabled()) {
+        if ($user !== $post->getUser() || !$post->getEnabled() || !ContentPlace::isOpen($post)) {
             return false;
         }
 

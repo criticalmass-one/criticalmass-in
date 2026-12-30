@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\EntityInterface\PostableInterface;
 use App\EntityInterface\RouteableInterface;
 use Doctrine\ORM\Mapping as ORM;
@@ -128,9 +129,7 @@ class Thread implements RouteableInterface, PostableInterface
      */
     public function isOpenForPosts(): bool
     {
-        return $this->getEnabled()
-            && (null === $this->board || $this->board->getEnabled())
-            && (null === $this->city || $this->city->getEnabled());
+        return $this->getEnabled() && ContentPlace::isOpen($this);
     }
 
     public function setCity(?City $city = null): Thread

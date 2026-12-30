@@ -2,6 +2,7 @@
 
 namespace App\Controller\Ride;
 
+use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Entity\Ride;
 use App\Repository\RideRepository;
@@ -88,8 +89,12 @@ class SubrideController extends AbstractController
         name: 'caldera_criticalmass_subride_edit',
         priority: 20
     )]
-    public function editAction(Request $request, Subride $subride, ObjectRouterInterface $objectRouter): Response
+    public function editAction(Request $request, #[MapEntity(disabled: true)] Ride $ride, Subride $subride, ObjectRouterInterface $objectRouter): Response
     {
+        if ($subride->getRide() !== $ride) {
+            throw $this->createNotFoundException('Subride not found');
+        }
+
         $form = $this->createForm(SubrideType::class, $subride, [
             'action' => $objectRouter->generate($subride, 'caldera_criticalmass_subride_edit'),
         ]);

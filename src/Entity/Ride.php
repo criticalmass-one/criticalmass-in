@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Criticalmass\TextParser\TextLength;
 use App\Validator\Constraint\SafeImage;
 use App\Criticalmass\Geo\Coord\Coord;
@@ -1075,7 +1076,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Ignore]
     public function isOpenForPosts(): bool
     {
-        return null === $this->city || $this->city->isEnabled();
+        return ContentPlace::isOpen($this);
     }
 
     public function getDisabledReason(): ?RideDisabledReasonEnum

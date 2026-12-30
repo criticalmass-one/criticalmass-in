@@ -13,7 +13,6 @@ use App\Entity\Ride;
 use App\Entity\User;
 use App\Form\Type\RideRouteRemoveType;
 use App\Form\Type\RideRouteType;
-use App\Repository\BlockedCityRepository;
 use App\Repository\RideRouteRepository;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Form\FormError;
@@ -46,7 +45,6 @@ class RideRouteController extends AbstractController
         Request $request,
         Ride $ride,
         #[CurrentUser] User $user,
-        BlockedCityRepository $blockedCityRepository,
         RideRouteRepository $rideRouteRepository,
         RideRouteManager $rideRouteManager,
         ObjectRouterInterface $objectRouter,
@@ -55,8 +53,6 @@ class RideRouteController extends AbstractController
         #[Target] RateLimiterFactoryInterface $trackEditLimiter,
         #[Target] RateLimiterFactoryInterface $rideRouteChangeLimiter,
     ): Response {
-        $this->denyBlockedCity($ride, $blockedCityRepository);
-
         $form = $this->createForm(RideRouteType::class, null, [
             'action' => $objectRouter->generate($ride, 'caldera_criticalmass_ride_route'),
             // Die Auswahl eigener privater Routen gibt es nur, wo es private Routen gibt.
@@ -110,15 +106,12 @@ class RideRouteController extends AbstractController
         Request $request,
         Ride $ride,
         #[CurrentUser] User $user,
-        BlockedCityRepository $blockedCityRepository,
         RideRouteManager $rideRouteManager,
         ObjectRouterInterface $objectRouter,
         FormFactoryInterface $formFactory,
         #[Target] RateLimiterFactoryInterface $trackEditLimiter,
         #[Target] RateLimiterFactoryInterface $rideRouteChangeLimiter,
     ): Response {
-        $this->denyBlockedCity($ride, $blockedCityRepository);
-
         // Ausdrücklich abgesendet: Ein Formular ohne Namensraum gilt handleRequest() nur als
         // abgeschickt, wenn der Knopf mitreist — das Token allein soll aber genügen.
         $form = $this->removeForm($formFactory, $objectRouter, $ride);
@@ -146,12 +139,9 @@ class RideRouteController extends AbstractController
     #[Route('/{citySlug}/{rideIdentifier}/routenverlauf/gpx', name: 'caldera_criticalmass_ride_route_gpx', methods: ['GET'], priority: 70)]
     public function gpxAction(
         Ride $ride,
-        BlockedCityRepository $blockedCityRepository,
         RideRouteRepository $rideRouteRepository,
         RideRouteGpx $rideRouteGpx,
     ): Response {
-        $this->denyBlockedCity($ride, $blockedCityRepository);
-
         $rideRoute = $ride->isEnabled() ? $rideRouteRepository->findActiveForRide($ride) : null;
 
         if (null === $rideRoute) {
@@ -165,15 +155,6 @@ class RideRouteController extends AbstractController
         $response->headers->addCacheControlDirective('no-cache');
 
         return $response;
-    }
-
-    private function denyBlockedCity(Ride $ride, BlockedCityRepository $blockedCityRepository): void
-    {
-        $city = $ride->getCity();
-
-        if (null === $city || null !== $blockedCityRepository->findCurrentCityBlock($city)) {
-            throw $this->createNotFoundException();
-        }
     }
 
     private function removeForm(FormFactoryInterface $formFactory, ObjectRouterInterface $objectRouter, Ride $ride): FormInterface

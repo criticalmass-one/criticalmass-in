@@ -2,7 +2,7 @@
 
 {% set forumUrl = thread.city ? object_path(thread.city, 'caldera_criticalmass_board_listcitythreads') : object_path(board) %}
 {% set postCount = posts.getTotalItemCount %}
-{% set canReply = app.user and not thread.locked %}
+{% set canReply = app.user and not thread.locked and thread.openForPosts %}
 
 {% block title %}{{ thread.title }}{% endblock %}
 

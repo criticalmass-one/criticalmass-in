@@ -3,7 +3,6 @@
 namespace App\Controller\CityCycle;
 
 use App\Controller\AbstractController;
-use App\Criticalmass\City\CityVisibility;
 use App\Entity\CityCycle;
 use App\Entity\Ride;
 use App\Entity\User;
@@ -42,7 +41,6 @@ class CityCycleExecuteController extends AbstractController
         string $criticalmassRideGeneratorUrl,
         #[\SensitiveParameter] string $criticalmassRideGeneratorToken,
         #[Target] private readonly RateLimiterFactoryInterface $cycleExecuteLimiter,
-        private readonly CityVisibility $cityVisibility,
     ) {
         $this->httpClient = $httpClient;
         $this->rideGeneratorBaseUrl = rtrim($criticalmassRideGeneratorUrl, '/');
@@ -57,8 +55,6 @@ class CityCycleExecuteController extends AbstractController
         CityCycle $cityCycle,
         SerializerInterface $serializer
     ): Response {
-        $this->cityVisibility->denyUnlessVisible($cityCycle->getCity());
-
         $now = new \DateTime();
 
         $executeable = new CycleExecutable();
@@ -107,8 +103,6 @@ class CityCycleExecuteController extends AbstractController
         SerializerInterface $serializer,
         ValidatorInterface $validator
     ): Response {
-        $this->cityVisibility->denyUnlessVisible($cityCycle->getCity());
-
         if (
             !$request->isMethod('POST') ||
             !$this->isCsrfTokenValid(self::CSRF_TOKEN_PREFIX . $cityCycle->getId(), (string) $request->request->get('_token'))
