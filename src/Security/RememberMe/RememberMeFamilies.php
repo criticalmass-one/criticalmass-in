@@ -42,10 +42,15 @@ final readonly class RememberMeFamilies
 
     public function isRevoked(string $cookie): bool
     {
-        return $this->pool->getItem('revoked_'.$this->familyOf($cookie))->isHit();
+        return $this->isFamilyRevoked($this->familyOf($cookie));
     }
 
-    private function familyOf(string $cookie): string
+    public function isFamilyRevoked(string $family): bool
+    {
+        return $this->pool->getItem('revoked_'.$family)->isHit();
+    }
+
+    public function familyOf(string $cookie): string
     {
         $hash = self::hash($cookie);
         $item = $this->pool->getItem('family_'.$hash);

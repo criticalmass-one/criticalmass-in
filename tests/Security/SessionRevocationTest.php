@@ -210,7 +210,8 @@ final class SessionRevocationTest extends AbstractControllerTestCase
 
     public function testOldCookiesStayValidUntilTheStampIsRenewedForTheFirstTime(): void
     {
-        $user = User::forEmail('stempel@example.org');
+        // Wie Doctrine ein bestehendes Konto laedt: ohne Konstruktor.
+        $user = (new \ReflectionClass(User::class))->newInstanceWithoutConstructor()->setEmail('stempel@example.org');
 
         // Wie die Signatur bisher (signature_properties: [email]) — alte Cookies und Sitzungen bleiben gueltig.
         self::assertSame('stempel@example.org', $user->getRememberMeFingerprint());
@@ -297,6 +298,63 @@ final class SessionRevocationTest extends AbstractControllerTestCase
         self::assertFalse($this->signedInWith($renewedCookie));
         self::assertFalse($this->signedInWith($firstCookie));
         self::assertTrue($this->signedInWith($otherCookie));
+    }
+
+    public function testSignOutOtherDevicesEndsOpenLoginLinks(): void
+    {
+        $openLink = $this->link();
+        $this->consumeLoginLink($this->client, $this->link());
+        $crawler = $this->client->request('GET', '/profile/');
+        $this->client->submit($crawler->selectButton('Auf allen anderen Geräten abmelden')->form());
+        self::assertResponseRedirects('/profile/');
+
+        $this->client->getCookieJar()->clear();
+        $this->consumeLoginLink($this->client, $openLink);
+        $this->client->request('GET', '/profile/');
+        self::assertFalse($this->client->getResponse()->isSuccessful());
+
+        // Ein neuer Link gilt.
+        $this->client->getCookieJar()->clear();
+        $this->consumeLoginLink($this->client, $this->link());
+        $this->client->request('GET', '/profile/');
+        self::assertResponseIsSuccessful();
+    }
+
+    /**
+     * Zwei Browser mit demselben Cookie: Meldet sich einer ab, endet auch die Sitzung,
+     * die im anderen aus diesem Cookie entstanden ist.
+     */
+    public function testSigningOutEndsSessionsOpenedWithTheCookiesOfThisLogin(): void
+    {
+        $otherLogin = $this->rememberMeCookie();
+        // Das Cookie haengt an der Sekunde der Ausstellung.
+        sleep(1);
+        $cookie = $this->rememberMeCookie();
+        sleep(1);
+
+        $unrelatedSession = $this->sessionOf($otherLogin);
+        $session = $this->sessionOf($cookie);
+        self::assertTrue($this->signedInWith($session));
+
+        $this->useOnly($cookie);
+        $crawler = $this->client->request('GET', '/profile/');
+        $this->client->submit($crawler->selectButton('Abmelden')->form(), [], ['HTTP_SEC_FETCH_SITE' => 'same-origin']);
+
+        self::assertFalse($this->signedInWith($session));
+        self::assertTrue($this->signedInWith($unrelatedSession));
+    }
+
+    /** Die Sitzung, die der Aufruf mit nur diesem Remember-me-Cookie eroeffnet. */
+    private function sessionOf(Cookie $rememberMe): Cookie
+    {
+        $this->useOnly($rememberMe);
+        $this->client->request('GET', '/profile/');
+        self::assertResponseIsSuccessful();
+        $session = $this->client->getCookieJar()->get('MOCKSESSID');
+        self::assertNotNull($session);
+        $this->client->getCookieJar()->clear();
+
+        return $session;
     }
 
     /**
