@@ -16,7 +16,7 @@ use Symfony\Contracts\Cache\ItemInterface;
  */
 class TrackAnalysisProvider
 {
-    private const int VERSION = 1;
+    private const int VERSION = 2;
 
     public function __construct(
         private readonly GpxServiceInterface $gpxService,

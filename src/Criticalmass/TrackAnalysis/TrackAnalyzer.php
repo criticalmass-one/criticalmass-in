@@ -17,6 +17,13 @@ use phpGPX\Models\Point;
 class TrackAnalyzer
 {
     /** Abschnitte darüber sind GPS-Sprünge, keine Fahrt. */
+    /** Hoehe in Metern, etwas mehr als der Bereich der Erdoberflaeche. */
+    private const float MIN_ELEVATION = -1000.0;
+    private const float MAX_ELEVATION = 10000.0;
+
+    /** Obergrenze fuer Puls, Trittfrequenz, Temperatur und Leistung. */
+    private const float MAX_SENSOR_VALUE = 10000.0;
+
     private const float MAX_PLAUSIBLE_KMH = 80.0;
 
     /** Darunter gilt die Zeit als Stehzeit. */
@@ -116,7 +123,7 @@ class TrackAnalyzer
                 'lat' => (float) $point->latitude,
                 'lon' => (float) $point->longitude,
                 'time' => $time,
-                'ele' => null !== $point->elevation ? (float) $point->elevation : null,
+                'ele' => self::number($point->elevation, self::MIN_ELEVATION, self::MAX_ELEVATION),
                 'hr' => self::number($sensors['hr'] ?? null),
                 'cad' => self::number($sensors['cad'] ?? null),
                 'temp' => self::number($sensors['aTemp'] ?? null),
@@ -306,8 +313,11 @@ class TrackAnalyzer
         return 2 * 6371000 * asin(min(1.0, sqrt($h)));
     }
 
-    private static function number(mixed $value): ?float
+    /** Werte ausserhalb des Rahmens, auch unendliche, gelten als nicht gemessen. */
+    private static function number(mixed $value, float $min = -self::MAX_SENSOR_VALUE, float $max = self::MAX_SENSOR_VALUE): ?float
     {
-        return is_numeric($value) ? (float) $value : null;
+        $number = is_numeric($value) ? (float) $value : null;
+
+        return null !== $number && $number >= $min && $number <= $max ? $number : null;
     }
 }
