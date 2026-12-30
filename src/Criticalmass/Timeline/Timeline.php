@@ -8,6 +8,7 @@ use App\Criticalmass\Timeline\Collector\TimelineCollectorInterface;
 use App\Criticalmass\Timeline\Item\ItemInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Flagception\Manager\FeatureManagerInterface;
+use Psr\Log\LoggerInterface;
 use Twig\Environment;
 
 class Timeline implements TimelineInterface
@@ -25,7 +26,9 @@ class Timeline implements TimelineInterface
     public function __construct(
         protected readonly ManagerRegistry $doctrine,
         protected readonly Environment $twigEnvironment,
-        protected readonly FeatureManagerInterface $featureManager
+        protected readonly FeatureManagerInterface $featureManager,
+        protected readonly ?LoggerInterface $logger = null,
+        protected readonly bool $debug = true,
     ) {
     }
 
@@ -65,9 +68,11 @@ class Timeline implements TimelineInterface
 
             $collector->setDateRange($this->startDateTime, $this->endDateTime);
 
-            $collector->execute();
+            $this->tolerate(function () use ($collector): void {
+                $collector->execute();
 
-            $this->items = array_merge($this->items, $collector->getItems());
+                $this->items = array_merge($this->items, $collector->getItems());
+            }, $collector::class);
         }
 
         krsort($this->items);
@@ -146,12 +151,32 @@ class Timeline implements TimelineInterface
                 $this->contentList[$item->getTabName()] = [];
             }
 
-            $this->contentList[$item->getTabName()][]= $this->twigEnvironment->render('Timeline/Items/' . $templateName . '.html.twig', [
-                'item' => $item
-            ]);
+            $this->tolerate(function () use ($item, $templateName): void {
+                $this->contentList[$item->getTabName()][] = $this->twigEnvironment->render('Timeline/Items/' . $templateName . '.html.twig', [
+                    'item' => $item
+                ]);
+            }, $item::class);
         }
 
         return $this;
+    }
+
+    /**
+     * Die Timeline steht auf der Startseite: Kann ein Teil nicht dargestellt werden,
+     * fehlt nur dieser und der Fehler steht im Log. Mit debug bricht sie ab, damit
+     * er in Entwicklung und Tests auffaellt.
+     */
+    private function tolerate(callable $step, string $part): void
+    {
+        try {
+            $step();
+        } catch (\Throwable $exception) {
+            if ($this->debug) {
+                throw $exception;
+            }
+
+            $this->logger?->error('Timeline part skipped: {part}', ['part' => $part, 'exception' => $exception]);
+        }
     }
 
     protected function templateNameForItem(ItemInterface $item): string

@@ -15,6 +15,11 @@ class PhotoCommentCollector extends AbstractTimelineCollector
 
         /** @var Post $postEntity */
         foreach ($postEntities as $postEntity) {
+            // Der Eintrag nennt die Tour; Fotos ohne Tour haben keinen Platz in der Timeline.
+            if (null === $postEntity->getPhoto()?->getRide()) {
+                continue;
+            }
+
             $userKey = $postEntity->getUser()?->getId() ?? 0;
             $rideKey = $postEntity->getPhoto()->getRide()->getId();
             $photoKey = $postEntity->getId();

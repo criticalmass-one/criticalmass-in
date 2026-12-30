@@ -5,7 +5,9 @@ namespace App\Criticalmass\Timeline;
 use App\Design\DesignChoice;
 use Doctrine\Persistence\ManagerRegistry;
 use Flagception\Manager\FeatureManagerInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\Cache\ItemInterface;
 use Twig\Environment;
 
@@ -18,8 +20,11 @@ class CachedTimeline extends Timeline
         Environment $twigEnvironment,
         FeatureManagerInterface $featureManager,
         private readonly DesignChoice $designChoice,
+        ?LoggerInterface $logger = null,
+        #[Autowire('%kernel.debug%')]
+        bool $debug = true,
     ) {
-        parent::__construct($doctrine, $twigEnvironment, $featureManager);
+        parent::__construct($doctrine, $twigEnvironment, $featureManager, $logger, $debug);
     }
 
     public function execute(): TimelineInterface
