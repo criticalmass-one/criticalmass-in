@@ -16,6 +16,7 @@ hwi_oauth:
             class:               App\Security\OAuth\StravaResourceOwner
             client_id:           '%strava.client_id%'
             client_secret:       '%strava.secret%'
+            infos_url:           '%env(STRAVA_API_BASE_URL)%/athlete'
             options:
                 use_authorization_to_get_token: false
                 csrf: true

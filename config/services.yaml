@@ -32,6 +32,9 @@ parameters:
     # Die Verbindung kommt allein aus DATABASE_URL.
     strava.client_id: '%env(STRAVA_CLIENT_ID)%'
     strava.secret: '%env(STRAVA_SECRET)%'
+    # Basis der Strava-API fuer die Anmeldung. Strava stellt sie zum 01.06.2027 auf
+    # https://www.api-v3.strava.com um; dann reicht der Eintrag in der .env.local.
+    env(STRAVA_API_BASE_URL): 'https://www.strava.com/api/v3'
     facebook.app_id: '%env(FACEBOOK_APP_ID)%'
     facebook.app_secret: '%env(FACEBOOK_APP_SECRET)%'
 

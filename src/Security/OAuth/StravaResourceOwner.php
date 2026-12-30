@@ -55,6 +55,7 @@ final class StravaResourceOwner extends GenericOAuth2ResourceOwner
         $resolver->setDefaults([
             'authorization_url' => 'https://www.strava.com/oauth/authorize',
             'access_token_url' => 'https://www.strava.com/oauth/token',
+            // Gilt nur ohne Angabe in hwi_oauth.yaml (STRAVA_API_BASE_URL).
             'infos_url' => 'https://www.strava.com/api/v3/athlete',
         ]);
     }
