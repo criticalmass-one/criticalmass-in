@@ -459,6 +459,21 @@ nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu f
 - `/api/photo` und MCP `list_photos` filtern eingeschränkte Touren in der Abfrage (`PublicPhotoQuery`), nicht
   danach — sonst stimmen `size` und das Blättern nicht.
 
+### Metadaten in Bildfassungen
+
+- **Keine Fassung trägt Metadaten der Quelle.** Nach jedem Filter läuft `StripMetadataPostProcessor` (`default_filter_set_settings` in
+  `liip_imagine.yaml`, gilt auch für neue Filter und die privaten Fassungen). Originale behalten ihre Metadaten.
+- `MetadataStripper` zerlegt JPEG, PNG, WebP und GIF und übernimmt nur bekannte Abschnitte, ohne neu zu kodieren. Es bleiben
+  die Drehkennung (einziger EXIF-Eintrag, `ExifBlock`, auch beim Zensieren) und das Farbprofil: Unverkleinerte Fassungen
+  liegen ungedreht und im Farbraum der Quelle vor.
+- **Bestand:** `criticalmass:renditions:strip-metadata [--dry-run] [--filter=…]` geht durch `public/media/cache` und
+  `var/photos-hidden/media/cache`. Ersetzt wird je Datei per Temp-Datei und `rename()`; gelöscht wird nichts, eine
+  beschädigte Datei bleibt unverändert, steht in der Ausgabe und führt zu Exit-Code 1, ebenso ein unlesbares Verzeichnis. Ein
+  unbekannter Name hinter `--filter` bricht ab. Wiederholbar. Als Benutzer der
+  Anwendung ausführen, nach dem Deploy, sonst entstehen währenddessen neue Fassungen nach altem Stand. Für Fotos ohne
+  Original sind die Metadaten danach endgültig weg — vorher sichern.
+- Was Browser oder Proxys schon geladen haben, erreicht der Befehl nicht; es verfällt mit deren Cache-Dauer.
+
 ### Foto-Werkzeuge: Zensieren, Verorten, Fotos einer Tour verorten
 
 Drei Seiten im `PhotoManagementController`, alle im alten Rahmen (v2-Fassungen fehlen), erreichbar aus „Fotos
