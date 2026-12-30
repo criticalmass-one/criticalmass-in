@@ -264,7 +264,7 @@ final class ApiTokenQueryTest extends AbstractApiTokenTestCase
         $perToken->reset();
     }
 
-    public function testTooManyBadTokensBlockTheAddress(): void
+    public function testTooManyBadTokensFromOneAddressOnlyStopBadTokens(): void
     {
         [, $token] = $this->queryToken([ApiScope::RideRead], [ApiScope::RideRead]);
 
@@ -272,9 +272,12 @@ final class ApiTokenQueryTest extends AbstractApiTokenTestCase
             self::assertSame(401, $this->send('/api/ride?token=' . (0 === $i % 2 ? 'cm_falsch' : '')));
         }
 
-        self::assertSame(429, $this->send($this->with('/api/ride', $token)));
+        self::assertSame(429, $this->send('/api/ride?token=cm_falsch'));
         $this->assertNotCached();
-        self::assertSame(429, $this->api('GET', '/api/ride', $token));
+        self::assertSame(429, $this->api('GET', '/api/ride', 'cm_falsch'));
+
+        self::assertSame(200, $this->send($this->with('/api/ride', $token)));
+        self::assertSame(200, $this->api('GET', '/api/ride', $token));
     }
 
     public function testTheParameterIsNoFilterAndNotPartOfTheFreeQuery(): void

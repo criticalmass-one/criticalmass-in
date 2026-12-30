@@ -36,9 +36,9 @@ use Symfony\Component\Security\Http\Event\LoginFailureEvent;
  * Nutzer-Tokens (Authorization: Bearer cm_…) zaehlen nicht im Eimer der IP,
  * sondern nach der Anmeldung je Token (Fund G16 vom 21.12.2026): Vorher lief
  * die Drossel vor der Firewall und anonyme Schreibversuche leerten den Eimer
- * aller Token-Nutzer hinter derselben IP. Vor der Anmeldung zaehlt fuer
- * Anfragen mit Token nur, wie oft ein Token von dieser Adresse schon
- * abgelehnt wurde — so laesst sich auch nicht unbegrenzt raten.
+ * aller Token-Nutzer hinter derselben IP. Gezaehlt wird je Netz, wie oft ein
+ * Token abgelehnt wurde; darueber antworten weitere falsche Tokens mit 429. Ein
+ * gueltiges Token haelt das nie auf, auch nicht hinter derselben Adresse.
  *
  * Alle IP-Schluessel laufen ueber ClientNetwork (IPv6 je /64, Fund G18).
  */
@@ -83,15 +83,8 @@ final class ApiRateLimitSubscriber implements EventSubscriberInterface
             return;
         }
 
+        // Gezaehlt wird nach der Anmeldung (onAuthenticatedRequest, onLoginFailure).
         if (null !== $this->apiTokenFailureLimiter && null !== ApiTokenRequestMatcher::extract($request)) {
-            // Nur nachsehen, nichts verbrauchen: Gezaehlt wird erst die
-            // Ablehnung (onLoginFailure), ein gueltiges Token kostet hier nichts.
-            $failures = $this->apiTokenFailureLimiter->create(ClientNetwork::of($request))->consume(0);
-
-            if (0 === $failures->getRemainingTokens()) {
-                $this->reject($failures, 'Too many rejected API tokens.');
-            }
-
             return;
         }
 
@@ -158,7 +151,11 @@ final class ApiRateLimitSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $this->apiTokenFailureLimiter->create(ClientNetwork::of($request))->consume();
+        $limit = $this->apiTokenFailureLimiter->create(ClientNetwork::of($request))->consume();
+
+        if (!$limit->isAccepted()) {
+            $this->reject($limit, 'Too many rejected API tokens.');
+        }
     }
 
     private function limitRead(Request $request, string $key): void
