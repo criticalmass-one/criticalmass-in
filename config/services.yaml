@@ -88,8 +88,6 @@ services:
             $trackFilesystem: '@oneup_flysystem.flysystem_track_track_filesystem'
             $photoCandidateFilesystem: '@oneup_flysystem.flysystem_photo_candidate_filesystem'
             $activityFilesystem: '@oneup_flysystem.flysystem_activity_filesystem'
-            $stravaClientId: '%strava.client_id%'
-            $stravaSecret: '%strava.secret%'
             $projectDirectory: '%kernel.project_dir%'
             $criticalmassRideGeneratorUrl: '%env(CRITICALMASS_RIDE_GENERATOR_URL)%'
             $criticalmassRideGeneratorToken: '%env(trim:CRITICALMASS_RIDE_GENERATOR_TOKEN)%'

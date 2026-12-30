@@ -6,9 +6,6 @@
                 <span class="dropdown">
                     <button type="button" class="cm-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Track hinzufügen</button>
                     <ul class="dropdown-menu dropdown-menu-end cm-menu">
-                        {% if feature('strava_track_upload') %}
-                            <li><a class="dropdown-item" href="{{ object_path(ride, 'caldera_criticalmass_strava_auth') }}">Von Strava importieren</a></li>
-                        {% endif %}
                         <li><a class="dropdown-item" href="{{ object_path(ride, 'caldera_criticalmass_track_upload') }}">GPX-Datei hochladen</a></li>
                         <li><a class="dropdown-item" href="{{ path('caldera_criticalmass_unified_upload') }}">Tracks und Fotos hochladen</a></li>
                     </ul>

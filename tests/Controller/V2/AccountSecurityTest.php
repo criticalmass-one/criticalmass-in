@@ -15,11 +15,7 @@ use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Form;
 use Symfony\Component\Finder\Finder;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Session\Session;
-use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\Mime\Email;
-use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Tests\Controller\AbstractControllerTestCase;
 use Twig\Environment;
 
@@ -378,33 +374,11 @@ final class AccountSecurityTest extends AbstractControllerTestCase
         self::assertSelectorExists('#user-year-review-image a[download][href$=".png"]');
     }
 
-    /** Der Import ist abgeschaltet, darum ohne Controller gerendert. */
-    public function testTheStravaImportRendersWithThePrivacyHint(): void
-    {
-        $user = $this->getUser(self::EMAIL);
-        $request = Request::create('/');
-        $request->cookies->set(DesignChoice::COOKIE, DesignChoice::V2);
-        $request->setSession(new Session(new MockArraySessionStorage()));
-        self::getContainer()->get('request_stack')->push($request);
-        self::getContainer()->get('security.token_storage')->setToken(new UsernamePasswordToken($user, 'user', $user->getRoles()));
-
-        $twig = self::getContainer()->get(Environment::class);
-        $ride = $this->em()->getRepository(Ride::class)->findOneBy([]);
-
-        $list = new Crawler($twig->render('Strava/list.html.twig', ['ride' => $ride, 'activities' => []]));
-        self::assertCount(1, $list->filter('body.cm-v2'));
-        self::assertStringContainsString('sofort öffentlich sichtbar', $list->filter('.cm-main')->text());
-
-        $auth = new Crawler($twig->render('Strava/auth.html.twig', ['ride' => $ride, 'authorizationUrl' => 'https://www.strava.com/oauth/authorize']));
-        self::assertCount(1, $auth->filter('body.cm-v2'));
-        self::assertCount(1, $auth->filter('a.cm-strava-connect[href*="strava.com"]'));
-    }
-
     /** @return iterable<string, array{string}> */
     public static function privateTemplates(): iterable
     {
         $templates = ['Forum/subscriptions.html.twig', 'Participation/list.html.twig', 'security/login_link_confirm.html.twig'];
-        $directories = '#^(ApiToken|ConnectedApps|OAuth2|Profile|ProfileColor|ProfileManagement|ProfilePhoto|Strava)/#';
+        $directories = '#^(ApiToken|ConnectedApps|OAuth2|Profile|ProfileColor|ProfileManagement|ProfilePhoto)/#';
 
         foreach ((new Finder())->files()->in(\dirname(__DIR__, 3) . '/templates/v2')->path($directories)->contains('{% extends ') as $file) {
             $templates[] = $file->getRelativePathname();

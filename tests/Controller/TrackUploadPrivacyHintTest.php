@@ -2,10 +2,7 @@
 
 namespace Tests\Controller;
 
-use App\Controller\Track\StravaController;
 use App\Criticalmass\Flash\LinkFlashMessage;
-use App\Criticalmass\Router\ObjectRouterInterface;
-use App\Criticalmass\Strava\Importer\TrackImporterInterface;
 use App\Entity\Ride;
 use App\Entity\Track;
 use App\Entity\TrackImportCandidate;
@@ -15,10 +12,6 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\FileFormField;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Session\Session;
-use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Twig\Environment;
 
 /**
@@ -63,53 +56,6 @@ class TrackUploadPrivacyHintTest extends AbstractControllerTestCase
         $this->assertHint($crawler);
         // Auf /upload entsteht erst ein Kandidat; öffentlich wird erst, was man übernimmt.
         $this->assertStringContainsString('Übernommene Tracks', $crawler->filter(self::HINT)->text());
-    }
-
-    public function testStravaActivityListShowsThePrivacyHint(): void
-    {
-        static::createClient();
-        $this->pushRequest();
-
-        $html = $this->twig()->render('Strava/list.html.twig', [
-            'ride' => $this->pastRides(1)[0],
-            'activities' => [],
-        ]);
-
-        $crawler = new Crawler($html);
-        $this->assertHint($crawler);
-        $this->assertStringContainsString('Hochgeladene Tracks', $crawler->filter(self::HINT)->text());
-    }
-
-    public function testStravaImportFlashLinksToTrimmingTheImportedTrack(): void
-    {
-        static::createClient();
-        $request = $this->pushRequest(['activityId' => '4711']);
-
-        $track = new Track();
-        (new \ReflectionProperty(Track::class, 'id'))->setValue($track, 987654);
-
-        $importer = $this->createMock(TrackImporterInterface::class);
-        $importer->method('setStravaActivityId')->with(4711)->willReturnSelf();
-        $importer->method('setRide')->willReturnSelf();
-        $importer->method('setUser')->willReturnSelf();
-        $importer->expects($this->once())->method('importTrack')->willReturn($track);
-
-        $objectRouter = $this->createMock(ObjectRouterInterface::class);
-        $objectRouter->method('generate')->willReturn('/track/987654');
-
-        /** @var StravaController $controller */
-        $controller = static::getContainer()->get(StravaController::class);
-        $response = $controller->importAction($request, $this->user(), $this->createMock(EventDispatcherInterface::class), $objectRouter, new Ride(), $importer);
-
-        $this->assertSame('/track/987654', $response->headers->get('Location'));
-
-        $session = $request->getSession();
-        $this->assertInstanceOf(Session::class, $session);
-        $flashes = $session->getFlashBag()->get('info');
-        $this->assertCount(1, $flashes);
-        $this->assertInstanceOf(LinkFlashMessage::class, $flashes[0]);
-        $this->assertSame('/track/range/987654', $flashes[0]->url);
-        $this->assertStringContainsString('jetzt öffentlich sichtbar', $flashes[0]->text);
     }
 
     /**
@@ -225,19 +171,6 @@ class TrackUploadPrivacyHintTest extends AbstractControllerTestCase
             array_map('unlink', $files);
             $this->disableTracksOfUser();
         }
-    }
-
-    /**
-     * @param array<string, string> $query
-     */
-    private function pushRequest(array $query = []): Request
-    {
-        $request = Request::create('/', 'GET', $query);
-        $request->setLocale('de');
-        $request->setSession(new Session(new MockArraySessionStorage()));
-        static::getContainer()->get('request_stack')->push($request);
-
-        return $request;
     }
 
     private function twig(): Environment
