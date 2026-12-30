@@ -437,7 +437,7 @@ Befehl schriebe Dateien nach `public/`, die dann statt der Route ausgeliefert w�
 nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu fragen. Deshalb gilt:
 
 - **Nur öffentliche Fotos** (`Photo::isPubliclyVisible()`: aktiv, nicht gelöscht, Tour ohne
-  `restrictedPhotoAccess`) haben Fassungen unter `public/media/cache`; nur sie rendert der Liip-Loader.
+  `restrictedPhotoAccess`, Stadt nicht abgeschaltet) haben Fassungen unter `public/media/cache`; nur sie rendert der Liip-Loader.
 - Fotos in Templates immer über **`photo_image_url(photo, filter)`** einbinden, nie über
   `vich_uploader_asset(photo)|imagine_filter(...)`. Für nicht öffentliche Fotos zeigt die Adresse auf
   `/photo/{id}/image/{filter}` (prüft `PhotoViewAccess`, rendert nach `var/photos-hidden/media/cache`).
@@ -508,10 +508,20 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
 
 ### Abgeschaltete Städte, Touren, Zyklen und Profile
 
-- **Stadt** (`City::enabled = false`): nur für Administration und eigene Dienste erreichbar, sonst 404.
-  `CityVisibility` entscheidet, `CityValueResolver` und der MCP-`EntityResolver` fragen es. Aktionen, die nur
-  Zyklus oder Ort als Argument nehmen, rufen `CityVisibility::denyUnlessVisible()`. Neue Timeline-Abfragen brauchen
-  `c.enabled IS NULL OR c.enabled = true`; Tourabfragen über DataQuery filtert `VisibleCityRideQuery`.
+- **Stadt** (`City::enabled = false`) **und Forum** (`Board::enabled = false`): Mit ihnen ist alles geschlossen, was an
+  ihnen hängt (Touren, Mini-Masses, Fotos, Beiträge, Themen, Tracks, Profile …). **Eine Regel, eine Stelle:**
+  `App\Criticalmass\Visibility\ContentPlace` — `isOpen($objekt)` für Objekte, `openCondition(Klasse::class, 'alias')`
+  für Abfragen. Neue Listen, Statistiken und Timeline-Abfragen setzen `->andWhere(ContentPlace::openCondition(…))`, statt
+  `c.enabled` selbst zu prüfen; DataQuery-Listen filtert `OpenPlaceQuery`.
+- **Wer darf trotzdem?** `ContentVisibility::isAccessible()`: Administration und eigene Dienste alles, ein Konto seine eigenen
+  Fotos, Tracks, Beiträge, Teilnahmen und Schätzungen. Eigene Listen, Datenexport und Kontolöschung filtern deshalb nicht.
+  Übersichten lassen Geschlossenes für alle weg.
+- **Aktionen brauchen keine eigene Prüfung:** `ContentVisibilityListener` prüft jedes Objekt in den Argumenten der Aktion
+  (sonst 404). Ausnahmen stehen als `#[HandlesClosedPlace]` an der Aktion. Wer Objekte selbst nachlädt (MCP über
+  `EntityResolver`), ruft `ContentVisibility` auf.
+- **Gesperrte Stadt** (`BlockedCity`): Stadt- und Tourseite zeigen den Hinweis, alles andere ist 404.
+- **Umschalten verschiebt Bildfassungen** (`PhotoVisibilityListener`). Nach dem Umschalten per SQL
+  `criticalmass:photos:conceal-renditions` laufen lassen.
 - **Tour** (`Ride::enabled = false`): abgesagt, bleibt sichtbar, markiert und kommentierbar.
 - **`disabledByModeration`** an Tour und Zyklus: von der Administration (oder einem eigenen Dienst) abgesagt oder
   beendet; das hebt nur sie wieder auf (`RideVoter`, `CityCycleVoter`). Bei einem künftigen Enddatum ist bis dahin nur

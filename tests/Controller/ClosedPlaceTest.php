@@ -1,0 +1,498 @@
+<?php declare(strict_types=1);
+
+namespace Tests\Controller;
+
+use App\Criticalmass\Visibility\ContentPlace;
+use App\Entity\BlockedCity;
+use App\Entity\Board;
+use App\Entity\City;
+use App\Entity\CityCycle;
+use App\Entity\Location;
+use App\Entity\Photo;
+use App\Entity\Post;
+use App\Entity\Region;
+use App\Entity\Ride;
+use App\Entity\SocialNetworkProfile;
+use App\Entity\Subride;
+use App\Entity\Thread;
+use App\Entity\Track;
+use App\Entity\User;
+use App\Criticalmass\MassTrackImport\Matching\DoctrineCandidateRideFinder;
+use App\Mcp\Tool\GetPhotoTool;
+use App\Mcp\Tool\GetPostTool;
+use App\Mcp\Tool\GetTrackTool;
+use App\Mcp\Tool\McpToolException;
+use App\Mcp\Tool\PhotoListTool;
+use App\Mcp\Tool\RidePhotosTool;
+use App\Mcp\Tool\TrackListTool;
+use App\Repository\ThreadRepository;
+use App\Repository\SocialNetworkProfileRepository;
+use App\Repository\RideRepository;
+use App\Repository\PostRepository;
+use App\Repository\PhotoRepository;
+use App\Security\ServiceToken\ServiceToken;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+
+/**
+ * Inhalte einer abgeschalteten Stadt oder eines abgeschalteten Forums und einer
+ * gesperrten Stadt (ContentVisibility). Transaktions-isoliert.
+ */
+class ClosedPlaceTest extends AbstractControllerTestCase
+{
+    private const string OWNER = 'testuser@criticalmass.in';
+    private const string OTHER = 'photodownloader@criticalmass.in';
+    private const string ADMIN = 'admin@criticalmass.in';
+
+    private KernelBrowser $client;
+
+    /** @var array<string, string|int> Platzhalter der Adressen */
+    private array $ids;
+
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
+        $this->client->disableReboot();
+        $this->em()->getConnection()->beginTransaction();
+        $this->ids = $this->createContent();
+    }
+
+    protected function tearDown(): void
+    {
+        $connection = $this->em()->getConnection();
+
+        if ($connection->isTransactionActive()) {
+            $connection->rollBack();
+        }
+
+        parent::tearDown();
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return static::getContainer()->get('doctrine')->getManager();
+    }
+
+    private function hamburg(): City
+    {
+        $city = $this->em()->getRepository(City::class)->findOneBy(['city' => 'Hamburg']);
+        self::assertInstanceOf(City::class, $city);
+
+        return $city;
+    }
+
+    private function user(string $email): User
+    {
+        $user = $this->em()->getRepository(User::class)->findOneBy(['email' => $email]);
+        self::assertInstanceOf(User::class, $user);
+
+        return $user;
+    }
+
+    /** @return array<string, string|int> */
+    private function createContent(): array
+    {
+        $em = $this->em();
+        $city = $this->hamburg();
+        $photo = $em->getRepository(Photo::class)->findOneBy(['imageName' => 'hamburg_ride_001.jpg']);
+        self::assertInstanceOf(Photo::class, $photo);
+        $ride = $photo->getRide();
+        self::assertInstanceOf(Ride::class, $ride);
+        $owner = $this->user(self::OWNER);
+        $track = $em->getRepository(Track::class)->findOneBy(['ride' => $ride, 'user' => $owner]);
+        self::assertInstanceOf(Track::class, $track);
+        $board = $em->getRepository(Board::class)->findOneBy(['slug' => 'general']);
+        self::assertInstanceOf(Board::class, $board);
+
+        $subride = (new Subride())->setRide($ride)->setUser($owner)->setTitle('Mini')->setLocation('Ort')->setDateTime(new \DateTime('2026-09-24 17:00'));
+        $profile = (new SocialNetworkProfile())->setRide($ride)->setNetwork('homepage')->setIdentifier('https://tour.example/')->setCreatedAt(new \DateTime())->setFeedsProfileId(9101);
+        $subrideProfile = (new SocialNetworkProfile())->setSubride($subride)->setNetwork('homepage')->setIdentifier('https://mini.example/')->setCreatedAt(new \DateTime())->setFeedsProfileId(9102);
+        $cityThread = $this->thread($owner, 'Stadtthema')->setCity($city);
+        $boardThread = $this->thread($owner, 'Forenthema')->setBoard($board);
+        $ridePost = (new Post())->setUser($owner)->setText('Tourkommentar')->setRide($ride);
+        $photoPost = (new Post())->setUser($owner)->setText('Fotokommentar')->setPhoto($photo);
+        $ride->setEstimatedParticipants(29999)->setEstimatedDistance(9999.0)->setEstimatedDuration(999.0);
+
+        foreach ([$subride, $profile, $subrideProfile, $cityThread, $boardThread, $ridePost, $photoPost] as $entity) {
+            $em->persist($entity);
+        }
+
+        $em->flush();
+
+        $ids = [
+            '{ride}' => $ride->getDateTime()->format('Y-m-d'),
+            '{rideId}' => (int) $ride->getId(),
+            '{photo}' => (int) $photo->getId(),
+            '{track}' => (int) $track->getId(),
+            '{subride}' => (int) $subride->getId(),
+            '{profile}' => (int) $profile->getId(),
+            '{cityProfile}' => (int) $em->getRepository(SocialNetworkProfile::class)->findOneBy(['city' => $city])?->getId(),
+            '{cityThread}' => (string) $cityThread->getSlug(),
+            '{boardThread}' => (string) $boardThread->getSlug(),
+            '{cityPost}' => (int) $cityThread->getFirstPost()?->getId(),
+            '{boardPost}' => (int) $boardThread->getFirstPost()?->getId(),
+            '{ridePost}' => (int) $ridePost->getId(),
+            '{photoPost}' => (int) $photoPost->getId(),
+        ];
+        $em->clear();
+
+        return $ids;
+    }
+
+    private function thread(User $user, string $title): Thread
+    {
+        $post = (new Post())->setUser($user)->setText($title . ' Suchwort');
+        $thread = (new Thread())->setTitle($title)->setSlug(strtolower($title) . '-' . uniqid())->setFirstPost($post)->setLastPost($post);
+        $post->setThread($thread);
+        $this->em()->persist($post);
+
+        return $thread;
+    }
+
+    private function closeCity(): void
+    {
+        $this->hamburg()->setEnabled(false);
+        $this->em()->flush();
+        $this->em()->clear();
+    }
+
+    private function blockCity(): void
+    {
+        $this->em()->persist((new BlockedCity())->setCity($this->hamburg())->setDescription('Hinweis zur Sperre'));
+        $this->em()->flush();
+        $this->em()->clear();
+    }
+
+    private function closeBoard(): void
+    {
+        $this->em()->getConnection()->executeStatement("UPDATE board SET enabled = false WHERE slug = 'general'");
+        $this->em()->clear();
+    }
+
+    /** @param array<string, string> $server */
+    private function statusOf(string $path, string $method = 'GET', array $server = [], ?string $content = null): int
+    {
+        $this->client->request($method, strtr($path, $this->ids), [], [], $server, $content);
+
+        return $this->client->getResponse()->getStatusCode();
+    }
+
+    /** @param array<string, string> $server */
+    private function body(string $path, array $server = []): string
+    {
+        self::assertSame(200, $this->statusOf($path, server: $server), $path);
+
+        return (string) $this->client->getResponse()->getContent();
+    }
+
+    /** @return array<string, string> */
+    private function service(): array
+    {
+        return ['HTTP_' . strtoupper(str_replace('-', '_', ServiceToken::HEADER)) => 'test-service-token', 'CONTENT_TYPE' => 'application/json'];
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function pages(): iterable
+    {
+        $paths = [
+            '/hamburg/{ride}/listphotos', '/hamburg/{ride}/mapdata', '/hamburg/{ride}/profil', '/hamburg/{ride}/ical',
+            '/hamburg/{ride}/edit', '/hamburg/{ride}/addsubride', '/hamburg/{ride}/editsubride/{subride}',
+            '/hamburg/{ride}/socialnetwork/list', '/hamburg/{ride}/addtrack', '/hamburg/{ride}/anonymousestimate',
+            '/socialnetwork/{profile}/edit', '/socialnetwork/{cityProfile}/edit', '/photo/{photo}',
+            '/post/write/ride/{rideId}', '/post/write/photo/{photo}', '/hamburg/thread/{cityThread}',
+            '/api/hamburg/{ride}', '/api/hamburg/{ride}/subride', '/api/hamburg/{ride}/{subride}',
+            '/api/hamburg/{ride}/listPhotos', '/api/hamburg/{ride}/listTracks', '/api/hamburg/{ride}/estimates', '/api/hamburg/{ride}/weather',
+            '/api/photo/{photo}', '/api/track/{track}', '/api/post/{ridePost}', '/api/post/{photoPost}', '/api/post/{cityPost}',
+        ];
+
+        foreach ($paths as $path) {
+            yield $path => [$path];
+        }
+    }
+
+    #[DataProvider('pages')]
+    public function testContentOfADisabledCityIsNotFound(string $path): void
+    {
+        $this->loginAs($this->client, self::OTHER);
+        self::assertNotSame(404, $this->statusOf($path), 'Vorher gibt es die Seite.');
+
+        $this->closeCity();
+        self::assertSame(404, $this->statusOf($path));
+
+        // Kommentare nimmt eine abgeschaltete Stadt von niemandem an.
+        if (str_starts_with($path, '/post/write/')) {
+            return;
+        }
+
+        $this->loginAs($this->client, self::ADMIN);
+        self::assertNotSame(404, $this->statusOf($path), 'Die Administration erreicht sie weiter.');
+    }
+
+    /** Dieselben Seiten bei einer gesperrten Stadt. */
+    #[DataProvider('pages')]
+    public function testContentOfABlockedCityIsNotFound(string $path): void
+    {
+        $this->loginAs($this->client, self::OTHER);
+        $this->blockCity();
+        self::assertSame(404, $this->statusOf($path));
+    }
+
+    public function testCityPagesOfABlockedCityAreNotFound(): void
+    {
+        $this->blockCity();
+
+        foreach (['/list', '/galleries', '/locations', '/ical', '/termin.png', '/widget', '/routen', '/tracks', '/jahr', '/listthreads'] as $path) {
+            self::assertSame(404, $this->statusOf('/hamburg' . $path), $path);
+        }
+    }
+
+    public function testTheBlockNoticeStaysOnCityAndRidePage(): void
+    {
+        $this->blockCity();
+
+        self::assertStringContainsString('Hinweis zur Sperre', $this->body('/hamburg'));
+        self::assertStringContainsString('Hinweis zur Sperre', $this->body('/hamburg/{ride}'));
+    }
+
+    public function testTheRidePageOfADisabledCityIsNotFound(): void
+    {
+        $this->closeCity();
+        self::assertSame(404, $this->statusOf('/hamburg/{ride}'));
+    }
+
+    /** Eine abgesagte Tour ist etwas anderes als eine abgeschaltete Stadt. */
+    public function testACancelledRideStaysVisibleAndTakesComments(): void
+    {
+        $ride = $this->em()->find(Ride::class, $this->ids['{rideId}']);
+        self::assertInstanceOf(Ride::class, $ride);
+        $ride->setEnabled(false);
+        $this->em()->flush();
+        $this->em()->clear();
+        $this->loginAs($this->client, self::OTHER);
+
+        self::assertSame(200, $this->statusOf('/api/hamburg/{ride}'));
+        self::assertSame(200, $this->statusOf('/post/write/ride/{rideId}'));
+        self::assertSame(200, $this->statusOf('/photo/{photo}'));
+    }
+
+    public function testWritesToADisabledCityAreRefusedExceptForServices(): void
+    {
+        $this->closeCity();
+        $this->loginAs($this->client, self::OTHER);
+
+        self::assertSame(404, $this->statusOf('/socialnetwork/{profile}/disable', 'POST'));
+        self::assertSame(404, $this->statusOf('/socialnetwork/{cityProfile}/disable', 'POST'));
+        self::assertSame(404, $this->statusOf('/hamburg/{ride}/edit', 'POST'));
+        self::assertSame(404, $this->statusOf('/hamburg/{ride}/disable', 'POST'));
+        self::assertSame(200, $this->statusOf('/api/hamburg/{ride}', 'POST', $this->service(), '{"title":"Neuer Titel"}'));
+    }
+
+    public function testOwnContentStaysReachable(): void
+    {
+        $this->closeCity();
+        $this->loginAs($this->client, self::OWNER);
+
+        foreach (['/track/view/{track}', '/photo/{photo}', '/hamburg/{ride}/managephotos', '/api/photo/{photo}', '/api/track/{track}', '/track/list', '/photos/list'] as $path) {
+            self::assertSame(200, $this->statusOf($path), $path);
+        }
+
+        // Der eigene Kommentar laesst sich zurueckziehen, aber nicht mehr aendern.
+        self::assertSame(403, $this->statusOf('/post/edit/{ridePost}'));
+
+        $this->loginAs($this->client, self::OTHER);
+        self::assertSame(404, $this->statusOf('/hamburg/{ride}/managephotos'));
+    }
+
+    public function testAMiniMassBelongsToTheRideOfItsAddress(): void
+    {
+        $other = static::getContainer()->get(RideRepository::class)->createQueryBuilder('r')
+            ->where('r.city = :city')->andWhere('r.id <> :ride')->setMaxResults(1)
+            ->setParameter('city', $this->hamburg())->setParameter('ride', $this->ids['{rideId}'])
+            ->getQuery()->getOneOrNullResult();
+        self::assertInstanceOf(Ride::class, $other);
+        $this->ids['{other}'] = $other->getDateTime()->format('Y-m-d');
+        $this->loginAs($this->client, self::OTHER);
+
+        self::assertSame(200, $this->statusOf('/hamburg/{ride}/editsubride/{subride}'));
+        self::assertSame(404, $this->statusOf('/hamburg/{other}/editsubride/{subride}'));
+        self::assertSame(200, $this->statusOf('/api/hamburg/{ride}/{subride}'));
+        self::assertSame(404, $this->statusOf('/api/hamburg/{other}/{subride}'));
+    }
+
+    public function testAProfileBelongsToTheCityOfItsAddress(): void
+    {
+        self::assertSame(404, $this->statusOf('/api/berlin/socialnetwork-profiles/{cityProfile}', 'POST', $this->service(), '{}'));
+        self::assertSame(404, $this->statusOf('/api/berlin/socialnetwork-profiles/{cityProfile}', 'DELETE', $this->service()));
+        self::assertSame(200, $this->statusOf('/api/hamburg/socialnetwork-profiles/{cityProfile}', 'POST', $this->service(), '{}'));
+        self::assertSame(200, $this->statusOf('/api/hamburg/socialnetwork-profiles/{profile}', 'POST', $this->service(), '{}'), 'Profil einer Tour der Stadt');
+    }
+
+    public function testApiListsLeaveOutADisabledCityButKeepTheOthers(): void
+    {
+        $ids = fn (string $path, array $server = []): array => array_column(json_decode($this->body($path, $server), true), 'id');
+        $lists = ['/api/photo?size=500' => '{photo}', '/api/track?size=500' => '{track}', '/api/post?size=500' => '{ridePost}'];
+
+        foreach ($lists as $path => $id) {
+            self::assertContains($this->ids[$id], $ids($path), $path);
+        }
+
+        $this->closeCity();
+
+        foreach ($lists as $path => $id) {
+            self::assertNotContains($this->ids[$id], $ids($path), $path);
+            self::assertNotSame([], $ids($path), $path);
+            self::assertNotContains($this->ids[$id], $ids($path . '&includeDisabledCities=true'), $path);
+        }
+
+        self::assertSame(404, $this->statusOf('/api/photo?citySlug=hamburg'));
+        self::assertContains($this->ids['{photo}'], $ids('/api/photo?size=500&citySlug=hamburg', $this->service()));
+        self::assertContains($this->ids['{track}'], $ids('/api/track?size=500&citySlug=hamburg', $this->service()));
+        self::assertNotContains($this->ids['{profile}'], array_column(json_decode($this->body('/api/socialnetwork-profiles?size=1000'), true)['data'] ?? [], 'id'));
+    }
+
+    public function testMcpFollowsTheSameRule(): void
+    {
+        $container = static::getContainer();
+        $calls = [
+            [GetPhotoTool::class, ['photoId' => $this->ids['{photo}']]],
+            [GetTrackTool::class, ['trackId' => $this->ids['{track}']]],
+            [GetPostTool::class, ['postId' => $this->ids['{ridePost}']]],
+            [RidePhotosTool::class, ['citySlug' => 'hamburg', 'rideIdentifier' => $this->ids['{ride}']]],
+        ];
+
+        foreach ($calls as [$tool, $arguments]) {
+            self::assertNotSame('', $container->get($tool)->call($arguments));
+        }
+
+        $this->closeCity();
+
+        foreach ($calls as [$tool, $arguments]) {
+            try {
+                $container->get($tool)->call($arguments);
+                self::fail($tool);
+            } catch (McpToolException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        self::assertSame([], json_decode($container->get(PhotoListTool::class)->call(['citySlug' => 'hamburg']), true));
+        self::assertSame([], json_decode($container->get(TrackListTool::class)->call(['citySlug' => 'hamburg']), true));
+    }
+
+    public function testADisabledBoardHidesItsThreadsAndPosts(): void
+    {
+        $paths = ['/boards/general', '/boards/general/thread/{boardThread}', '/api/post/{boardPost}'];
+        $this->loginAs($this->client, self::OTHER);
+
+        foreach ($paths as $path) {
+            self::assertSame(200, $this->statusOf($path), $path);
+        }
+
+        self::assertStringContainsString('Forenthema', $this->body('/boards/search?q=Suchwort'));
+        $this->closeBoard();
+
+        foreach ($paths as $path) {
+            self::assertSame(404, $this->statusOf($path), $path);
+        }
+
+        self::assertStringNotContainsString('Forenthema', $this->body('/boards/search?q=Suchwort'));
+        self::assertStringContainsString('Stadtthema', $this->body('/boards/search?q=Suchwort'));
+        self::assertNotContains('Forenthema', array_map(static fn (Thread $thread): ?string => $thread->getTitle(), static::getContainer()->get(ThreadRepository::class)->findForTimelineThreadCollector()));
+
+        $this->loginAs($this->client, self::ADMIN);
+
+        foreach ($paths as $path) {
+            self::assertSame(200, $this->statusOf($path), $path);
+        }
+    }
+
+    public function testForumListsLeaveOutADisabledCity(): void
+    {
+        $em = $this->em();
+        $texts = fn (): array => array_map(static fn (Post $post): ?string => $post->getText(), static::getContainer()->get(PostRepository::class)->queryForumPostsByUser($this->user(self::OWNER))->getResult());
+
+        self::assertContains('Stadtthema Suchwort', $texts());
+        self::assertStringContainsString('Stadtthema', $this->body('/boards/search?q=Suchwort'));
+        $this->closeCity();
+        self::assertNotContains('Stadtthema Suchwort', $texts());
+        self::assertContains('Forenthema Suchwort', $texts());
+        self::assertStringNotContainsString('Stadtthema', $this->body('/boards/search?q=Suchwort'));
+    }
+
+    /** @return iterable<string, array{\Closure(EntityManagerInterface, Ride): array<Ride>}> */
+    public static function rideOverviews(): iterable
+    {
+        yield 'popular' => [static fn (EntityManagerInterface $em): array => static::getContainer()->get(RideRepository::class)->findMostPopularRides()];
+        yield 'distance' => [static fn (EntityManagerInterface $em): array => static::getContainer()->get(RideRepository::class)->findLongestDistanceRides()];
+        yield 'duration' => [static fn (EntityManagerInterface $em): array => static::getContainer()->get(RideRepository::class)->findLongestDurationRides()];
+        yield 'estimated' => [static fn (EntityManagerInterface $em): array => static::getContainer()->get(RideRepository::class)->findEstimatedRides()];
+        yield 'by date' => [static fn (EntityManagerInterface $em, Ride $ride): array => static::getContainer()->get(RideRepository::class)->findByDate($ride->getDateTime())];
+        yield 'track matching' => [static fn (EntityManagerInterface $em, Ride $ride): array => (new DoctrineCandidateRideFinder($em))->findStartingBetween((clone $ride->getDateTime())->modify('-1 hour'), (clone $ride->getDateTime())->modify('+1 hour'))];
+        yield 'region' => [static function (EntityManagerInterface $em, Ride $ride): array {
+            $region = $ride->getCity()?->getRegion()?->getParent();
+            self::assertInstanceOf(Region::class, $region);
+
+            return static::getContainer()->get(RideRepository::class)->findRidesInRegionInInterval($region);
+        }];
+        yield 'location of a neighbouring city' => [static function (EntityManagerInterface $em, Ride $ride): array {
+            $berlin = $em->getRepository(City::class)->findOneBy(['city' => 'Berlin']);
+            $location = (new Location())->setCity($berlin)->setLatitude($ride->getLatitude())->setLongitude($ride->getLongitude());
+
+            return static::getContainer()->get(RideRepository::class)->findRidesForLocation($location);
+        }];
+    }
+
+    /** @param \Closure(EntityManagerInterface, Ride): array<Ride> $overview */
+    #[DataProvider('rideOverviews')]
+    public function testRideOverviewsLeaveOutADisabledCity(\Closure $overview): void
+    {
+        $ride = fn (): Ride => $this->em()->find(Ride::class, $this->ids['{rideId}']);
+        $ids = fn (): array => array_map(static fn (Ride $found): ?int => $found->getId(), $overview($this->em(), $ride()));
+
+        self::assertContains($this->ids['{rideId}'], $ids());
+        $this->closeCity();
+        self::assertNotContains($this->ids['{rideId}'], $ids());
+    }
+
+    public function testExampleGalleryAndFeedAttributionLeaveOutADisabledCity(): void
+    {
+        $photos = fn (): array => array_map(static fn (Photo $photo): ?int => $photo->getId(), static::getContainer()->get(PhotoRepository::class)->findSomePhotos(100));
+        $feeds = fn (): array => array_keys(static::getContainer()->get(SocialNetworkProfileRepository::class)->findNetworkIdentifiersByFeedsProfileIds([9101, 9102]));
+
+        self::assertContains($this->ids['{photo}'], $photos());
+        self::assertEqualsCanonicalizing([9101, 9102], $feeds());
+        $this->closeCity();
+        self::assertNotContains($this->ids['{photo}'], $photos());
+        self::assertNotSame([], $photos());
+        self::assertSame([], $feeds());
+    }
+
+    /** Objekt und Abfrage muessen dieselbe Antwort geben. */
+    #[DataProvider('contentClasses')]
+    public function testConditionAndObjectAgree(string $class): void
+    {
+        $compare = function () use ($class): array {
+            $all = $this->em()->createQueryBuilder()->select('x')->from($class, 'x')->getQuery()->getResult();
+            $id = static fn (object $content): ?int => $content->getId();
+            $byObject = array_map($id, array_values(array_filter($all, ContentPlace::isOpen(...))));
+            $byQuery = array_map($id, $this->em()->createQueryBuilder()->select('x')->from($class, 'x')->where(ContentPlace::openCondition($class, 'x'))->getQuery()->getResult());
+            self::assertEqualsCanonicalizing($byObject, $byQuery);
+
+            return $byQuery;
+        };
+
+        $before = \count($compare());
+        $this->closeCity();
+        $this->closeBoard();
+        self::assertLessThan($before, \count($compare()));
+    }
+
+    /** @return iterable<string, array{class-string}> */
+    public static function contentClasses(): iterable
+    {
+        foreach ([City::class, Board::class, Ride::class, CityCycle::class, Photo::class, Post::class, Thread::class, Track::class, Subride::class, SocialNetworkProfile::class] as $class) {
+            yield $class => [$class];
+        }
+    }
+}
