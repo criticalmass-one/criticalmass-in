@@ -2,6 +2,7 @@
 
 namespace Tests\Controller;
 
+use App\Criticalmass\Participation\Calculator\RideParticipationCalculatorInterface;
 use App\Entity\Participation;
 use App\Entity\Ride;
 use App\Entity\User;
@@ -195,6 +196,20 @@ class ParticipationControllerTest extends AbstractControllerTestCase
         }
 
         $this->em()->flush();
+    }
+
+    /** Hat jemand anders die Zaehler inzwischen geaendert, gilt trotzdem die neue Zaehlung. */
+    public function testCountersReplaceAStaleValue(): void
+    {
+        static::createClient();
+        $rideId = $this->createRide()->getId();
+        $ride = $this->em()->find(Ride::class, $rideId);
+        self::assertSame(0, $ride?->getParticipationsNumberYes());
+        $this->em()->getConnection()->executeStatement('UPDATE ride SET participationsnumberyes = 7 WHERE id = ?', [$rideId]);
+
+        static::getContainer()->get(RideParticipationCalculatorInterface::class)->setRide($ride)->calculate();
+
+        self::assertSame(0, (int) $this->em()->getConnection()->fetchOne('SELECT participationsnumberyes FROM ride WHERE id = ?', [$rideId]));
     }
 
     public function testDisabledRideAcceptsOnlyCancellations(): void
