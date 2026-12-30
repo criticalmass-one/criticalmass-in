@@ -625,9 +625,22 @@ Sperre**, jede Anmeldung schaltet es ein. Konsolenbefehle suchen Konten über de
 brechen sie ab und nennen die Kontonummern; `"#123"` meint immer die Kontonummer (ein Benutzername kann aus Ziffern bestehen).
 
 **Grenzen für Anmeldemails:** `login_email_new_address_global` deckelt nur Adressen ohne Konto (500 am Tag, je
-Client-Netz 20, dieselbe Antwort); bestehende Konten zählen dort nie mit. `report_receipt_global` deckelt
+Client-Netz 20, je größerem Netz 60, dieselbe Antwort); bestehende Konten zählen dort nie mit. **Vor dieser gemeinsamen
+Grenze und vor `oauth2_register_global` steht eine je Netz (`ClientNetwork::of()`, IPv6 /64) und eine je größerem Netz
+(`ClientNetwork::wide()`, IPv6 /48, IPv4 /24).** Mailwechsel: je Konto 5 in der Stunde und 10 am Tag, je Zieladresse 40 am
+Tag (`email_change_address`). Entscheidungen über Meldungen: ein Gast-Postfach bekommt je Beitrag eine Mail und höchstens
+20 am Tag (`report_decision`). `report_receipt_global` deckelt
 Eingangsbestätigungen an Gäste, `post_report_mail` die Mails an die Admins (danach eine Sammelmail je Stunde). Ist eine
 gemeinsame Grenze erreicht, steht das als `error` im Log: In prod verwirft `fingers_crossed` Anfragen, die nur warnen.
+
+**`APP_SECRET`** liest `%env(app_secret:APP_SECRET)%` (`AppSecretEnvVarProcessor`): Außerhalb von dev und test brechen
+Konsole und Webseite mit einer Meldung ab, wenn der Wert leer, der Platzhalter aus `.env.dist` oder ein früher im Repo
+veröffentlichter ist.
+
+**Benutzernamen** werden unter `UserRepository::lockUsernames()` geprüft und gespeichert (Profil und OAuth-Konten); einen
+eindeutigen Index gibt es nicht, weil auch ähnlich aussehende Namen als vergeben gelten und der Bestand Dubletten enthält. Pflicht,
+Länge (255) und „keine Url“ stehen in `UsernameType`, nicht an der Entity: Ein alter Name darf die übrigen Formulare des
+Profils nicht sperren. Grenze: `username_change`, 20 Versuche in der Stunde.
 
 **Anmeldelink:** Der Link aus der Mail öffnet nur eine Bestätigungsseite (GET, `LoginController::check()`);
 angemeldet wird erst per POST mit CSRF-Token `login_link` (`login_link.check_post_only`,
@@ -725,6 +738,10 @@ selbsterklärend ist:
   Credential-ID liegt **base64-kodiert** in der Datenbank (`findOneByCredentialId()` muss
   selbst kodieren) und ist ein `LONGTEXT`, ihr UNIQUE-Index braucht deshalb eine
   Präfixlänge.
+- **Neue Passkeys verlangen PIN, Fingerabdruck oder Gesicht** (`creation_profiles`, `user_verification: required`). Bei der
+  Anmeldung bleibt es bei `preferred`, sonst kämen Schlüssel ohne diese Prüfung nicht mehr hinein.
+- **Voter lesen `ROLE_ADMIN` aus dem Token, nie vom Konto** (`AbstractVoter`, dritter Parameter `$isAdmin`): Ein API-Token
+  trägt nur `ROLE_API_TOKEN` und damit nie Adminrechte.
 - `WebauthnCredentialVoter` hat bewusst **keine `ROLE_ADMIN`-Ausnahme**, anders als
   `TrackVoter`/`PhotoVoter`: Wer fremde Passkeys löschen könnte, sperrt Nutzer aus ihren
   Konten aus.

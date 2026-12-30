@@ -108,8 +108,9 @@ und damit nur mit ausdrücklicher Nutzer-Zustimmung im OAuth-Consent nutzbar.
 ## Absicherung von Registrierung und Consent (Funde F4/F5/F30, 12/2026)
 
 - **Registrierung** (`POST /oauth2/register`) bleibt anonym, ist aber gedrosselt
-  (`oauth2_register`: 20 je IP und Stunde, `oauth2_register_global`: 2000 am
-  Tag; ist der globale Eimer leer, bekommen auch echte Connectoren 429 — im
+  (`oauth2_register`: 20 je IP und Stunde; angenommene Registrierungen am Tag:
+  `oauth2_register_daily` 100 je Netz, `oauth2_register_daily_wide` 200 je /24
+  bzw. IPv6 /48, `oauth2_register_global` 2000 insgesamt; ist der globale Eimer leer, bekommen auch echte Connectoren 429 — im
   Notfall den Schlüssel `global` im Pool `cache.rate_limiter` zurücksetzen).
   Höchstens fünf `redirect_uris` à 512 Zeichen, nur `https` oder `http` auf
   Loopback (`localhost`, `127.0.0.1`, `[::1]`), ohne Fragment, ohne Backslash,
