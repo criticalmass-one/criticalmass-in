@@ -6,7 +6,7 @@
     <section class="cm-card cm-login">
         <h1>Abmelden</h1>
 
-        <form method="post" action="{{ path('logout') }}">
+        <form method="post" action="{{ path('logout') }}" data-controller="forget-drafts" data-action="submit->forget-drafts#forget">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
             <button type="submit" class="cm-big cm-big-go">Abmelden</button>
         </form>

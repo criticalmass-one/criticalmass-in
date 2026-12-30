@@ -11,7 +11,7 @@
     </div>
 
     <section class="cm-card cm-pad cm-acc-form">
-        {{ form_start(deleteForm) }}
+        {{ form_start(deleteForm, {attr: {'data-controller': 'forget-drafts', 'data-action': 'submit->forget-drafts#forget'}}) }}
             {{ form_errors(deleteForm) }}
             {{ form_row(deleteForm.confirmed) }}
 

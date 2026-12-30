@@ -20,7 +20,7 @@
                     Konto löschen
                 </h2>
 
-                {{ form_start(deleteForm) }}
+                {{ form_start(deleteForm, {attr: {'data-controller': 'forget-drafts', 'data-action': 'submit->forget-drafts#forget'}}) }}
                     <div class="card border-0 shadow-sm mb-4">
                         <div class="card-body">
                             {{ form_errors(deleteForm) }}
