@@ -441,9 +441,15 @@ class RideCitySafetyTest extends AbstractControllerTestCase
         $ride = $this->ride();
         $city->setEnabled(false);
         $this->em()->flush();
-        $this->loginAs($this->client, self::USER);
+        $path = $this->path($ride);
 
-        $crawler = $this->get($this->path($ride));
+        // Nur die Administration erreicht die Seite noch (ContentVisibility).
+        $this->loginAs($this->client, self::USER);
+        $this->client->request('GET', $path);
+        self::assertResponseStatusCodeSame(404);
+
+        $this->loginAs($this->client, self::ADMIN);
+        $crawler = $this->get($path);
         self::assertCount(0, $crawler->filter('#comments form, #modal-add-post'));
     }
 

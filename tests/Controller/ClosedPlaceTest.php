@@ -102,6 +102,10 @@ class ClosedPlaceTest extends AbstractControllerTestCase
         $owner = $this->user(self::OWNER);
         $track = $em->getRepository(Track::class)->findOneBy(['ride' => $ride, 'user' => $owner]);
         self::assertInstanceOf(Track::class, $track);
+        // Andere Testklassen aendern den Bestand; hier zaehlt nur der Zustand der Stadt.
+        $track->setEnabled(true)->setDeleted(false);
+        $photo->setEnabled(true)->setDeleted(false);
+        $ride->setEnabled(true)->setRestrictedPhotoAccess(false);
         $board = new Board();
         $board->setSlug('eigenes-forum');
         $board->setTitle('Eigenes Forum');
