@@ -42,6 +42,9 @@ final class TrackModerationTest extends WebTestCase
         self::assertInstanceOf(User::class, $track->getUser());
         $this->trackId = (int) $track->getId();
         $this->owner = $track->getUser();
+
+        // Die Trackliste blaettert; uebrig bleibt nur dieser Track.
+        $this->em()->getConnection()->executeStatement('UPDATE track SET deleted = true WHERE user_id = ? AND id <> ?', [$this->owner->getId(), $this->trackId]);
     }
 
     protected function tearDown(): void
