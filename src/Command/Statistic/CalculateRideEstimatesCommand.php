@@ -3,6 +3,7 @@
 namespace App\Command\Statistic;
 
 use App\Criticalmass\Statistic\RideEstimateHandler\RideEstimateHandlerInterface;
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\Ride;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -40,7 +41,7 @@ class CalculateRideEstimatesCommand extends Command
         /** @var Ride $ride */
         foreach ($rides as $ride) {
             $table->addRow([
-                $ride->getCity()->getCity(),
+                ConsoleText::escaped($ride->getCity()->getCity()),
                 $ride->getDateTime()->format('Y-m-d H:i'),
                 $ride->getEstimatedParticipants(),
                 $ride->getEstimatedDistance(),

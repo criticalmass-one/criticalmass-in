@@ -5,13 +5,13 @@ namespace App\Command\Photo;
 use App\Criticalmass\Image\PhotoGps\PhotoGpsInterface;
 use App\Criticalmass\Profile\AccountFinder;
 use App\Criticalmass\Profile\AccountLookupException;
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Entity\Track;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputArgument;
@@ -68,7 +68,7 @@ class RelocatePhotosCommand extends Command
         try {
             $user = $this->accountFinder->byIdOrUsername((string) $input->getArgument('username'));
         } catch (AccountLookupException $exception) {
-            $output->writeln(sprintf('<error>%s</error>', OutputFormatter::escape($exception->getMessage())));
+            $output->writeln(sprintf('<error>%s</error>', ConsoleText::escaped($exception->getMessage())));
 
             return Command::FAILURE;
         }
@@ -102,7 +102,7 @@ class RelocatePhotosCommand extends Command
                 $photo->getExifCreationDate()->format('Y-m-d H:i:s'),
                 $photo->getLatitude(),
                 $photo->getLongitude(),
-                $photo->getLocation(),
+                ConsoleText::escaped($photo->getLocation()),
             ]);
 
             $progressBar->advance();

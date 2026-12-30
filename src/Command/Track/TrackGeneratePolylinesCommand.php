@@ -3,6 +3,7 @@
 namespace App\Command\Track;
 
 use App\Criticalmass\Geo\GpxService\GpxServiceInterface;
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\Track;
 use App\Entity\TrackPolyline;
 use App\Enum\PolylineResolution;
@@ -107,7 +108,7 @@ class TrackGeneratePolylinesCommand extends Command
                 $processed++;
                 $io->writeln('<info>OK</info>');
             } catch (\Throwable $e) {
-                $io->writeln(sprintf('<error>Error: %s</error>', $e->getMessage()));
+                $io->writeln(sprintf('<error>Error: %s</error>', ConsoleText::escaped($e->getMessage())));
                 $skipped++;
             }
 

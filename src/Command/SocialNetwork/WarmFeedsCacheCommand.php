@@ -3,6 +3,7 @@
 namespace App\Command\SocialNetwork;
 
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedItemProviderInterface;
+use App\Criticalmass\Util\ConsoleText;
 use App\Repository\SocialNetworkProfileRepository;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -67,7 +68,7 @@ class WarmFeedsCacheCommand extends Command
 
                 $io->writeln(sprintf('timeline %s: %d items', $label, count($items)));
             } catch (\Throwable $exception) {
-                $io->error(sprintf('timeline %s failed: %s', $label, $exception->getMessage()));
+                $io->error(sprintf('timeline %s failed: %s', $label, ConsoleText::plain($exception->getMessage())));
                 ++$failures;
             }
         }
@@ -92,7 +93,7 @@ class WarmFeedsCacheCommand extends Command
             try {
                 $itemCount += count($this->feedItemProvider->getFeedItemsForCity($city, refresh: true));
             } catch (\Throwable $exception) {
-                $io->error(sprintf('city %s failed: %s', $city->getCity(), $exception->getMessage()));
+                $io->error(sprintf('city %s failed: %s', ConsoleText::plain($city->getCity()), ConsoleText::plain($exception->getMessage())));
                 ++$failures;
             }
 

@@ -8,10 +8,10 @@ use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Entity\Track;
 use App\Criticalmass\Image\PhotoUploader\PhotoUploader;
+use App\Criticalmass\Util\ConsoleText;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -60,7 +60,7 @@ class ImportImagesCommand extends Command
         try {
             $user = $this->accountFinder->byIdOrUsername((string) $input->getArgument('username'));
         } catch (AccountLookupException $exception) {
-            $output->writeln(sprintf('<error>%s</error>', OutputFormatter::escape($exception->getMessage())));
+            $output->writeln(sprintf('<error>%s</error>', ConsoleText::escaped($exception->getMessage())));
 
             return Command::FAILURE;
         }
