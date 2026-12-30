@@ -6,6 +6,7 @@ use App\Entity\ApiToken;
 use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\IpUtils;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Schreibt das Zugriffsprotokoll. Ein Fehler hier darf keine Antwort verderben,
@@ -40,7 +41,8 @@ class ApiAccessLogger
                 ],
             );
 
-            if (null === $apiToken) {
+            // Was die Drosseln abweisen, steht nur im Tageszaehler darueber.
+            if (null === $apiToken || Response::HTTP_TOO_MANY_REQUESTS === $status) {
                 return;
             }
 
