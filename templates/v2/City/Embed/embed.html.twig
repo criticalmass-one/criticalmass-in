@@ -17,7 +17,6 @@
     {# Die Schnipsel landen roh auf fremden Seiten, den Titel kann jedes Konto
        aendern: maskiert wie in der bisherigen Ansicht. #}
     {% set cityTitleAttr = cityTitle|e('html') %}
-    {% set cityTitleMarkdown = cityTitle|replace({'\\': '\\\\', '[': '\\[', ']': '\\]'}) %}
     {% set cityUrlAttr = cityUrl|e('html') %}
     {% set bannerUrlAttr = bannerUrl|e('html') %}
     {% set widgetUrlAttr = widgetUrl|e('html') %}

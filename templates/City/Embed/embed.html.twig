@@ -24,10 +24,9 @@
     {% set cityTitle = city.title ?: 'Critical Mass ' ~ city.city %}
     {# Die Schnipsel werden als Text kopiert und landen roh auf fremden Seiten.
        Was dort in ein HTML-Attribut kommt, wird deshalb schon hier maskiert;
-       den Titel kann jedes Konto aendern (Sicherheitsbericht F32). Fuer
-       Markdown werden die Klammern maskiert, die das Bild-Element beenden. #}
+       den Titel kann jedes Konto aendern (Sicherheitsbericht F32). Die Fassung
+       fuer Markdown (cityTitleMarkdown) kommt fertig aus dem Controller. #}
     {% set cityTitleAttr = cityTitle|e('html') %}
-    {% set cityTitleMarkdown = cityTitle|replace({'\\': '\\\\', '[': '\\[', ']': '\\]'}) %}
     {% set cityUrlAttr = cityUrl|e('html') %}
     {% set bannerUrlAttr = bannerUrl|e('html') %}
     {% set widgetUrlAttr = widgetUrl|e('html') %}

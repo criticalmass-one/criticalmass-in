@@ -3,6 +3,7 @@
 namespace App\Controller\City;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\Embed\RenderedImageCache;
 use App\Criticalmass\SeoPage\SeoPageInterface;
 use App\Criticalmass\YearReview\CityYearReviewBuilder;
 use App\Criticalmass\YearReview\CityYearReviewImageRenderer;
@@ -55,25 +56,18 @@ class CityYearReviewController extends AbstractController
     }
 
     #[Route('/{citySlug}/jahr/{year}.png', name: 'caldera_criticalmass_city_year_review_image', requirements: ['year' => '\d{4}'], methods: ['GET'], priority: 100)]
-    public function imageAction(Request $request, City $city, int $year, CityYearReviewBuilder $builder, CityYearReviewImageRenderer $renderer): Response
+    public function imageAction(Request $request, City $city, int $year, CityYearReviewBuilder $builder, CityYearReviewImageRenderer $renderer, RenderedImageCache $imageCache): Response
     {
-        $review = $builder->build($city, $year) ?? throw $this->createNotFoundException();
+        // Der Rueckblick selbst kostet mehr Abfragen als das Bild; beides entfaellt, solange es gemerkt ist.
+        $image = $imageCache->get($request, sprintf('jahr-%d-%d-%s', $city->getId(), $year, $city->getTitle()), function () use ($builder, $city, $year, $renderer): string {
+            return $renderer->render($builder->build($city, $year) ?? throw $this->createNotFoundException());
+        });
 
-        $response = new Response();
+        $response = new Response($image, Response::HTTP_OK, ['Content-Type' => 'image/png']);
         $response->setPublic();
         $response->setMaxAge(self::MAX_AGE);
-        $response->setEtag(md5(serialize([
-            $city->getId(), $city->getTitle(), $year,
-            $review->rideCount(), $review->ridesPerMonth, $review->criticalMapsDevices,
-            $review->groupRouteKilometers, $review->photoCount, $review->trackCount,
-        ])));
-
-        if ($response->isNotModified($request)) {
-            return $response;
-        }
-
-        $response->setContent($renderer->render($review));
-        $response->headers->set('Content-Type', 'image/png');
+        $response->setEtag(md5($image));
+        $response->isNotModified($request);
 
         return $response;
     }
