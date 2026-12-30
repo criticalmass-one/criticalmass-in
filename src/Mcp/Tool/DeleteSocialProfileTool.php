@@ -2,8 +2,8 @@
 
 namespace App\Mcp\Tool;
 
+use App\Mcp\Support\EntityResolver;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileReleaser;
-use App\Entity\SocialNetworkProfile;
 use App\OAuth2\OAuthScope;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -16,6 +16,7 @@ final class DeleteSocialProfileTool implements McpToolInterface
     public function __construct(
         private readonly ManagerRegistry $registry,
         private readonly FeedsProfileReleaser $feedsProfileReleaser,
+        private readonly EntityResolver $resolver,
     ) {
     }
 
@@ -51,15 +52,10 @@ final class DeleteSocialProfileTool implements McpToolInterface
             throw new McpToolException('profileId ist erforderlich und muss eine Zahl sein.');
         }
 
-        $manager = $this->registry->getManager();
-        $profile = $manager->getRepository(SocialNetworkProfile::class)->find((int) $arguments['profileId']);
-
-        if (null === $profile) {
-            throw new McpToolException(sprintf('Kein Social-Network-Profil mit der ID %d gefunden.', (int) $arguments['profileId']));
-        }
+        $profile = $this->resolver->socialNetworkProfile((int) $arguments['profileId']);
 
         $this->feedsProfileReleaser->disable($profile);
-        $manager->flush();
+        $this->registry->getManager()->flush();
 
         return json_encode(['status' => 'ok', 'disabledProfileId' => $profile->getId()], JSON_THROW_ON_ERROR);
     }

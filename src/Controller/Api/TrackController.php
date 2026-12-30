@@ -2,6 +2,9 @@
 
 namespace App\Controller\Api;
 
+use App\Entity\City;
+use App\Criticalmass\Visibility\ContentVisibility;
+use App\Criticalmass\DataQuery\Query\OpenPlaceQuery;
 use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiScope;
@@ -47,11 +50,11 @@ class TrackController extends BaseController
     #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the track', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the track does not exist, is disabled or deleted')]
-    public function viewAction(int $id, TrackRepository $trackRepository): JsonResponse
+    public function viewAction(int $id, TrackRepository $trackRepository, ContentVisibility $contentVisibility): JsonResponse
     {
         $track = $trackRepository->findPublicById($id);
 
-        if (!$track) {
+        if (!$track || !$contentVisibility->isAccessible($track)) {
             throw new NotFoundHttpException('Track not found');
         }
 
@@ -118,9 +121,15 @@ class TrackController extends BaseController
     #[OA\Parameter(name: 'startValue', in: 'query', description: 'Start ordered list with provided value.', schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'size', in: 'query', description: 'Length of resulting list. Defaults to 10, at most 500, with a token granting the scope 10000.', schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function listAction(Request $request, DataQueryManagerInterface $dataQueryManager, TrackRepository $trackRepository): JsonResponse
+    public function listAction(Request $request, DataQueryManagerInterface $dataQueryManager, TrackRepository $trackRepository, ?City $city = null): JsonResponse
     {
         $queryParameterList = ListParameterConverter::convert($request, Track::class);
+
+        // Eine genannte Stadt hat der CityValueResolver schon geprueft.
+        if (null !== $city) {
+            $queryParameterList->add(OpenPlaceQuery::PARAMETER, 'true');
+        }
+
         $trackList = $dataQueryManager->query($queryParameterList, Track::class);
         $trackRepository->prefetchPolylines($trackList);
 

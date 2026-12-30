@@ -2,6 +2,8 @@
 
 namespace App\Controller\Api;
 
+use Symfony\Bridge\Doctrine\Attribute\MapEntity;
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Criticalmass\Util\PageNumber;
 use App\Criticalmass\DataQuery\ListParameterConverter;
@@ -88,10 +90,12 @@ class SocialNetworkProfileController extends BaseController
     #[ApiAccess(ApiScope::SocialNetworkWrite)]
     public function updateSocialNetworkProfileAction(
         Request $request,
+        #[MapEntity(disabled: true)] City $city,
         SocialNetworkProfile $socialNetworkProfile,
         NetworkManagerInterface $networkManager,
         ValidatorInterface $validator,
     ): Response {
+        $this->denyProfileOfOtherCity($socialNetworkProfile, $city);
         $this->denyForeignProfile($socialNetworkProfile);
         $this->deserializeRequestInto($request, $socialNetworkProfile);
 
@@ -176,9 +180,11 @@ class SocialNetworkProfileController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successfully deleted')]
     #[ApiAccess(ApiScope::SocialNetworkWrite)]
     public function deleteSocialNetworkProfileAction(
+        #[MapEntity(disabled: true)] City $city,
         SocialNetworkProfile $socialNetworkProfile,
         FeedsProfileReleaser $feedsProfileReleaser,
     ): JsonResponse {
+        $this->denyProfileOfOtherCity($socialNetworkProfile, $city);
         $this->denyForeignProfile($socialNetworkProfile);
 
         // Wie auf der Webseite: Ein Token schaltet das Profil ab, geloescht wird es nicht.
@@ -198,6 +204,14 @@ class SocialNetworkProfileController extends BaseController
         $manager->flush();
 
         return new JsonResponse(['status' => 'ok', 'deletedProfileId' => $id]);
+    }
+
+    /** Das Profil gehoert der Stadt aus der Adresse, einer ihrer Touren oder Mini-Masses. */
+    private function denyProfileOfOtherCity(SocialNetworkProfile $socialNetworkProfile, City $city): void
+    {
+        if (!\in_array($city, ContentPlace::placesOf($socialNetworkProfile), true)) {
+            throw $this->createNotFoundException('Social network profile not found');
+        }
     }
 
     /**
