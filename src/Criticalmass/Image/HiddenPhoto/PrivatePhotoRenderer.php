@@ -14,6 +14,8 @@ use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 use Liip\ImagineBundle\Imagine\Filter\FilterManager;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 /**
  * Berechnet Galerie-Fassungen nicht oeffentlicher Fotos ausserhalb von
@@ -44,11 +46,16 @@ class PrivatePhotoRenderer
         private readonly FilterManager $filterManager,
         private readonly LoggerInterface $logger,
         private readonly RenditionGate $renditionGate,
+        private readonly PrivateRenditionQuota $quota,
     ) {
     }
 
+    /**
+     * @throws HttpExceptionInterface 503 oder 429, wenn gerade nicht gerechnet werden darf und keine andere Fassung vorliegt
+     */
     public function render(Photo $photo, string $filter): ?string
     {
+        $refusal = null;
         $name = $photo->getImageName();
 
         if (null === $name || !in_array($filter, self::FILTERS, true)) {
@@ -74,6 +81,7 @@ class PrivatePhotoRenderer
                 }
 
                 $binary = $this->photoLoader->find($name);
+                $this->quota->consume();
 
                 try {
                     ImageBombGuard::forRendering()->inspect($binary instanceof BinaryInterface ? $binary->getContent() : (string) $binary);
@@ -84,14 +92,14 @@ class PrivatePhotoRenderer
                 $filtered = $this->filterManager->applyFilter($binary, $filter);
 
                 return $this->hiddenPhotoCache->storePrivateRendition($filter, $name, $filtered->getContent());
-            });
+            }, client: $this->quota->clients());
 
             if (null !== $stored) {
                 return $stored;
             }
-        } catch (RenditionBusyException $exception) {
-            // Alle Rechenplaetze belegt: 503 mit Retry-After statt eines Fehlers im Log.
-            throw $exception;
+        } catch (RenditionBusyException|TooManyRequestsHttpException $exception) {
+            // Gerade kein Platz: Eine andere vorhandene Fassung zeigt das Bild trotzdem.
+            $refusal = $exception;
         } catch (NotLoadableException) {
             // Kein Original mehr — eine andere private Fassung kann es ersetzen.
         } catch (\Throwable $exception) {
@@ -104,6 +112,10 @@ class PrivatePhotoRenderer
             if (null !== $candidate && is_file($candidate)) {
                 return $candidate;
             }
+        }
+
+        if (null !== $refusal) {
+            throw $refusal;
         }
 
         return null;

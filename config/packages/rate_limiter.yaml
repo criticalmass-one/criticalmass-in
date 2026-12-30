@@ -490,6 +490,14 @@ framework:
             limit: 200
             rate: { interval: '1 minute', amount: 60 }
 
+        # Erstberechnungen privater Bildfassungen ueber /photo/{id}/image, je Konto
+        # und je Client-Netz (PrivateRenditionQuota). Der Eimer fasst mehrere
+        # Galerien mit Hunderten Bildern.
+        private_image_rendition:
+            policy: token_bucket
+            limit: 1000
+            rate: { interval: '1 minute', amount: 120 }
+
         # Terminbilder und Jahresbilder der Staedte, je Client-Netz. Gezaehlt wird nur,
         # was nicht im Zwischenspeicher steht (RenderedImageCache).
         city_image:
