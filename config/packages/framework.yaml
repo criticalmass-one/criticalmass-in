@@ -62,7 +62,7 @@ framework:
 
             # Linien des Routen-Overlays je Stadt, Jahr und Quelle. Die Seite
             # ist anonym und lud bei jedem Aufruf alle Tracks einer Stadt samt
-            # Polylinien (Fund G11). Eine Stunde, wie der Browser-Cache.
+            # Polylinien (Fund G11). Browser fragen jedes Mal nach (ETag).
             # Mit Tags: RouteOverlayCacheInvalidator leert eine Stadt, sobald
             # sich einer ihrer Tracks aendert (geloescht, deaktiviert, neu).
             cache.route_overlay:
