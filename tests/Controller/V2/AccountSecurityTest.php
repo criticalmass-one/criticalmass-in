@@ -255,6 +255,8 @@ final class AccountSecurityTest extends AbstractControllerTestCase
 
     public function testTheProfilePhotoCanBeRemoved(): void
     {
+        // Eine Anmeldung in einem anderen Test kann ein erzeugtes Bild hinterlassen.
+        $this->changeUser(static fn (User $user) => $user->setImageName(null));
         $this->loginAs($this->client, self::EMAIL);
         $this->client->request('GET', '/profile/profilephoto');
         self::assertSelectorNotExists('#profile-photo-remove');
