@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Entity\Ride;
 use App\Mcp\Support\EntityResolver;
 use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
@@ -61,7 +62,7 @@ final class UpdateRideTool extends AbstractWriteTool
 
         $this->deserializeInto(\is_array($arguments['ride'] ?? null) ? $arguments['ride'] : [], $ride);
 
-        $this->validateEntity($ride);
+        $this->validateEntity($ride, ['Default', Ride::ESTIMATE_VALIDATION_GROUP]);
         $ride->setUpdatedAt(new \DateTime());
         $ride->setUser($this->actor->user());
         $this->flush();

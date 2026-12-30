@@ -58,9 +58,10 @@ abstract class AbstractWriteTool implements McpToolInterface
         }
     }
 
-    protected function validateEntity(object $entity): void
+    /** @param list<string>|null $groups */
+    protected function validateEntity(object $entity, ?array $groups = null): void
     {
-        $violations = $this->validator->validate($entity);
+        $violations = $this->validator->validate($entity, null, $groups);
 
         if (0 === \count($violations)) {
             return;

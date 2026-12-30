@@ -31,7 +31,16 @@ class RideFrameTest extends TestCase
     {
         $validator = Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator();
 
-        self::assertSame($valid, 0 === \count($validator->validatePropertyValue(Ride::class, $property, $value)));
+        self::assertSame($valid, 0 === \count($validator->validatePropertyValue(Ride::class, $property, $value, ['Default', Ride::ESTIMATE_VALIDATION_GROUP])));
+    }
+
+    /** Formulare ohne diese Felder pruefen nur die Standardgruppe. */
+    public function testStoredEstimatesDoNotBlockTheForms(): void
+    {
+        $validator = Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator();
+
+        self::assertCount(0, $validator->validatePropertyValue(Ride::class, 'estimatedDuration', -1.0));
+        self::assertCount(0, $validator->validatePropertyValue(Ride::class, 'estimatedDistance', 5000.0));
     }
 
     public function testDurationIntervalToleratesStoredValues(): void

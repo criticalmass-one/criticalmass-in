@@ -52,6 +52,12 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public const float MAX_ESTIMATED_DURATION = 240.0;
 
     /**
+     * Prueft Strecke und Dauer. Nur wer sie setzt (API, MCP), braucht die Gruppe: In den
+     * Formularen kommen beide nicht vor, dort hielte ein gespeicherter Wert jede Aenderung auf.
+     */
+    public const string ESTIMATE_VALIDATION_GROUP = 'ride-estimates';
+
+    /**
      * Die Felder, die Karten-Apps aus /api/ride lesen; mehr gibt es dort bei
      * eingeschalteter Lesesperre ohne Token nicht. Die Apps sind im Umlauf:
      * nichts entfernen oder umbenennen.
@@ -176,14 +182,14 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
-    #[Assert\Range(min: 0, max: self::MAX_ESTIMATED_DISTANCE)]
+    #[Assert\Range(min: 0, max: self::MAX_ESTIMATED_DISTANCE, groups: [self::ESTIMATE_VALIDATION_GROUP])]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?float $estimatedDistance = null;
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
-    #[Assert\Range(min: 0, max: self::MAX_ESTIMATED_DURATION)]
+    #[Assert\Range(min: 0, max: self::MAX_ESTIMATED_DURATION, groups: [self::ESTIMATE_VALIDATION_GROUP])]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?float $estimatedDuration = null;
@@ -667,7 +673,8 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     }
 
     /**
-     * Was die API unter `posts` ausgibt: nur freigeschaltete Beitraege.
+     * Was die API unter `posts` ausgibt: nur freigeschaltete Beitraege. Die Stadt
+     * ist mit der Tour schon geprueft, ebenso bei den Fotos.
      *
      * @return list<Post>
      */
@@ -676,7 +683,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     public function getVisiblePosts(): array
     {
         return $this->posts
-            ->filter(fn (Post $post): bool => $post->isPubliclyVisible())
+            ->filter(fn (Post $post): bool => $post->isReleased())
             ->getValues();
     }
 
@@ -715,7 +722,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
         }
 
         return $this->photos
-            ->filter(fn (Photo $photo): bool => $photo->isPubliclyVisible())
+            ->filter(fn (Photo $photo): bool => $photo->isReleased())
             ->getValues();
     }
 

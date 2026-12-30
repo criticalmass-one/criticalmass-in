@@ -28,7 +28,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
         $citySlug = $city->getMainSlugString();
 
         // Use a random date far in the future to avoid conflicts with existing rides
-        $randomDays = random_int(3650, 7300); // 10-20 years in the future
+        $randomDays = random_int(1100, 2000); // 3 to 5.5 years in the future, within the date frame of a ride
         $futureDate = (new \DateTime())->modify("+$randomDays days")->format('Y-m-d');
 
         $rideData = [
@@ -73,7 +73,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
         $citySlug = $city->getMainSlugString();
 
         // Use a random date far in the future
-        $randomDays = random_int(7301, 10950); // 20-30 years in the future
+        $randomDays = random_int(2001, 2800); // 5.5 to 7.5 years in the future
         $futureDate = (new \DateTime())->modify("+$randomDays days")->format('Y-m-d');
 
         // Empty title should fail validation
@@ -344,7 +344,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
         $city = $cities[0];
         $citySlug = $city->getMainSlugString();
 
-        $randomDays = random_int(10951, 14600); // 30-40 years in the future to avoid conflicts
+        $randomDays = random_int(2801, 3600); // 7.5 to 10 years in the future to avoid conflicts
         $futureDate = (new \DateTime())->modify("+$randomDays days")->format('Y-m-d');
 
         $rideData = [

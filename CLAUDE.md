@@ -538,7 +538,8 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
 - **Eine Teilnehmerschätzung je Konto und Tour:** Webseite, API und MCP speichern über `ParticipantEstimateWriter` (Sperre auf
   der Kontozeile). Kein Unique-Index: Der Bestand hat Doppelte und bleibt. Im Mittel zählt je Konto nur der jüngste
   Wert (`RideEstimateCalculator`), das gilt auch für Strecke und Dauer aus mehreren Tracks. Gäste zählen einzeln.
-- **Rahmen:** Strecke bis 1.000 km, Dauer bis 240 h, Datum von 1990 bis in zehn Jahren (Konstanten in `Ride`).
+- **Rahmen:** Strecke bis 1.000 km, Dauer bis 240 h, Datum von 1990 bis in zehn Jahren (Konstanten in `Ride`). Strecke und
+  Dauer prüft nur, wer sie setzt (`Ride::ESTIMATE_VALIDATION_GROUP` in API und MCP), nicht die Formulare.
 - Nur sichtbare, nicht gelöschte Tracks liefern Schätzungen (`RideEstimateConverter`). Gelöschte Tracks sind für das
   Konto noch lesbar, aber nicht änderbar (`TrackVoter`).
 - Ändert sich, was `TrackAnalyzer` berechnet: `TrackAnalysisProvider::VERSION` erhöhen.

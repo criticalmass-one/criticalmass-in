@@ -173,8 +173,8 @@ class RideController extends BaseController
     ): JsonResponse {
         $queryParameterList = ListParameterConverter::convert($request, Ride::class);
 
-        // Eine genannte Stadt hat der CityValueResolver schon geprueft.
-        if (null !== $city) {
+        // Eine abgeschaltete Stadt loest der CityValueResolver nur fuer die auf, die sie sehen duerfen.
+        if (null !== $city && !$city->isEnabled()) {
             $queryParameterList->add(OpenPlaceQuery::PARAMETER, 'true');
         }
 
@@ -267,7 +267,7 @@ class RideController extends BaseController
             }
         }
 
-        $constraintViolationList = $validator->validate($ride);
+        $constraintViolationList = $validator->validate($ride, null, ['Default', Ride::ESTIMATE_VALIDATION_GROUP]);
 
         $errorList = [];
 
@@ -317,7 +317,7 @@ class RideController extends BaseController
             }
         }
 
-        $constraintViolationList = $validator->validate($ride);
+        $constraintViolationList = $validator->validate($ride, null, ['Default', Ride::ESTIMATE_VALIDATION_GROUP]);
 
         $errorList = [];
 

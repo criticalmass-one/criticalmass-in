@@ -81,7 +81,7 @@ final class CreateRideTool extends AbstractWriteTool
             }
         }
 
-        $this->validateEntity($ride);
+        $this->validateEntity($ride, ['Default', Ride::ESTIMATE_VALIDATION_GROUP]);
         $this->persist($ride);
         $this->flush();
 
