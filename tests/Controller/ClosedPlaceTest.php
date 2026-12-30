@@ -32,6 +32,7 @@ use App\Mcp\Tool\PhotoListTool;
 use App\Mcp\Tool\RidePhotosTool;
 use App\Mcp\Tool\TrackListTool;
 use App\Repository\ThreadRepository;
+use App\Repository\TrackImportCandidateRepository;
 use App\Repository\SocialNetworkProfileRepository;
 use App\Repository\RideRepository;
 use App\Repository\PostRepository;
@@ -606,6 +607,44 @@ class ClosedPlaceTest extends AbstractControllerTestCase
 
         $this->expectExceptionMessage('The city of the ride takes no tracks.');
         static::getContainer()->get(FileTrackImporterInterface::class)->importCandidate($closed);
+    }
+
+    public function testMatchedUploadsOfADisabledCityCountAsUnresolved(): void
+    {
+        $ride = $this->em()->find(Ride::class, $this->ids['{rideId}']);
+        self::assertInstanceOf(Ride::class, $ride);
+        $owner = $this->user(self::OWNER);
+        $repository = static::getContainer()->get(TrackImportCandidateRepository::class);
+        $before = $repository->countReviewableUploads($owner);
+        $candidate = (new TrackImportCandidate())
+            ->setUser($owner)
+            ->setRide($ride)
+            ->setActivityId(987654321)
+            ->setName('Fahrt')
+            ->setDistance(10.0)
+            ->setType('Ride')
+            ->setSource(TrackImportCandidate::CANDIDATE_SOURCE_UPLOAD)
+            ->setStartDateTime(clone $ride->getDateTime())
+            ->setElapsedTime(3600)
+            ->setStartCoord(new Coord(53.5, 10.0))
+            ->setEndCoord(new Coord(53.5, 10.0))
+            ->setPolyline('')
+            ->setTrackFilename('fehlt.gpx');
+        $this->em()->persist($candidate);
+        $this->em()->flush();
+
+        self::assertSame(['matched' => $before['matched'] + 1, 'unresolved' => $before['unresolved']], $repository->countReviewableUploads($owner));
+        self::assertContains($candidate, $repository->findMatchedUploadCandidatesForUser($owner));
+        self::assertNotContains($candidate, $repository->findParkedUploadCandidatesForUser($owner));
+
+        $this->closeCity();
+        $owner = $this->user(self::OWNER);
+        $ids = static fn (array $candidates): array => array_map(static fn (TrackImportCandidate $c): int => $c->getId(), $candidates);
+        self::assertNotContains($candidate->getId(), $ids($repository->findMatchedUploadCandidatesForUser($owner)));
+        self::assertContains($candidate->getId(), $ids($repository->findParkedUploadCandidatesForUser($owner)));
+        self::assertContains($candidate->getId(), $ids($repository->findReviewableUploadsQuery($owner)->getResult()));
+        self::assertSame($before['matched'] + $before['unresolved'] + 1, array_sum($repository->countReviewableUploads($owner)));
+        self::assertGreaterThan($before['unresolved'], $repository->countReviewableUploads($owner)['unresolved']);
     }
 
     public function testASubscriptionToAClosedThreadNamesNoTitle(): void
