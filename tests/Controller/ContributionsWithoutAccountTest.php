@@ -31,7 +31,7 @@ final class ContributionsWithoutAccountTest extends AbstractV2TestCase
         }
 
         // In das Fenster der Timeline; Tracks ohne Datei und Zuschnitt, wie nach dem Loeschen eines Kontos.
-        $connection->executeStatement("UPDATE track SET creationdatetime = now() - interval '1 hour', trackfilename = NULL, tracksize = NULL, trackmimetype = NULL, startpoint = NULL, endpoint = NULL, latlnglist = NULL, linestring = NULL, app = NULL, username = NULL");
+        $connection->executeStatement("UPDATE track SET creationdatetime = now() - interval '1 hour', trackfilename = NULL, tracksize = NULL, trackmimetype = NULL, startpoint = NULL, endpoint = NULL, latlnglist = NULL, linestring = NULL, app = NULL");
         $connection->executeStatement("UPDATE photo SET creationdatetime = now() - interval '1 hour'");
         $connection->executeStatement("UPDATE post SET datetime = now() - interval '1 hour'");
         $connection->executeStatement("INSERT INTO post (photo_id, message, datetime, enabled) SELECT id, 'Kommentar ohne Konto', now() - interval '1 hour', true FROM photo WHERE enabled AND NOT deleted");

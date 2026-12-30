@@ -158,7 +158,7 @@ class AccountDeleter
         // Die Originaldatei enthaelt auch die abgeschnittenen Enden, Geraetenamen und Puls.
         // Oeffentlich war nur der Verlauf in track_polyline, und der bleibt.
         $connection->executeStatement(
-            'UPDATE track SET username = NULL, stravaactitityid = NULL, app = NULL, trackfilename = NULL, tracksize = NULL, trackmimetype = NULL,
+            'UPDATE track SET stravaactitityid = NULL, app = NULL, trackfilename = NULL, tracksize = NULL, trackmimetype = NULL,
                 startpoint = NULL, endpoint = NULL, latlnglist = NULL, linestring = NULL WHERE user_id = :user',
             $parameters,
         );

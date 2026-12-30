@@ -80,7 +80,7 @@ final class AccountDeleterTest extends KernelTestCase
     public function testPersonalDataGoesAndPublicContributionsStayWithoutAName(): void
     {
         $user = $this->user();
-        $trackId = $this->insert('track', ['user_id' => $this->userId, 'ride_id' => $this->rideId, 'username' => 'Konto Loeschtest', 'stravaactitityid' => 42, 'enabled' => true, 'deleted' => false, 'reviewed' => true, 'trackfilename' => 'konto-test.gpx', 'startpoint' => 5, 'endpoint' => 90, 'points' => 100, 'distance' => 12.5]);
+        $trackId = $this->insert('track', ['user_id' => $this->userId, 'ride_id' => $this->rideId, 'stravaactitityid' => 42, 'enabled' => true, 'deleted' => false, 'reviewed' => true, 'trackfilename' => 'konto-test.gpx', 'startpoint' => 5, 'endpoint' => 90, 'points' => 100, 'distance' => 12.5]);
         $this->insert('track_polyline', ['track_id' => $trackId, 'resolution' => 1, 'polyline' => 'abc', 'numpoints' => 2, 'createdat' => self::NOW]);
         $hiddenTrackId = $this->insert('track', ['user_id' => $this->userId, 'ride_id' => $this->rideId, 'enabled' => false, 'deleted' => false, 'reviewed' => true, 'trackfilename' => 'konto-test-hidden.gpx']);
         $this->insert('track_polyline', ['track_id' => $hiddenTrackId, 'resolution' => 1, 'polyline' => 'abc', 'numpoints' => 2, 'createdat' => self::NOW]);
@@ -129,7 +129,6 @@ final class AccountDeleterTest extends KernelTestCase
         // Oeffentlicher Track: Verlauf und Laenge bleiben, Name und Datei nicht.
         $track = $this->row('track', $trackId);
         self::assertNull($track['user_id']);
-        self::assertNull($track['username']);
         self::assertNull($track['stravaactitityid']);
         self::assertNull($track['trackfilename']);
         self::assertTrue($track['enabled']);
