@@ -4,7 +4,10 @@ namespace App\Controller\Api;
 
 use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Criticalmass\DataQuery\Query\OpenPlaceQuery;
+use App\Criticalmass\Moderation\LockedChange;
 use App\Criticalmass\RateLimit\CreationLimit;
+use App\Criticalmass\RateLimit\RideChangeLimit;
+use App\Criticalmass\Util\RideIdentifier;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiGrant;
@@ -247,22 +250,25 @@ class RideController extends BaseController
     #[ApiAccess(ApiScope::RideWrite)]
     public function createRideAction(Request $request, City $city, ValidatorInterface $validator, CreationLimit $creationLimit): JsonResponse
     {
+        $this->denyRideServiceFields($request);
+
         /** @var Ride $ride */
         $ride = $this->deserializeRequest($request, Ride::class);
 
         $ride->setCity($city);
 
-        $rideIdentifier = $request->attributes->get('rideIdentifier');
-        $isDateIdentifier = false;
+        $rideIdentifier = $request->attributes->getString('rideIdentifier');
 
-        try {
-            $dateTime = new \DateTime($rideIdentifier);
-            $isDateIdentifier = true;
-
+        if (null !== $dateTime = RideIdentifier::date($rideIdentifier)) {
             if (!$ride->getDateTime()) {
                 $ride->setDateTime($dateTime);
             }
-        } catch (\Exception) {
+        } else {
+            // Wie auf der Webseite: Einen eigenen Slug vergibt nur die Administration.
+            if (null !== $this->apiTokenUser()) {
+                throw new AccessDeniedHttpException('API tokens create rides by date, not by slug.');
+            }
+
             if (!$ride->hasSlug()) {
                 $ride->setSlug($rideIdentifier);
             }
@@ -304,21 +310,10 @@ class RideController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of ride', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[ApiAccess(ApiScope::RideWrite)]
-    public function updateRideAction(Request $request, Ride $ride, ValidatorInterface $validator): JsonResponse
+    public function updateRideAction(Request $request, Ride $ride, ValidatorInterface $validator, RideChangeLimit $rideChangeLimit): JsonResponse
     {
+        $this->denyRideServiceFields($request);
         $this->deserializeRequestInto($request, $ride);
-
-        if (!$ride->getDateTime()) {
-            $rideIdentifier = $request->attributes->get('rideIdentifier');
-
-            try {
-                $ride->setDateTime(new \DateTime($rideIdentifier));
-            } catch (\Exception $exception) {
-                if (!$ride->hasSlug()) {
-                    $ride->setSlug($rideIdentifier);
-                }
-            }
-        }
 
         $constraintViolationList = $validator->validate($ride, null, ['Default', Ride::ESTIMATE_VALIDATION_GROUP]);
 
@@ -333,6 +328,7 @@ class RideController extends BaseController
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errorList);
         }
 
+        $rideChangeLimit->denyIfExhausted();
         $ride->setUpdatedAt(new \DateTime());
 
         if (null !== $user = $this->apiTokenUser()) {
@@ -356,7 +352,7 @@ class RideController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the "enabled" flag is missing or not a boolean')]
     #[ApiAccess(ApiScope::RideWrite)]
-    public function setRideEnabledAction(Request $request, Ride $ride): JsonResponse
+    public function setRideEnabledAction(Request $request, Ride $ride, LockedChange $lockedChange, RideChangeLimit $rideChangeLimit): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);
 
@@ -364,17 +360,41 @@ class RideController extends BaseController
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['enabled' => 'A boolean "enabled" flag is required.']);
         }
 
-        // Wie auf der Webseite: Was die Administration oder ein eigener Dienst
-        // abgesagt hat, schaltet ein API-Token nicht wieder ein.
-        if (null === $this->apiTokenUser()) {
-            $ride->setDisabledByModeration(!$payload['enabled']);
-        } elseif ($payload['enabled'] && $ride->isDisabledByModeration()) {
-            throw new AccessDeniedHttpException('This ride was disabled by an administrator.');
-        }
+        $lockedChange->apply($ride, function () use ($ride, $payload, $rideChangeLimit): void {
+            // Wie auf der Webseite: Was die Administration oder ein eigener Dienst
+            // abgesagt hat, schaltet ein API-Token nicht wieder ein.
+            if (null === $this->apiTokenUser()) {
+                $ride->setDisabledByModeration(!$payload['enabled']);
+            } elseif ($payload['enabled'] && $ride->isDisabledByModeration()) {
+                throw new AccessDeniedHttpException('This ride was disabled by an administrator.');
+            }
 
-        $ride->setEnabled($payload['enabled']);
-        $this->managerRegistry->getManager()->flush();
+            $rideChangeLimit->denyIfExhausted();
+            $ride->setEnabled($payload['enabled']);
+            $this->managerRegistry->getManager()->flush();
+        });
 
         return $this->createStandardResponse($ride, ['groups' => ['ride-list']]);
+    }
+
+    /**
+     * Teilnehmerzahl, Strecke und Dauer rechnet criticalmass.in aus Schaetzungen und
+     * Tracks aus, den Slug vergibt die Administration. Der Serializer nimmt beide
+     * Schreibweisen an.
+     */
+    private function denyRideServiceFields(Request $request): void
+    {
+        $payload = json_decode($request->getContent(), true);
+
+        $this->denyServiceFields(
+            \is_array($payload) ? $payload : [],
+            'estimated_participants',
+            'estimatedParticipants',
+            'estimated_distance',
+            'estimatedDistance',
+            'estimated_duration',
+            'estimatedDuration',
+            'slug',
+        );
     }
 }

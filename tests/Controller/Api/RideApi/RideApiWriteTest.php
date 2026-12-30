@@ -283,7 +283,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
 
         $this->client->request(
             'PUT',
-            sprintf('/api/%s/kidical-mass-%s', $citySlug, $dateString),
+            sprintf('/api/%s/kidical-mass-%s', $citySlug, uniqid()),
             [],
             [],
             ['CONTENT_TYPE' => 'application/json'],
@@ -318,7 +318,7 @@ class RideApiWriteTest extends AbstractApiControllerTestCase
 
         $this->client->request(
             'PUT',
-            sprintf('/api/%s/second-slug-event-%s', $citySlug, $dateString),
+            sprintf('/api/%s/second-slug-event-%s', $citySlug, uniqid()),
             [],
             [],
             ['CONTENT_TYPE' => 'application/json'],

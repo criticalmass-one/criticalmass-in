@@ -9,6 +9,8 @@ use App\Entity\Subride;
 use App\Criticalmass\City\CityCreator;
 use App\Criticalmass\City\NewCityCheck;
 use App\Criticalmass\RateLimit\CreationLimit;
+use App\Criticalmass\RateLimit\RideChangeLimit;
+use App\Enum\RideDisabledReasonEnum;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -149,5 +151,56 @@ final class CreationLimitTest extends AbstractControllerTestCase
 
         self::assertResponseStatusCodeSame(429);
         self::assertSame(0, $this->em()->getRepository(Subride::class)->count(['ride' => $targetId]));
+    }
+
+    public function testRideChangesShareALimitPerAccount(): void
+    {
+        $ride = (new Ride())->setCity($this->em()->getRepository(City::class)->findOneBy(['city' => 'Hamburg']))
+            ->setTitle('Grenzprobe')->setSlug('grenzprobe')->setDateTime(new \DateTime('+20 days'));
+        $this->em()->persist($ride);
+        $this->em()->flush();
+        $id = $ride->getId();
+        $reload = function () use ($id): Ride {
+            $this->em()->clear();
+
+            return $this->em()->find(Ride::class, $id) ?? self::fail('Tour fehlt');
+        };
+
+        $this->loginAs($this->client, self::USER);
+        $limiter = static::getContainer()->get('limiter.ride_change')->create('user-' . $this->getUser(self::USER)->getId());
+        $limiter->consume($limiter->consume(0)->getLimit() - 1);
+
+        // Die letzte Aenderung des Tages geht noch, ein unvollstaendiges Formular zaehlt nicht.
+        $edit = fn (array $values) => $this->client->submit($this->client->request('GET', '/hamburg/grenzprobe/edit')->filter('form[name="ride"]')->form($values));
+        $edit(['ride[title]' => 'Ohne Datum', 'ride[dateTime][date]' => '', 'ride[dateTime][time]' => '']);
+        self::assertResponseIsSuccessful();
+        $edit(['ride[title]' => 'Letzte Änderung']);
+        self::assertResponseRedirects();
+        self::assertSame('Letzte Änderung', $reload()->getTitle());
+
+        $edit(['ride[title]' => 'Eine zu viel']);
+        self::assertResponseStatusCodeSame(429);
+        self::assertStringContainsString(RideChangeLimit::MESSAGE, (string) $this->client->getResponse()->getContent());
+        self::assertSame('Eine zu viel', $this->client->getCrawler()->filter('[name="ride[title]"]')->attr('value'));
+        self::assertSame('Letzte Änderung', $reload()->getTitle());
+
+        $this->client->submit($this->client->request('GET', '/hamburg/grenzprobe')->filter('#disable-modal form')->form([
+            'ride_disable[disabledReason]' => RideDisabledReasonEnum::cases()[0]->value,
+        ]));
+        self::assertResponseRedirects();
+        self::assertTrue($reload()->isEnabled());
+        self::assertStringContainsString(RideChangeLimit::MESSAGE, $this->client->followRedirect()->text());
+
+        $this->em()->getConnection()->executeStatement('UPDATE ride SET enabled = false WHERE id = ?', [$id]);
+        $this->client->submit($this->client->request('GET', '/hamburg/grenzprobe')->filter('form[action$="/enable"]')->form());
+        self::assertResponseRedirects();
+        self::assertFalse($reload()->isEnabled());
+
+        // Administratoren sind ausgenommen.
+        $this->loginAs($this->client, self::ADMIN);
+        $this->exhaust(self::ADMIN, 'ride_change');
+        $edit(['ride[title]' => 'Von der Administration']);
+        self::assertResponseRedirects();
+        self::assertSame('Von der Administration', $reload()->getTitle());
     }
 }

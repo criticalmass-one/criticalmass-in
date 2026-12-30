@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\Moderation\LockedChange;
 use App\Criticalmass\RateLimit\CreationLimit;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
@@ -123,7 +124,7 @@ class CycleController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of the cycle properties to update', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successfully updated')]
     #[ApiAccess(ApiScope::CycleWrite)]
-    public function updateCycleAction(Request $request, City $city, int $cycleId, CityCycleRepository $cityCycleRepository, ValidatorInterface $validator): JsonResponse
+    public function updateCycleAction(Request $request, City $city, int $cycleId, CityCycleRepository $cityCycleRepository, ValidatorInterface $validator, LockedChange $lockedChange): JsonResponse
     {
         $cycle = $cityCycleRepository->find($cycleId);
 
@@ -131,6 +132,11 @@ class CycleController extends BaseController
             return new JsonResponse(['error' => 'Cycle not found'], Response::HTTP_NOT_FOUND);
         }
 
+        return $lockedChange->apply($cycle, fn (): JsonResponse => $this->updateCycle($request, $cycle, $validator));
+    }
+
+    private function updateCycle(Request $request, CityCycle $cycle, ValidatorInterface $validator): JsonResponse
+    {
         if (null !== $this->apiTokenUser() && $cycle->isEndedByModeration()) {
             throw new AccessDeniedHttpException('This cycle was ended by an administrator.');
         }
@@ -177,7 +183,7 @@ class CycleController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successfully deleted')]
     #[OA\Response(response: 404, description: 'Returned when the cycle does not belong to the city')]
     #[ApiAccess(ApiScope::CycleWrite)]
-    public function deleteCycleAction(City $city, int $cycleId, CityCycleRepository $cityCycleRepository): JsonResponse
+    public function deleteCycleAction(City $city, int $cycleId, CityCycleRepository $cityCycleRepository, LockedChange $lockedChange): JsonResponse
     {
         $cycle = $cityCycleRepository->find($cycleId);
 
@@ -187,12 +193,14 @@ class CycleController extends BaseController
 
         // Wie auf der Webseite: Ein Token beendet den Zyklus, geloescht wird er nicht.
         if (null !== $this->apiTokenUser()) {
-            if ($cycle->isDisabledByModeration()) {
-                throw new AccessDeniedHttpException('The end of this cycle was set by an administrator.');
-            }
+            $lockedChange->apply($cycle, function () use ($cycle): void {
+                if ($cycle->isDisabledByModeration()) {
+                    throw new AccessDeniedHttpException('The end of this cycle was set by an administrator.');
+                }
 
-            $cycle->retire();
-            $this->managerRegistry->getManager()->flush();
+                $cycle->retire();
+                $this->managerRegistry->getManager()->flush();
+            });
 
             return new JsonResponse(['status' => 'ok', 'disabledCycleId' => $cycleId]);
         }
