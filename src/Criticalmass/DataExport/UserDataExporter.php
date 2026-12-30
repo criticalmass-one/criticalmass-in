@@ -637,11 +637,19 @@ class UserDataExporter
     }
 
     /**
+     * Tabellenprogramme rechnen Zellen, die mit einem dieser Zeichen beginnen. Ein
+     * Hochkomma davor macht sie zu Text; Zahlen bleiben Zahlen.
+     *
      * @param resource     $handle
      * @param list<string> $row
      */
     private function writeRow($handle, array $row): void
     {
+        $row = array_map(
+            static fn (string $cell): string => 1 === preg_match('/\A[=+\-@\t\r\n]/', $cell) && !is_numeric($cell) ? "'" . $cell : $cell,
+            $row,
+        );
+
         fputcsv($handle, $row, ';', '"', '');
     }
 }
