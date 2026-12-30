@@ -20,7 +20,6 @@ Eine Webplattform zur Koordination und Dokumentation von Critical-Mass-Fahrradto
 ### Dokumentation
 - **Fotogalerie**: Upload und Verwaltung von Tourenfotos
 - **GPS-Tracks**: Upload und Visualisierung von GPX-Tracks
-- **Strava-Integration**: Import von Tracks direkt aus Strava
 - **Wetterdaten**: Automatische Wetterdokumentation für Touren
 - **Timeline**: Aktivitätsfeed aller Ereignisse
 

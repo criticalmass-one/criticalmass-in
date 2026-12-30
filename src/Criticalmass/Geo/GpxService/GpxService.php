@@ -5,10 +5,7 @@ namespace App\Criticalmass\Geo\GpxService;
 use App\Entity\Track;
 use App\Enum\PolylineResolution;
 use phpGPX\Models\GpxFile;
-use phpGPX\Models\Metadata;
 use phpGPX\Models\Point;
-use phpGPX\Models\Segment;
-use phpGPX\Models\Track as GpxTrack;
 use phpGPX\phpGPX;
 use App\Criticalmass\Geo\PointReduction\PointCap;
 use App\Criticalmass\Geo\PointReduction\RadialDistance;
@@ -421,56 +418,6 @@ class GpxService implements GpxServiceInterface
         if (null !== $this->cache && null !== $staleIndexKey) {
             $this->cache->delete($staleIndexKey);
         }
-    }
-
-    /**
-     * Creates a GpxFile from Strava stream data.
-     *
-     * @param array<array{float, float}> $latLngData Array of [lat, lng] pairs
-     * @param array<float> $altitudeData Array of altitude values
-     * @param array<int> $timeData Array of time offsets in seconds
-     * @param \DateTime $startDateTime Start datetime of the activity
-     */
-    public function createGpxFromStravaStream(
-        array $latLngData,
-        array $altitudeData,
-        array $timeData,
-        \DateTime $startDateTime
-    ): GpxFile {
-        $gpxFile = new GpxFile();
-        $gpxFile->metadata = new Metadata();
-        $gpxFile->metadata->time = $startDateTime;
-
-        $gpxTrack = new GpxTrack();
-        $segment = new Segment();
-
-        $startTimestamp = $startDateTime->getTimestamp();
-        $length = count($latLngData);
-
-        for ($i = 0; $i < $length; $i++) {
-            $point = new Point(Point::TRACKPOINT);
-            $point->latitude = $latLngData[$i][0];
-            $point->longitude = $latLngData[$i][1];
-            $point->elevation = $altitudeData[$i] ?? null;
-
-            $timestamp = $startTimestamp + ($timeData[$i] ?? 0);
-            $point->time = new \DateTime(sprintf('@%d', $timestamp));
-
-            $segment->points[] = $point;
-        }
-
-        $gpxTrack->segments[] = $segment;
-        $gpxFile->tracks[] = $gpxTrack;
-
-        return $gpxFile;
-    }
-
-    /**
-     * Converts a GpxFile to XML string content.
-     */
-    public function toXmlString(GpxFile $gpxFile): string
-    {
-        return $gpxFile->toXML()->saveXML();
     }
 
     /**

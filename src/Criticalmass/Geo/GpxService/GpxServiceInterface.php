@@ -58,18 +58,4 @@ interface GpxServiceInterface
     public function getEndDateTime(Track $track): ?\DateTime;
 
     public function shiftTimeAndSave(Track $track, \DateInterval $interval): void;
-
-    /**
-     * @param array<array{float, float}> $latLngData
-     * @param array<float> $altitudeData
-     * @param array<int> $timeData
-     */
-    public function createGpxFromStravaStream(
-        array $latLngData,
-        array $altitudeData,
-        array $timeData,
-        \DateTime $startDateTime
-    ): GpxFile;
-
-    public function toXmlString(GpxFile $gpxFile): string;
 }

@@ -194,14 +194,6 @@ class TrackToolsTest extends AbstractControllerTestCase
         }
     }
 
-    public function testStravaImportIsSwitchedOff(): void
-    {
-        $client = $this->client();
-        $client->request('GET', $this->path($this->hamburgRide(), 'caldera_criticalmass_strava_auth'));
-
-        self::assertResponseStatusCodeSame(404);
-    }
-
     public function testSubridePages(): void
     {
         $client = $this->client();
