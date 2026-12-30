@@ -2,6 +2,7 @@
 
 namespace App\Controller\Ride;
 
+use App\Criticalmass\RateLimit\CreationLimit;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Entity\Ride;
 use App\Repository\RideRepository;
@@ -23,7 +24,7 @@ class SubrideController extends AbstractController
         name: 'caldera_criticalmass_subride_add',
         priority: 20
     )]
-    public function addAction(Request $request, Ride $ride, UserInterface $user, ObjectRouterInterface $objectRouter): Response
+    public function addAction(Request $request, Ride $ride, UserInterface $user, ObjectRouterInterface $objectRouter, CreationLimit $creationLimit): Response
     {
         $subride = new Subride();
         $subride
@@ -36,7 +37,7 @@ class SubrideController extends AbstractController
         ]);
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->addPostAction($request, $subride, $form, $objectRouter);
+            return $this->addPostAction($request, $subride, $form, $objectRouter, $creationLimit);
         } else {
             return $this->addGetAction($request, $subride, $form, $objectRouter);
         }
@@ -52,25 +53,22 @@ class SubrideController extends AbstractController
         ]);
     }
 
-    protected function addPostAction(Request $request, Subride $subride, FormInterface $form, ObjectRouterInterface $objectRouter): Response
+    protected function addPostAction(Request $request, Subride $subride, FormInterface $form, ObjectRouterInterface $objectRouter, CreationLimit $creationLimit): Response
     {
         $form->handleRequest($request);
+        $accepted = true;
 
-        $actionUrl = $objectRouter->generate($subride->getRide(), 'caldera_criticalmass_subride_add');
-
-        if ($form->isSubmitted() && $form->isValid()) {
+        if ($form->isSubmitted() && $form->isValid() && $accepted = $creationLimit->accept($form, $subride)) {
             $em = $this->managerRegistry->getManager();
-            $em->persist($form->getData());
+            $em->persist($subride);
             $em->flush();
 
-            $actionUrl = $objectRouter->generate($subride, 'caldera_criticalmass_subride_edit');
+            /* As we have created our new ride, we serve the user the new "edit ride form". Normally it would be enough
+            just to change the action url of the form, but we are far to stupid for this hack. */
+            $form = $this->createForm(SubrideType::class, $subride, [
+                'action' => $objectRouter->generate($subride, 'caldera_criticalmass_subride_edit'),
+            ]);
         }
-
-        /* As we have created our new ride, we serve the user the new "edit ride form". Normally it would be enough
-        just to change the action url of the form, but we are far to stupid for this hack. */
-        $form = $this->createForm(SubrideType::class, $subride, [
-            'action' => $actionUrl
-        ]);
 
         // QND: this is a try to serve an instance of the new created subride to get the marker to the right place
         return $this->render('Subride/edit.html.twig', [
@@ -78,7 +76,7 @@ class SubrideController extends AbstractController
             'form' => $form->createView(),
             'city' => $subride->getRide()->getCity(),
             'ride' => $subride->getRide(),
-        ]);
+        ], new Response(status: $accepted ? Response::HTTP_OK : Response::HTTP_TOO_MANY_REQUESTS));
     }
 
     #[IsGranted('ROLE_USER')]
@@ -161,7 +159,8 @@ class SubrideController extends AbstractController
         Ride $ride,
         string $newDate,
         ObjectRouterInterface $objectRouter,
-        RideRepository $rideRepository
+        RideRepository $rideRepository,
+        CreationLimit $creationLimit,
     ): Response {
         if (!$this->isCsrfTokenValid('subride_copy_' . $ride->getId(), (string) $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
@@ -183,6 +182,10 @@ class SubrideController extends AbstractController
         // Kopieren wird nur angeboten, solange die Zieltour keine Mini-Masses hat; ein zweiter Aufruf kopiert nichts.
         if ($newRide->getSubrides()->count() > 0) {
             return $this->redirect($objectRouter->generate($newRide, 'caldera_criticalmass_ride_show'));
+        }
+
+        if ($ride->getSubrides()->count() > 0) {
+            $creationLimit->denyIfExhausted(new Subride(), $ride->getSubrides()->count());
         }
 
         $em = $this->managerRegistry->getManager();

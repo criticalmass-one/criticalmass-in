@@ -3,9 +3,11 @@
 namespace App\Controller\City;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\City\CityCreator;
+use App\Criticalmass\City\CitySlugException;
 use App\Criticalmass\City\NewCityCheck;
-use App\Criticalmass\CitySlug\Handler\CitySlugHandler;
 use App\Criticalmass\OpenStreetMap\NominatimCityBridge\NominatimCityBridge;
+use App\Criticalmass\RateLimit\CreationLimit;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Upload\Quota\ImageFormThrottle;
 use App\Entity\City;
@@ -15,6 +17,7 @@ use App\Event\City\CityUpdatedEvent;
 use App\Factory\City\CityFactoryInterface;
 use App\Form\Type\CityType;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -38,6 +41,8 @@ class CityManagementController extends AbstractController
         ObjectRouterInterface $objectRouter,
         CityFactoryInterface $cityFactory,
         ImageFormThrottle $imageFormThrottle,
+        CityCreator $cityCreator,
+        CreationLimit $creationLimit,
         ?UserInterface $user = null,
         ?string $slug1 = null,
         ?string $slug2 = null,
@@ -79,7 +84,7 @@ class CityManagementController extends AbstractController
         ]);
 
         if (Request::METHOD_POST == $request->getMethod()) {
-            return $this->addPostAction($request, $eventDispatcher, $objectRouter, $city, $region, $form, $imageFormThrottle, $user);
+            return $this->addPostAction($request, $eventDispatcher, $objectRouter, $city, $region, $form, $imageFormThrottle, $cityCreator, $creationLimit, $user);
         }
 
         return $this->addGetAction($request, $eventDispatcher, $objectRouter, $city, $region, $form, $user);
@@ -111,32 +116,24 @@ class CityManagementController extends AbstractController
         ?Region $region,
         FormInterface $form,
         ImageFormThrottle $imageFormThrottle,
+        CityCreator $cityCreator,
+        CreationLimit $creationLimit,
         ?UserInterface $user = null
     ): Response {
         $form->handleRequest($request);
         $accepted = $imageFormThrottle->accept($form, $user);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $eventDispatcher->dispatch(new CityCreatedEvent($city), CityCreatedEvent::NAME);
+        if ($form->isSubmitted() && $form->isValid() && $accepted = $creationLimit->accept($form, $city)) {
+            try {
+                $cityCreator->create($city);
+                $eventDispatcher->dispatch(new CityCreatedEvent($city), CityCreatedEvent::NAME);
 
-            $em = $this->managerRegistry->getManager();
+                $request->getSession()->getFlashBag()->add('success', 'Deine Änderungen wurden gespeichert.');
 
-            $citySlugs = CitySlugHandler::createSlugsForCity($city);
-
-            foreach ($citySlugs as $citySlug) {
-                $em->persist($citySlug);
+                return $this->redirect($objectRouter->generate($city));
+            } catch (CitySlugException $exception) {
+                $form->get('city')->addError(new FormError($exception->getMessage()));
             }
-
-            $em->persist($city);
-            $em->flush();
-
-            $form = $this->createForm(CityType::class, $city, [
-                'action' => $objectRouter->generate($city, 'caldera_criticalmass_city_edit'),
-            ]);
-
-            $request->getSession()->getFlashBag()->add('success', 'Deine Änderungen wurden gespeichert.');
-
-            return $this->redirect($objectRouter->generate($city));
         }
 
         $response = $this->render('CityManagement/edit.html.twig', [

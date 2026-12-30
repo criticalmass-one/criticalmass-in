@@ -4,6 +4,7 @@ namespace App\Controller\Api;
 
 use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Criticalmass\DataQuery\Query\VisibleCityRideQuery;
+use App\Criticalmass\RateLimit\CreationLimit;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiGrant;
@@ -244,7 +245,7 @@ class RideController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of ride', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[ApiAccess(ApiScope::RideWrite)]
-    public function createRideAction(Request $request, City $city, ValidatorInterface $validator): JsonResponse
+    public function createRideAction(Request $request, City $city, ValidatorInterface $validator, CreationLimit $creationLimit): JsonResponse
     {
         /** @var Ride $ride */
         $ride = $this->deserializeRequest($request, Ride::class);
@@ -283,6 +284,8 @@ class RideController extends BaseController
         if (null !== $user = $this->apiTokenUser()) {
             $ride->setUser($user);
         }
+
+        $creationLimit->denyIfExhausted($ride);
 
         $manager = $this->managerRegistry->getManager();
         $manager->persist($ride);

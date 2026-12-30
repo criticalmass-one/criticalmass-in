@@ -4,6 +4,7 @@ namespace App\Controller\CityCycle;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\City\CityVisibility;
+use App\Criticalmass\RateLimit\CreationLimit;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Entity\City;
 use App\Entity\CityCycle;
@@ -20,7 +21,7 @@ class CityCycleManagementController extends AbstractController
 {
     #[IsGranted('ROLE_USER')]
     #[Route('/{citySlug}/cycles/add', name: 'caldera_criticalmass_citycycle_add', priority: 80)]
-    public function addAction(Request $request, City $city, ObjectRouterInterface $objectRouter, ?UserInterface $user = null): Response
+    public function addAction(Request $request, City $city, ObjectRouterInterface $objectRouter, CreationLimit $creationLimit, ?UserInterface $user = null): Response
     {
         $cityCycle = new CityCycle();
         $cityCycle
@@ -32,7 +33,7 @@ class CityCycleManagementController extends AbstractController
         ]);
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->addPostAction($request, $cityCycle, $form, $objectRouter);
+            return $this->addPostAction($request, $cityCycle, $form, $objectRouter, $creationLimit);
         } else {
             return $this->addGetAction($request, $cityCycle, $form, $objectRouter);
         }
@@ -47,13 +48,15 @@ class CityCycleManagementController extends AbstractController
         ]);
     }
 
-    protected function addPostAction(Request $request, CityCycle $cityCycle, FormInterface $form, ObjectRouterInterface $objectRouter): Response
+    protected function addPostAction(Request $request, CityCycle $cityCycle, FormInterface $form, ObjectRouterInterface $objectRouter, CreationLimit $creationLimit): Response
     {
         $city = $cityCycle->getCity();
 
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
+        $accepted = true;
+
+        if ($form->isSubmitted() && $form->isValid() && $accepted = $creationLimit->accept($form, $cityCycle)) {
             $em = $this->managerRegistry->getManager();
             $em->persist($cityCycle);
             $em->flush();
@@ -67,7 +70,7 @@ class CityCycleManagementController extends AbstractController
             'city' => $city,
             'cityCycle' => $cityCycle,
             'form' => $form->createView(),
-        ]);
+        ], new Response(status: $accepted ? Response::HTTP_OK : Response::HTTP_TOO_MANY_REQUESTS));
     }
 
     #[IsGranted('ROLE_USER')]

@@ -9,6 +9,7 @@ use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Serializer\Attribute\Ignore;
 
 #[ORM\Table(name: 'cityslug')]
+#[ORM\UniqueConstraint(name: 'cityslug_slug_unique', columns: ['slug'])]
 #[ORM\Entity(repositoryClass: 'App\Repository\CitySlugRepository')]
 class CitySlug implements RouteableInterface
 {

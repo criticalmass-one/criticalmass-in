@@ -3,6 +3,7 @@
 namespace App\Controller\Ride;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\RateLimit\CreationLimit;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Upload\Quota\ImageFormThrottle;
 use App\Entity\City;
@@ -25,7 +26,7 @@ class RideManagementController extends AbstractController
 {
     #[IsGranted('ROLE_USER')]
     #[Route('/{citySlug}/add-ride', name: 'caldera_criticalmass_ride_add', priority: 70)]
-    public function addAction(Request $request, EntityManagerInterface $entityManager, City $city, ObjectRouterInterface $objectRouter, ?UserInterface $user = null): Response
+    public function addAction(Request $request, EntityManagerInterface $entityManager, City $city, ObjectRouterInterface $objectRouter, CreationLimit $creationLimit, ?UserInterface $user = null): Response
     {
         $ride = new Ride();
         $ride
@@ -40,7 +41,7 @@ class RideManagementController extends AbstractController
         ]);
 
         if ($request->isMethod(Request::METHOD_POST)) {
-            return $this->addPostAction($request, $ride, $entityManager, $objectRouter, $city, $form, $user);
+            return $this->addPostAction($request, $ride, $entityManager, $objectRouter, $city, $form, $creationLimit, $user);
         } else {
             return $this->addGetAction($request, $ride, $entityManager, $objectRouter, $city, $form, $user);
         }
@@ -63,11 +64,14 @@ class RideManagementController extends AbstractController
         ObjectRouterInterface $objectRouter,
         City $city,
         FormInterface $form,
+        CreationLimit $creationLimit,
         ?UserInterface $user = null
     ): Response {
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
+        $accepted = true;
+
+        if ($form->isSubmitted() && $form->isValid() && $accepted = $creationLimit->accept($form, $ride)) {
             $ride = $form->getData();
 
             $entityManager->persist($ride);
@@ -89,7 +93,7 @@ class RideManagementController extends AbstractController
             'form' => $form->createView(),
             'city' => $city,
             'dateTime' => new \DateTime(),
-        ]);
+        ], new Response(status: $accepted ? Response::HTTP_OK : Response::HTTP_TOO_MANY_REQUESTS));
     }
 
     #[IsGranted('ROLE_USER')]

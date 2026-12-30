@@ -284,7 +284,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
         return $this->mainSlug;
     }
 
-    public function setMainSlug(CitySlug $citySlug): City
+    public function setMainSlug(?CitySlug $citySlug): City
     {
         $this->mainSlug = $citySlug;
 

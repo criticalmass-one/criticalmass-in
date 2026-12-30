@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\RateLimit\CreationLimit;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
 use App\Entity\Ride;
@@ -60,7 +61,7 @@ class SubrideController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the submitted subride is invalid')]
     #[ApiAccess(ApiScope::SubrideWrite)]
-    public function createSubrideAction(Request $request, Ride $ride, ValidatorInterface $validator): JsonResponse
+    public function createSubrideAction(Request $request, Ride $ride, ValidatorInterface $validator, CreationLimit $creationLimit): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);
 
@@ -102,6 +103,8 @@ class SubrideController extends BaseController
         if (null !== $user = $this->apiTokenUser()) {
             $subride->setUser($user);
         }
+
+        $creationLimit->denyIfExhausted($subride);
 
         $manager = $this->managerRegistry->getManager();
         $manager->persist($subride);
