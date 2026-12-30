@@ -107,7 +107,8 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
      * (Mailwechsel, Passkey geloescht, OAuth getrennt, „Auf anderen Geraeten
      * abmelden“). Er steckt in der Signatur der Remember-me-Cookies und steht als
      * Passwort in der Sitzung: Danach gilt kein altes Cookie und keine andere
-     * Sitzung mehr. NULL, bis er das erste Mal erneuert wird.
+     * Sitzung mehr. Neue Konten bekommen ihn beim Anlegen; bei aelteren ist er
+     * NULL, bis er das erste Mal erneuert wird.
      */
     #[ORM\Column(name: 'security_stamp', type: 'string', length: 64, nullable: true)]
     #[Ignore]
@@ -210,6 +211,9 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
         $this->colorGreen = random_int(0, 255);
         $this->colorBlue = random_int(0, 255);
         $this->createdAt = new \DateTime();
+        // Doctrine ruft den Konstruktor beim Laden nicht auf: Bestehende Konten ohne
+        // Stempel behalten ihre Cookies und Sitzungen.
+        $this->renewSecurityStamp();
 
         $this->tracks = new ArrayCollection();
         $this->participations = new ArrayCollection();
@@ -756,6 +760,17 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
         $identifier = $this->getUserIdentifier();
 
         return null === $this->securityStamp ? $identifier : $identifier."\n".$this->securityStamp;
+    }
+
+    /**
+     * Signatur der Anmeldelinks (security.yaml): wie bei den Cookies, ein erneuerter
+     * Stempel beendet also auch offene Links. Fuer eine Adresse ohne Konto gibt es
+     * noch keinen Stempel, dort steht nur die Adresse.
+     */
+    #[Ignore]
+    public function getLoginLinkFingerprint(): string
+    {
+        return null === $this->id ? $this->getUserIdentifier() : $this->getRememberMeFingerprint();
     }
 
     public function isEnabled(): bool

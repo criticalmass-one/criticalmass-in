@@ -7,6 +7,7 @@ use App\Entity\WebauthnCredential;
 use App\Repository\WebauthnCredentialRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\Mime\Email;
 use Symfony\Component\Uid\Uuid;
 use Webauthn\CredentialRecord;
 use Webauthn\TrustPath\EmptyTrustPath;
@@ -77,6 +78,31 @@ final class PasskeyControllerTest extends AbstractControllerTestCase
         $this->deleteFirstPasskey();
 
         self::assertSame(0, $this->passkeys());
+    }
+
+    public function testTheAccountIsToldAboutANewPasskey(): void
+    {
+        $email = sprintf('passkey-%s@example.org', bin2hex(random_bytes(4)));
+        $this->signInAccount(email: $email);
+
+        $this->addPasskey();
+
+        self::assertEmailCount(1);
+        $mail = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $mail);
+        self::assertEmailAddressContains($mail, 'To', $email);
+        self::assertStringContainsString('Passkey', (string) $mail->getSubject());
+        self::assertStringContainsString('/profile/passkeys', (string) $mail->getHtmlBody());
+    }
+
+    public function testAccountsWithoutAnAddressGetNoMail(): void
+    {
+        $this->signInAccount(stravaId: 'passkey-'.bin2hex(random_bytes(4)));
+
+        $this->addPasskey();
+
+        self::assertEmailCount(0);
+        self::assertSame(1, $this->passkeys());
     }
 
     private function signInAccount(?string $email = null, ?string $stravaId = null): void

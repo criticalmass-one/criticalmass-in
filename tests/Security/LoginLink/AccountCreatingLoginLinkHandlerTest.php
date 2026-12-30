@@ -8,7 +8,9 @@ use App\Security\LoginLink\AccountCreatingLoginLinkHandler;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\PropertyAccess\PropertyAccess;
 use Symfony\Component\Security\Core\Exception\UserNotFoundException;
+use Symfony\Component\Security\Core\Signature\SignatureHasher;
 use Symfony\Component\Security\Http\LoginLink\Exception\InvalidLoginLinkException;
 use Symfony\Component\Security\Http\LoginLink\LoginLinkDetails;
 use Symfony\Component\Security\Http\LoginLink\LoginLinkHandlerInterface;
@@ -77,46 +79,26 @@ final class AccountCreatingLoginLinkHandlerTest extends TestCase
         $entityManager->expects(self::never())->method('persist');
 
         $this->expectException(InvalidLoginLinkException::class);
-        (new AccountCreatingLoginLinkHandler($inner, $entityManager, $this->createStub(UserRepository::class)))->consumeLoginLink($this->request('jemand@example.org'));
+        (new AccountCreatingLoginLinkHandler($inner, $entityManager, $this->createStub(UserRepository::class), $this->hasher()))->consumeLoginLink($this->request('jemand@example.org'));
     }
 
     public function testMissingAccountForTheLinkAddressIsCreated(): void
     {
-        $notFound = new UserNotFoundException();
-        $notFound->setUserIdentifier('neu@example.org');
-        $accounts = new class {
-            public ?User $created = null;
-        };
-
-        $inner = $this->createStub(LoginLinkHandlerInterface::class);
-        $inner->method('consumeLoginLink')->willReturnCallback(static function () use ($accounts, $notFound): User {
-            return $accounts->created ?? throw new InvalidLoginLinkException('User not found.', 0, $notFound);
-        });
-
         $entityManager = $this->createMock(EntityManagerInterface::class);
         $entityManager->method('wrapInTransaction')->willReturnCallback(static fn (callable $callback): mixed => $callback());
-        $entityManager->expects(self::once())->method('persist')->willReturnCallback(static function (User $user) use ($accounts): void {
-            $accounts->created = $user;
-        });
+        $entityManager->expects(self::once())->method('persist');
 
-        $user = (new AccountCreatingLoginLinkHandler($inner, $entityManager, $this->createStub(UserRepository::class)))->consumeLoginLink($this->request('neu@example.org'));
+        $user = (new AccountCreatingLoginLinkHandler($this->withoutAccount('neu@example.org'), $entityManager, $this->createStub(UserRepository::class), $this->hasher()))
+            ->consumeLoginLink($this->signedRequest(User::forEmail('neu@example.org')));
 
         self::assertSame('neu@example.org', $user->getUserIdentifier());
+        self::assertInstanceOf(User::class, $user);
+        self::assertNotNull($user->getSecurityStamp());
     }
 
     /** Doppelklick: Der andere Aufruf hat das Konto angelegt, waehrend dieser auf die Sperre wartete. */
-    public function testAccountCreatedMeanwhileIsUsedInsteadOfASecondOne(): void
+    public function testNoSecondAccountIsCreatedForTheSameAddress(): void
     {
-        $notFound = new UserNotFoundException();
-        $notFound->setUserIdentifier('neu@example.org');
-        $existing = User::forEmail('neu@example.org');
-
-        $inner = $this->createStub(LoginLinkHandlerInterface::class);
-        $calls = 0;
-        $inner->method('consumeLoginLink')->willReturnCallback(static function () use (&$calls, $existing, $notFound): User {
-            return 1 < ++$calls ? $existing : throw new InvalidLoginLinkException('User not found.', 0, $notFound);
-        });
-
         $entityManager = $this->createMock(EntityManagerInterface::class);
         $entityManager->method('wrapInTransaction')->willReturnCallback(static fn (callable $callback): mixed => $callback());
         $entityManager->expects(self::never())->method('persist');
@@ -125,12 +107,48 @@ final class AccountCreatingLoginLinkHandlerTest extends TestCase
         $repository->expects(self::once())->method('lockEmail')->with('neu@example.org');
         $repository->method('isEmailTaken')->willReturn(true);
 
-        self::assertSame($existing, (new AccountCreatingLoginLinkHandler($inner, $entityManager, $repository))->consumeLoginLink($this->request('neu@example.org')));
+        $this->expectException(InvalidLoginLinkException::class);
+        (new AccountCreatingLoginLinkHandler($this->withoutAccount('neu@example.org'), $entityManager, $repository, $this->hasher()))
+            ->consumeLoginLink($this->signedRequest(User::forEmail('neu@example.org')));
+    }
+
+    /** Ein Link gehoert zu dem Konto, fuer das er ausgestellt wurde, und legt kein neues an. */
+    public function testALinkOfAFormerAccountCreatesNoNewOne(): void
+    {
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->expects(self::never())->method('persist');
+
+        $this->expectException(InvalidLoginLinkException::class);
+        (new AccountCreatingLoginLinkHandler($this->withoutAccount('neu@example.org'), $entityManager, $this->createStub(UserRepository::class), $this->hasher()))
+            ->consumeLoginLink($this->signedRequest(User::forEmail('neu@example.org')->setId(4711)));
+    }
+
+    private function withoutAccount(string $email): LoginLinkHandlerInterface
+    {
+        $notFound = new UserNotFoundException();
+        $notFound->setUserIdentifier($email);
+
+        $inner = $this->createStub(LoginLinkHandlerInterface::class);
+        $inner->method('consumeLoginLink')->willThrowException(new InvalidLoginLinkException('User not found.', 0, $notFound));
+
+        return $inner;
+    }
+
+    private function hasher(): SignatureHasher
+    {
+        return new SignatureHasher(PropertyAccess::createPropertyAccessor(), ['loginLinkFingerprint'], 'test');
+    }
+
+    private function signedRequest(User $user): Request
+    {
+        $expires = time() + 600;
+
+        return Request::create('/login_check', 'POST', ['user' => $user->getUserIdentifier(), 'expires' => (string) $expires, 'hash' => $this->hasher()->computeSignatureHash($user, $expires)]);
     }
 
     private function handler(LoginLinkHandlerInterface $inner): AccountCreatingLoginLinkHandler
     {
-        return new AccountCreatingLoginLinkHandler($inner, $this->createStub(EntityManagerInterface::class), $this->createStub(UserRepository::class));
+        return new AccountCreatingLoginLinkHandler($inner, $this->createStub(EntityManagerInterface::class), $this->createStub(UserRepository::class), $this->hasher());
     }
 
     private function request(string $user): Request

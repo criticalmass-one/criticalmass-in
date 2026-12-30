@@ -36,6 +36,22 @@ class UsernameGuard
     /** USPOOF_RESTRICTION_LEVEL aus ICU; PHP bietet dafuer keine Konstante an. */
     private const int SPOOF_RESTRICTION_LEVEL = 16;
 
+    /**
+     * Zeichen, die man in einem Namen nicht sieht oder die seine Schreibrichtung
+     * aendern: Steuer- und Formatzeichen, alles „standardmaessig Ignorierbare“ (Hangul-
+     * Fuellzeichen, Variantenselektoren), Zeilen- und Absatztrenner, leeres Braille-Feld.
+     */
+    private const string INVISIBLE = '\p{Cc}\p{Cf}\p{DI}\x{2028}\x{2029}\x{2800}';
+
+    /**
+     * Davon noetig fuer die Darstellung: Verbinder und Selektor in Emoji („👩‍🚒“, „❤️“,
+     * „1️⃣“), dazu die Verbinder zwischen Buchstaben von Schriften, die sie zur
+     * Rechtschreibung brauchen (Persisch, indische Schriften).
+     */
+    private const string NEEDED_JOINERS = '/(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\x{FE0F}])\x{200D}(?=\p{Extended_Pictographic})'
+        . '|(?<=\p{Extended_Pictographic})\x{FE0F}|(?<=[0-9#*])\x{FE0F}(?=\x{20E3})'
+        . '|(?<=[\p{Arabic}\p{Devanagari}\p{Bengali}\p{Gurmukhi}\p{Gujarati}\p{Oriya}\p{Tamil}\p{Telugu}\p{Kannada}\p{Malayalam}\p{Sinhala}])[\x{200C}\x{200D}](?=[\p{L}\p{M}])/u';
+
     private static ?\Transliterator $transliterator = null;
 
     private ?\Spoofchecker $spoofchecker = null;
@@ -52,11 +68,16 @@ class UsernameGuard
     {
         $normalized = \Normalizer::normalize($username, \Normalizer::FORM_KC);
 
-        // Steuer- und Formatzeichen sowie alles, was Unicode als „standardmaessig
-        // ignorierbar“ fuehrt: Hangul-Fuellzeichen (U+115F, U+1160, U+3164, U+FFA0),
-        // Variantenselektoren, mongolische Selektoren. Dazu das leere Braille-Feld
-        // (U+2800), das kein DI ist, aber ebenso unsichtbar bleibt.
-        return (string) preg_replace('/[\p{Cc}\p{Cf}\p{DI}\x{2800}]+/u', '', false === $normalized ? $username : $normalized);
+        return (string) preg_replace('/[' . self::INVISIBLE . ']+/u', '', false === $normalized ? $username : $normalized);
+    }
+
+    /**
+     * Enthaelt der Name Zeichen, die man nicht sieht oder die ihn anders anordnen, als
+     * er gespeichert ist? Auch ein Name, der kein gueltiges UTF-8 ist, zaehlt dazu.
+     */
+    public static function hasInvisibleCharacters(string $username): bool
+    {
+        return 0 !== preg_match('/[' . self::INVISIBLE . ']/u', preg_replace(self::NEEDED_JOINERS, '', $username) ?? $username);
     }
 
     /**

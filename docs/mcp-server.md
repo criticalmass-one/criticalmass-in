@@ -131,11 +131,17 @@ und damit nur mit ausdrücklicher Nutzer-Zustimmung im OAuth-Consent nutzbar.
   den Code genau dieser Anfrage (gebunden an ihre `code_challenge`, eingelöst
   über den `code_verifier`). Ohne Haken bekommt der Client ein Token mit den
   Lese-Scopes, ohne Fehler. Bleibt gar kein Scope übrig, scheitert der Tausch
-  mit `invalid_scope` (Nicht-Admins lehnt `/authorize` dann gleich ab): Ein
+  mit `invalid_scope` (Nicht-Admins sehen bei `/authorize` dann gleich eine Fehlerseite): Ein
   Token ohne Scopes bekäme beim Refresh sonst alle Scopes des Clients zurück.
   `RefreshScopeGuard` lehnt einen Refresh mit leerer Scope-Liste zusätzlich ab.
 - **Abgelaufene Consent-Seiten** (30 Minuten, oder von zehn neueren Anfragen
   verdrängt) zeigen eine Seite mit der Bitte, in der App neu zu verbinden.
+- **Fehler bei `/authorize`:** Zur `redirect_uri` geht es nur nach einer Entscheidung auf
+  der Consent-Seite. Alles davor (unbekannter Scope, nur Schreibrechte ohne Admin, Konto
+  ohne Adresse) endet auf einer Fehlerseite mit 400 (`AuthorizationErrorPage`), denn
+  Clients registrieren sich selbst.
+- **Gesperrte Konten:** `criticalmass:user:block` widerruft alle Tokens des Kontos, und
+  `/token` stellt ihm keine neuen aus. Nach dem Entsperren neu verbinden.
 - **Widerruf:** Unter `/profile/connected-apps` („Verbundene Apps“) sieht jeder
   Nutzer die Clients mit gültigem Token und widerruft sie per POST + CSRF
   (`oauth_app_revoke_<client_id>`). `league:oauth2-server:clear-expired-tokens`
@@ -144,7 +150,9 @@ und damit nur mit ausdrücklicher Nutzer-Zustimmung im OAuth-Consent nutzbar.
 - **Drossel:** `/mcp` je Access-Token (`mcp_token`: 120 Aufrufe am Stück, dann 30
   je Minute) und je Konto über alle Apps (`mcp_account`: 240, dann 60 je Minute).
   Darüber antwortet der Server mit 429, `Retry-After` und einem JSON-RPC-Fehler
-  (`McpRateLimitSubscriber`).
+  (`McpRateLimitSubscriber`). `/token` je Netz (`oauth2_token`: 600 am Stück, dann 120
+  je Minute) und je Konto (`oauth2_token_account`: 200, dann 100 je Stunde); darüber 429
+  mit `too_many_requests`, das Refresh-Token bleibt dabei gültig.
 - **Kennung im Token:** `sub` ist `user:<UUID>` (`App\OAuth2\TokenSubject`), nie
   die Mailadresse. Ältere Tokens mit der Adresse gelten bis zu ihrem Ablauf und
   bekommen beim Erneuern die neue Kennung. Gibt es das Konto nicht mehr, endet
@@ -173,6 +181,10 @@ openssl genpkey -algorithm RSA -out config/jwt/private.pem -aes256 \
   -pass "pass:$OAUTH_PASSPHRASE" -pkeyopt rsa_keygen_bits:2048
 openssl pkey -in config/jwt/private.pem -passin "pass:$OAUTH_PASSPHRASE" \
   -pubout -out config/jwt/public.pem
+
+# OAUTH_ENCRYPTION_KEY für die .env.local erzeugen; mit dem Platzhalter aus
+# .env.dist antworten /token und /authorize außerhalb von dev und test nicht
+openssl rand -hex 16
 
 # OAuth2-Tabellen anlegen
 php bin/console doctrine:migrations:migrate

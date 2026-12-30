@@ -43,6 +43,25 @@ final class UserBlockCommandTest extends KernelTestCase
         self::assertEquals($since, $this->user()->getBlockedAt());
     }
 
+    public function testBlockedAdministratorsAreNoLongerNotified(): void
+    {
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $em->getConnection()->beginTransaction();
+
+        try {
+            $user = $this->user()->setRoles(['ROLE_ADMIN']);
+            $em->flush();
+            $admins = static fn (): array => array_map(static fn (User $admin): ?int => $admin->getId(), $em->getRepository(User::class)->findAdmins());
+            self::assertContains($user->getId(), $admins());
+
+            $user->setBlockedAt(new \DateTimeImmutable());
+            $em->flush();
+            self::assertNotContains($user->getId(), $admins());
+        } finally {
+            $em->getConnection()->rollBack();
+        }
+    }
+
     public function testRejectsUnknownAccounts(): void
     {
         self::assertSame(Command::FAILURE, $this->runBlockCommand(['user' => 'niemand@example.org'])->getStatusCode());

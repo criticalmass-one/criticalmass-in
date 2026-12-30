@@ -167,4 +167,36 @@ final class UsernameGuardTest extends TestCase
 
         self::assertSame($expected, (new UsernameGuard($repository))->isTaken($username));
     }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function invisibleCharacters(): iterable
+    {
+        yield 'Schreibrichtung U+202E' => ["Rad\u{202E}nimda", true];
+        yield 'Isolierung U+2067' => ["Rad\u{2067}nimda", true];
+        yield 'Richtungsmarke U+200F' => ["Rad\u{200F}", true];
+        yield 'Leerraum ohne Breite U+200B' => ["Mal\u{200B}te", true];
+        yield 'Verbinder in lateinischer Schrift' => ["Mal\u{200D}te", true];
+        yield 'Hangul-Fuellzeichen' => ["\u{3164}Malte", true];
+        yield 'Leeres Braille-Feld' => ["\u{2800}", true];
+        yield 'Selektor hinter einem Buchstaben' => ["Malte\u{FE0F}", true];
+        yield 'Zeilentrenner' => ["Mal\u{2028}te", true];
+        yield 'Steuerzeichen' => ["Mal\nte", true];
+        yield 'kein UTF-8' => ["Mal\xFFte", true];
+        yield 'Umlaute und Leerzeichen' => ['Malte Hübner', false];
+        yield 'Emoji' => ["Rad \u{2764}\u{FE0F}", false];
+        yield 'zusammengesetztes Emoji' => ["\u{1F469}\u{1F3FD}\u{200D}\u{1F692}", false];
+        yield 'Emoji mit Selektor und Verbinder' => ["\u{1F3F3}\u{FE0F}\u{200D}\u{1F308}", false];
+        yield 'Tastenziffer' => ["1\u{FE0F}\u{20E3}", false];
+        yield 'Persisch' => ["\u{0645}\u{06CC}\u{200C}\u{0631}\u{0648}\u{0645}", false];
+        yield 'Hebraeisch' => ['רוכב', false];
+        yield 'Kyrillisch' => ['Велосипед', false];
+    }
+
+    #[DataProvider('invisibleCharacters')]
+    public function testInvisibleAndDirectionalCharactersAreFound(string $username, bool $expected): void
+    {
+        self::assertSame($expected, UsernameGuard::hasInvisibleCharacters($username));
+    }
 }

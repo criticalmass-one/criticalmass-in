@@ -6,6 +6,7 @@ use App\Criticalmass\Profile\AccountFinder;
 use App\Criticalmass\Profile\AccountLookupException;
 use App\Criticalmass\Util\ConsoleText;
 use Doctrine\ORM\EntityManagerInterface;
+use League\Bundle\OAuth2ServerBundle\Service\CredentialsRevokerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -15,8 +16,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Sperrt ein Konto oder hebt die Sperre auf. Beitraege, Tracks und Fotos bleiben
- * unveraendert.
+ * Sperrt ein Konto oder hebt die Sperre auf. Verbundene Apps (OAuth2) verlieren mit der
+ * Sperre den Zugriff und muessen spaeter neu verbunden werden. Beitraege, Tracks und
+ * Fotos bleiben unveraendert.
  */
 #[AsCommand(
     name: 'criticalmass:user:block',
@@ -27,6 +29,7 @@ class UserBlockCommand extends Command
     public function __construct(
         private readonly AccountFinder $accountFinder,
         private readonly EntityManagerInterface $entityManager,
+        private readonly CredentialsRevokerInterface $credentialsRevoker,
     ) {
         parent::__construct();
     }
@@ -55,6 +58,10 @@ class UserBlockCommand extends Command
         // Der Zeitpunkt der ersten Sperre bleibt stehen.
         $user->setBlockedAt($unblock ? null : ($user->getBlockedAt() ?? new \DateTimeImmutable()));
         $this->entityManager->flush();
+
+        if (!$unblock) {
+            $this->credentialsRevoker->revokeCredentialsForUser($user);
+        }
 
         $io->success(sprintf('%s (#%d) ist %s.', ConsoleText::plain($user->getUsername()), $user->getId(), $unblock ? 'nicht mehr gesperrt' : 'gesperrt'));
 

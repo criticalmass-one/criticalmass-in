@@ -681,9 +681,11 @@ Symfony vergleicht ihn beim Auffrischen der Sitzung, und er steckt über
 `User::getRememberMeFingerprint()` in der Signatur der Remember-me-Cookies. `OtherDevicesSignOut`
 erneuert ihn (Mailwechsel, Passkey gelöscht, OAuth getrennt, Knopf „Auf allen anderen Geräten
 abmelden“) — danach enden alle anderen Sitzungen und Cookies, das eigene Cookie wird neu ausgestellt, und
-verbundene Apps (OAuth2) verlieren den Zugriff; API-Tokens bleiben. **Abmelden** und eine
+verbundene Apps (OAuth2) verlieren den Zugriff, offene Anmeldelinks enden (`User::getLoginLinkFingerprint()`); API-Tokens und
+Passkeys bleiben. Neue Konten bekommen den Stempel im Konstruktor, bestehende ohne Stempel bleiben angemeldet. **Abmelden** und eine
 neue Anmeldung im selben Browser beenden nur die Remember-me-Cookies der einen Anmeldung samt ihrer Erneuerungen (`RevocableRememberMeHandler`,
-`RememberMeFamilies`, Pool `cache.remember_me` in `var/remember_me/<env>` — wie `var/login_link` nicht leeren).
+`RememberMeFamilies`, Pool `cache.remember_me` in `var/remember_me/<env>` — wie `var/login_link` nicht leeren), dazu alle
+Sitzungen, die über eines dieser Cookies entstanden sind.
 Alles, was einen dauerhaften Zugang schafft oder die Anmeldewege ändert, verlangt
 `IS_AUTHENTICATED_FULLY` (ein Remember-me-Cookie allein reicht nicht): neue Mailadresse beantragen,
 Passkey anlegen (`/passkey/register`), API-Token beantragen (POST auf `/profile/api-tokens`),
@@ -695,7 +697,7 @@ POST hinterließe kein Sprungziel).
 
 **Konto sperren:** `criticalmass:user:block <Kontonummer|Adresse> [--unblock]` setzt `app_user.blocked_at`. Der
 `BlockedAccountChecker` prüft es bei jeder Anmeldung, in laufenden Sitzungen (`user_checker_on_refresh`), bei
-API-Tokens und MCP; einen Anmeldelink bekommt das Konto nicht. Inhalte bleiben sichtbar. **`enabled` ist keine
+API-Tokens und MCP; einen Anmeldelink bekommt das Konto nicht, Mails an die Admins auch nicht. Der Befehl widerruft verbundene Apps. Inhalte bleiben sichtbar. **`enabled` ist keine
 Sperre**, jede Anmeldung schaltet es ein. Konsolenbefehle suchen Konten über den `AccountFinder`: Passen mehrere,
 brechen sie ab und nennen die Kontonummern; `"#123"` meint immer die Kontonummer (ein Benutzername kann aus Ziffern bestehen).
 
@@ -710,12 +712,16 @@ gemeinsame Grenze erreicht, steht das als `error` im Log: In prod verwirft `fing
 
 **`APP_SECRET`** liest `%env(app_secret:APP_SECRET)%` (`AppSecretEnvVarProcessor`): Außerhalb von dev und test brechen
 Konsole und Webseite mit einer Meldung ab, wenn der Wert leer, der Platzhalter aus `.env.dist` oder ein früher im Repo
-veröffentlichter ist.
+veröffentlichter ist. Für `OAUTH_ENCRYPTION_KEY` gilt dasselbe, betroffen sind dort nur `/token` und `/authorize`.
+
+**Vollständige Adressen** (Anmeldelink, Links in Mails) tragen in prod immer https (`SecureUrlSubscriber`), unabhängig von
+`TRUSTED_PROXIES`.
 
 **Benutzernamen** werden unter `UserRepository::lockUsernames()` geprüft und gespeichert (Profil und OAuth-Konten); einen
 eindeutigen Index gibt es nicht, weil auch ähnlich aussehende Namen als vergeben gelten und der Bestand Dubletten enthält. Pflicht,
 Länge (255) und „keine Url“ stehen in `UsernameType`, nicht an der Entity: Ein alter Name darf die übrigen Formulare des
-Profils nicht sperren. Grenze: `username_change`, 20 Versuche in der Stunde.
+Profils nicht sperren. Unsichtbare und Richtungszeichen lehnt `UsernameGuard::hasInvisibleCharacters()` ab (Verbinder in Emoji,
+Persisch und indischen Schriften bleiben erlaubt), auch bei Namen von Facebook. Grenze: `username_change`, 20 Versuche in der Stunde.
 
 **Anmeldelink:** Der Link aus der Mail öffnet nur eine Bestätigungsseite (GET, `LoginController::check()`);
 angemeldet wird erst per POST mit CSRF-Token `login_link` (`login_link.check_post_only`,
@@ -750,7 +756,8 @@ angezeigte Anfrage gebunden (`App\OAuth2\AuthorizationConsent`, CSRF `oauth2_con
 Adresse aus dem Request. Schreib-Scopes kommen nur ins Token, wenn ein Admin sie einzeln ankreuzt
 (`OAuth2ScopeResolveListener`, gebunden an die `code_challenge` der Anfrage); ein Token ohne Scopes entsteht nie, weil
 league beim Refresh sonst auf alle Client-Scopes zurückfiele (`RefreshScopeGuard`). `redirect_uris` prüft
-`RedirectUriPolicy` bei Registrierung **und** `/authorize` (auch Altclients). Widerruf unter `/profile/connected-apps`. Als Kennung
+`RedirectUriPolicy` bei Registrierung **und** `/authorize` (auch Altclients). Zur Adresse eines Clients leitet `/authorize` nur nach
+einer Entscheidung auf der Consent-Seite weiter, sonst zeigt es die `AuthorizationErrorPage`. Widerruf unter `/profile/connected-apps`. Als Kennung
 tragen die Tokens `user:<webauthnUserHandle>`, nie die Mailadresse (`App\OAuth2\TokenSubject`, eigener Provider
 `token_subjects` nur für die Firewall `mcp`). Tokens von vor 12/2026 nennen noch die Adresse: Sie gelten weiter und
 bekommen beim Erneuern die neue Kennung; wer Tokens eines Kontos sucht, nimmt `TokenSubject::allOf()`. Konten ohne
@@ -808,6 +815,7 @@ selbsterklärend ist:
 - Der **User-Handle** ist `User::$webauthnUserHandle` (UUID, lazy erzeugt), bewusst **nicht**
   die E-Mail: die lässt sich im Profil ohne Re-Verifikation ändern, und mit ihr als Handle
   wären danach alle Passkeys des Kontos tot.
+- **Ein neuer Passkey löst eine Mail an das Konto aus** (`PasskeyMailer`, aufgerufen vom `WebauthnCredentialRepository`).
 - `App\Entity\WebauthnCredential` erbt von der Mapped Superclass `Webauthn\CredentialRecord`,
   deren XML-Zuordnung aus dem Bundle als eigenes Doctrine-Mapping eingebunden ist. Die
   Credential-ID liegt **base64-kodiert** in der Datenbank (`findOneByCredentialId()` muss

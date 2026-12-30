@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\User;
 use App\Entity\WebauthnCredential;
+use App\Security\Webauthn\PasskeyMailer;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Webauthn\Bundle\Repository\CanSaveCredentialRecord;
@@ -31,6 +32,7 @@ class WebauthnCredentialRepository extends ServiceEntityRepository implements Cr
     public function __construct(
         ManagerRegistry $registry,
         private readonly UserRepository $userRepository,
+        private readonly PasskeyMailer $passkeyMailer,
     ) {
         parent::__construct($registry, WebauthnCredential::class);
     }
@@ -96,6 +98,8 @@ class WebauthnCredentialRepository extends ServiceEntityRepository implements Cr
 
         $entityManager->persist($credential);
         $entityManager->flush();
+
+        $this->passkeyMailer->added($user);
     }
 
     /**

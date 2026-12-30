@@ -42,6 +42,12 @@ class AvailableUsernameValidator extends ConstraintValidator
             return;
         }
 
+        if (UsernameGuard::hasInvisibleCharacters($username)) {
+            $this->context->buildViolation($constraint->invisibleMessage)->atPath('username')->addViolation();
+
+            return;
+        }
+
         // Den voreingestellten Namen tragen tausende Konten, er gibt niemanden vor.
         if (UsernameGuard::key(User::DEFAULT_USERNAME) === UsernameGuard::key($username)) {
             return;

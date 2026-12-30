@@ -28,6 +28,7 @@ final class OAuthLoginWithoutEmailTest extends AbstractControllerTestCase
      * Adresse, die der Facebook-Mock liefert; null heisst: keine.
      */
     private ?string $facebookEmail = null;
+    private ?string $facebookName = null;
 
     protected function setUp(): void
     {
@@ -114,6 +115,17 @@ final class OAuthLoginWithoutEmailTest extends AbstractControllerTestCase
         // Eine zweite Anmeldung findet dasselbe Konto.
         $this->signInVia($this->client(), 'facebook');
         self::assertCount(1, $this->accounts('facebookId'), 'Kein zweites Konto');
+    }
+
+    public function testANameWithDirectionalCharactersIsNotAdopted(): void
+    {
+        $this->facebookName = "Rad\u{202E}nimda ".$this->providerId;
+
+        $this->signInVia($this->client(), 'facebook');
+
+        $accounts = $this->accounts('facebookId');
+        self::assertCount(1, $accounts);
+        self::assertSame(User::DEFAULT_USERNAME, $accounts[0]->getUsername());
     }
 
     /**
@@ -318,15 +330,16 @@ final class OAuthLoginWithoutEmailTest extends AbstractControllerTestCase
 
         $providerId = $this->providerId;
         $facebookEmail = $this->facebookEmail;
+        $facebookName = $this->facebookName ?? 'Rad Fahrerin '.$providerId;
 
-        self::getContainer()->set('hwi_oauth.http_client', new MockHttpClient(static function (string $method, string $url) use ($providerId, $facebookEmail): JsonMockResponse {
+        self::getContainer()->set('hwi_oauth.http_client', new MockHttpClient(static function (string $method, string $url) use ($providerId, $facebookEmail, $facebookName): JsonMockResponse {
             if (str_contains($url, '/oauth/token') || str_contains($url, '/oauth/access_token')) {
                 return new JsonMockResponse(['access_token' => 'token', 'token_type' => 'Bearer', 'expires_in' => 3600]);
             }
 
             // Strava liefert nie eine Adresse, Facebook nur, wenn der Test sie setzt.
             if (str_contains($url, 'graph.facebook.com')) {
-                return new JsonMockResponse(['id' => $providerId, 'name' => 'Rad Fahrerin '.$providerId] + (null !== $facebookEmail ? ['email' => $facebookEmail] : []));
+                return new JsonMockResponse(['id' => $providerId, 'name' => $facebookName] + (null !== $facebookEmail ? ['email' => $facebookEmail] : []));
             }
 
             return new JsonMockResponse(['id' => (int) $providerId, 'firstname' => 'Rad', 'lastname' => 'Fahrerin', 'username' => 'fahrerin-'.$providerId]);

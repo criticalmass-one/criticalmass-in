@@ -375,6 +375,22 @@ framework:
             limit: 2000
             interval: '1 day'
 
+        # Anfragen an /token je Netz (OAuth2Controller). Ein Client erneuert sein Token
+        # etwa einmal in der Stunde, gehostete Connectoren tun das fuer viele Leute von
+        # wenigen Adressen ihres Anbieters: Die Dauerrate reicht fuer 7200 Verbindungen
+        # hinter einer Adresse.
+        oauth2_token:
+            policy: token_bucket
+            limit: 600
+            rate: { interval: '1 minute', amount: 120 }
+
+        # Dasselbe je Konto ueber alle Apps (RefreshScopeGuard), gezaehlt, bevor das
+        # alte Token verbraucht ist: Wer hier wartet, verliert die Verbindung nicht.
+        oauth2_token_account:
+            policy: token_bucket
+            limit: 200
+            rate: { interval: '1 hour', amount: 100 }
+
         # Benutzernamen aendern, pro Konto; jeder Versuch zaehlt, auch ein abgelehnter:
         # Verglichen wird mit den Namen aller Konten.
         username_change:

@@ -15,6 +15,7 @@ class AvailableUsername extends Constraint
 {
     public string $takenMessage = 'Dieser Benutzername ist bereits vergeben.';
     public string $reservedMessage = 'Dieser Benutzername ist reserviert.';
+    public string $invisibleMessage = 'Dieser Benutzername enthält unsichtbare Zeichen.';
     public string $confusableMessage = 'Dieser Benutzername mischt Schriftzeichen, die sich zum Verwechseln ähneln.';
 
     public function getTargets(): string
