@@ -14,6 +14,9 @@ use Symfony\Component\Validator\Constraints as Constraints;
 #[BoundingBoxValues]
 class BoundingBoxQuery extends AbstractQuery implements ElasticQueryInterface, OrmQueryInterface
 {
+    /** Rand um den Ausschnitt in Grad: coordinates ist auf acht Nachkommastellen gerundet. */
+    private const float ENVELOPE_MARGIN = 0.000001;
+
     #[Constraints\NotNull]
     #[Constraints\Type('float')]
     #[Constraints\Range(min: -90, max: 90)]
@@ -132,6 +135,41 @@ class BoundingBoxQuery extends AbstractQuery implements ElasticQueryInterface, O
             ->setParameter('eastLongitude', $this->eastLongitude)
         ;
 
+        $this->addSpatialPrefilter($queryBuilder, $alias);
+
         return $queryBuilder;
+    }
+
+    /**
+     * Grenzt die Zeilen ueber den raeumlichen Index auf coordinates vor (#1141). Was im
+     * Ausschnitt liegt, entscheiden weiter die Vergleiche mit latitude und longitude, das
+     * Ergebnis ist also dasselbe wie ohne diese Bedingung.
+     *
+     * Bei Breite 0 oder Laenge 0 ist coordinates null (Ride::punktNachfuehren()). Enthaelt
+     * der Ausschnitt einen dieser Werte, bleibt der Vorfilter deshalb weg.
+     */
+    private function addSpatialPrefilter(QueryBuilder $queryBuilder, string $alias): void
+    {
+        /** @var class-string $entityFqcn */
+        $entityFqcn = $queryBuilder->getRootEntities()[0];
+
+        if (!$queryBuilder->getEntityManager()->getClassMetadata($entityFqcn)->hasField('coordinates')
+            || $this->containsZero($this->southLatitude, $this->northLatitude)
+            || $this->containsZero($this->westLongitude, $this->eastLongitude)) {
+            return;
+        }
+
+        $queryBuilder
+            ->andWhere(sprintf('ST_Intersects(%s.coordinates, ST_MakeEnvelope(:envelopeWest, :envelopeSouth, :envelopeEast, :envelopeNorth, 4326)) = :inEnvelope', $alias))
+            ->setParameter('envelopeWest', $this->westLongitude - self::ENVELOPE_MARGIN)
+            ->setParameter('envelopeSouth', $this->southLatitude - self::ENVELOPE_MARGIN)
+            ->setParameter('envelopeEast', $this->eastLongitude + self::ENVELOPE_MARGIN)
+            ->setParameter('envelopeNorth', $this->northLatitude + self::ENVELOPE_MARGIN)
+            ->setParameter('inEnvelope', true);
+    }
+
+    private function containsZero(?float $from, ?float $to): bool
+    {
+        return $from <= 0.0 && $to >= 0.0;
     }
 }

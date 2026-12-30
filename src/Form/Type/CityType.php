@@ -54,7 +54,14 @@ class CityType extends AbstractType
                 [
                     'class' => Region::class,
                     'query_builder' => static fn (RegionRepository $repository): QueryBuilder => $repository->createCityRegionQueryBuilder($currentRegion),
-                    'group_by' => 'parent'
+                    'group_by' => 'parent',
+                    'placeholder' => null === $currentRegion ? 'Bitte auswählen' : null,
+                    'constraints' => [new NotBlank(message: 'Bitte wähle die Region der Stadt aus.')],
+                    'setter' => static function (City $city, ?Region $region): void {
+                        if (null !== $region) {
+                            $city->setRegion($region);
+                        }
+                    },
                 ]
             )
             ->add('timezone',

@@ -206,10 +206,14 @@ Notable pattern: entities are annotated with `#[Routing\DefaultRoute]` and `#[Ro
 - **`findNearCities()` und `findRidesForLocation()`** rechnen mit `ST_DWithin` über `coordinates::geography` und
   brauchen dafür die Ausdrucksindizes aus `Version20261229210000`. Ein GiST-Index auf `coordinates` allein gilt nur für
   `geometry`. Doctrine kennt Ausdrucksindizes nicht: Sie stehen nur in der Migration, `schema:create` legt sie nicht an.
-- **Umkreis und Kartenausschnitt der API** (dataquery-bundle, `BoundingBoxQuery`) rechnen bewusst weiter mit `latitude` und
-  `longitude`, der Umkreis auf einer Kugel von 6371 km. Über `coordinates` fehlten Touren ohne Treffpunkt (0/0, dort ist die
-  Geometrie null) und solche knapp innerhalb des Umkreises; `RadiusQueryContractTest` hält das fest. Mit Monat trifft
-  die Abfrage den Datumsindex, ein räumlicher Index brächte nichts. Deshalb bleibt auch `beberlei/doctrineextensions`:
+- **Kartenausschnitt der API** (`BoundingBoxQuery` in `src/Criticalmass/DataQuery/Query/`): Was dazugehört, entscheiden die
+  Vergleiche mit `latitude` und `longitude`; `ST_Intersects` auf `coordinates` grenzt nur über den GiST-Index vor. Bei
+  Breite 0 oder Länge 0 ist `coordinates` null, dann bleibt der Vorfilter weg. Nicht durch `ST_Within` ersetzen: Es lässt
+  Punkte auf dem Rand aus. Gemessen mit 28.000 / 90.000 erfundenen Zeilen: 6 → 0,2 ms / 21 → 1,4 ms.
+  Wer Orte per SQL einträgt, muss `coordinates` mitschreiben, sonst fehlen sie hier und in den Umkreissuchen.
+- **Umkreis der API** (`RadiusQuery` und `OrderDistanceParameter` im dataquery-bundle) rechnet weiter mit `latitude` und
+  `longitude` auf einer Kugel von 6371 km. Über `coordinates` fehlten Touren ohne Treffpunkt (0/0) und solche knapp
+  innerhalb des Umkreises; `RadiusQueryContractTest` hält das fest. Deshalb bleibt auch `beberlei/doctrineextensions`:
   Das Bundle schreibt DQL mit `ASIN`, `COS`, `POWER`, `RADIANS` und `SIN`.
 
 ### Zeitzonen
@@ -494,7 +498,8 @@ neue schreibende Aktionen dort eintragen.
 ### Teilnahmen
 
 Je Konto und Tour gibt es eine Zeile (`participation_user_ride_unique`); `ParticipationManager` lässt gleichzeitige
-Anfragen eines Kontos nacheinander laufen. Zusagen und „vielleicht“ gehen nur, wenn `Ride::acceptsParticipation()`
+Anfragen eines Kontos nacheinander laufen. Die Zähler an der Tour bildet `RideParticipationCalculator` unter einer Sperre
+auf die Tour neu. Zusagen und „vielleicht“ gehen nur, wenn `Ride::acceptsParticipation()`
 wahr ist: Tour nicht abgesagt und höchstens `Ride::PARTICIPATION_DAYS_AFTER_RIDE` (14) Tage her. Absagen und Löschen
 geht immer. Ausgenommen ist die Zusage, die beim Hochladen eines Tracks entsteht. Bestehende Teilnahmen bleiben.
 
@@ -518,6 +523,10 @@ Unterregionen hat, im Land selbst (`NewCityCheck::acceptsCities()`; als Abfrage 
 Bekommt ein Land später Regionen, bleiben seine Städte am Land, bis jemand sie umhängt; das Formular bietet die
 bisherige Region weiter an. Den Link zum Formular baut
 `object_path(region, 'caldera_criticalmass_city_add')` für jede Tiefe.
+Auf der Seite einer unbekannten Stadt (`/{citySlug}/add`) sucht die `NominatimCityBridge` die Region aus der Adresse
+(`RegionRepository::findForAddress()`, nur innerhalb des genannten Landes). Passt keine, etwa weil Nominatim für Portugal
+nur Distrikte nennt, kommt das Formular ohne Vorauswahl, und die Region ist Pflicht. Heißt ein Land im Verzeichnis anders als
+in der englischen Länderliste, gehört es in `NominatimCityBridge::COUNTRY_NAMES`.
 Einige Regions-Slugs sind doppelt vergeben: Auf der Webseite entscheidet der Elternteil in der Adresse, API und MCP
 kennen nur den Slug und nehmen die Region mit der kleinsten ID.
 

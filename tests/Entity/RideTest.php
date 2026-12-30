@@ -73,6 +73,7 @@ final class RideTest extends TestCase
 
         self::assertSame(53.55, $ride->getLatitude());
         self::assertSame(9.99, $ride->getLongitude());
+        self::assertSame('SRID=4326;POINT(9.99000000 53.55000000)', $ride->getCoordinates());
     }
 
     #[Test]
