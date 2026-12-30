@@ -21,6 +21,8 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 class PhotoCensorType extends AbstractType
 {
     public const string MESSAGE_INVALID = 'Die Flächen sind ungültig.';
+
+    public const string MESSAGE_CHANGED = 'Das Foto wurde inzwischen geändert.';
     public const string MESSAGE_EMPTY = 'Es ist keine Fläche markiert.';
 
     /** 50 Flaechen brauchen als JSON rund 3.000 Zeichen. */

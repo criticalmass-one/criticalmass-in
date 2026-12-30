@@ -2,6 +2,7 @@
 
 namespace Tests\Controller;
 
+use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulatorInterface;
 use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorageInterface;
 use App\Entity\Photo;
@@ -300,6 +301,23 @@ class PhotoCensorControllerTest extends AbstractControllerTestCase
 
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorExists('.alert-danger');
+        $this->assertNothingHappened();
+    }
+
+    /** Die Flaechen gelten fuer das gezeigte Bild, nicht fuer eines, das inzwischen gedreht wurde. */
+    public function testAreasForAnImageReplacedMeanwhileAreNotApplied(): void
+    {
+        $client = $this->client(self::OWNER);
+        $photo = $this->photo();
+        $token = $this->token($client, $photo);
+        $this->manipulator->onOpen = static function (ManipulateablePhotoInterface $opened): void {
+            $opened->setImageName('rotated-meanwhile.jpg');
+        };
+
+        $this->post($client, $photo, $this->valid($token));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('.alert-danger', 'Das Foto wurde inzwischen geändert.');
         $this->assertNothingHappened();
     }
 

@@ -350,17 +350,28 @@ class PhotoManagementController extends AbstractController
                 // alle Fassungen neu; das Token ist wiederverwendbar (F31).
                 $this->throttle($photoCensorLimiter);
 
+                $shownImage = $photo->getImageName();
+
                 try {
-                    $photoManipulator
-                        ->open($photo)
-                        ->censor($censor['areas'], $censor['width'])
-                        ->save();
+                    $photoManipulator->open($photo);
 
-                    $this->addFlash('success', 'Foto gespeichert.');
+                    // Die Flaechen gelten fuer das gezeigte Bild. Wurde es inzwischen
+                    // gedreht oder zensiert, laegen sie an der falschen Stelle.
+                    if ($photo->getImageName() === $shownImage) {
+                        $photoManipulator
+                            ->censor($censor['areas'], $censor['width'])
+                            ->save();
 
-                    return new RedirectResponse($this->photoToolReturnUrl($photo, $objectRouter), Response::HTTP_SEE_OTHER);
+                        $this->addFlash('success', 'Foto gespeichert.');
+
+                        return new RedirectResponse($this->photoToolReturnUrl($photo, $objectRouter), Response::HTTP_SEE_OTHER);
+                    }
+
+                    $form->addError(new FormError(PhotoCensorType::MESSAGE_CHANGED));
                 } catch (CensorAreaOutsideImageException) {
                     $form->addError(new FormError(PhotoCensorType::MESSAGE_INVALID));
+                } finally {
+                    $photoManipulator->close();
                 }
             }
         }
