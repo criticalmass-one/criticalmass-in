@@ -124,6 +124,23 @@ class FeedItemProviderTest extends TestCase
         $this->assertEquals(1, $items[1]->getId());
     }
 
+    #[TestDox('asks only for city items of the last 365 days')]
+    public function testCityItemsAreLimitedToTheNewsPeriod(): void
+    {
+        $this->setupCachePassthrough();
+        $this->profileRepository->method('findByCity')->willReturn([$this->createProfile(10)]);
+
+        $this->feedsApiClient->expects($this->once())
+            ->method('getItems')
+            ->with([10], 1, 'desc', $this->callback(
+                static fn (mixed $since): bool => $since instanceof \DateTimeInterface
+                    && abs($since->getTimestamp() - (time() - 365 * 86400)) < 60
+            ))
+            ->willReturn([]);
+
+        $this->provider->getFeedItemsForCity($this->createCity(1));
+    }
+
     #[TestDox('skips profiles without feedsProfileId')]
     public function testSkipsProfilesWithoutFeedsId(): void
     {

@@ -99,6 +99,12 @@ class RideCityTest extends AbstractControllerTestCase
         self::assertSelectorExists('#estimate-modal form');
         self::assertSelectorExists('#disable-modal form');
         self::assertSelectorExists('#modal-add-post');
+
+        // Zusagen gehen nur bis 14 Tage nach der Tour (#1705).
+        self::assertSelectorNotExists('.cm-ride-head form[action*="participation"]');
+        $upcoming = $this->entityManager()->getRepository(Ride::class)->findOneBy(['enabled' => true], ['dateTime' => 'DESC']);
+        self::assertTrue($upcoming?->acceptsParticipation());
+        $client->request('GET', $this->path($upcoming));
         self::assertSelectorExists('.cm-ride-head form[action*="participation"]');
     }
 

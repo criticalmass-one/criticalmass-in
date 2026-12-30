@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Criticalmass\City\NewCityCheck;
 use App\Entity\Region;
 use App\Repository\CityRepository;
 use App\Repository\RegionRepository;
@@ -20,6 +21,7 @@ class RegionController extends AbstractController
     public function indexAction(
         CityRepository $cityRepository,
         RegionRepository $regionRepository,
+        NewCityCheck $newCityCheck,
         ?string $slug1 = null,
         ?string $slug2 = null,
         ?string $slug3 = null
@@ -27,9 +29,9 @@ class RegionController extends AbstractController
         $region = null;
 
         if ($slug1 && $slug2 && $slug3) {
-            $region = $regionRepository->findOneBySlugWithParents($slug3);
+            $region = $regionRepository->findOneBySlugWithParents($slug3, $slug2);
         } elseif ($slug1 && $slug2) {
-            $region = $regionRepository->findOneBySlugWithParents($slug2);
+            $region = $regionRepository->findOneBySlugWithParents($slug2, $slug1);
         } elseif ($slug1) {
             $region = $regionRepository->findOneBySlugWithParents($slug1);
         } else {
@@ -81,6 +83,7 @@ class RegionController extends AbstractController
             'hasChildrenCities' => $hasChildrenCities,
             // Read by v2/Region/index.html.twig only
             'childrenCityCount' => $childrenCityCount,
+            'acceptsCities' => $newCityCheck->acceptsCities($region),
         ]);
     }
 

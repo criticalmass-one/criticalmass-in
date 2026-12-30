@@ -655,4 +655,76 @@ class TrackUploadControllerTest extends AbstractControllerTestCase
         $this->assertEquals($trackCountBefore, $this->countTracksForRide($ride->getId()));
         $this->assertEquals($filesBefore, glob($trackDirectory . '/*') ?: [], 'The stored file is removed again.');
     }
+
+    /**
+     * #1395: Der MIME-Typ sagt bei Track-Dateien nichts — dieses GPX hält finfo für HTML.
+     * Gespeichert wird immer unter .gpx, nie unter einer aus dem Inhalt geratenen Endung.
+     */
+    public function testGpxThatLooksLikeHtmlIsAcceptedAndStoredAsGpx(): void
+    {
+        $path = $this->generateGpxFile(53.55, 9.99, '2024-06-01T19:00:00Z');
+        $gpx = (string) preg_replace(['/^<\?xml[^>]*\?>\s*/', '/(<gpx[^>]*>)/'], ['', '$1<!-- <html><body> -->'], (string) file_get_contents($path));
+        @unlink($path);
+
+        self::assertSame('text/html', (new \finfo(\FILEINFO_MIME_TYPE))->buffer($gpx));
+
+        [$client, $ride, $trackCountBefore] = $this->submitNamedFile($gpx, 'ride.gpx');
+
+        $this->assertEquals(302, $client->getResponse()->getStatusCode());
+        $this->assertEquals($trackCountBefore + 1, $this->countTracksForRide($ride->getId()));
+        $this->assertMatchesRegularExpression('/^[a-f0-9]+\.gpx$/', (string) $this->getNewestTrackForRide($ride->getId())->getTrackFilename());
+    }
+
+    public function testFitFileNamedGpxIsReadAsFit(): void
+    {
+        $fitContent = (string) file_get_contents(__DIR__ . '/../Criticalmass/Geo/FitService/fixtures/road-cycling.fit');
+
+        [$client, $ride, $trackCountBefore] = $this->submitNamedFile($fitContent, 'ride.gpx');
+
+        $this->assertEquals(302, $client->getResponse()->getStatusCode());
+        $this->assertEquals($trackCountBefore + 1, $this->countTracksForRide($ride->getId()));
+        $this->assertEquals(Track::TRACK_SOURCE_FIT, $this->getNewestTrackForRide($ride->getId())->getSource());
+    }
+
+    public function testBinaryFileIsRejected(): void
+    {
+        [$client, $ride, $trackCountBefore] = $this->submitNamedFile("\x7FELF" . random_bytes(500), 'ride.gpx');
+
+        $this->assertNotEquals(302, $client->getResponse()->getStatusCode());
+        $this->assertEquals($trackCountBefore, $this->countTracksForRide($ride->getId()));
+    }
+
+    /**
+     * #1395: Der Speicherort lässt sich aus public/ heraus verlegen; Upload, Auswertung und
+     * Download benutzen dann alle das eingestellte Verzeichnis.
+     */
+    public function testTracksCanBeStoredOutsideTheWebRoot(): void
+    {
+        $directory = sys_get_temp_dir() . '/tracks-' . bin2hex(random_bytes(6));
+        $_ENV['UPLOAD_DIR_TRACKS'] = $_SERVER['UPLOAD_DIR_TRACKS'] = $directory;
+
+        try {
+            $path = $this->generateGpxFile(53.55, 9.99, '2024-06-01T19:00:00Z');
+            $gpx = (string) file_get_contents($path);
+            @unlink($path);
+
+            [$client, $ride] = $this->submitNamedFile($gpx, 'ride.gpx');
+            $this->assertEquals(302, $client->getResponse()->getStatusCode());
+
+            $track = $this->getNewestTrackForRide($ride->getId());
+            $this->assertFileExists($directory . '/' . $track->getTrackFilename());
+            $this->assertGreaterThan(0, $track->getPoints());
+
+            $client->request('GET', sprintf('/track/download/%d', $track->getId()));
+            $this->assertEquals(200, $client->getResponse()->getStatusCode());
+            $this->assertSame($gpx, $client->getInternalResponse()->getContent());
+
+            unlink($directory . '/' . $track->getTrackFilename());
+            $client->request('GET', sprintf('/track/download/%d', $track->getId()));
+            $this->assertEquals(404, $client->getResponse()->getStatusCode(), 'A track without a file is not found.');
+        } finally {
+            unset($_ENV['UPLOAD_DIR_TRACKS'], $_SERVER['UPLOAD_DIR_TRACKS']);
+            (new \Symfony\Component\Filesystem\Filesystem())->remove($directory);
+        }
+    }
 }

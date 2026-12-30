@@ -307,31 +307,13 @@ parameters:
 			path: src/Controller/BoardController.php
 
 		-
-			message: '#^Call to an undefined method App\\Repository\\RegionRepository\:\:findOneBySlug\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/Controller/City/CityManagementController.php
-
-		-
 			message: '#^Call to an undefined method Symfony\\Component\\HttpFoundation\\Session\\SessionInterface\:\:getFlashBag\(\)\.$#'
 			identifier: method.notFound
 			count: 2
 			path: src/Controller/City/CityManagementController.php
 
 		-
-			message: '#^Method App\\Controller\\City\\CityManagementController\:\:getRegionSlugParameterArray\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: src/Controller/City/CityManagementController.php
-
-		-
 			message: '#^Parameter \#1 \$user of method App\\Entity\\City\:\:setUser\(\) expects App\\Entity\\User\|null, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/Controller/City/CityManagementController.php
-
-		-
-			message: '#^Parameter \#2 \$regionRepository of method App\\Controller\\City\\CityManagementController\:\:getRegion\(\) expects App\\Repository\\RegionRepository, Doctrine\\Persistence\\ObjectRepository\<App\\Entity\\Region\> given\.$#'
 			identifier: argument.type
 			count: 1
 			path: src/Controller/City/CityManagementController.php
@@ -3465,12 +3447,6 @@ parameters:
 		-
 			message: '#^Property App\\Security\\UserProvider\\UserProvider\:\:\$repository with generic interface Doctrine\\Persistence\\ObjectRepository does not specify its types\: T$#'
 			identifier: missingType.generics
-			count: 1
-			path: src/Security/UserProvider/UserProvider.php
-
-		-
-			message: '#^Unable to resolve the template type T in call to method Doctrine\\Persistence\\ObjectManager\:\:getRepository\(\)$#'
-			identifier: argument.templateType
 			count: 1
 			path: src/Security/UserProvider/UserProvider.php
 

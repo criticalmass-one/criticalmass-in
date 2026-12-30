@@ -10,7 +10,7 @@
 
 {% if app.user %}
     <div class="dropdown">
-        {% if ride.enabled and (participation == null or (participation.goingMaybe and pastRide)) %}
+        {% if ride.acceptsParticipation and (participation == null or (participation.goingMaybe and pastRide)) %}
             <button type="button" class="cm-btn cm-btn-go dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">{{ pastRide ? 'Teilgenommen?' : 'Dabei?' }}</button>
             <ul class="dropdown-menu cm-menu">
                 {{ p.option(ride, 'yes', 'Ja') }}
@@ -23,16 +23,16 @@
         {% elseif participation.goingYes %}
             <button type="button" class="cm-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">{{ pastRide ? 'Teilgenommen' : 'Dabei' }}</button>
             <ul class="dropdown-menu cm-menu">
-                {% if ride.enabled and not pastRide %}{{ p.option(ride, 'maybe', 'Vielleicht') }}{% endif %}
+                {% if ride.acceptsParticipation and not pastRide %}{{ p.option(ride, 'maybe', 'Vielleicht') }}{% endif %}
                 {{ p.option(ride, 'no', pastRide ? 'Nicht teilgenommen' : 'Absagen') }}
             </ul>
         {% elseif participation.goingMaybe %}
             <button type="button" class="cm-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Vielleicht</button>
             <ul class="dropdown-menu cm-menu">
-                {% if ride.enabled %}{{ p.option(ride, 'yes', 'Zusagen') }}{% endif %}
+                {% if ride.acceptsParticipation %}{{ p.option(ride, 'yes', 'Zusagen') }}{% endif %}
                 {{ p.option(ride, 'no', 'Absagen') }}
             </ul>
-        {% elseif participation.goingNo and not ride.enabled %}
+        {% elseif participation.goingNo and not ride.acceptsParticipation %}
             <button type="button" class="cm-btn" disabled>{{ pastRide ? 'Nicht teilgenommen' : 'Nicht dabei' }}</button>
         {% elseif participation.goingNo %}
             <button type="button" class="cm-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">{{ pastRide ? 'Nicht teilgenommen' : 'Nicht dabei' }}</button>

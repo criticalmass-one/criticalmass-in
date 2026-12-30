@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Util\NewsPeriod;
 use App\Entity\City;
 use App\Entity\Post;
 use App\Entity\Ride;
@@ -87,8 +88,9 @@ class PostRepository extends ServiceEntityRepository
     }
 
     /**
-     * Statusbeitraege aus allen aktiven Staedten, juengster zuerst — oder nur
-     * die eines Nutzers.
+     * Statusbeitraege aus allen aktiven Staedten, juengster zuerst — oder alle
+     * eines Nutzers. Ohne Nutzer ist es die Neuigkeitenseite, die nur den
+     * Zeitraum von NewsPeriod zeigt.
      */
     public function queryStatusPosts(?User $user = null): Query
     {
@@ -106,6 +108,10 @@ class PostRepository extends ServiceEntityRepository
             $builder
                 ->andWhere('p.user = :user')
                 ->setParameter('user', $user);
+        } else {
+            $builder
+                ->andWhere('p.dateTime >= :newsStart')
+                ->setParameter('newsStart', NewsPeriod::start());
         }
 
         return $builder->getQuery();
@@ -145,7 +151,8 @@ class PostRepository extends ServiceEntityRepository
     }
 
     /**
-     * Die neuesten Statusbeitraege einer Stadt, juengster zuerst.
+     * Die neuesten Statusbeitraege einer Stadt aus dem Zeitraum von NewsPeriod,
+     * juengster zuerst.
      *
      * @return Post[]
      */
@@ -155,8 +162,10 @@ class PostRepository extends ServiceEntityRepository
             ->where('p.city = :city')
             ->andWhere('p.kind = :kind')
             ->andWhere('p.enabled = true')
+            ->andWhere('p.dateTime >= :newsStart')
             ->setParameter('city', $city)
             ->setParameter('kind', PostKindEnum::STATUS)
+            ->setParameter('newsStart', NewsPeriod::start())
             ->orderBy('p.dateTime', 'DESC')
             ->addOrderBy('p.id', 'DESC')
             ->setMaxResults($limit)

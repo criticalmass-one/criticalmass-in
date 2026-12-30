@@ -436,7 +436,7 @@ final class AccountSecurityTest extends AbstractControllerTestCase
 
     private function createParticipation(bool $yes = false): int
     {
-        $ride = $this->em()->getRepository(Ride::class)->findOneBy(['enabled' => true], ['dateTime' => 'ASC']);
+        $ride = $this->em()->getRepository(Ride::class)->findOneBy(['enabled' => true], ['dateTime' => 'DESC']);
         $user = $this->getUser(self::EMAIL);
 
         // Je Konto und Tour gibt es nur eine Teilnahme.

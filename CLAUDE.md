@@ -201,6 +201,17 @@ Die Obergrenzen für `size` (`ListParameterConverter`) liegen mit geprüftem Tok
 
 Notable pattern: entities are annotated with `#[Routing\DefaultRoute]` and `#[Routing\RouteParameter]` attributes. The `DelegatedRouterManager` in `src/Criticalmass/Router/` generates canonical URLs for any entity by introspecting these attributes. Used extensively in Twig via `RouterTwigExtension`.
 
+### Umkreissuchen
+
+- **`findNearCities()` und `findRidesForLocation()`** rechnen mit `ST_DWithin` über `coordinates::geography` und
+  brauchen dafür die Ausdrucksindizes aus `Version20261229210000`. Ein GiST-Index auf `coordinates` allein gilt nur für
+  `geometry`. Doctrine kennt Ausdrucksindizes nicht: Sie stehen nur in der Migration, `schema:create` legt sie nicht an.
+- **Umkreis und Kartenausschnitt der API** (dataquery-bundle, `BoundingBoxQuery`) rechnen bewusst weiter mit `latitude` und
+  `longitude`, der Umkreis auf einer Kugel von 6371 km. Über `coordinates` fehlten Touren ohne Treffpunkt (0/0, dort ist die
+  Geometrie null) und solche knapp innerhalb des Umkreises; `RadiusQueryContractTest` hält das fest. Mit Monat trifft
+  die Abfrage den Datumsindex, ein räumlicher Index brächte nichts. Deshalb bleibt auch `beberlei/doctrineextensions`:
+  Das Bundle schreibt DQL mit `ASIN`, `COS`, `POWER`, `RADIANS` und `SIN`.
+
 ### Zeitzonen
 
 PHP läuft in Prod mit `date.timezone = UTC`, Doctrine schreibt über `UTCDateTimeType`. Drei Konventionen, die
@@ -232,6 +243,23 @@ Everything is confirmed on **one review page** at `/upload/review` (`UnifiedRevi
 
 **Frontend note:** the uploader is **Uppy** (`assets/controllers/unified_upload_controller.js`), no Compressor plugin so image EXIF survives. The `@uppy/*` packages are declared in `package.json`, but `package-lock.json` is **frozen** — `webpack`/`@babel/core` are not declared deps and survive only via the committed lock, so any re-resolution (`npm install`/`yarn install`) breaks the tree; use `npm ci`, and regenerate the lock deliberately when adding frontend deps. Frontend assets are **not** built in CI.
 
+**Housekeeping belongs in the crontab** — without it, rejected and never-confirmed uploads stay forever (#1707). Run each once with `--dry-run` before scheduling it:
+
+```
+27 3 * * *  php -d memory_limit=-1 bin/console criticalmass:photos:purge-import-candidates --quiet
+37 3 * * *  php -d memory_limit=-1 bin/console criticalmass:tracks:purge-import-candidates --quiet
+```
+
+**What a track file is, is decided by its content** (`Geo/TrackFile/TrackFileContent`), not by name or MIME type: finfo reports FIT as `application/octet-stream` like any other binary and some GPX as `text/html`. The name only picks the pipeline (track or photo) and is the fallback when the content is unknown. Stored tracks are always `<uniqid>.gpx` (`Upload/Naming/TrackFileNamer`).
+
+#### Ablage der Uploads
+
+Je Art einstellbar über `UPLOAD_DIR_TRACKS`, `_PHOTOS`, `_CITIES`, `_RIDES`, `_TEASER` und `_USERS` (absolute Pfade, `config/services.yaml`); Vorgabe ist `public/…`. Im Code immer `upload_destination.*` benutzen, nie `public/photos` zusammensetzen.
+
+- **Die Anwendung verschiebt keine Dateien.** Umzug: Verzeichnis verschieben, Variable setzen, `cache:clear`. Auf demselben Dateisystem ist das Verschieben ein Umbenennen, unabhängig von der Größe. Die Einstellung zählt erst, wenn die Dateien dort liegen, sonst fehlen alle Originale.
+- `public/media/cache` zieht **nicht** mit um: nginx liefert es direkt aus, und für rund 1.000 Fotos ist es die einzige Kopie.
+- Ausgeliefert werden Originale nur über Controller; alle Templates benutzen Liip-Fassungen. `public/.htaccess` sperrt `tracks`, `photos` und `users` ganz und in allen Upload-Verzeichnissen samt `media` jede Skript-Endung.
+
 ### Aktivitäten (private Aufzeichnungen, später caldera.cc)
 
 Seit 12/2026 können Nutzer **alle** eigenen Aufzeichnungen ablegen, nicht nur die einer Critical Mass — als Ersatz für das, was Strava über seine API nicht mehr hergibt. Der Bereich soll später unter dem Namen **caldera.cc** laufen (selbe App, selbe Konten, zweite Adresse mit eigenem Rahmen; Entscheidung des Nutzers vom 16.12.2026). **Vorerst nur für Konten mit `ROLE_ACTIVITIES`** (`bin/console criticalmass:user:role <konto> ROLE_ACTIVITIES`).
@@ -240,7 +268,7 @@ Seit 12/2026 können Nutzer **alle** eigenen Aufzeichnungen ablegen, nicht nur d
 - **Nur der Besitzer sieht eine Aktivität**, auch Admins nicht; fremde Nummern ergeben 404 (`ActivityController`, `/aktivitaeten`, `/aktivitaeten/{id}`). Ohne die Rolle antwortet schon `access_control` (`^/aktivitaeten`), bevor etwas geladen wird; `{id}` ist deshalb auch kein Entity-Argument. Jede Antwort geht durch `keepPrivate()` (`private, no-store`, in `App\Controller\AbstractController`).
 - **Import:** `ActivityImporter` (`Criticalmass/Activity/`) nimmt GPX, FIT, TCX, auch `.gz` (`TrackFileNormalizer`), rechnet die Kennzahlen mit dem `TrackAnalyzer` und schreibt sie fertig in die Zeile — Listen, Summen und später Kalender brauchen die Datei nicht. Dieselbe Datei (SHA-1 des Originals je Nutzer) wird nur einmal angenommen. Der Importer flusht nicht.
 - **Dateien** liegen gepackt als `var/activities/<user>/<hh>/<hash>.gpx.gz` (`ActivityFileStorage`, Flysystem `flysystem_activity`), **außerhalb des Web-Verzeichnisses**. `var/activities` ist kein Cache: bei Deploy und Serverumzug mitnehmen, nie mit `var/` aufräumen.
-- **Auswertungen der Einzelansicht** merkt sich der Pool `cache.activity_analysis` 30 Tage unter `var/activities-cache` (Modus 700, `PrivateFilesystemAdapter`), bewusst nicht unter `var/cache`. Der Ordner darf jederzeit weg, alles darin wird neu gerechnet. Verfallene Dateien räumt nur `bin/console cache:pool:prune` weg.
+- **Auswertungen der Einzelansicht** merkt sich der Pool `cache.activity_analysis` 30 Tage unter `var/activities-cache` (Modus 700, `PrivateFilesystemAdapter`), bewusst nicht unter `var/cache`. Der Ordner darf jederzeit weg, alles darin wird neu gerechnet. Verfallene Dateien räumt nur `bin/console cache:pool:prune` weg. Die Auswertungen der Tour-Tracks (`TrackAnalysisProvider`, ebenfalls Puls und Leistung) liegen am selben Ort im Pool `cache.track_analysis`.
 - **Strava-Export einlesen:** `bin/console criticalmass:activities:import-strava-export <konto> <verzeichnis> [--timezone=Europe/Berlin] [--limit=N] [--dry-run]` liest den entpackten Kontoexport (`activities.csv` + `activities/`). Wiederholbar, ein abgebrochener Lauf setzt fort. `StravaExportReader` verlässt sich auf die Reihenfolge der ersten Spalten (Nummer, Datum, Name, Art) und erkennt die Dateispalte am Inhalt — Strava übersetzt die Spaltenköpfe in die Kontosprache. Zeilen ohne Datei (Krafttraining, von Hand eingetragen) werden gezählt und ausgelassen. **Stravas Kennzahlen gehen vor** (`RecordedNumbers`: Strecke, Zeiten, Anstieg, Tempo), damit die Zahlen mit Strava übereinstimmen — der `TrackAnalyzer` misst bei echten Daten rund doppelt so viel Anstieg. **Geteilten oder gekürzten Aktivitäten legt Strava die ganze Originaldatei bei**; `TimeWindow` schneidet anhand von Beginn und Dauer aus der Liste, der Hash gilt dann je Ausschnitt. Geschnitten wird nur, wenn der Ausschnitt Stravas Strecke näher kommt als die ganze Datei — bei alten Aufzeichnungen (2014–2016) stimmen Beginn und Dauer nicht.
 - **Leistungskurve** (`/aktivitaeten/leistung`): `PowerCurveCalculator` rechnet beim Import die beste Durchschnittsleistung je Dauer aus und legt sie in `activity.powerCurve` ab (`{Sekunden: Watt}`, null ohne Leistungsmesser). Ein Messwert gilt höchstens 10 s, Pausen zählen 0 Watt, Werte über 2.500 W gelten als Aussetzer. Ändern sich Dauern oder Regeln, müssen die Kurven aus den Dateien nachgerechnet werden — einen Befehl dafür gibt es noch nicht.
 - **Aufzeichnungen ohne GPS** (Rolle, Halle; nur FIT und TCX): Der normale Weg wirft `NoGpsPointsException`, der Importer liest dann per `TrackFileNormalizer::loadSensorFile()` nur die Messwerte. Karte, Polylinie und Startpunkt sind null, Strecke kommt aus dem Tempowert, abgelegt wird `….sensors.json.gz` statt GPX — nie 0/0 als Platzhalter. Alles, was Aktivitäten auf Karten zeichnet, muss `polyline IS NOT NULL` prüfen. Für Tracks bleibt GPS Pflicht.
@@ -446,8 +474,52 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
   das Datum gesperrt. Alles andere ändert jedes Konto.
 - **Social-Media-Profil**: Scheitert das Lösen bei feeds, behält es seine Feeds-ID;
   `criticalmass:social-network:release-from-feeds` holt es nach. Beiträge ohne aktives Profil zeigt die Timeline nicht.
+  Scheitert das Anmelden, entsteht das Profil trotzdem: `PUT /api/{citySlug}/socialnetwork-profiles` und das
+  MCP-Werkzeug melden es als `feeds_sync` (`ok`/`failed`), `criticalmass:social-network:migrate-to-feeds` holt es nach.
 - **Track**: Wird er ausgeblendet, gelöscht oder beschnitten, entfernt `TrackMapImageListener` sein Kartenbild bei
   maps.jetzt; 15 Minuten lang wird es nicht neu bestellt (länger als die Timeline im Cache liegt).
+
+### Bearbeiten wie in einem Wiki
+
+Städte, Touren, Mini-Masses, Zyklen, Routenverläufe und Social-Media-Profile darf **jedes angemeldete Konto** anlegen
+und ändern, auch fremde. Das ist so gewollt (#1404) und steht in der Datenschutzerklärung. `#[IsGranted('ROLE_USER')]`
+ohne Prüfung des Eigentümers ist an diesen Aktionen deshalb kein Fehler; keine Voter für Eigentümer oder Maintainer
+nachrüsten. Ausgenommen ist nur, was die Administration gesperrt hat (`disabledByModeration`, abgeschaltete Städte).
+Persönliches (Fotos, Tracks, Schätzungen, Teilnahmen, Beiträge) gehört dem Konto und braucht einen Voter.
+
+Weil jedes Konto alles ändern darf, schreibt eine Aktion **nur per POST mit gültigem CSRF-Token** (FormType oder
+`isCsrfTokenValid()`). `WikiEditProtectionTest` prüft das für Städte, Touren, Mini-Masses und Zyklen gegen die Tabellen;
+neue schreibende Aktionen dort eintragen.
+
+### Teilnahmen
+
+Je Konto und Tour gibt es eine Zeile (`participation_user_ride_unique`); `ParticipationManager` lässt gleichzeitige
+Anfragen eines Kontos nacheinander laufen. Zusagen und „vielleicht“ gehen nur, wenn `Ride::acceptsParticipation()`
+wahr ist: Tour nicht abgesagt und höchstens `Ride::PARTICIPATION_DAYS_AFTER_RIDE` (14) Tage her. Absagen und Löschen
+geht immer. Ausgenommen ist die Zusage, die beim Hochladen eines Tracks entsteht. Bestehende Teilnahmen bleiben.
+
+### Neuigkeiten höchstens ein Jahr alt
+
+`NewsPeriod` (365 Tage) begrenzt den Reiter „Neuigkeiten“ einer Stadt (Abfrage bei feeds mit `dateTime[after]`), die
+Statusbeiträge auf der Stadtseite und `/beitraege`. Gelöscht wird nichts: `/beitraege/<name>` und die Monatsseiten der
+Timeline zeigen auch Älteres. Die Startseite zeigt ohnehin nur den letzten Monat.
+
+### Doctrine ORM bleibt auf 3.7
+
+Mit ORM 3.8.0 speichert Vich beim Ersetzen eines Bildes den neuen Dateinamen nicht (`ProfilePhotoControllerTest`,
+geprüft am 30.12.2026). Deshalb steht in der `composer.json` `~3.7.5`; erst anheben, wenn dieser Test mit der neuen
+Fassung grün ist.
+
+### Regionen neuer Städte
+
+Eine Stadt liegt in der untersten Ebene des Verzeichnisses: in einem Bundesland oder, wenn ein Land dort keine
+Unterregionen hat, im Land selbst (`NewCityCheck::acceptsCities()`; als Abfrage für das Formular in
+`RegionRepository::createCityRegionQueryBuilder()`, beide zusammen ändern). Die Regel gilt für Webseite, API und MCP.
+Bekommt ein Land später Regionen, bleiben seine Städte am Land, bis jemand sie umhängt; das Formular bietet die
+bisherige Region weiter an. Den Link zum Formular baut
+`object_path(region, 'caldera_criticalmass_city_add')` für jede Tiefe.
+Einige Regions-Slugs sind doppelt vergeben: Auf der Webseite entscheidet der Elternteil in der Adresse, API und MCP
+kennen nur den Slug und nehmen die Region mit der kleinsten ID.
 
 ### Ride generation from city cycles
 

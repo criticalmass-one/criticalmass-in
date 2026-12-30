@@ -222,14 +222,30 @@ final class WriteToolRulesTest extends TestCase
         $manager->expects(self::exactly(2))->method('flush');
 
         $user = new User();
-        $this->createProfileTool($feeds, $manager, $user)->call([
+        $response = $this->createProfileTool($feeds, $manager, $user)->call([
             'citySlug' => 'hamburg',
             'profile' => ['network' => 'homepage', 'identifier' => 'https://example.org'],
         ]);
 
+        self::assertSame('ok', json_decode($response, true, flags: JSON_THROW_ON_ERROR)['feeds_sync']);
+
         self::assertInstanceOf(SocialNetworkProfile::class, $profile);
         self::assertSame(9001, $profile->getFeedsProfileId());
         self::assertSame($user, $profile->getCreatedBy());
+    }
+
+    public function testNewSocialProfileReportsAFailedRegistration(): void
+    {
+        $feeds = $this->createStub(FeedsApiClientInterface::class);
+        $feeds->method('createProfile')->willThrowException(new \RuntimeException('down'));
+
+        $response = json_decode($this->createProfileTool($feeds, $this->createStub(ObjectManager::class))->call([
+            'citySlug' => 'hamburg',
+            'profile' => ['network' => 'homepage', 'identifier' => 'https://example.org'],
+        ]), true, flags: JSON_THROW_ON_ERROR);
+
+        self::assertSame('failed', $response['feeds_sync']);
+        self::assertSame('https://example.org', $response['identifier']);
     }
 
     private function createProfileTool(FeedsApiClientInterface $feeds, ObjectManager $manager, User $user = new User()): CreateSocialProfileTool

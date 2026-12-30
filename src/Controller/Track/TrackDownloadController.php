@@ -26,6 +26,7 @@ class TrackDownloadController extends AbstractController
 
         $response = new BinaryFileResponse($path, public: false);
         $response->headers->set('Content-Type', 'application/gpx+xml');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Content-Disposition', $this->contentDisposition($track));
 
         return $response;
