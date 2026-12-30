@@ -34,6 +34,7 @@ class PhotoCensorControllerTest extends AbstractControllerTestCase
     ];
 
     private RecordingPhotoManipulator $manipulator;
+    private string $image = '';
     private FakePhotoStorage $storage;
 
     private function client(?string $email): KernelBrowser
@@ -87,7 +88,10 @@ class PhotoCensorControllerTest extends AbstractControllerTestCase
 
     private function token(KernelBrowser $client, Photo $photo): string
     {
-        return (string) $this->page($client, $photo)->filter('input[name="photo_censor[_token]"]')->attr('value');
+        $page = $this->page($client, $photo);
+        $this->image = (string) $page->filter('input[name="photo_censor[image]"]')->attr('value');
+
+        return (string) $page->filter('input[name="photo_censor[_token]"]')->attr('value');
     }
 
     /** @param array<string, mixed> $fields */
@@ -99,7 +103,7 @@ class PhotoCensorControllerTest extends AbstractControllerTestCase
     /** @return array<string, string> */
     private function valid(string $token): array
     {
-        return ['areas' => (string) json_encode(self::AREAS), 'width' => '1600', '_token' => $token];
+        return ['areas' => (string) json_encode(self::AREAS), 'width' => '1600', 'image' => $this->image, '_token' => $token];
     }
 
     private function assertNothingHappened(): void
@@ -319,6 +323,32 @@ class PhotoCensorControllerTest extends AbstractControllerTestCase
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorTextContains('.alert-danger', 'Das Foto wurde inzwischen geändert.');
         $this->assertNothingHappened();
+    }
+
+    /** Die Seite blieb offen, waehrend das Foto in einem anderen Fenster gedreht wurde. */
+    public function testAreasMarkedOnAnOlderImageAreNotApplied(): void
+    {
+        $client = $this->client(self::OWNER);
+        $photo = $this->photo();
+        $fields = $this->valid($this->token($client, $photo));
+        $connection = static::getContainer()->get('doctrine')->getConnection();
+        $connection->executeStatement('UPDATE photo SET imagename = ? WHERE id = ?', ['rotated-meanwhile.jpg', $photo->getId()]);
+        static::getContainer()->get('doctrine')->getManager()->clear();
+
+        try {
+            $this->post($client, $photo, $fields);
+
+            self::assertResponseStatusCodeSame(422);
+            self::assertSelectorTextContains('.alert-danger', 'Das Foto wurde inzwischen geändert.');
+            $this->assertNothingHappened();
+
+            // Die Seite zeigt jetzt das neue Bild; darauf markierte Flaechen gelten.
+            $fields['image'] = (string) $client->getCrawler()->filter('input[name="photo_censor[image]"]')->attr('value');
+            $this->post($client, $photo, $fields);
+            self::assertResponseStatusCodeSame(303);
+        } finally {
+            $connection->executeStatement('UPDATE photo SET imagename = ? WHERE id = ?', [self::PHOTO, $photo->getId()]);
+        }
     }
 
     public function testCensoringIsRateLimited(): void

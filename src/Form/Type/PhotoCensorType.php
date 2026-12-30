@@ -3,6 +3,7 @@
 namespace App\Form\Type;
 
 use App\Criticalmass\Image\PhotoManipulator\CensorAreaList;
+use App\Entity\Photo;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -11,9 +12,10 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * Die Flaechen, die auf einem Foto unkenntlich gemacht werden: zwei versteckte
+ * Die Flaechen, die auf einem Foto unkenntlich gemacht werden: versteckte
  * Felder, die der Editor im Browser fuellt. `areas` ist eine JSON-Liste von
- * {x, y, width, height}, `width` die Breite des Bildes, auf dem markiert wurde.
+ * {x, y, width, height}, `width` die Breite des Bildes, auf dem markiert wurde,
+ * `image` die Kennung dieses Bildes ({@see imageKey()}).
  *
  * Ohne data_class. Ob die Felder zusammen brauchbare Flaechen ergeben, prueft
  * CensorAreaList — dieselbe Pruefung, die auch der PhotoManipulator anwendet.
@@ -21,7 +23,6 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 class PhotoCensorType extends AbstractType
 {
     public const string MESSAGE_INVALID = 'Die Flächen sind ungültig.';
-
     public const string MESSAGE_CHANGED = 'Das Foto wurde inzwischen geändert.';
     public const string MESSAGE_EMPTY = 'Es ist keine Fläche markiert.';
 
@@ -44,7 +45,14 @@ class PhotoCensorType extends AbstractType
                     new Assert\NotBlank(message: self::MESSAGE_INVALID),
                     new Assert\Regex(pattern: '/^[1-9][0-9]{0,4}$/', message: self::MESSAGE_INVALID),
                 ],
-            ]);
+            ])
+            ->add('image', HiddenType::class, ['empty_data' => '']);
+    }
+
+    /** Aendert sich mit jedem Drehen und Zensieren, weil das Bild dabei einen neuen Namen bekommt. */
+    public static function imageKey(Photo $photo): string
+    {
+        return hash('xxh128', (string) $photo->getImageName());
     }
 
     public function configureOptions(OptionsResolver $resolver): void

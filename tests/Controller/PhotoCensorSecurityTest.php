@@ -5,6 +5,7 @@ namespace Tests\Controller;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulatorInterface;
 use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorageInterface;
 use App\Entity\Photo;
+use App\Form\Type\PhotoCensorType;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -70,7 +71,7 @@ class PhotoCensorSecurityTest extends AbstractControllerTestCase
      */
     private function post(KernelBrowser $client, Photo $photo, array $areas, ?string $token): void
     {
-        $fields = ['areas' => json_encode($areas), 'width' => '800'];
+        $fields = ['areas' => json_encode($areas), 'width' => '800', 'image' => PhotoCensorType::imageKey($photo)];
 
         if (null !== $token) {
             $fields['_token'] = $token;

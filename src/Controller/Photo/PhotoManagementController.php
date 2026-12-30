@@ -350,14 +350,12 @@ class PhotoManagementController extends AbstractController
                 // alle Fassungen neu; das Token ist wiederverwendbar (F31).
                 $this->throttle($photoCensorLimiter);
 
-                $shownImage = $photo->getImageName();
-
                 try {
                     $photoManipulator->open($photo);
 
-                    // Die Flaechen gelten fuer das gezeigte Bild. Wurde es inzwischen
-                    // gedreht oder zensiert, laegen sie an der falschen Stelle.
-                    if ($photo->getImageName() === $shownImage) {
+                    // Die Flaechen gelten fuer das Bild, das die Seite gezeigt hat. Wurde es
+                    // inzwischen gedreht oder zensiert, laegen sie an der falschen Stelle.
+                    if (PhotoCensorType::imageKey($photo) === ($form->getData()['image'] ?? null)) {
                         $photoManipulator
                             ->censor($censor['areas'], $censor['width'])
                             ->save();
@@ -379,6 +377,7 @@ class PhotoManagementController extends AbstractController
         return $this->render('PhotoManagement/censor.html.twig', [
             'photo' => $photo,
             'form' => $form,
+            'imageKey' => PhotoCensorType::imageKey($photo),
             'returnUrl' => $this->photoToolReturnUrl($photo, $objectRouter),
         ]);
     }
