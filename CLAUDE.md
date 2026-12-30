@@ -248,6 +248,7 @@ Everything is confirmed on **one review page** at `/upload/review` (`UnifiedRevi
 ```
 27 3 * * *  php -d memory_limit=-1 bin/console criticalmass:photos:purge-import-candidates --quiet
 37 3 * * *  php -d memory_limit=-1 bin/console criticalmass:tracks:purge-import-candidates --quiet
+47 3 * * *  php -d memory_limit=-1 bin/console criticalmass:removed-content:purge --quiet
 ```
 
 **What a track file is, is decided by its content** (`Geo/TrackFile/TrackFileContent`), not by name or MIME type: finfo reports FIT as `application/octet-stream` like any other binary and some GPX as `text/html`. The name only picks the pipeline (track or photo) and is the fallback when the content is unknown. Stored tracks are always `<uniqid>.gpx` (`Upload/Naming/TrackFileNamer`).
@@ -370,6 +371,28 @@ bewusst fehlt (private Aktivitäten, Bearbeiter von Städten und Touren, Zugangs
 Nutzerbezug dazu, gehört sie auch dort hinein, in die Dateiliste von `Profile/export.html.twig` und in
 `UserDataExporterTest`.
 
+### Konto löschen (`/profile/delete`, #1711)
+
+- `AccountDeleter` löscht Persönliches und lässt öffentliche Beiträge ohne Konto stehen; Dateien löscht der
+  `AccountFileRemover` **erst nach dem Commit**. **Jede neue Tabelle mit Verweis auf `app_user` gehört in
+  `AccountDeleter::ANONYMIZED` oder `::DELETED`** (`AccountDeleterTest` vergleicht mit der Datenbank), personenbezogene
+  Spalten ohne Verweis in `clearPersonalFields()`, Dateien in den `AccountFileRemover`.
+- Von sichtbaren Tracks bleiben Polylines, Länge und Zeiten; die GPX-Datei fällt weg, weil sie auch die abgeschnittenen
+  Enden enthält. Ausgeblendetes und Gelöschtes wird sofort geleert.
+- **`track.user`, `photo.user`, `post.user` usw. können null sein** — in Templates `|default('Anonym')`, im Code `?->`.
+  `ContributionsWithoutAccountTest` ruft die Seiten beider Ansichten so auf.
+- `photo.blurred_without_owner` hält fest, dass das Konto seine Bilder vor Gästen verschwimmen ließ; immer
+  `Photo::isBlurredForGuests()` fragen, nie `user.blurGalleries`.
+
+### Entfernte Tracks und Fotos nach vier Wochen löschen (#1713)
+
+- `criticalmass:removed-content:purge [--dry-run]` (täglicher Cron) löscht Dateien, Fassungen, Verlauf, Ort und EXIF
+  von allem, dessen `removed_at` älter als 28 Tage ist, und setzt `purged_at`. Die Zeile bleibt.
+- **`removed_at` entsteht nur** durch `setDeleted(true)` und `markHiddenByOwner()`. `setEnabled(false)` allein startet
+  keine Frist: So blenden auch der Upload (ersetzte Strava-Tracks) und die Moderation aus. Wer Inhalte per SQL
+  löscht, setzt `removed_at` mit. Wieder einblenden leert es.
+- Dateien, deren Namen eine andere, nicht gelöschte Zeile trägt, bleiben liegen.
+
 ### Sitzungscookie nur bei Bedarf
 
 Ein `createView()` auf ein Formular mit CSRF-Schutz startet eine Sitzung, auch wenn das Template das Formular gar
@@ -417,6 +440,8 @@ nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu f
 - `PhotoVisibilityListener` verschiebt bei jedem Flush, der ein Foto ausblendet, alle Fassungen nach
   `var/photos-hidden` und beim Einblenden zurück. **Nie löschen** — für ~1.000 Fotos ist die Fassung die
   einzige Kopie. Aufräumen des Bestands: `criticalmass:photos:conceal-renditions [--dry-run]`.
+- Endgültig gelöscht werden Dateien nur über `PhotoFilePurger` (Moderation, Ablauf der Frist) und beim Löschen eines
+  Kontos (siehe oben) — nie die eines sichtbaren Fotos.
 - `enabled`/`deleted` nur über `PhotoVisibilityChanger` ändern: Was die Moderation ausgeblendet hat
   (`hiddenByModeration`), hebt nur die Moderation wieder auf.
 - Rendert Liip eine Fassung, während das Foto gerade ausgeblendet wird, prüft

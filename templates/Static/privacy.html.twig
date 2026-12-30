@@ -245,7 +245,7 @@
                     </p>
 
                     <p>
-                        Unter <a href="{{ path('caldera_criticalmass_photo_user_list') }}">Meine Fotos</a> kannst du Fotos ausblenden oder löschen. Ein gelöschtes Foto wird sofort nicht mehr angezeigt. Datei und Aufnahmedaten bleiben danach zunächst auf dem Server gespeichert; möchtest du, dass sie endgültig entfernt werden, schreib mir eine E-Mail.
+                        Unter <a href="{{ path('caldera_criticalmass_photo_user_list') }}">Meine Fotos</a> kannst du Fotos ausblenden oder löschen. Es wird dann sofort nicht mehr angezeigt. Vier Wochen später werden die Bilddateien und Aufnahmedaten samt Ort endgültig gelöscht, es sei denn, du blendest ein ausgeblendetes Foto vorher wieder ein. Für Fotos, die du vor dem Jahreswechsel 2026/27 nur ausgeblendet hast, gilt das nicht automatisch; lösche sie, wenn sie entfernt werden sollen.
                     </p>
 
                     <p>
@@ -269,7 +269,7 @@
                     </p>
 
                     <p>
-                        Ich speichere die hochgeladene Datei, den daraus gelesenen Streckenverlauf, Start- und Endzeit und die Länge. Aus Tracks berechnet criticalmass.in Länge und Dauer einer Tour. Ein gelöschter Track wird sofort nicht mehr angezeigt und nicht mehr mitgerechnet. Datei und Streckenverlauf bleiben danach zunächst auf dem Server gespeichert; möchtest du, dass sie endgültig entfernt werden, schreib mir eine E-Mail.
+                        Ich speichere die hochgeladene Datei, den daraus gelesenen Streckenverlauf, Start- und Endzeit und die Länge. Aus Tracks berechnet criticalmass.in Länge und Dauer einer Tour. Ein ausgeblendeter oder gelöschter Track wird sofort nicht mehr angezeigt und nicht mehr mitgerechnet. Vier Wochen später werden Datei und Streckenverlauf endgültig gelöscht, es sei denn, du blendest einen ausgeblendeten Track vorher wieder ein. Für Tracks, die du vor dem Jahreswechsel 2026/27 nur ausgeblendet hast, gilt das nicht automatisch; lösche sie, wenn sie entfernt werden sollen.
                     </p>
 
                     <p>
@@ -616,6 +616,9 @@
                             Hochgeladene, keiner Tour zugeordnete Track-Dateien: 30 Tage.
                         </li>
                         <li>
+                            Dateien und Ortsangaben von Fotos und Tracks, die du ausgeblendet oder gelöscht hast: vier Wochen.
+                        </li>
+                        <li>
                             Von anderen ersetzte oder entfernte Routenverläufe: rund 30 Tage.
                         </li>
                         <li>
@@ -634,11 +637,11 @@
                     </h4>
 
                     <p>
-                        Eine Funktion, mit der du dein Konto selbst löschst, gibt es noch nicht. Schreib mir dazu eine E-Mail an <a href="mailto:maltehuebner@gmx.org">maltehuebner@gmx.org</a>, am besten von der Adresse, die in deinem Konto hinterlegt ist. Ich lösche dann das Konto mit E-Mail-Adresse, Passkeys, den Verknüpfungen zu Facebook und Strava und Profilfoto und entferne deine Fotos und Tracks.
+                        Unter <a href="{{ path('criticalmass_user_account_delete') }}">Konto löschen</a> löschst du dein Konto selbst. Sofort gelöscht werden E-Mail-Adresse, Benutzername und Profilfoto, die Verknüpfungen zu Facebook und Strava, Passkeys, API-Tokens und verbundene Apps, Abos, Teilnahmen, private Aufzeichnungen und Routen sowie alle Fotos und Tracks, die du ausgeblendet oder gelöscht hast, und die Originaldateien deiner übrigen Tracks. In den Datenbanksicherungen sind die Daten noch bis zu deren Ablauf enthalten. Kommst du nicht mehr in dein Konto, schreib mir eine E-Mail an <a href="mailto:maltehuebner@gmx.org">maltehuebner@gmx.org</a>, am besten von der Adresse, die in deinem Konto hinterlegt ist.
                     </p>
 
                     <p>
-                        Kommentare und Forenbeiträge bleiben stehen, damit Diskussionen verständlich bleiben; sie erscheinen dann ohne deinen Benutzernamen und ohne dein Profilfoto. Auch Städte und Touren, die du angelegt oder geändert hast, und deine Schätzungen bleiben ohne Bezug zu deinem Namen erhalten. Dafür stütze ich mich auf mein berechtigtes Interesse und das der anderen Nutzer an vollständigen Daten und nachvollziehbaren Diskussionen (Art. 6 Abs. 1 lit. f DSGVO). Deine gesetzlichen Rechte im Einzelfall bleiben unberührt, zum Beispiel wenn es um einzelne Beiträge mit persönlichen Angaben geht.
+                        Kommentare, Forenbeiträge, sichtbare Fotos und die Strecken sichtbarer Tracks bleiben ohne deinen Benutzernamen und ohne dein Profilfoto stehen, ebenso Städte und Touren, die du angelegt oder geändert hast, deine Routenvorschläge und deine Schätzungen. Möchtest du Fotos oder Tracks nicht zurücklassen, lösche sie vor dem Konto. Dafür stütze ich mich auf mein berechtigtes Interesse und das der anderen Nutzer an vollständigen Daten und nachvollziehbaren Diskussionen (Art. 6 Abs. 1 lit. f DSGVO). Deine gesetzlichen Rechte im Einzelfall bleiben unberührt, zum Beispiel wenn es um einzelne Beiträge mit persönlichen Angaben geht.
                     </p>
 
                     <h3 id="rechte">
