@@ -11,11 +11,14 @@ use App\Entity\Ride;
 use App\Entity\User;
 use App\Event\Photo\PhotoUploadedEvent;
 use App\Repository\PhotoImportCandidateRepository;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
-use Doctrine\Persistence\ObjectManager;
 use League\Flysystem\FilesystemOperator;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Vich\UploaderBundle\Handler\UploadHandlerInterface;
 
 class PhotoCandidateImporterTest extends TestCase
 {
@@ -36,7 +39,7 @@ class PhotoCandidateImporterTest extends TestCase
             ->willReturn('/tmp/whatever');
         $uploadFaker->expects(self::once())->method('discard')->with('/tmp/whatever');
 
-        $manager = $this->createMock(ObjectManager::class);
+        $manager = $this->createMock(EntityManagerInterface::class);
         $manager->expects(self::once())->method('persist')->with(self::isInstanceOf(Photo::class));
         $manager->expects(self::once())->method('remove')->with($candidate);
 
@@ -66,9 +69,9 @@ class PhotoCandidateImporterTest extends TestCase
         $dispatcher = $this->createMock(EventDispatcherInterface::class);
         $dispatcher->method('dispatch')->willThrowException(new \LogicException('failed'));
 
-        $this->expectException(\LogicException::class);
+        $this->expectException(\RuntimeException::class);
 
-        $this->importer($this->createMock(ObjectManager::class), $uploadFaker, $dispatcher, $filesystem)
+        $this->importer($this->createMock(EntityManagerInterface::class), $uploadFaker, $dispatcher, $filesystem)
             ->importGallery([$this->candidate('photo.jpg', 'a1b2.jpg')], $this->ride());
     }
 
@@ -81,7 +84,7 @@ class PhotoCandidateImporterTest extends TestCase
         $filesystem->expects(self::never())->method('read');
         $filesystem->expects(self::never())->method('delete');
 
-        $manager = $this->createMock(ObjectManager::class);
+        $manager = $this->createMock(EntityManagerInterface::class);
         $manager->expects(self::never())->method('persist');
         $manager->expects(self::never())->method('remove');
 
@@ -90,6 +93,24 @@ class PhotoCandidateImporterTest extends TestCase
 
         $photos = $this->importer($manager, $this->createMock(UploadFakerInterface::class), $dispatcher, $filesystem)
             ->importGallery([$candidate], $this->ride());
+
+        self::assertSame([], $photos);
+    }
+
+    public function testACandidateAnotherRequestHasConsumedIsNotImportedAgain(): void
+    {
+        $filesystem = $this->createMock(FilesystemOperator::class);
+        $filesystem->method('fileExists')->willReturn(true);
+        $filesystem->expects(self::never())->method('delete');
+
+        $manager = $this->createMock(EntityManagerInterface::class);
+        $manager->expects(self::never())->method('persist');
+
+        $dispatcher = $this->createMock(EventDispatcherInterface::class);
+        $dispatcher->expects(self::never())->method('dispatch');
+
+        $photos = $this->importer($manager, $this->createMock(UploadFakerInterface::class), $dispatcher, $filesystem, candidateExists: false)
+            ->importGallery([$this->candidate('photo.jpg', 'a1b2.jpg')], $this->ride());
 
         self::assertSame([], $photos);
     }
@@ -112,15 +133,19 @@ class PhotoCandidateImporterTest extends TestCase
     }
 
     private function importer(
-        ObjectManager $manager,
+        EntityManagerInterface&MockObject $manager,
         UploadFakerInterface $uploadFaker,
         EventDispatcherInterface $dispatcher,
         FilesystemOperator $filesystem,
+        bool $candidateExists = true,
     ): PhotoCandidateImporter {
         $registry = $this->createMock(ManagerRegistry::class);
         $registry->method('getManager')->willReturn($manager);
-        $registry->method('getRepository')->willReturn($this->createMock(PhotoImportCandidateRepository::class));
+        $repository = $this->createMock(PhotoImportCandidateRepository::class);
+        $repository->method('lockCandidate')->willReturn($candidateExists);
+        $registry->method('getRepository')->willReturn($repository);
+        $manager->method('wrapInTransaction')->willReturnCallback(static fn (callable $import): mixed => $import($manager));
 
-        return new PhotoCandidateImporter($registry, $uploadFaker, $dispatcher, $filesystem);
+        return new PhotoCandidateImporter($registry, $uploadFaker, $dispatcher, $filesystem, $this->createMock(UploadHandlerInterface::class), new NullLogger());
     }
 }
