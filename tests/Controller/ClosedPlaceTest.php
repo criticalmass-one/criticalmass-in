@@ -334,6 +334,12 @@ class ClosedPlaceTest extends AbstractControllerTestCase
         self::assertSame(404, $this->statusOf('/api/berlin/socialnetwork-profiles/{cityProfile}', 'DELETE', $this->service()));
         self::assertSame(200, $this->statusOf('/api/hamburg/socialnetwork-profiles/{cityProfile}', 'POST', $this->service(), '{}'));
         self::assertSame(200, $this->statusOf('/api/hamburg/socialnetwork-profiles/{profile}', 'POST', $this->service(), '{}'), 'Profil einer Tour der Stadt');
+
+        $own = (new SocialNetworkProfile())->setUser($this->user(self::OWNER))->setNetwork('homepage')->setIdentifier('https://konto.example/')->setCreatedAt(new \DateTime());
+        $this->em()->persist($own);
+        $this->em()->flush();
+        $this->ids['{own}'] = (int) $own->getId();
+        self::assertSame(200, $this->statusOf('/api/berlin/socialnetwork-profiles/{own}', 'POST', $this->service(), '{}'), 'Das Profil eines Kontos gehoert zu keiner Stadt');
     }
 
     public function testApiListsLeaveOutADisabledCityButKeepTheOthers(): void
@@ -357,6 +363,39 @@ class ClosedPlaceTest extends AbstractControllerTestCase
         self::assertContains($this->ids['{photo}'], $ids('/api/photo?size=500&citySlug=hamburg', $this->service()));
         self::assertContains($this->ids['{track}'], $ids('/api/track?size=500&citySlug=hamburg', $this->service()));
         self::assertNotContains($this->ids['{profile}'], array_column(json_decode($this->body('/api/socialnetwork-profiles?size=1000'), true)['data'] ?? [], 'id'));
+    }
+
+    /** Eine genannte offene Stadt oeffnet nur sich selbst, auch neben einem weiteren Filter. */
+    public function testNamingAnOpenCityDoesNotOpenAnotherOne(): void
+    {
+        $lists = ['photo' => '{photo}', 'track' => '{track}', 'post' => '{ridePost}', 'ride' => '{rideId}'];
+        $ids = fn (string $list): array => array_column(json_decode($this->body('/api/' . $list . '?citySlug=berlin&rideIdentifier={rideId}'), true), 'id');
+
+        foreach ($lists as $list => $id) {
+            self::assertContains($this->ids[$id], $ids($list), $list);
+        }
+
+        $this->closeCity();
+
+        foreach ($lists as $list => $id) {
+            self::assertNotContains($this->ids[$id], $ids($list), $list);
+        }
+    }
+
+    public function testServicesReadPhotosAndPostsOfARideInADisabledCity(): void
+    {
+        $this->closeCity();
+        $ride = json_decode($this->body('/api/hamburg/{ride}', $this->service()), true);
+
+        self::assertContains($this->ids['{photo}'], array_column($ride['photos'], 'id'));
+        self::assertNotSame([], $ride['posts']);
+    }
+
+    public function testApiKeepsDistanceAndDurationWithinTheFrame(): void
+    {
+        self::assertSame(400, $this->statusOf('/api/hamburg/{ride}', 'POST', $this->service(), '{"estimated_duration":1000}'));
+        self::assertSame(400, $this->statusOf('/api/hamburg/{ride}', 'POST', $this->service(), '{"estimated_distance":5000}'));
+        self::assertSame(200, $this->statusOf('/api/hamburg/{ride}', 'POST', $this->service(), '{"estimated_duration":3,"estimated_distance":20}'));
     }
 
     public function testMcpFollowsTheSameRule(): void

@@ -92,8 +92,8 @@ class PostController extends BaseController
     {
         $queryParameterList = ListParameterConverter::convert($request, Post::class);
 
-        // Eine genannte Stadt hat der CityValueResolver schon geprueft.
-        if (null !== $city) {
+        // Eine abgeschaltete Stadt loest der CityValueResolver nur fuer die auf, die sie sehen duerfen.
+        if (null !== $city && !$city->isEnabled()) {
             $queryParameterList->add(OpenPlaceQuery::PARAMETER, 'true');
         }
 

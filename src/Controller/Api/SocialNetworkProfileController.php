@@ -206,10 +206,15 @@ class SocialNetworkProfileController extends BaseController
         return new JsonResponse(['status' => 'ok', 'deletedProfileId' => $id]);
     }
 
-    /** Das Profil gehoert der Stadt aus der Adresse, einer ihrer Touren oder Mini-Masses. */
+    /**
+     * Das Profil gehoert der Stadt aus der Adresse, einer ihrer Touren oder Mini-Masses.
+     * Das Profil eines Kontos hat keine Stadt, dort genuegt denyForeignProfile().
+     */
     private function denyProfileOfOtherCity(SocialNetworkProfile $socialNetworkProfile, City $city): void
     {
-        if (!\in_array($city, ContentPlace::placesOf($socialNetworkProfile), true)) {
+        $places = ContentPlace::placesOf($socialNetworkProfile);
+
+        if ([] !== $places && !\in_array($city, $places, true)) {
             throw $this->createNotFoundException('Social network profile not found');
         }
     }
