@@ -2,20 +2,22 @@
 
 namespace App\Mcp\Tool;
 
-use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileReleaser;
+use App\Criticalmass\SocialNetwork\ProfileWriteException;
+use App\Criticalmass\SocialNetwork\ProfileWriter;
 use App\Entity\SocialNetworkProfile;
+use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
- * Write-Tool: löscht ein Social-Network-Profil (per ID) samt seiner Feed-Items
- * (deren FK auf das Profil ist NOT NULL, daher werden sie zuerst entfernt).
+ * Write-Tool: schaltet ein Social-Network-Profil ab (per ID) und löst es bei feeds.
  */
 final class DeleteSocialProfileTool implements McpToolInterface
 {
     public function __construct(
         private readonly ManagerRegistry $registry,
-        private readonly FeedsProfileReleaser $feedsProfileReleaser,
+        private readonly ProfileWriter $profileWriter,
+        private readonly McpActor $actor,
     ) {
     }
 
@@ -58,8 +60,11 @@ final class DeleteSocialProfileTool implements McpToolInterface
             throw new McpToolException(sprintf('Kein Social-Network-Profil mit der ID %d gefunden.', (int) $arguments['profileId']));
         }
 
-        $this->feedsProfileReleaser->disable($profile);
-        $manager->flush();
+        try {
+            $this->profileWriter->disable($profile, $this->actor->user());
+        } catch (ProfileWriteException $exception) {
+            throw new McpToolException($exception->getMessage(), previous: $exception);
+        }
 
         return json_encode(['status' => 'ok', 'disabledProfileId' => $profile->getId()], JSON_THROW_ON_ERROR);
     }

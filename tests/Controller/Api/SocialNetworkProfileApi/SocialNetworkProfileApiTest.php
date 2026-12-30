@@ -141,7 +141,7 @@ class SocialNetworkProfileApiTest extends AbstractApiControllerTestCase
     public function testCreateSocialNetworkProfile(): void
     {
         $profileData = [
-            'network' => 'bluesky',
+            'network' => 'bluesky_profile',
             'identifier' => 'criticalmass.bsky.social',
         ];
 
@@ -159,7 +159,7 @@ class SocialNetworkProfileApiTest extends AbstractApiControllerTestCase
         $response = $this->getJsonResponse();
 
         $this->assertArrayHasKey('network', $response);
-        $this->assertEquals('bluesky', $response['network']);
+        $this->assertEquals('bluesky_profile', $response['network']);
         $this->assertEquals('criticalmass.bsky.social', $response['identifier']);
     }
 

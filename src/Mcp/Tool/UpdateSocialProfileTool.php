@@ -3,6 +3,8 @@
 namespace App\Mcp\Tool;
 
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
+use App\Criticalmass\SocialNetwork\ProfileWriteException;
+use App\Criticalmass\SocialNetwork\ProfileWriter;
 use App\Entity\SocialNetworkProfile;
 use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
@@ -21,6 +23,7 @@ final class UpdateSocialProfileTool extends AbstractWriteTool
         ValidatorInterface $validator,
         McpActor $actor,
         private readonly NetworkManagerInterface $networkManager,
+        private readonly ProfileWriter $profileWriter,
     ) {
         parent::__construct($registry, $serializer, $validator, $actor);
     }
@@ -63,14 +66,21 @@ final class UpdateSocialProfileTool extends AbstractWriteTool
             throw new McpToolException('Social-Network-Profil nicht gefunden.');
         }
 
-        $this->deserializeInto(\is_array($arguments['profile'] ?? null) ? $arguments['profile'] : [], $profile);
+        try {
+            $this->profileWriter->update($profile, $this->actor->user(), function () use ($arguments, $profile): bool {
+                $this->deserializeInto(\is_array($arguments['profile'] ?? null) ? $arguments['profile'] : [], $profile);
 
-        if (!$this->networkManager->hasNetwork((string) $profile->getNetwork())) {
-            throw new McpToolException('profile.network ist kein bekanntes Netzwerk.');
+                if (!$this->networkManager->hasNetwork((string) $profile->getNetwork())) {
+                    throw new McpToolException('profile.network ist kein bekanntes Netzwerk.');
+                }
+
+                $this->validateEntity($profile);
+
+                return true;
+            });
+        } catch (ProfileWriteException $exception) {
+            throw new McpToolException($exception->getMessage(), previous: $exception);
         }
-
-        $this->validateEntity($profile);
-        $this->flush();
 
         return $this->serializer->serialize($profile, 'json', ['groups' => ['socialnetwork-profile', SocialNetworkProfile::INTERNAL_GROUP]]);
     }

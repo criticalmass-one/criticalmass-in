@@ -2,6 +2,9 @@
 
 namespace Tests\Mcp;
 
+use App\Criticalmass\SocialNetwork\FeedsApi\Dto\Profile;
+use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
+use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Criticalmass\TextParser\TextLength;
 use App\Entity\CityActivity;
 use App\Entity\CityCycle;
@@ -889,6 +892,41 @@ final class WriteToolsTest extends AbstractMcpTestCase
 
         $this->em()->clear();
         self::assertFalse($this->em()->getRepository(SocialNetworkProfile::class)->find($profileId)?->isEnabled());
+    }
+
+    public function testUpdateSocialProfileRegistersTheNewAddressAtFeeds(): void
+    {
+        $profile = $this->createSocialProfile($this->createCity());
+        $profile->setFeedsProfileId(888001);
+        $this->em()->flush();
+        $profileId = $profile->getId();
+        $token = $this->obtainAccessToken('socialnetwork:write');
+
+        $networks = $this->createStub(NetworkManagerInterface::class);
+        $networks->method('hasNetwork')->willReturn(true);
+        static::getContainer()->set(NetworkManagerInterface::class, $networks);
+        $feeds = $this->createMock(FeedsApiClientInterface::class);
+        $feeds->expects(self::once())->method('createProfile')->with('https://example.org/neu', 'homepage')
+            ->willReturn(Profile::fromApiResponse(['id' => 888002, 'identifier' => 'x']));
+        $feeds->expects(self::once())->method('deleteProfile')->with(888001);
+        static::getContainer()->set(FeedsApiClientInterface::class, $feeds);
+
+        $result = $this->callTool($token, 'update_social_profile', [
+            'profileId' => $profileId,
+            'profile' => ['network' => 'homepage', 'identifier' => 'https://example.org/neu'],
+        ]);
+        self::assertFalse($result['isError'], $result['text']);
+
+        $result = $this->callTool($token, 'update_social_profile', [
+            'profileId' => $profileId,
+            'profile' => ['identifier' => 'http://intern.local/'],
+        ]);
+        self::assertTrue($result['isError']);
+
+        $this->em()->clear();
+        $updated = $this->em()->getRepository(SocialNetworkProfile::class)->find($profileId);
+        self::assertSame('https://example.org/neu', $updated?->getIdentifier());
+        self::assertSame(888002, $updated->getFeedsProfileId());
     }
 
     public function testCreateSocialProfileRejectsAnUnknownNetwork(): void
