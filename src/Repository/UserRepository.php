@@ -120,6 +120,19 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
         );
     }
 
+    /**
+     * Laesst alle, die gerade einen Benutzernamen vergeben, nacheinander laufen: vor
+     * UsernameGuard::isTaken() innerhalb der Transaktion aufrufen, die danach schreibt.
+     * Eine Sperre fuer alle Namen, weil auch aehnliche als vergeben gelten.
+     */
+    public function lockUsernames(): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))',
+            ['key' => 'app_user.username'],
+        );
+    }
+
     public function isEmailTaken(string $email, ?User $except = null): bool
     {
         $builder = $this->createQueryBuilder('u')
