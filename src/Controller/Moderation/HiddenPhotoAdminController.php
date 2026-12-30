@@ -5,6 +5,7 @@ namespace App\Controller\Moderation;
 use App\Controller\AbstractController;
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoFileLocator;
 use App\Criticalmass\Image\HiddenPhoto\PhotoFilePurger;
+use App\Criticalmass\Image\HiddenPhoto\PhotoStillVisibleException;
 use App\Criticalmass\Util\PageNumber;
 use App\Entity\Photo;
 use App\Entity\User;
@@ -89,13 +90,15 @@ class HiddenPhotoAdminController extends AbstractController
             return $back;
         }
 
-        if ($photo->isEnabled() && !$photo->isDeleted()) {
+        try {
+            $removed = $purger->purge($photo, $administrator);
+        } catch (PhotoStillVisibleException) {
+            // Seit dem Laden der Seite wieder eingeblendet.
             $this->addFlash('danger', sprintf('Foto %d ist sichtbar und wird nicht gelöscht.', $photo->getId()));
 
             return $back;
         }
 
-        $removed = $purger->purge($photo, $administrator);
         $this->addFlash('success', sprintf('Foto %d: %d %s endgültig gelöscht.', $photo->getId(), $removed, 1 === $removed ? 'Datei' : 'Dateien'));
 
         return $back;

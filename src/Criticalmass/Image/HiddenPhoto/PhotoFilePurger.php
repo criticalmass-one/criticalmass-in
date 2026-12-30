@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Image\HiddenPhoto;
 
+use App\Criticalmass\Image\PhotoUpdate\LockedPhotoUpdater;
 use App\Entity\Photo;
 use App\Entity\User;
 use App\Repository\PhotoRepository;
@@ -24,27 +25,38 @@ class PhotoFilePurger
         private readonly EntityManagerInterface $entityManager,
         private readonly PhotoRepository $photoRepository,
         private readonly LoggerInterface $logger,
+        private readonly LockedPhotoUpdater $photoUpdater,
     ) {
     }
 
     /**
      * @return int Anzahl gelöschter Dateien
      *
-     * @throws \LogicException wenn das Foto noch sichtbar ist
+     * @throws PhotoStillVisibleException wenn das Foto noch sichtbar ist
      */
     public function purge(Photo $photo, User $administrator): int
     {
-        $removed = $this->removeFiles($photo, $complete);
+        $names = [];
 
-        $photo->setEnabled(false);
-        $photo->setDeleted(true);
-        $photo->setHiddenByModeration(true);
+        // Unter der Sperre stehen die Dateinamen fest: Eine Bearbeitung hat ihr neues Bild
+        // entweder schon eingetragen oder wird danach abgewiesen (PhotoStorage).
+        $removed = $this->photoUpdater->update($photo, function (Photo $photo) use (&$names): int {
+            $names = [$photo->getImageName(), $photo->getBackupName()];
+            $removed = $this->removeFiles($photo, $complete);
 
-        if ($complete) {
-            $photo->clearCaptureData();
-        }
+            $photo->setEnabled(false);
+            $photo->setDeleted(true);
+            $photo->setHiddenByModeration(true);
 
-        $this->entityManager->flush();
+            if ($complete) {
+                $photo->clearCaptureData();
+            }
+
+            return $removed;
+        });
+
+        // Fassungen, die bis zum Commit noch entstanden sind. Spaetere verwirft HiddenPhotoCache.
+        $removed += $this->removeNamed($photo, $names, $complete);
 
         $this->logger->notice('Photo files purged', [
             'photo' => $photo->getId(),
@@ -61,7 +73,7 @@ class PhotoFilePurger
      *
      * @return int|null Anzahl gelöschter Dateien, null: unvollständig
      *
-     * @throws \LogicException wenn das Foto noch sichtbar ist
+     * @throws PhotoStillVisibleException wenn das Foto noch sichtbar ist
      */
     public function purgeExpired(Photo $photo): ?int
     {
@@ -83,14 +95,24 @@ class PhotoFilePurger
     private function removeFiles(Photo $photo, ?bool &$complete = null): int
     {
         if ($photo->isEnabled() && !$photo->isDeleted()) {
-            throw new \LogicException('Only hidden photos can be purged.');
+            throw new PhotoStillVisibleException('Only hidden photos can be purged.');
         }
 
+        return $this->removeNamed($photo, [$photo->getImageName(), $photo->getBackupName()], $complete);
+    }
+
+    /**
+     * @param list<?string> $names
+     *
+     * @param-out bool $complete
+     */
+    private function removeNamed(Photo $photo, array $names, ?bool &$complete = null): int
+    {
         $complete = true;
         $removed = 0;
         $namesInUse = $this->photoRepository->findFileNamesUsedByOtherPhotos($photo);
 
-        foreach ($this->locator->allFiles($photo) as $file) {
+        foreach ($this->locator->filesNamed($names) as $file) {
             if (\in_array(basename($file), $namesInUse, true)) {
                 continue;
             }

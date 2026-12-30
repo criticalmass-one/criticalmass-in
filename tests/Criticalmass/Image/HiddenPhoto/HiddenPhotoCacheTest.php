@@ -3,6 +3,7 @@
 namespace Tests\Criticalmass\Image\HiddenPhoto;
 
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
+use App\Criticalmass\Image\HiddenPhoto\PublicPhotoImages;
 use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Entity\User;
@@ -21,6 +22,11 @@ class HiddenPhotoCacheTest extends TestCase
 
     /** @var list<Photo> */
     private array $photosInDatabase = [];
+
+    private bool $publicInDatabase = true;
+
+    /** @var list<string> */
+    private array $purgedNames = [];
 
     protected function setUp(): void
     {
@@ -248,6 +254,30 @@ class HiddenPhotoCacheTest extends TestCase
         self::assertNull($this->cache()->storePrivateRendition('gallery_photo_thumb', '../x.jpg', 'content'));
     }
 
+    /** Das geladene Foto ist sichtbar, eine andere Anfrage hat es inzwischen ausgeblendet. */
+    public function testRevealFollowsTheDatabaseNotTheLoadedPhoto(): void
+    {
+        $photo = $this->photo('current.jpg', null, enabled: false);
+        $this->publicFile('gallery_photo_thumb', 'current.jpg', 'thumb');
+        $this->cache()->conceal($photo);
+        $photo->setEnabled(true);
+        $this->publicInDatabase = false;
+
+        self::assertSame(0, $this->cache()->reveal($photo));
+        self::assertFileDoesNotExist($this->publicPath('gallery_photo_thumb', 'current.jpg'));
+        self::assertStringEqualsFile($this->hiddenPath('gallery_photo_thumb', 'current.jpg'), 'thumb');
+    }
+
+    public function testNoRenditionOfAPurgedPhotoIsKept(): void
+    {
+        $this->purgedNames = ['purged.jpg'];
+        $this->publicFile('gallery_photo_standard', 'purged.jpg', 'late');
+
+        self::assertNull($this->cache()->storePrivateRendition('gallery_photo_thumb', 'purged.jpg', 'late'));
+        self::assertFalse($this->cache()->concealRendition('gallery_photo_standard', 'purged.jpg'));
+        self::assertSame([], glob($this->root . '/{hidden,project/public}/media/cache/*/purged.jpg', GLOB_BRACE));
+    }
+
     private function cache(): HiddenPhotoCache
     {
         $repository = $this->createStub(PhotoRepository::class);
@@ -256,7 +286,11 @@ class HiddenPhotoCacheTest extends TestCase
             static fn (Photo $photo): bool => $photo->getImageName() === $criteria['imageName'],
         )));
 
-        return new HiddenPhotoCache($this->root . '/hidden', $this->root . '/project', $repository, new NullLogger());
+        $images = $this->createStub(PublicPhotoImages::class);
+        $images->method('contains')->willReturnCallback(fn (): bool => $this->publicInDatabase);
+        $images->method('isPurged')->willReturnCallback(fn (string $name): bool => \in_array($name, $this->purgedNames, true));
+
+        return new HiddenPhotoCache($this->root . '/hidden', $this->root . '/project', $repository, new NullLogger(), $images);
     }
 
     private function photo(string $imageName, ?string $backupName, bool $enabled, int $id = 1): Photo

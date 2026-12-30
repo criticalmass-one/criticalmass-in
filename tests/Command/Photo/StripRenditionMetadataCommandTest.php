@@ -175,7 +175,7 @@ final class StripRenditionMetadataCommandTest extends TestCase
         return new CommandTester(new StripRenditionMetadataCommand(
             new RenditionFileStripper(new MetadataStripper()),
             $images,
-            new HiddenPhotoCache($this->root . '/hidden', $this->root, $this->createStub(PhotoRepository::class), new NullLogger()),
+            new HiddenPhotoCache($this->root . '/hidden', $this->root, $this->createStub(PhotoRepository::class), new NullLogger(), $images),
             $this->root,
             $this->root . '/hidden',
         ));

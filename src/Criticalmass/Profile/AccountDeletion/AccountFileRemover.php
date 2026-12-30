@@ -47,7 +47,8 @@ class AccountFileRemover
         $photoNames = [];
         $withoutBackup = [];
 
-        foreach ($this->connection->fetchAllAssociative('SELECT id, imagename, backupname, enabled AND NOT deleted AS visible FROM photo WHERE user_id = :user', $user) as $photo) {
+        // Gesperrt, damit eine laufende Bearbeitung bis zum Commit keinen neuen Dateinamen eintraegt.
+        foreach ($this->connection->fetchAllAssociative('SELECT id, imagename, backupname, enabled AND NOT deleted AS visible FROM photo WHERE user_id = :user ORDER BY id FOR UPDATE', $user) as $photo) {
             $hasBackup = null !== $photo['backupname'] && '' !== $photo['backupname'] && $photo['backupname'] !== $photo['imagename'];
 
             if (!$photo['visible']) {
