@@ -263,6 +263,15 @@
     display: none;
   }
 
+  // Die Rasterzeile zoege die Tabelle sonst um 12 px ueber ihren Rahmen hinaus.
+  > .row.dt-layout-table {
+    margin: 0 !important;
+
+    > * {
+      padding: 0;
+    }
+  }
+
   // DataTables misst die Spalten beim Laden und schreibt feste Breiten, die am Handy
   // mit ausgeblendeten Spalten nicht mehr passen.
   table.dataTable {
@@ -304,7 +313,7 @@
   }
 
   &:focus-within {
-    border-color: #b9bdc4;
+    border-color: var(--cm-ink);
   }
 
   .dropdown-menu {

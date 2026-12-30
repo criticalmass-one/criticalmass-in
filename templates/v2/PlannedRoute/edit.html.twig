@@ -10,6 +10,7 @@
 {% block title %}{{ route.id ? 'Route bearbeiten' : 'Neue Route' }}{% endblock %}
 
 {% block content %}
+    <h1 class="visually-hidden">{{ route.id ? 'Route bearbeiten' : 'Neue Route' }}</h1>
     <div class="route-editor"
          id="planned-route-editor"
          data-controller="{{ c }}"

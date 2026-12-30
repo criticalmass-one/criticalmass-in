@@ -65,6 +65,39 @@ final class LayoutTest extends AbstractV2TestCase
         }
     }
 
+    public function testKeyboardUsersCanSkipTheNavigation(): void
+    {
+        $crawler = $this->client->request('GET', '/calendar');
+        $this->assertNewDesign();
+
+        $target = (string) $crawler->filter('body a[href]')->first()->attr('href');
+        self::assertSame('#inhalt', $target);
+        self::assertSelectorCount(1, 'main' . $target . '[tabindex="-1"]');
+    }
+
+    #[DataProvider('pagesWithoutAVisibleHeading')]
+    public function testEveryPageHasExactlyOneMainHeading(string $url): void
+    {
+        $this->client->request('GET', $url);
+        $this->assertNewDesign();
+        self::assertSelectorCount(1, 'h1');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function pagesWithoutAVisibleHeading(): iterable
+    {
+        yield 'timeline' => ['/'];
+        yield 'search' => ['/search/query?query=hamburg'];
+    }
+
+    public function testTheActiveCityTabIsMarkedForScreenReaders(): void
+    {
+        $this->client->request('GET', '/hamburg/list');
+        $this->assertNewDesign();
+        self::assertSelectorCount(1, '.cm-tabs[data-controller="active-tab"] a.is-active[aria-current="page"]');
+        self::assertSelectorTextSame('.cm-tabs a.is-active', 'Touren');
+    }
+
     public function testLogoutIsAPostFormWithToken(): void
     {
         $this->loginAs($this->client, self::USER);

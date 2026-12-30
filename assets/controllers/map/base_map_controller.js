@@ -9,7 +9,10 @@ import '@maplibre/maplibre-gl-leaflet';
 import iconRetinaUrl from 'leaflet/dist/images/marker-icon-2x.png';
 import iconUrl from 'leaflet/dist/images/marker-icon.png';
 import shadowUrl from 'leaflet/dist/images/marker-shadow.png';
+import { fitOptions } from '../../lib/map_fit';
 import { MAP_STYLE_URL, RASTER_TILE_URL } from '../../lib/map_sources';
+
+const SINGLE_POINT_ZOOM = 11;
 
 L.Icon.Default.mergeOptions({ iconRetinaUrl, iconUrl, shadowUrl });
 
@@ -139,9 +142,18 @@ export default class extends Controller {
 
     fitTo(layer) {
         const bounds = layer.getBounds ? layer.getBounds() : null;
-        if (bounds && bounds.isValid()) {
-            this.map.fitBounds(bounds);
+        if (!bounds || !bounds.isValid()) {
+            return;
         }
+
+        // Ein einzelner Ort hat keine Ausdehnung. fitBounds() rechnet dafuer eine
+        // unendliche Zoomstufe aus, und die Karte bleibt leer.
+        if (bounds.getNorthEast().equals(bounds.getSouthWest())) {
+            this.map.setView(bounds.getCenter(), SINGLE_POINT_ZOOM);
+            return;
+        }
+
+        this.map.fitBounds(bounds, fitOptions(this.map.getSize()));
     }
 
     async loadJson(url) {

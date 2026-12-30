@@ -1,5 +1,6 @@
 import { Controller } from '@hotwired/stimulus';
 import Chart from 'chart.js/auto';
+import { measuredValue, monthsInOrder } from '../lib/statistic_series';
 
 // Erst holen, wenn die Seite das braucht: Dieser Controller zieht
 // Chart.js herein, und das gehoert nicht in jede Seite, die es nie
@@ -28,7 +29,7 @@ export default class extends Controller {
     }
 
     initData() {
-        this.rideMonths = this.rideMonthTargets.map(el => el.dataset.rideMonth);
+        this.rideMonths = monthsInOrder(this.rideMonthTargets.map(el => el.dataset.rideMonth));
 
         this.cities = this.cityTargets.map(el => ({
             citySlug: el.dataset.citySlug,
@@ -117,7 +118,7 @@ export default class extends Controller {
         return this.cities.map(city => {
             const data = this.rideMonths.map(rideMonth => {
                 const item = list.find(i => i.rideMonth === rideMonth && i.citySlug === city.citySlug);
-                return item ? item.value : null;
+                return measuredValue(item?.value);
             });
 
             const colorString = `rgba(${city.colorRed}, ${city.colorGreen}, ${city.colorBlue}, 1)`;
@@ -139,6 +140,7 @@ export default class extends Controller {
                 pointHoverBorderColor: colorString,
                 pointHoverBorderWidth: 2,
                 tension: 0.1,
+                spanGaps: true,
                 data: data
             };
         });

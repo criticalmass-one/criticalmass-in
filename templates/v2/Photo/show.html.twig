@@ -7,6 +7,7 @@
 {% block title %}Foto {{ photo.id }} aus {{ city.city }}{% endblock %}
 
 {% block content %}
+    <h1 class="visually-hidden">Foto aus {{ city.city }}{% if ride %} vom {{ ride.dateTime|format_datetime(pattern="d. MMMM yyyy", timezone=ride.city.timezone) }}{% endif %}</h1>
     <div class="cm-crumb-link">
         <a href="{{ object_path(city) }}">{{ city.city }}</a>
         {% if ride %}

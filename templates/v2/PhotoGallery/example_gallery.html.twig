@@ -24,22 +24,11 @@
             {% endfor %}
         </div>
     {% endif %}
+
+    {# Die rechte Spalte gibt es auf schmalen Bildschirmen nicht. #}
+    <div class="cm-rail-m">{% include 'v2/PhotoGallery/_rail.html.twig' %}</div>
 {% endblock %}
 
 {% block rail %}
-    {% if cities|length > 0 %}
-        <div class="cm-box">
-            <h3>Galerien</h3>
-            {% for city in cities|sort((a, b) => a.city <=> b.city) %}
-                <a class="cm-kv" href="{{ object_path(city, 'caldera_criticalmass_city_listgalleries') }}"><b>{{ city.city }}</b></a>
-            {% endfor %}
-        </div>
-    {% endif %}
-    {% if app.user %}
-        <div class="cm-box">
-            <h3>Deine Fotos</h3>
-            <a class="cm-kv" href="{{ path('caldera_criticalmass_photo_user_list') }}"><b>Hochgeladene Fotos</b></a>
-            <a class="cm-kv" href="{{ path('caldera_criticalmass_unified_upload') }}"><b>Fotos hochladen</b></a>
-        </div>
-    {% endif %}
+    {% include 'v2/PhotoGallery/_rail.html.twig' %}
 {% endblock %}
