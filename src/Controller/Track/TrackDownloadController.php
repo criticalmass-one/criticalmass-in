@@ -12,7 +12,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 class TrackDownloadController extends AbstractController
 {
-    #[IsGranted('edit', 'track')]
+    #[IsGranted('download', 'track')]
     #[Route('/track/download/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_track_download', priority: 270)]
     public function downloadAction(
         Track $track,
