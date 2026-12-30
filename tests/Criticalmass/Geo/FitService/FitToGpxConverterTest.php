@@ -3,6 +3,7 @@
 namespace Tests\Criticalmass\Geo\FitService;
 
 use App\Criticalmass\Geo\FitService\FitToGpxConverter;
+use App\Criticalmass\Geo\TrackFile\TrackFileLimits;
 use phpGPX\Models\GpxFile;
 use PHPUnit\Framework\TestCase;
 
@@ -107,6 +108,40 @@ class FitToGpxConverterTest extends TestCase
             (new FitToGpxConverter())->convertFileToGpxFile($tmpFile);
         } finally {
             @unlink($tmpFile);
+        }
+    }
+
+    public function testARideOfADayWithAllSensorsIsConverted(): void
+    {
+        self::assertCount(86_400, $this->convertSensorRecords(86_400)->tracks[0]->segments[0]->points);
+    }
+
+    public function testARecordingThatBecomesTooManyXmlNodesIsRejected(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage(TrackFileLimits::tooComplexMessage());
+
+        $this->convertSensorRecords(120_000);
+    }
+
+    private function convertSensorRecords(int $records): GpxFile
+    {
+        $body = '';
+
+        for ($i = 0; $i < $records; ++$i) {
+            $body .= "\x00" . pack('V', 1_100_000_000 + $i) . pack('V', FitFileBuilder::semicircles(53.5)) . pack('V', FitFileBuilder::semicircles(10.0))
+                . pack('v', 2600) . "\x78\x50\x14" . pack('v', 5000) . pack('v', 150);
+        }
+
+        $path = FitFileBuilder::write((new FitFileBuilder())
+            ->definition(0, 20, [[253, 4, 0x86], [0, 4, 0x85], [1, 4, 0x85], [2, 2, 0x84], [3, 1, 0x02], [4, 1, 0x02], [13, 1, 0x01], [6, 2, 0x84], [7, 2, 0x84]])
+            ->raw($body)
+            ->build());
+
+        try {
+            return (new FitToGpxConverter())->convertFileToGpxFile($path);
+        } finally {
+            unlink($path);
         }
     }
 }

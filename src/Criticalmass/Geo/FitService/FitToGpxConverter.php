@@ -4,6 +4,7 @@ namespace App\Criticalmass\Geo\FitService;
 
 use App\Criticalmass\Geo\GpxService\TrackPointSensors;
 use App\Criticalmass\Geo\TrackFile\NoGpsPointsException;
+use App\Criticalmass\Geo\TrackFile\TrackFileLimits;
 use phpGPX\Models\GpxFile;
 use phpGPX\Models\Metadata;
 use phpGPX\Models\Point;
@@ -58,6 +59,7 @@ class FitToGpxConverter implements FitToGpxConverterInterface
         $powers = $records['power'] ?? [];
 
         $points = [];
+        $nodes = 0;
 
         if ($withPosition) {
             // Records without a GPS fix (indoor activities, pauses) carry no longitude — skip them.
@@ -68,6 +70,14 @@ class FitToGpxConverter implements FitToGpxConverterInterface
         }
 
         foreach ($timestamps as $timestamp) {
+            // Dieselbe Grenze wie fuer hochgeladenes GPX: Eine FIT-Datei braucht je Messwert
+            // wenige Byte, das XML daraus ein ganzes Element.
+            $nodes += self::nodesPerPoint($timestamp, $altitudes, [$heartRates, $cadences, $temperatures, $speeds, $powers]);
+
+            if ($nodes > TrackFileLimits::MAX_XML_NODES) {
+                throw new \RuntimeException(TrackFileLimits::tooComplexMessage());
+            }
+
             $point = new Point(Point::TRACKPOINT);
 
             if ($withPosition) {
@@ -114,6 +124,20 @@ class FitToGpxConverter implements FitToGpxConverterInterface
         $gpxFile->tracks[] = $gpxTrack;
 
         return $gpxFile;
+    }
+
+    /**
+     * XML-Knoten, die aus einem Punkt werden: trkpt, lat, lon und time, dazu ele und je
+     * Messwert ein Element samt den beiden umschliessenden.
+     *
+     * @param array<int|string, mixed>       $altitudes
+     * @param list<array<int|string, mixed>> $sensors
+     */
+    private static function nodesPerPoint(int|string $timestamp, array $altitudes, array $sensors): int
+    {
+        $values = count(array_filter($sensors, static fn (array $sensor): bool => isset($sensor[$timestamp])));
+
+        return 4 + (isset($altitudes[$timestamp]) ? 1 : 0) + ($values > 0 ? $values + 2 : 0);
     }
 
     /**
