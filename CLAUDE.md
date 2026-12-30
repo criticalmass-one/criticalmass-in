@@ -691,7 +691,8 @@ inzwischen selbst, und eine neue Frontend-Dependency würde die eingefrorene
 `data-passkey-conditional-value` nur auf der Login-Seite aktiv.
 
 **Content-Security-Policy** (`docs/content-security-policy.md`): `CSP_ENFORCE=1` setzt sie durch, sonst melden
-Browser Verstöße nur an `/csp-report` (`var/log/csp.log`). Deshalb keine Inline-Skripte, keine `on…=`-Attribute, keine
+Browser Verstöße nur an `/csp-report` (`var/log/csp-<Datum>.log`). Umschalten in der `.env.local` des Servers, zurück mit `0`;
+beides wirkt ab dem nächsten Request ohne `cache:clear`, die Vorgabe im Repo bleibt `0`. Deshalb keine Inline-Skripte, keine `on…=`-Attribute, keine
 Skripte fremder Hosts und kein Handlebars (erzeugt Code im Browser) — Vorlagen im `<template>` füllt
 `assets/lib/mini_template.js`. Neue fremde Dienste in `App\Security\ContentSecurityPolicy` eintragen.
 `public/js/captcha-widget.js` und `matomo.js` sind Kopien, die von Hand erneuert werden. Erlaubte Hostnamen stehen

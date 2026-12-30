@@ -8,8 +8,18 @@ Die Richtlinie baut `App\Security\ContentSecurityPolicy`, gesendet wird sie vom
 | `0` (Vorgabe) | `Content-Security-Policy-Report-Only` | Browser melden Verstöße nur |
 | `1` | `Content-Security-Policy` | Browser blockieren Verstöße und melden sie |
 
-Nach einer Änderung in der `.env.local` genügt der nächste Request, der Container
-liest den Wert zur Laufzeit.
+## Umschalten und zurück
+
+1. `var/log/csp-<Datum>.log` durchsehen (siehe „Meldungen“).
+2. In der `.env.local` der Installation `CSP_ENFORCE=1` setzen. Der Container liest den
+   Wert bei jedem Request: kein `cache:clear`, kein Neustart, kein Build.
+3. Prüfen: `curl -sI https://criticalmass.in/login | grep -i '^content-security-policy'`
+   zeigt die Kopfzeile ohne `-report-only`. Neue Zeilen im Log tragen danach `"enforced":1`.
+
+Zurück: `CSP_ENFORCE=0` setzen oder die Zeile entfernen, wirkt ebenfalls sofort. Offene
+Seiten behalten die Regel, mit der sie geladen wurden, bis zum nächsten Laden.
+
+Die Vorgabe im Repo bleibt `0`.
 
 ## Quellen
 
@@ -36,11 +46,28 @@ Deshalb kein Handlebars in Controllern (es erzeugt Code im Browser), sondern
 ## Meldungen
 
 Browser melden Verstöße an `POST /csp-report`. `CspReportController` schreibt je
-Meldung eine Zeile nach `var/log/csp.log` (Produktion, 14 Tage): Regel, Host der
+Meldung eine Zeile nach `var/log/csp-<Datum>.log` (Produktion, 14 Tage): Regel, Host der
 blockierten Quelle, Name der Route, Skriptdatei. Vollständige Adressen, IP-Adresse und
 Browserkennung stehen nicht darin. `csp_report` im Ratenbegrenzer deckelt die Menge.
 
-Vor dem Umschalten auf `CSP_ENFORCE=1` die Meldungen zwei Wochen ansehen.
+Vor dem Umschalten auf `CSP_ENFORCE=1` die Meldungen zwei Wochen ansehen. Folgende sind
+harmlos, die Regel ist dafür richtig:
+
+- `img-src` mit `http://criticalmass.in` oder `http://criticalmass.one`: alte Beiträge mit
+  `http:`-Bildern. Durchgesetzt lädt das Bild trotzdem, weil der Browser die Adresse vorher
+  auf `https:` hebt (in Chrome geprüft); gemeldet wird die ursprüngliche Adresse.
+- `frame-ancestors`: Eine andere Seite bettet mehr ein als das Stadt-Widget.
+- Hosts, die im Code nirgends stehen: meist Erweiterungen oder Schutzsoftware des Besuchers.
+
+## Lokal prüfen
+
+`CSP_ENFORCE=1` in der `.env.local`, dazu die Web-Profiler-Leiste abschalten: Sie trägt sich
+mit Nonces in die Regel ein, geprüft würde also eine andere. Dann die Seiten in beiden
+Ansichten bedienen und auf „Content Security Policy“ in der Konsole achten. `/api/doc`
+(nur in `dev` und `test`) lädt Swagger von einem CDN und bleibt dabei leer.
+
+`EnforcedContentSecurityPolicyTest` prüft das fertige HTML wichtiger Seiten in beiden
+Ansichten, aber nicht, was Skripte erst im Browser nachladen.
 
 ## Kopien fremder Skripte
 
