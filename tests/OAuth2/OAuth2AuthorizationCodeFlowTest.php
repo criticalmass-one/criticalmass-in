@@ -289,13 +289,57 @@ final class OAuth2AuthorizationCodeFlowTest extends AbstractOAuth2FlowTestCase
 
         $this->client->request('GET', $this->authorizeUrl($clientId, 'ride:write'));
 
+        $this->assertEndsOnTheErrorPage();
+    }
+
+    /**
+     * Zur Adresse eines Clients geht es nur nach einer Entscheidung auf der
+     * Consent-Seite, die den Ziel-Host nennt.
+     */
+    public function testErrorsBeforeTheConsentPageStayOnThisSite(): void
+    {
+        $this->client->loginUser($this->createUser(), 'user');
+        $clientId = $this->registerClient(['ride:read']);
+
+        $this->client->request('GET', $this->authorizeUrl($clientId, 'gibt:esnicht'));
+
+        $this->assertEndsOnTheErrorPage();
+    }
+
+    public function testAnAccountWithoutAnAddressIsToldSo(): void
+    {
+        $user = $this->createUser();
+        $user->setEmail('')->ensureWebauthnUserHandle();
+        $this->em()->flush();
+        $this->client->loginUser($user, 'user');
+        $clientId = $this->registerClient();
+
+        $this->client->request('GET', $this->authorizeUrl($clientId));
+
+        $this->assertEndsOnTheErrorPage();
+    }
+
+    public function testDecliningLeadsBackToTheApp(): void
+    {
+        $this->client->loginUser($this->createUser(), 'user');
+        $clientId = $this->registerClient();
+
+        $this->submitConsent($this->client->request('GET', $this->authorizeUrl($clientId)), 'Ablehnen');
+        $this->client->followRedirect();
+
         $location = (string) $this->client->getResponse()->headers->get('Location');
         self::assertStringStartsWith(self::REDIRECT_URI, $location);
         self::assertStringContainsString('error=access_denied', $location);
-        self::assertStringNotContainsString('code=', $location);
     }
 
-    public function testSigningInMayLeadStraightBackToTheApp(): void
+    private function assertEndsOnTheErrorPage(): void
+    {
+        self::assertResponseStatusCodeSame(400);
+        self::assertFalse($this->client->getResponse()->headers->has('Location'));
+        self::assertSelectorExists('#oauth2-error');
+    }
+
+    public function testSigningInLeadsBackToTheRequestOfTheApp(): void
     {
         $user = $this->createUser();
         $clientId = $this->registerClient([OAuthScope::RideWrite->value]);
@@ -309,12 +353,10 @@ final class OAuth2AuthorizationCodeFlowTest extends AbstractOAuth2FlowTestCase
         self::assertResponseIsSuccessful();
         self::assertStringContainsString("form-action 'self' https: http:;", (string) $this->client->getResponse()->headers->get('Content-Security-Policy-Report-Only'));
 
-        // Vom Formular fuehren nur Weiterleitungen zur App.
         $this->client->submit($crawler->selectButton('Anmelden')->form());
         self::assertResponseRedirects();
         $this->client->followRedirect();
-        self::assertResponseRedirects();
-        self::assertStringStartsWith(self::REDIRECT_URI, (string) $this->client->getResponse()->headers->get('Location'));
+        $this->assertEndsOnTheErrorPage();
     }
 
     public function testRefreshWithoutScopeParameterKeepsTheGrantedScopes(): void
