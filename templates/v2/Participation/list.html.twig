@@ -13,7 +13,7 @@
         </div>
     </div>
 
-    <nav class="cm-tabs" role="tablist">
+    <nav class="cm-tabs" data-controller="active-tab" role="tablist">
         <button class="active" id="table-tab" data-bs-toggle="tab" data-bs-target="#table" type="button" role="tab" aria-controls="table" aria-selected="true">Übersicht</button>
         <button id="goingYes-tab" data-bs-toggle="tab" data-bs-target="#goingYes" type="button" role="tab" aria-controls="goingYes" aria-selected="false">Teilgenommen <span class="cm-dim">{{ participationYesList|length }}</span></button>
         <button id="goingMaybe-tab" data-bs-toggle="tab" data-bs-target="#goingMaybe" type="button" role="tab" aria-controls="goingMaybe" aria-selected="false">Unentschieden <span class="cm-dim">{{ participationMaybeList|length }}</span></button>

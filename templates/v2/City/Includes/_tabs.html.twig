@@ -1,10 +1,10 @@
-<nav class="cm-tabs" aria-label="{{ city.city }}">
-    <a class="{{ tab == 'city' ? 'is-active' }}" href="{{ object_path(city) }}">Übersicht</a>
-    <a class="{{ tab == 'ride_list' ? 'is-active' }}" href="{{ object_path(city, 'caldera_criticalmass_city_listrides') }}">Touren</a>
-    <a class="{{ tab == 'statistic' ? 'is-active' }}" href="{{ object_path(city, 'caldera_criticalmass_statistic_city') }}">Statistik</a>
-    <a class="{{ tab == 'socialnetwork_city_list_items' ? 'is-active' }}" href="{{ object_path(city, 'criticalmass_socialnetwork_city_list_items') }}">Neuigkeiten</a>
+<nav class="cm-tabs" data-controller="active-tab" aria-label="{{ city.city }}">
+    <a href="{{ object_path(city) }}"{% if tab == 'city' %} class="is-active" aria-current="page"{% endif %}>Übersicht</a>
+    <a href="{{ object_path(city, 'caldera_criticalmass_city_listrides') }}"{% if tab == 'ride_list' %} class="is-active" aria-current="page"{% endif %}>Touren</a>
+    <a href="{{ object_path(city, 'caldera_criticalmass_statistic_city') }}"{% if tab == 'statistic' %} class="is-active" aria-current="page"{% endif %}>Statistik</a>
+    <a href="{{ object_path(city, 'criticalmass_socialnetwork_city_list_items') }}"{% if tab == 'socialnetwork_city_list_items' %} class="is-active" aria-current="page"{% endif %}>Neuigkeiten</a>
     {% if feature('photos') %}
-        <a class="{{ tab == 'galleries' ? 'is-active' }}" href="{{ object_path(city, 'caldera_criticalmass_city_listgalleries') }}">Fotos</a>
+        <a href="{{ object_path(city, 'caldera_criticalmass_city_listgalleries') }}"{% if tab == 'galleries' %} class="is-active" aria-current="page"{% endif %}>Fotos</a>
     {% endif %}
-    <a class="{{ tab == 'tracks' ? 'is-active' }}" href="{{ object_path(city, 'caldera_criticalmass_city_listtracks') }}">Tracks</a>
+    <a href="{{ object_path(city, 'caldera_criticalmass_city_listtracks') }}"{% if tab == 'tracks' %} class="is-active" aria-current="page"{% endif %}>Tracks</a>
 </nav>
