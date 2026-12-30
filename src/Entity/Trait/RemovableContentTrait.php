@@ -9,9 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
  * Wann ein Track oder Foto entfernt wurde und wann seine Dateien samt Geodaten
  * endgueltig geloescht wurden (#1713).
  *
- * `removedAt` steht nur bei Inhalten, die eindeutig der Eigentuemer ausgeblendet
- * oder jemand geloescht hat. `enabled = false` allein genuegt nicht: Das setzen auch
- * der Upload (ersetzte Strava-Tracks) und die Moderation waehrend einer Pruefung.
+ * `removedAt` steht nur bei geloeschten Inhalten. Nur Ausgeblendetes
+ * (`enabled = false`) bleibt samt Dateien stehen, egal wer es ausgeblendet hat.
  * Ohne `removedAt` loescht der naechtliche Lauf nichts.
  */
 trait RemovableContentTrait
@@ -42,29 +41,13 @@ trait RemovableContentTrait
         return null !== $this->purgedAt;
     }
 
-    /** Startet die Frist; ein schon geloeschter Inhalt behaelt seine. */
-    public function markHiddenByOwner(): static
-    {
-        if (!($this->deleted ?? false)) {
-            $this->removedAt = self::now();
-        }
-
-        return $this;
-    }
-
+    /** Startet die Frist oder beendet sie; ein schon geloeschter Inhalt behaelt seine. */
     private function noteDeletion(bool $deleted): void
     {
         if (!$deleted) {
             $this->removedAt = null;
         } elseif (!($this->deleted ?? false) || null === $this->removedAt) {
             $this->removedAt = self::now();
-        }
-    }
-
-    private function noteActivation(bool $enabled): void
-    {
-        if ($enabled && !($this->deleted ?? false)) {
-            $this->removedAt = null;
         }
     }
 

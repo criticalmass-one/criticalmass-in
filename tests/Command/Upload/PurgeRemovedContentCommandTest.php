@@ -11,6 +11,7 @@ use App\Enum\PolylineResolution;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use League\Flysystem\FilesystemOperator;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
@@ -82,11 +83,14 @@ final class PurgeRemovedContentCommandTest extends KernelTestCase
         self::assertFalse($this->find(Track::class, $id)->isPurged());
     }
 
-    /** Ersetzte Strava-Tracks und der Altbestand: ausgeblendet, aber ohne Zeitpunkt. */
-    public function testAMerelyDisabledTrackKeepsItsFile(): void
+    /** Nur Geloeschtes ist betroffen, selbst wenn an Ausgeblendetem ein Zeitpunkt steht. */
+    #[TestWith([null])]
+    #[TestWith([100])]
+    public function testAMerelyDisabledTrackKeepsItsFile(?int $removedDaysAgo): void
     {
-        $id = $this->track('purge-test.gpx', deleted: false, removedDaysAgo: null, enabled: false);
+        $id = $this->track('purge-test.gpx', deleted: false, removedDaysAgo: $removedDaysAgo, enabled: false);
 
+        self::assertStringContainsString('(kept)', $this->execute(['--dry-run' => true])->getDisplay());
         $this->execute();
 
         self::assertTrue($this->tracks->fileExists('purge-test.gpx'));
@@ -171,10 +175,10 @@ final class PurgeRemovedContentCommandTest extends KernelTestCase
         $track->setEnabled(false);
         self::assertNull($track->getRemovedAt(), 'Ausblenden allein startet keine Frist.');
 
-        $track->markHiddenByOwner();
+        $track->setDeleted(true);
         self::assertNotNull($track->getRemovedAt());
 
-        $track->setEnabled(true);
+        $track->setDeleted(false);
         self::assertNull($track->getRemovedAt());
     }
 

@@ -76,17 +76,17 @@ final class TrackDeleteTest extends WebTestCase
         self::assertTrue($this->isDeleted());
     }
 
-    /** #1713: Ausblenden und Loeschen starten die Frist, Einblenden beendet sie. */
-    public function testHidingAndDeletingStartTheRetentionPeriod(): void
+    /** #1713: Nur Loeschen startet die Frist, Ausblenden nicht. */
+    public function testOnlyDeletingStartsTheRetentionPeriod(): void
     {
         $toggle = sprintf('/track/%d/toggle', $this->track->getId());
 
-        foreach ([true, false] as $running) {
+        foreach (['hide', 'show'] as $step) {
             $form = $this->client->request('GET', '/track/list')->filter(sprintf('form[action="%s"]', $toggle));
             self::assertGreaterThan(0, $form->count());
             $this->client->submit($form->first()->form());
 
-            self::assertSame($running, null !== $this->removedAt());
+            self::assertNull($this->removedAt(), $step);
         }
 
         $link = $this->client->request('GET', '/track/list')->filter(sprintf('a[href="/track/%d/delete"]', $this->track->getId()));

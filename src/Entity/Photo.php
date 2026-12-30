@@ -258,7 +258,6 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
 
     public function setEnabled(bool $enabled): Photo
     {
-        $this->noteActivation($enabled);
         $this->enabled = $enabled;
 
         return $this;

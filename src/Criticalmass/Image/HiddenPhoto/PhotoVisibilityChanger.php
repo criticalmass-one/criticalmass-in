@@ -42,12 +42,6 @@ class PhotoVisibilityChanger
 
         $photo->setEnabled(false);
         $this->markModeration($photo, $actor, $moderator);
-
-        // Blendet jemand sein eigenes Foto aus, laeuft die Loeschfrist (#1713). Was die
-        // Moderation nur ausblendet, wird noch geprueft und bleibt.
-        if (self::isOwner($photo, $actor)) {
-            $photo->markHiddenByOwner();
-        }
     }
 
     /**

@@ -249,7 +249,6 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
 
     public function setEnabled(bool $enabled): Track
     {
-        $this->noteActivation($enabled);
         $this->enabled = $enabled;
 
         return $this;

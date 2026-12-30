@@ -608,13 +608,13 @@ class PhotoRepository extends ServiceEntityRepository
      *
      * @return list<int>
      */
-    public function findIdsRemovedBefore(\DateTime $removedBefore, bool $deleted): array
+    public function findIdsRemovedBefore(\DateTime $removedBefore): array
     {
         return array_map(intval(...), $this->createQueryBuilder('p')
             ->select('p.id')
             ->where('p.removedAt < :removedBefore')
             ->andWhere('p.purgedAt IS NULL')
-            ->andWhere($deleted ? 'p.deleted = true' : 'p.deleted = false AND p.enabled = false')
+            ->andWhere('p.deleted = true')
             ->setParameter('removedBefore', $removedBefore)
             ->orderBy('p.id', 'ASC')
             ->getQuery()

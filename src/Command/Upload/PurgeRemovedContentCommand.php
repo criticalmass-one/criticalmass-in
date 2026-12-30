@@ -20,9 +20,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Loescht Dateien und Geodaten entfernter Tracks und Fotos nach vier Wochen (#1713).
  * Fuer den naechtlichen Cron; beliebig oft wiederholbar.
  *
- * Betroffen ist nur, was einen `removedAt` traegt: geloescht (von wem auch immer) oder
- * vom Eigentuemer ausgeblendet. Alles andere Unsichtbare behaelt seine Dateien und wird
- * nur gezaehlt.
+ * Betroffen ist nur Geloeschtes, von wem auch immer. Nur Ausgeblendetes behaelt seine
+ * Dateien und wird nur gezaehlt.
  */
 #[AsCommand(
     name: 'criticalmass:removed-content:purge',
@@ -63,29 +62,25 @@ class PurgeRemovedContentCommand extends Command
         foreach ([Track::class => 'track', Photo::class => 'photo'] as $class => $label) {
             $repository = Track::class === $class ? $this->trackRepository : $this->photoRepository;
 
-            foreach ([true, false] as $deleted) {
-                $ids = $repository->findIdsRemovedBefore($removedBefore, $deleted);
+            $ids = $repository->findIdsRemovedBefore($removedBefore);
 
-                $rows[] = [$label, $deleted ? 'deleted' : 'hidden by owner', count($ids), implode(', ', array_slice($ids, 0, self::EXAMPLE_COUNT))];
+            $rows[] = [$label, 'deleted', count($ids), implode(', ', array_slice($ids, 0, self::EXAMPLE_COUNT))];
 
-                if ($dryRun) {
-                    $done += count($ids);
+            if ($dryRun) {
+                $done += count($ids);
+            }
+
+            foreach ($dryRun ? [] : $ids as $id) {
+                $removed = $this->purge($class, $id, $removedBefore);
+
+                if (null === $removed) {
+                    $failed[] = sprintf('%s %d', $label, $id);
 
                     continue;
                 }
 
-                foreach ($ids as $id) {
-                    $removed = $this->purge($class, $id, $removedBefore);
-
-                    if (null === $removed) {
-                        $failed[] = sprintf('%s %d', $label, $id);
-
-                        continue;
-                    }
-
-                    ++$done;
-                    $files += $removed;
-                }
+                ++$done;
+                $files += $removed;
             }
 
             $rows[] = [$label, 'not visible, no removal time (kept)', $repository->countHiddenWithoutRemovalTime(), ''];
@@ -106,7 +101,7 @@ class PurgeRemovedContentCommand extends Command
 
     /**
      * Sperrt die Zeile und prueft noch einmal: Seit dem Sammeln der Nummern kann der
-     * Eigentuemer den Inhalt wieder eingeblendet haben.
+     * Inhalt wiederhergestellt worden sein.
      *
      * @param class-string<Track>|class-string<Photo> $class
      *
