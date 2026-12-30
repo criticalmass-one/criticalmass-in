@@ -197,6 +197,10 @@ lesbar; `MapDataRateLimitSubscriber` drosselt sie je Client-Netz. Eine neue solc
 Die Obergrenzen für `size` (`ListParameterConverter`) liegen mit geprüftem Token (`ApiGrant`) bei 10.000, für Touren mit
 `extended` bei 5.000; solche Listen gibt der `RideController` in Portionen aus, damit der Speicher reicht.
 
+**Zugriffsprotokoll (`api_access_log`):** Mit 429 abgewiesene Anfragen stehen nur im Tageszähler (`api_access_daily`).
+Alte Zeilen löscht `criticalmass:api:purge-access-log --days=N [--dry-run]`. `--days` hat keine Vorgabe und der Befehl
+keinen Cron, weil die Datenschutzerklärung keine Frist nennt; wer eine festlegt, ändert beides zusammen.
+
 ### Custom Entity Router
 
 Notable pattern: entities are annotated with `#[Routing\DefaultRoute]` and `#[Routing\RouteParameter]` attributes. The `DelegatedRouterManager` in `src/Criticalmass/Router/` generates canonical URLs for any entity by introspecting these attributes. Used extensively in Twig via `RouterTwigExtension`.
@@ -523,6 +527,8 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
 - **Track**: Wird er ausgeblendet, gelöscht oder beschnitten, entfernt `TrackMapImageListener` sein Kartenbild bei
   maps.jetzt; 15 Minuten lang wird es nicht neu bestellt (länger als die Timeline im Cache liegt).
 
+**Beenden eines Zyklus** (`disable`) darf jedes Konto, außer die Administration hat das Enddatum gesetzt, auch ein künftiges.
+
 ### Bearbeiten wie in einem Wiki
 
 Städte, Touren, Mini-Masses, Zyklen, Routenverläufe und Social-Media-Profile darf **jedes angemeldete Konto** anlegen
@@ -569,6 +575,30 @@ nur Distrikte nennt, kommt das Formular ohne Vorauswahl, und die Region ist Pfli
 in der englischen Länderliste, gehört es in `NominatimCityBridge::COUNTRY_NAMES`.
 Einige Regions-Slugs sind doppelt vergeben: Auf der Webseite entscheidet der Elternteil in der Adresse, API und MCP
 kennen nur den Slug und nehmen die Region mit der kleinsten ID.
+
+### Anlegen: Slugs und Mengen
+
+- **Neue Städte speichert nur `CityCreator`** (Webseite, API, MCP). Jeder Slug gehört genau einer Stadt (Unique-Index
+  `cityslug_slug_unique`), ist nie leer und höchstens 50 Zeichen lang; sonst kommt eine `CitySlugException`.
+- **`CreationLimit`** zählt neue Städte (50), Zyklen (100), Touren (300) und Mini-Masses (300) je Konto und Tag, auf der
+  Webseite und mit API-Token zusammen. Administratoren und Dienste mit Dienst-Token (ride-generator) sind ausgenommen.
+  Beim Kopieren zählt jede Mini-Mass; Touren aus einem Zyklus zählt weiter `cycle_execute`.
+
+### Freie Texte ausgeben und suchen
+
+- **Suche per `LIKE`:** Suchtext immer über `Util\LikePattern` (Kleinschreibung, `%` und `_` maskiert, höchstens 100 Zeichen).
+- **Konsole:** gespeicherte Texte nur über `Util\ConsoleText`: `plain()` für success/error/warning/note/info von
+  `SymfonyStyle`, `escaped()` für alles andere (`writeln`, `listing`, Tabellen, Rückfragen). `ConsoleTextUsageTest` prüft das.
+- **Dateinamen in Kopfzeilen:** `Util\AttachmentDisposition`. **Markdown zum Kopieren:** `Embed\MarkdownText`.
+- **Bilder in Texten** bleiben nur Bilder, wenn die eigene Adresse auf eine Bilddatei endet; der Rest wird zum Link.
+- **MCP:** Nur `McpToolException` trägt Text für den Client. Alles andere fängt `McpServer` ab, auch das Log bekommt die
+  Meldung nicht.
+- **Terminbild und Jahresbild** gehen über `RenderedImageCache` (eine Stunde gemerkt, gezeichnet wird je Netz begrenzt).
+
+### Meldungen entscheiden
+
+Beide Formulare in `/moderation/reports` schicken `version` (Hash des Textes) mit, „Beitrag bleibt stehen“ auch
+`lastReport`. Passt die Fassung nicht mehr, wird nicht entschieden; neuere Meldungen bleiben beim Verwerfen offen.
 
 ### Ride generation from city cycles
 
