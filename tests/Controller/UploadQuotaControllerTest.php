@@ -76,6 +76,20 @@ class UploadQuotaControllerTest extends AbstractControllerTestCase
         self::assertSame($remaining, $this->remaining('upload_daily_files'));
     }
 
+    public function testALongFilenameIsShortenedAndCountsOnce(): void
+    {
+        $token = $this->bulkToken();
+        $jpeg = $this->jpeg();
+        $hash = (string) sha1_file($jpeg->getPathname());
+
+        $this->client->request('POST', '/upload/file', ['_token' => $token], ['file' => new UploadedFile($jpeg->getPathname(), "Bild\x07" . str_repeat('ä', 300) . '.jpg', 'image/jpeg', null, true)]);
+
+        self::assertResponseIsSuccessful();
+        $candidate = $this->manager()->getRepository(PhotoImportCandidate::class)->findOneBy(['fileHash' => $hash]);
+        self::assertSame('Bild' . str_repeat('ä', 247) . '.jpg', $candidate?->getOriginalName());
+        self::assertSame(4999, $this->remaining('upload_daily_files'));
+    }
+
     public function testTwoAccountsKeepTheirOwnCopyOfTheSameFile(): void
     {
         $content = (string) file_get_contents($this->jpeg()->getPathname());

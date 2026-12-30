@@ -5,6 +5,7 @@ namespace Tests\Criticalmass\Upload\Handler;
 use App\Criticalmass\PhotoImport\PhotoCandidate\ParsedPhotoUpload;
 use App\Criticalmass\PhotoImport\PhotoCandidate\PhotoCandidateFactory;
 use App\Criticalmass\Upload\Handler\PhotoUploadHandler;
+use App\Criticalmass\Upload\UploadCandidateStore;
 use App\Criticalmass\Upload\UploadResult;
 use App\Entity\PhotoImportCandidate;
 use App\Entity\User;
@@ -15,6 +16,7 @@ use League\Flysystem\FilesystemOperator;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 final class PhotoUploadHandlerTest extends TestCase
 {
@@ -41,8 +43,9 @@ final class PhotoUploadHandlerTest extends TestCase
 
         $registry = $this->createMock(ManagerRegistry::class);
         $registry->method('getManager')->willReturn($this->manager);
+        $registry->method('getRepository')->willReturn($this->repository);
 
-        return new PhotoUploadHandler($factory, $this->filesystem, $this->repository, $registry);
+        return new PhotoUploadHandler($factory, $this->filesystem, $this->repository, $registry, new UploadCandidateStore($registry, new NullLogger()));
     }
 
     private function onePixelPng(): string
@@ -90,5 +93,30 @@ final class PhotoUploadHandlerTest extends TestCase
 
         self::assertSame(UploadResult::STATUS_STAGED, $result->status);
         self::assertSame(strlen($bytes), $result->storedBytes);
+    }
+
+    #[Test]
+    public function theFileGoesWhenTheCandidateCannotBeStored(): void
+    {
+        $this->manager->method('flush')->willThrowException(new \LogicException('failed'));
+        $this->filesystem->method('fileExists')->willReturn(true);
+        $this->filesystem->expects(self::once())->method('delete')->with('deadbeef.jpg');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('konnte nicht gespeichert werden');
+
+        $this->handler($this->onePixelPng())->handle('/tmp/x.png', 'x.png', $this->user);
+    }
+
+    #[Test]
+    public function aFileAnotherCandidatePointsToStays(): void
+    {
+        $this->manager->method('flush')->willThrowException(new \LogicException('failed'));
+        $this->repository->method('count')->with(['stagedFilename' => 'deadbeef.jpg'])->willReturn(1);
+        $this->filesystem->expects(self::never())->method('delete');
+
+        $this->expectException(\RuntimeException::class);
+
+        $this->handler($this->onePixelPng())->handle('/tmp/x.png', 'x.png', $this->user);
     }
 }
