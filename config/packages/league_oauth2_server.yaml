@@ -2,7 +2,8 @@ league_oauth2_server:
     authorization_server:
         private_key: '%env(resolve:OAUTH_PRIVATE_KEY)%'
         private_key_passphrase: '%env(resolve:OAUTH_PASSPHRASE)%'
-        encryption_key: '%env(resolve:OAUTH_ENCRYPTION_KEY)%'
+        # Leer, Platzhalter oder veroeffentlicht gilt nur in dev und test (AppSecretEnvVarProcessor).
+        encryption_key: '%env(resolve:app_secret:OAUTH_ENCRYPTION_KEY)%'
         # Auth-Code + PKCE + Refresh: das ist der Flow, den MCP-Clients
         # (ChatGPT-/Claude-Connectoren) erwarten. Client-Credentials/Password aus.
         enable_auth_code_grant: true

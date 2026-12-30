@@ -14,12 +14,21 @@ final class AppSecretEnvVarProcessorTest extends TestCase
         return (new AppSecretEnvVarProcessor($environment))->getEnv('app_secret', 'APP_SECRET', static fn (): string => $value);
     }
 
+    private static function testKey(): string
+    {
+        preg_match('/name="OAUTH_ENCRYPTION_KEY" value="([^"]+)"/', (string) file_get_contents(__DIR__ . '/../../phpunit.xml'), $match);
+
+        return $match[1];
+    }
+
     /** @return iterable<string, array{string}> */
     public static function unusable(): iterable
     {
         yield 'leer' => [''];
         yield 'Leerraum' => ['  '];
         yield 'Platzhalter aus .env.dist' => ['change-me'];
+        yield 'Platzhalter fuer OAuth2 aus .env.dist' => ['ChangeMeInEnvLocal'];
+        yield 'Schluessel der Tests' => [self::testKey()];
     }
 
     #[DataProvider('unusable')]

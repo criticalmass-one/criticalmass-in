@@ -96,6 +96,7 @@ final class SecurityConfigurationTest extends TestCase
     {
         $main = $this->yaml('config/packages/security.yaml')['security']['firewalls']['main'];
 
+        self::assertSame(['loginLinkFingerprint'], $main['login_link']['signature_properties']);
         self::assertSame(1, $main['login_link']['max_uses']);
         self::assertTrue($main['login_link']['check_post_only']);
         self::assertSame(600, $main['login_link']['lifetime']);
@@ -184,5 +185,15 @@ final class SecurityConfigurationTest extends TestCase
         preg_match('/^APP_SECRET=(.*)$/m', (string) file_get_contents(self::PROJECT_DIR . '/.env.dist'), $match);
         $this->expectException(RuntimeException::class);
         (new AppSecretEnvVarProcessor('prod'))->getEnv('app_secret', 'APP_SECRET', static fn (): string => $match[1]);
+    }
+
+    public function testTheOAuthEncryptionKeyIsChecked(): void
+    {
+        $server = $this->yaml('config/packages/league_oauth2_server.yaml')['league_oauth2_server']['authorization_server'];
+        self::assertSame('%env(resolve:app_secret:OAUTH_ENCRYPTION_KEY)%', $server['encryption_key']);
+
+        preg_match('/^OAUTH_ENCRYPTION_KEY=(.*)$/m', (string) file_get_contents(self::PROJECT_DIR . '/.env.dist'), $match);
+        $this->expectException(RuntimeException::class);
+        (new AppSecretEnvVarProcessor('prod'))->getEnv('app_secret', 'OAUTH_ENCRYPTION_KEY', static fn (): string => $match[1]);
     }
 }
