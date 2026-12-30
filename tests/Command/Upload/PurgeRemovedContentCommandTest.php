@@ -165,22 +165,24 @@ final class PurgeRemovedContentCommandTest extends KernelTestCase
     public function testTheRemovalTimeFollowsTheState(): void
     {
         $track = (new Track())->setEnabled(true);
-        $removedAt = static fn (): ?\DateTime => $track->getRemovedAt();
         $track->setEnabled(false);
-        self::assertNull($removedAt(), 'Ausblenden allein startet keine Frist.');
+        self::assertNull($track->getRemovedAt(), 'Ausblenden allein startet keine Frist.');
 
         $track->markHiddenByOwner();
-        self::assertNotNull($removedAt());
+        self::assertNotNull($track->getRemovedAt());
 
         $track->setEnabled(true);
-        self::assertNull($removedAt());
+        self::assertNull($track->getRemovedAt());
+    }
 
-        $track->setDeleted(true);
-        $deletedAt = $removedAt();
-        self::assertNotNull($deletedAt);
+    public function testADeletedTrackKeepsItsRemovalTime(): void
+    {
+        $track = (new Track())->setEnabled(true)->setDeleted(true);
+        $removedAt = $track->getRemovedAt();
+        self::assertInstanceOf(\DateTime::class, $removedAt);
 
         $track->setEnabled(false)->setEnabled(true)->setDeleted(true);
-        self::assertSame($deletedAt, $removedAt(), 'Ein geloeschter Track behaelt seine Frist.');
+        self::assertSame($removedAt, $track->getRemovedAt());
     }
 
     /**
