@@ -11,9 +11,9 @@ class ThreadVoter extends AbstractVoter
      * Wer das Thema eröffnet hat, darf seinen Titel ändern, solange es offen ist
      * (wie PostVoter::canEdit()). Danach nur noch Admins.
      */
-    protected function canEdit(Thread $thread, User $user): bool
+    protected function canEdit(Thread $thread, User $user, bool $isAdmin): bool
     {
-        if ($user->hasRole('ROLE_ADMIN')) {
+        if ($isAdmin) {
             return true;
         }
 
@@ -23,30 +23,30 @@ class ThreadVoter extends AbstractVoter
     /**
      * Schließen und Anheften sind Moderation und bleiben der Administration vorbehalten.
      */
-    protected function canLock(Thread $thread, User $user): bool
+    protected function canLock(Thread $thread, User $user, bool $isAdmin): bool
     {
-        return $user->hasRole('ROLE_ADMIN');
+        return $isAdmin;
     }
 
-    protected function canPin(Thread $thread, User $user): bool
+    protected function canPin(Thread $thread, User $user, bool $isAdmin): bool
     {
-        return $user->hasRole('ROLE_ADMIN');
+        return $isAdmin;
     }
 
     /**
      * Ein Thema in ein anderes Forum zu schieben ist eine Aufräumarbeit der Administration.
      */
-    protected function canMove(Thread $thread, User $user): bool
+    protected function canMove(Thread $thread, User $user, bool $isAdmin): bool
     {
-        return $user->hasRole('ROLE_ADMIN');
+        return $isAdmin;
     }
 
     /**
      * Ein ganzes Thema zurückzuziehen darf, wer es eröffnet hat — und jeder Admin.
      */
-    protected function canDelete(Thread $thread, User $user): bool
+    protected function canDelete(Thread $thread, User $user, bool $isAdmin): bool
     {
-        return $user->hasRole('ROLE_ADMIN') || $this->isOpener($thread, $user);
+        return $isAdmin || $this->isOpener($thread, $user);
     }
 
     /**

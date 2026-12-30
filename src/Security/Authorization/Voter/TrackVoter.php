@@ -7,24 +7,24 @@ use App\Entity\User;
 
 class TrackVoter extends AbstractVoter
 {
-    protected function canView(Track $track, User $user): bool
+    protected function canView(Track $track, User $user, bool $isAdmin): bool
     {
-        return $this->canEdit($track, $user);
+        return $this->canEdit($track, $user, $isAdmin);
     }
 
-    protected function canDownload(Track $track, User $user): bool
+    protected function canDownload(Track $track, User $user, bool $isAdmin): bool
     {
-        return $this->canEdit($track, $user);
+        return $this->canEdit($track, $user, $isAdmin);
     }
 
-    protected function canApprove(Track $track, User $user): bool
+    protected function canApprove(Track $track, User $user, bool $isAdmin): bool
     {
-        return $this->canEdit($track, $user);
+        return $this->canEdit($track, $user, $isAdmin);
     }
 
-    protected function canEdit(Track $track, User $user): bool
+    protected function canEdit(Track $track, User $user, bool $isAdmin): bool
     {
-        if ($user->hasRole('ROLE_ADMIN')) {
+        if ($isAdmin) {
             return true;
         }
 

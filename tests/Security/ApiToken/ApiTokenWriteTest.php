@@ -354,4 +354,23 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         self::assertSame(200, $this->api('PUT', '/api/neustadt-test', $token, $city + ['region' => 'bayern']), (string) $this->client->getResponse()->getContent());
         self::assertSame(1, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM city WHERE city = ? AND region_id IS NOT NULL AND user_id = ?', ['Neustadt Test', $this->user(self::USER)->getId()]));
     }
+
+    /** Das Recht am Token zaehlt, nicht die Rolle des Kontos. */
+    public function testATokenOfAnAdministratorCannotEditAWithdrawnPost(): void
+    {
+        [$ride] = $this->ride();
+        $token = $this->token(ApiScope::PostWrite, self::ADMIN);
+        $post = (new Post())->setUser($this->user(self::ADMIN))->setRide($ride)->setText('Eigener Beitrag');
+        $this->em()->persist($post);
+        $this->em()->flush();
+        $path = sprintf('/api/post/%d', $post->getId());
+
+        self::assertSame(200, $this->api('POST', $path, $token, ['message' => 'Offen']));
+
+        $this->connection()->executeStatement('UPDATE post SET enabled = false WHERE id = ?', [$post->getId()]);
+        $this->em()->clear();
+
+        self::assertSame(403, $this->api('POST', $path, $token, ['message' => 'Zurueckgezogen']));
+        self::assertSame('Offen', $this->column('SELECT message FROM post WHERE id = ?', $post->getId()));
+    }
 }

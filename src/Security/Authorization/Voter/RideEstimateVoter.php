@@ -7,9 +7,9 @@ use App\Entity\User;
 
 class RideEstimateVoter extends AbstractVoter
 {
-    protected function canEdit(RideEstimate $rideEstimate, User $user): bool
+    protected function canEdit(RideEstimate $rideEstimate, User $user, bool $isAdmin): bool
     {
-        if ($user->hasRole('ROLE_ADMIN')) {
+        if ($isAdmin) {
             return true;
         }
 
@@ -20,8 +20,8 @@ class RideEstimateVoter extends AbstractVoter
         return false;
     }
 
-    protected function canDelete(RideEstimate $rideEstimate, User $user): bool
+    protected function canDelete(RideEstimate $rideEstimate, User $user, bool $isAdmin): bool
     {
-        return $this->canEdit($rideEstimate, $user);
+        return $this->canEdit($rideEstimate, $user, $isAdmin);
     }
 }
