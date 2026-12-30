@@ -35,10 +35,7 @@ class CachedTimeline extends Timeline
             $cacheKey .= '-end-' . $this->endDateTime->format('Y-m-d');
         }
 
-        $cache = new FilesystemAdapter(
-            'criticalmass-timeline',
-            self::TTL
-        );
+        $cache = self::cache();
 
         $this->contentList = $cache->get($cacheKey, function (ItemInterface $item) {
             $item->expiresAfter(self::TTL);
@@ -49,5 +46,16 @@ class CachedTimeline extends Timeline
         });
 
         return $this;
+    }
+
+    /** Das fertige HTML nennt Namen; nach dem Loeschen eines Kontos faellt es weg. */
+    public static function clearCache(): void
+    {
+        self::cache()->clear();
+    }
+
+    private static function cache(): FilesystemAdapter
+    {
+        return new FilesystemAdapter('criticalmass-timeline', self::TTL);
     }
 }

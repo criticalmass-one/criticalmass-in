@@ -82,7 +82,9 @@ class AccountCreatingLoginLinkHandler implements LoginLinkHandlerInterface
                 $this->userRepository->lockEmail($email);
 
                 if (!$this->userRepository->isEmailTaken($email)) {
-                    $this->entityManager->persist(User::forEmail($email));
+                    // Mit eigenem Stempel: Remember-me-Cookies eines geloeschten Kontos
+                    // mit derselben Adresse passen dann nicht zum neuen (#1711).
+                    $this->entityManager->persist(User::forEmail($email)->renewSecurityStamp());
                 }
             });
 

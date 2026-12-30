@@ -34,7 +34,7 @@ class ActivityAnalysisProvider
 
     public function analyze(Activity $activity): ?TrackAnalysis
     {
-        $key = sprintf('activity_analysis_%d_%d_%s', self::VERSION, $activity->getId(), $activity->getFileHash());
+        $key = self::key((int) $activity->getId(), $activity->getFileHash());
 
         return $this->cache->get($key, function (ItemInterface $item) use ($activity): ?TrackAnalysis {
             $item->expiresAfter(60 * 60 * 24 * 30);
@@ -56,5 +56,15 @@ class ActivityAnalysisProvider
                 return null;
             }
         });
+    }
+
+    public function forget(int $activityId, string $fileHash): void
+    {
+        $this->cache->delete(self::key($activityId, $fileHash));
+    }
+
+    private static function key(int $activityId, string $fileHash): string
+    {
+        return sprintf('activity_analysis_%d_%d_%s', self::VERSION, $activityId, $fileHash);
     }
 }
