@@ -212,6 +212,34 @@ class ParticipationControllerTest extends AbstractControllerTestCase
         self::assertSame(0, (int) $this->em()->getConnection()->fetchOne('SELECT participationsnumberyes FROM ride WHERE id = ?', [$rideId]));
     }
 
+    /**
+     * Ein zweites UPDATE derselben Zeile in einer Transaktion sperrt das Konto der Tour mit
+     * und fuehrte bei gleichzeitigen Antworten zu Deadlocks.
+     */
+    public function testCountersAreWrittenWithASingleUpdate(): void
+    {
+        static::createClient();
+        $ride = $this->createRide();
+        $user = $this->em()->getRepository(User::class)->findOneBy(['email' => 'testuser@criticalmass.in']);
+        self::assertInstanceOf(User::class, $user);
+        $this->em()->persist((new Participation())->setRide($ride)->setUser($user)->setGoingYes(true)->setGoingMaybe(false)->setGoingNo(false));
+        $this->em()->flush();
+
+        $connection = $this->em()->getConnection();
+        $connection->beginTransaction();
+
+        try {
+            $updates = fn (): int => (int) $connection->fetchOne("SELECT pg_stat_get_xact_tuples_updated('ride'::regclass)");
+            $before = $updates();
+            static::getContainer()->get(RideParticipationCalculatorInterface::class)->setRide($ride)->calculate();
+
+            self::assertSame(1, $updates() - $before);
+            self::assertSame(1, $ride->getParticipationsNumberYes());
+        } finally {
+            $connection->rollBack();
+        }
+    }
+
     public function testDisabledRideAcceptsOnlyCancellations(): void
     {
         $client = static::createClient();

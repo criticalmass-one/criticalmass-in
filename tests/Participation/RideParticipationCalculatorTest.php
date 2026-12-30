@@ -8,7 +8,6 @@ use App\Entity\Ride;
 use App\Repository\ParticipationRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\Query;
 use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -23,7 +22,7 @@ final class RideParticipationCalculatorTest extends TestCase
         $locked = false;
 
         $manager = $this->createMock(EntityManagerInterface::class);
-        $manager->expects(self::once())->method('lock')->with($ride, LockMode::PESSIMISTIC_WRITE)
+        $manager->expects(self::once())->method('refresh')->with($ride, LockMode::PESSIMISTIC_WRITE)
             ->willReturnCallback(static function () use (&$locked): void {
                 $locked = true;
             });
@@ -42,11 +41,7 @@ final class RideParticipationCalculatorTest extends TestCase
             }
         );
 
-        $query = $this->createMock(Query::class);
-        $query->expects(self::once())->method('execute')->with(['yes' => 12, 'maybe' => 3, 'no' => 1, 'ride' => $ride]);
-
         $manager->expects(self::once())->method('wrapInTransaction')->willReturnCallback(static fn (callable $function): mixed => $function($manager));
-        $manager->method('createQuery')->willReturn($query);
 
         $registry = $this->createMock(ManagerRegistry::class);
         $registry->method('getRepository')->with(Participation::class)->willReturn($repository);

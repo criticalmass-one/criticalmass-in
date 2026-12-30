@@ -20,6 +20,11 @@ class RideParticipationCalculator extends AbstractRideParticipationCalculator
     /**
      * Zaehlt erst, wenn die Tour gesperrt ist: Sonst koennte von zwei gleichzeitigen Antworten
      * die mit dem aelteren Stand zuletzt schreiben.
+     *
+     * Die Tour wird dabei frisch geladen, sonst liesse Doctrine eine inzwischen geaenderte
+     * Zeile stehen. Nur einmal schreiben: Beim zweiten UPDATE derselben Zeile prueft PostgreSQL
+     * die Fremdschluessel neu und sperrt das Konto der Tour nach der Tour, waehrend
+     * ParticipationManager in umgekehrter Reihenfolge sperrt (Deadlock).
      */
     public function calculate(): RideParticipationCalculator
     {
@@ -27,21 +32,12 @@ class RideParticipationCalculator extends AbstractRideParticipationCalculator
         $em = $this->registry->getManager();
 
         $em->wrapInTransaction(function (EntityManagerInterface $em): void {
-            $em->lock($this->ride, LockMode::PESSIMISTIC_WRITE);
-
-            $yes = $this->countParticipationsForRide('yes');
-            $maybe = $this->countParticipationsForRide('maybe');
-            $no = $this->countParticipationsForRide('no');
-
-            // Direkt geschrieben, denn Doctrine vergleicht nur mit den Zahlen, die beim Laden
-            // galten, und liesse eine inzwischen geaenderte Zeile stehen.
-            $em->createQuery(sprintf('UPDATE %s r SET r.participationsNumberYes = :yes, r.participationsNumberMaybe = :maybe, r.participationsNumberNo = :no WHERE r = :ride', Ride::class))
-                ->execute(['yes' => $yes, 'maybe' => $maybe, 'no' => $no, 'ride' => $this->ride]);
+            $em->refresh($this->ride, LockMode::PESSIMISTIC_WRITE);
 
             $this->ride
-                ->setParticipationsNumberYes($yes)
-                ->setParticipationsNumberMaybe($maybe)
-                ->setParticipationsNumberNo($no);
+                ->setParticipationsNumberYes($this->countParticipationsForRide('yes'))
+                ->setParticipationsNumberMaybe($this->countParticipationsForRide('maybe'))
+                ->setParticipationsNumberNo($this->countParticipationsForRide('no'));
         });
 
         return $this;
