@@ -11,6 +11,7 @@ use App\Entity\Photo;
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
 use App\Entity\Track;
+use App\Enum\RideDisabledReasonEnum;
 use App\Repository\RideRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -101,6 +102,12 @@ final class RideWithoutDateTest extends AbstractControllerTestCase
             '/hamburg', '/hamburg/list', '/hamburg/statistic', '/hamburg/galleries', '/hamburg/ohne-datum', '/hamburg/ohne-datum/edit',
             '/hamburg/ohne-datum/addsubride', '/hamburg/ohne-datum/listphotos', '/photo/' . $this->photoId, '/hamburg/ohne-datum/photo/' . $this->photoId, '/hamburg/ohne-datum/addphoto',
             '/statistic', '/statistic/top', '/profile/participation/list', '/photos/list', '/track/list', '/profile/', '/hamburg/jahr', '/profile/jahr',
+            '/hamburg/ohne-datum/addtrack', '/hamburg/ohne-datum/ical', '/hamburg/ohne-datum/managephotos', '/hamburg/ohne-datum/socialpreview',
+            '/hamburg/ohne-datum/mapdata', '/hamburg/ohne-datum/routenverlauf', '/hamburg/ohne-datum/addestimate',
+            '/hamburg/ohne-datum/socialnetwork/list', '/hamburg/ohne-datum/preparecopysubrides',
+            '/hamburg/ohne-datum/relocatephotos', '/hamburg/ohne-datum/addphoto-legacy', '/hamburg/ohne-datum/anonymousestimate',
+            '/api/hamburg/ohne-datum', '/api/hamburg/ohne-datum/estimates', '/api/hamburg/ohne-datum/listPhotos', '/api/hamburg/ohne-datum/listTracks',
+            '/api/ride?citySlug=hamburg&size=500&extended=true', '/api/ride?size=500&orderBy=dateTime&orderDirection=DESC', '/timeline', '/', '/calendar', '/search/prefetch', '/search?query=Tour+ohne+Datum', '/hamburg/ical', '/hamburg/cycles/list',
         ] as $path) {
             $this->client->request('GET', $path);
             $status = $this->client->getResponse()->getStatusCode();
@@ -173,5 +180,21 @@ final class RideWithoutDateTest extends AbstractControllerTestCase
         $this->em()->clear();
         self::assertSame($before, $this->em()->getRepository(Ride::class)->count([]));
         self::assertCount(0, $this->em()->getRepository(Ride::class)->findBy(['title' => 'Tour mit leerem Datum']));
+    }
+
+    #[DataProvider('designs')]
+    public function testItCanBeCancelled(string $design): void
+    {
+        $this->boot($design);
+        $this->loginAs($this->client, self::USER);
+
+        $this->client->submit($this->client->request('GET', '/hamburg/ohne-datum')->filter('#disable-modal form')->form([
+            'ride_disable[disabledReason]' => RideDisabledReasonEnum::cases()[0]->value,
+        ]));
+
+        self::assertResponseRedirects();
+        $rideId = $this->ride->getId();
+        $this->em()->clear();
+        self::assertFalse($this->em()->find(Ride::class, $rideId)?->isEnabled());
     }
 }

@@ -379,8 +379,7 @@ class RideController extends BaseController
 
     /**
      * Teilnehmerzahl, Strecke und Dauer rechnet criticalmass.in aus Schaetzungen und
-     * Tracks aus, den Slug vergibt die Administration. Der Serializer nimmt beide
-     * Schreibweisen an.
+     * Tracks aus, den Slug vergibt die Administration.
      */
     private function denyRideServiceFields(Request $request): void
     {
@@ -388,11 +387,8 @@ class RideController extends BaseController
 
         $this->denyServiceFields(
             \is_array($payload) ? $payload : [],
-            'estimated_participants',
             'estimatedParticipants',
-            'estimated_distance',
             'estimatedDistance',
-            'estimated_duration',
             'estimatedDuration',
             'slug',
         );

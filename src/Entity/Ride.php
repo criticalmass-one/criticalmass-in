@@ -58,6 +58,9 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
      */
     public const string ESTIMATE_VALIDATION_GROUP = 'ride-estimates';
 
+    /** Beim Absagen zaehlt nur der Grund: Auch eine Tour ohne Datum laesst sich absagen. */
+    public const string DISABLE_VALIDATION_GROUP = 'ride-disable';
+
     /**
      * Die Felder, die Karten-Apps aus /api/ride lesen; mehr gibt es dort bei
      * eingeschalteter Lesesperre ohne Token nicht. Die Apps sind im Umlauf:
@@ -293,7 +296,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Ignore]
     private Collection $trackImportCandidates;
 
-    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'], groups: ['Default', self::DISABLE_VALIDATION_GROUP])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['ride-list', self::PUBLIC_LIST_GROUP])]
     private ?string $disabledReasonMessage = null;

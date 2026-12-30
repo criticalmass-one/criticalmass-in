@@ -3,11 +3,13 @@
 namespace App\Form\Type;
 
 use App\Criticalmass\TextParser\TextLength;
+use App\Entity\Ride;
 use App\Enum\RideDisabledReasonEnum;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\EnumType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\OptionsResolver\OptionsResolver;
 
 class RideDisableType extends AbstractType
 {
@@ -24,6 +26,11 @@ class RideDisableType extends AbstractType
                 'required' => false,
                 'attr' => ['maxlength' => TextLength::DESCRIPTION],
             ]);
+    }
+
+    public function configureOptions(OptionsResolver $resolver): void
+    {
+        $resolver->setDefaults(['validation_groups' => [Ride::DISABLE_VALIDATION_GROUP]]);
     }
 
     public function getName(): string

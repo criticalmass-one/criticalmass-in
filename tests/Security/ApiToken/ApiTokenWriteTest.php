@@ -440,11 +440,12 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
     /** @return iterable<string, array{string, mixed}> */
     public static function serviceFieldsOfARide(): iterable
     {
-        foreach (['estimated_participants', 'estimatedParticipants', 'estimated_distance', 'estimatedDistance', 'estimated_duration', 'estimatedDuration'] as $field) {
+        foreach (['estimated_participants', 'estimatedParticipants', 'estimated_distance', 'estimatedDistance', 'estimated_duration', 'estimatedDuration', 'Estimated_participants', 'estimated__distance'] as $field) {
             yield $field => [$field, 12];
         }
 
         yield 'slug' => ['slug', 'anderer-slug'];
+        yield 'Slug' => ['Slug', 'anderer-slug'];
     }
 
     #[DataProvider('serviceFieldsOfARide')]
