@@ -430,6 +430,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     {
         $this->latitude = $coord->getLatitude();
         $this->longitude = $coord->getLongitude();
+        $this->punktNachfuehren();
 
         return $this;
     }

@@ -64,6 +64,9 @@ doctrine:
                 month: App\DQL\MonthFunction
                 year: App\DQL\YearFunction
                 dayofweek: App\DQL\DayOfWeekFunction
+            string_functions:
+                ST_Intersects: Jsor\Doctrine\PostGIS\Functions\ST_Intersects
+                ST_MakeEnvelope: Jsor\Doctrine\PostGIS\Functions\ST_MakeEnvelope
             numeric_functions:
                 rand: App\DQL\RandFunction
                 asin: DoctrineExtensions\Query\Mysql\Asin
