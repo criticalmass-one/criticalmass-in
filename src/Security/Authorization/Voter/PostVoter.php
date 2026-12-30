@@ -11,9 +11,9 @@ class PostVoter extends AbstractVoter
      * Wie bei neuen Antworten (Thread::isOpenForPosts(), isLocked()): Was
      * zurueckgezogen, entfernt oder geschlossen ist, aendern nur noch Admins.
      */
-    protected function canEdit(Post $post, User $user): bool
+    protected function canEdit(Post $post, User $user, bool $isAdmin): bool
     {
-        if ($user->hasRole('ROLE_ADMIN')) {
+        if ($isAdmin) {
             return true;
         }
 
@@ -30,7 +30,7 @@ class PostVoter extends AbstractVoter
      * Der erste Beitrag traegt das Thema — er laesst sich nicht einzeln zurueckziehen,
      * sonst bliebe ein Thema ohne Anfang stehen. Dafuer gibt es das Loeschen des Themas.
      */
-    protected function canDelete(Post $post, User $user): bool
+    protected function canDelete(Post $post, User $user, bool $isAdmin): bool
     {
         $thread = $post->getThread();
 
@@ -38,6 +38,6 @@ class PostVoter extends AbstractVoter
             return false;
         }
 
-        return $user === $post->getUser() || $user->hasRole('ROLE_ADMIN');
+        return $user === $post->getUser() || $isAdmin;
     }
 }

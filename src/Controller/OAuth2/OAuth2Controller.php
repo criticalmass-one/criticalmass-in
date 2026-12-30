@@ -2,6 +2,7 @@
 
 namespace App\Controller\OAuth2;
 
+use App\OAuth2\TokenIssueLock;
 use League\Bundle\OAuth2ServerBundle\Controller\AuthorizationController;
 use League\Bundle\OAuth2ServerBundle\Controller\TokenController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -26,6 +27,7 @@ final class OAuth2Controller
         private readonly AuthorizationController $authorizationController,
         #[Autowire(service: 'league.oauth2_server.controller.token')]
         private readonly TokenController $tokenController,
+        private readonly TokenIssueLock $tokenIssueLock,
     ) {
     }
 
@@ -38,6 +40,6 @@ final class OAuth2Controller
     #[Route('/token', name: 'oauth2_token', methods: ['POST'], priority: 500)]
     public function token(Request $request): Response
     {
-        return $this->tokenController->indexAction($request);
+        return $this->tokenIssueLock->whileIssuing(fn (): Response => $this->tokenController->indexAction($request));
     }
 }

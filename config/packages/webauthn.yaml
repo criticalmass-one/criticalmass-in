@@ -14,7 +14,10 @@ webauthn:
             rp:
                 id: 'localhost'
             authenticator_selection_criteria:
-                user_verification: preferred
+                # Neue Passkeys muessen PIN, Fingerabdruck oder Gesicht pruefen. Bei der
+                # Anmeldung (request_profiles) bleibt es bei `preferred`, sonst kaemen
+                # vorhandene Schluessel ohne diese Pruefung nicht mehr hinein.
+                user_verification: required
                 # Discoverable Credential, sonst gibt es keine Conditional UI
                 # (Passkey-Vorschlag im Autofill) auf der Login-Seite.
                 resident_key: required

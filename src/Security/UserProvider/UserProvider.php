@@ -243,19 +243,22 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
         $accessor = PropertyAccess::createPropertyAccessor();
         $accessor->setValue($user, $this->properties[$resourceOwnerName], $identifier);
 
-        // Der Name des Anbieters darf kein bestehendes Konto, keine Funktion und
-        // nicht die Plattform nachahmen (F36); sonst der voreingestellte Name,
-        // aendern geht im Profil.
-        $nickname = trim((string) $response->getNickname());
-        $user->setUsername('' !== $nickname && $this->isUsableNickname($nickname) ? $nickname : User::DEFAULT_USERNAME);
-
         $user->setEnabled(true);
         // Wie beim Login-Link: alte Remember-me-Cookies zur selben Adresse passen nicht.
         $user->renewSecurityStamp();
 
         $email = $this->adoptableEmail($response, $resourceOwnerName);
 
-        $this->em->wrapInTransaction(function () use ($user, $email): void {
+        $nickname = trim((string) $response->getNickname());
+
+        $this->em->wrapInTransaction(function () use ($user, $email, $nickname): void {
+            $this->userRepository()->lockUsernames();
+
+            // Der Name des Anbieters darf kein bestehendes Konto, keine Funktion und
+            // nicht die Plattform nachahmen (F36); sonst der voreingestellte Name,
+            // aendern geht im Profil.
+            $user->setUsername('' !== $nickname && $this->isUsableNickname($nickname) ? $nickname : User::DEFAULT_USERNAME);
+
             if (null !== $email) {
                 $this->userRepository()->lockEmail($email);
             }
@@ -296,8 +299,8 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
 
     private function isUsableNickname(string $nickname): bool
     {
-        // Dieselben Grenzen wie User::$username: Spalte mit 255 Zeichen, keine URL.
-        if (mb_strlen($nickname) > 255 || 1 === preg_match('/https?\:\/\//', $nickname)) {
+        // Dieselben Grenzen wie UsernameType.
+        if (mb_strlen($nickname) > UsernameGuard::MAX_LENGTH || 1 === preg_match('/https?\:\/\//', $nickname)) {
             return false;
         }
 

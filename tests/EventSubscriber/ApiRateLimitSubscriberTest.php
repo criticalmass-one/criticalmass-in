@@ -217,24 +217,39 @@ final class ApiRateLimitSubscriberTest extends TestCase
         $subscriber->onAuthenticatedRequest($zweites);
     }
 
-    public function testRejectedTokensAreCountedPerNetworkAndThenStopped(): void
+    private function abgelehnt(RequestEvent $event): LoginFailureEvent
     {
-        $fehlschlaege = $this->factory();
-        $subscriber = new ApiRateLimitSubscriber($this->factory(), $this->factory(), 'geheim', $this->factory(), $fehlschlaege);
-
-        $event = $this->eventMitNutzerToken('POST', '/api/estimate');
-        $subscriber->onKernelRequest($event);
-
-        $subscriber->onLoginFailure(new LoginFailureEvent(
+        return new LoginFailureEvent(
             new BadCredentialsException(),
             $this->createMock(AuthenticatorInterface::class),
             $event->getRequest(),
             null,
             'api_token',
-        ));
+        );
+    }
+
+    public function testRejectedTokensAreCountedPerNetworkAndThenStopped(): void
+    {
+        $subscriber = new ApiRateLimitSubscriber($this->factory(), $this->factory(), 'geheim', $this->factory(), $this->factory());
+
+        $subscriber->onLoginFailure($this->abgelehnt($this->eventMitNutzerToken('POST', '/api/estimate')));
 
         $this->expectException(TooManyRequestsHttpException::class);
-        $subscriber->onKernelRequest($this->eventMitNutzerToken('GET', '/api/ride'));
+        $subscriber->onLoginFailure($this->abgelehnt($this->eventMitNutzerToken('GET', '/api/ride')));
+    }
+
+    public function testRejectedTokensDoNotStopAValidOneFromTheSameNetwork(): void
+    {
+        $fehlschlaege = $this->factory();
+        $fehlschlaege->create(self::CLIENT_IP)->consume();
+        $subscriber = new ApiRateLimitSubscriber($this->factory(), $this->factory(), 'geheim', $this->factory(), $fehlschlaege, $this->factory());
+
+        $event = $this->eventMitNutzerToken('GET', '/api/ride');
+        $subscriber->onKernelRequest($event);
+        $event->getRequest()->attributes->set(ApiTokenAuthenticator::REQUEST_ATTRIBUTE, $this->apiToken(7));
+        $subscriber->onAuthenticatedRequest($event);
+
+        $this->addToAssertionCount(1);
     }
 
     /**

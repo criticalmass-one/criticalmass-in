@@ -4,6 +4,8 @@ namespace Tests\Criticalmass\Profile\Username;
 
 use App\Criticalmass\Profile\Username\UsernameGuard;
 use App\Repository\UserRepository;
+use Doctrine\ORM\Query;
+use Doctrine\ORM\QueryBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -109,6 +111,11 @@ final class UsernameGuardTest extends TestCase
         yield 'Plattform in CamelCase' => ['CriticalMassInOfficial', true];
         yield 'Rollenwort in CamelCase' => ['AdminTeam', true];
         yield 'Fuellzeichen im Rollenwort' => ["Ad\u{3164}min", true];
+        yield 'kyrillische Grossbuchstaben' => ["\u{422}\u{415}\u{410}\u{41C}", true];
+        yield 'armenisches o' => ["supp\u{0585}rt", true];
+        yield 'kyrillischer Name' => ['Дмитрий', false];
+        yield 'griechischer Name' => ['Ποδήλατο', false];
+        yield 'Umlaute' => ['Jörg Müller', false];
     }
 
     #[DataProvider('reserved')]
@@ -132,5 +139,32 @@ final class UsernameGuardTest extends TestCase
     private function guard(): UsernameGuard
     {
         return new UsernameGuard($this->createStub(UserRepository::class));
+    }
+
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function existingNames(): iterable
+    {
+        yield 'kyrillische Grossbuchstaben' => ["\u{422}\u{41E}\u{41C}", 'TOM', true];
+        yield 'kyrillisch, anderer Name klein' => ["\u{422}\u{41E}\u{41C}", 'Tom', true];
+        yield 'griechische Grossbuchstaben' => ["\u{39A}\u{391}\u{3A4}\u{39F}", 'KATO', true];
+        yield 'aehnlich, aber verschieden' => ['Tim', 'Tom', false];
+        yield 'andere Schrift, andere Form' => ['Иван', 'Ivan', false];
+    }
+
+    #[DataProvider('existingNames')]
+    public function testNamesAreComparedAsTheyAreShown(string $username, string $existing, bool $expected): void
+    {
+        $query = $this->createStub(Query::class);
+        $query->method('getArrayResult')->willReturn([['id' => 1, 'username' => $existing]]);
+        $builder = $this->createStub(QueryBuilder::class);
+        $builder->method('select')->willReturnSelf();
+        $builder->method('where')->willReturnSelf();
+        $builder->method('getQuery')->willReturn($query);
+        $repository = $this->createStub(UserRepository::class);
+        $repository->method('createQueryBuilder')->willReturn($builder);
+
+        self::assertSame($expected, (new UsernameGuard($repository))->isTaken($username));
     }
 }

@@ -33,6 +33,7 @@ class EmailChangeController extends AbstractController
         EmailChanger $emailChanger,
         #[Target] RateLimiterFactoryInterface $emailChangeLimiter,
         #[Target] RateLimiterFactoryInterface $emailChangeDailyLimiter,
+        #[Target] RateLimiterFactoryInterface $emailChangeAddressLimiter,
     ): Response {
         // Bewusst nicht an den User gebunden: Der angemeldete Nutzer traegt seine
         // Adresse als Kennung in der Sitzung, auch eine abgelehnte landete dort.
@@ -49,8 +50,7 @@ class EmailChangeController extends AbstractController
             } elseif (
                 !$emailChangeLimiter->create($accountKey)->consume()->isAccepted()
                 || !$emailChangeDailyLimiter->create($accountKey)->consume()->isAccepted()
-                || !$emailChangeLimiter->create($addressKey)->consume()->isAccepted()
-                || !$emailChangeDailyLimiter->create($addressKey)->consume()->isAccepted()
+                || !$emailChangeAddressLimiter->create($addressKey)->consume()->isAccepted()
             ) {
                 $form->get('email')->addError(new FormError('Zu viele Versuche. Bitte versuche es später erneut.'));
             } else {

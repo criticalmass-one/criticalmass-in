@@ -119,6 +119,22 @@ final class ApiTokenAccessTest extends AbstractApiTokenTestCase
         self::assertSame(2, (int) $this->connection()->fetchOne('SELECT SUM(hits) FROM api_access_daily WHERE api_token_id = ?', [$apiToken->getId()]));
     }
 
+    public function testAttemptsAboveTheLimitGetNoLogEntry(): void
+    {
+        [$apiToken, $plainToken] = $this->createApiToken([ApiScope::TrackRead]);
+        $apiToken->revoke();
+        $this->em()->flush();
+
+        for ($i = 0; $i < 30; ++$i) {
+            self::assertSame(401, $this->api('GET', '/api/city', $plainToken));
+        }
+
+        self::assertSame(429, $this->api('GET', '/api/city', $plainToken));
+        self::assertSame(30, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM api_access_log WHERE api_token_id = ?', [$apiToken->getId()]));
+
+        static::getContainer()->get('limiter.api_token_failure')->create('127.0.0.1')->reset();
+    }
+
     public function testAnonymousAccessIsOnlyCounted(): void
     {
         $this->connection()->executeStatement('DELETE FROM api_access_daily');

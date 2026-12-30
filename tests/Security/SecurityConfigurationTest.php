@@ -2,8 +2,10 @@
 
 namespace Tests\Security;
 
+use App\DependencyInjection\AppSecretEnvVarProcessor;
 use App\Security\BlockedAccountChecker;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\DependencyInjection\Exception\RuntimeException;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -151,5 +153,36 @@ final class SecurityConfigurationTest extends TestCase
         $composer = json_decode((string) file_get_contents(self::PROJECT_DIR . '/composer.json'), true, flags: \JSON_THROW_ON_ERROR);
 
         self::assertTrue($composer['config']['audit']['block-insecure'] ?? null);
+    }
+
+    public function testRememberMeCookieIsSecureInProd(): void
+    {
+        $prod = $this->yaml('config/packages/security.yaml')['when@prod']['security']['firewalls'] ?? [];
+
+        self::assertSame(['main' => ['remember_me' => ['secure' => true]]], $prod);
+    }
+
+    /**
+     * Neue Passkeys pruefen die Person. Die Anmeldung verlangt es nicht, solange es
+     * Schluessel ohne diese Pruefung geben kann.
+     */
+    public function testNewPasskeysVerifyThePerson(): void
+    {
+        $config = $this->yaml('config/packages/webauthn.yaml')['webauthn'];
+
+        self::assertSame('required', $config['creation_profiles']['default']['authenticator_selection_criteria']['user_verification']);
+        self::assertSame('preferred', $config['request_profiles']['default']['user_verification']);
+        // Der Browser darf die Vorgabe nicht abschwaechen (Vorgabe des Bundles: aus).
+        self::assertArrayNotHasKey('client_override_policy', $config);
+    }
+
+    public function testTheApplicationSecretIsChecked(): void
+    {
+        self::assertSame('%env(app_secret:APP_SECRET)%', $this->yaml('config/packages/framework.yaml')['framework']['secret']);
+        self::assertArrayNotHasKey('kernel.secret', $this->yaml('config/services.yaml')['parameters']);
+
+        preg_match('/^APP_SECRET=(.*)$/m', (string) file_get_contents(self::PROJECT_DIR . '/.env.dist'), $match);
+        $this->expectException(RuntimeException::class);
+        (new AppSecretEnvVarProcessor('prod'))->getEnv('app_secret', 'APP_SECRET', static fn (): string => $match[1]);
     }
 }

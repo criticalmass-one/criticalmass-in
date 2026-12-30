@@ -416,4 +416,23 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
             $this->em()->clear();
         }
     }
+
+    /** Das Recht am Token zaehlt, nicht die Rolle des Kontos. */
+    public function testATokenOfAnAdministratorCannotEditAWithdrawnPost(): void
+    {
+        [$ride] = $this->ride();
+        $token = $this->token(ApiScope::PostWrite, self::ADMIN);
+        $post = (new Post())->setUser($this->user(self::ADMIN))->setRide($ride)->setText('Eigener Beitrag');
+        $this->em()->persist($post);
+        $this->em()->flush();
+        $path = sprintf('/api/post/%d', $post->getId());
+
+        self::assertSame(200, $this->api('POST', $path, $token, ['message' => 'Offen']));
+
+        $this->connection()->executeStatement('UPDATE post SET enabled = false WHERE id = ?', [$post->getId()]);
+        $this->em()->clear();
+
+        self::assertSame(403, $this->api('POST', $path, $token, ['message' => 'Zurueckgezogen']));
+        self::assertSame('Offen', $this->column('SELECT message FROM post WHERE id = ?', $post->getId()));
+    }
 }

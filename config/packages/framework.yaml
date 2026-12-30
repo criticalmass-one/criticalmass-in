@@ -6,7 +6,8 @@ parameters:
     env(TRUSTED_HOSTS): 'criticalmass.in,www.criticalmass.in,criticalmass.one,www.criticalmass.one'
 
 framework:
-    secret: '%env(APP_SECRET)%'
+    # Leer oder der Platzhalter aus .env.dist gilt nur in dev und test (AppSecretEnvVarProcessor).
+    secret: '%env(app_secret:APP_SECRET)%'
     #default_locale: en
     #csrf_protection: true
     #http_method_override: true

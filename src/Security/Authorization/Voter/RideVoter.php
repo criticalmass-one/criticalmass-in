@@ -11,8 +11,8 @@ class RideVoter extends AbstractVoter
      * Absagen und wieder einschalten darf jedes Konto (Wiki-Prinzip). Was die
      * Administration abgesagt hat, schaltet nur sie wieder ein.
      */
-    protected function canEnable(Ride $ride, User $user): bool
+    protected function canEnable(Ride $ride, User $user, bool $isAdmin): bool
     {
-        return !$ride->isDisabledByModeration() || $user->hasRole('ROLE_ADMIN');
+        return !$ride->isDisabledByModeration() || $isAdmin;
     }
 }

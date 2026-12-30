@@ -3,6 +3,7 @@
 namespace App\OAuth2;
 
 use App\Entity\User;
+use Doctrine\ORM\EntityManagerInterface;
 use League\Bundle\OAuth2ServerBundle\Model\AbstractClient;
 use League\Bundle\OAuth2ServerBundle\Service\CredentialsRevokerInterface;
 use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
@@ -20,6 +21,8 @@ final readonly class SubjectCredentialsRevoker implements CredentialsRevokerInte
     public function __construct(
         #[AutowireDecorated]
         private CredentialsRevokerInterface $inner,
+        private EntityManagerInterface $entityManager,
+        private TokenIssueLock $tokenIssueLock,
     ) {
     }
 
@@ -27,9 +30,13 @@ final readonly class SubjectCredentialsRevoker implements CredentialsRevokerInte
     {
         $identifiers = $user instanceof User ? TokenSubject::allOf($user) : [$user->getUserIdentifier()];
 
-        foreach ($identifiers as $identifier) {
-            $this->inner->revokeCredentialsForUser(new InMemoryUser($identifier, null));
-        }
+        $this->entityManager->getConnection()->transactional(function () use ($identifiers): void {
+            $this->tokenIssueLock->beforeRevoking();
+
+            foreach ($identifiers as $identifier) {
+                $this->inner->revokeCredentialsForUser(new InMemoryUser($identifier, null));
+            }
+        });
     }
 
     public function revokeCredentialsForClient(AbstractClient $client): void

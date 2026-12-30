@@ -14,6 +14,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\DependencyInjection\Attribute\Target;
+use Symfony\Component\RateLimiter\LimiterInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -35,6 +36,8 @@ final class OAuth2DiscoveryController extends AbstractController
     public function __construct(
         private readonly ClientManagerInterface $clientManager,
         #[Target] private readonly RateLimiterFactoryInterface $oauth2RegisterLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $oauth2RegisterDailyLimiter,
+        #[Target] private readonly RateLimiterFactoryInterface $oauth2RegisterDailyWideLimiter,
         #[Target] private readonly RateLimiterFactoryInterface $oauth2RegisterGlobalLimiter,
     ) {
     }
@@ -73,21 +76,12 @@ final class OAuth2DiscoveryController extends AbstractController
     #[Route('/oauth2/register', name: 'oauth2_register', methods: ['POST'], priority: 500)]
     public function register(Request $request): JsonResponse
     {
-        // Anonym und offen (RFC 7591, MCP-Connectoren), aber gedrosselt: je IP
-        // und insgesamt, damit niemand die Tabelle oauth2_client vollschreibt.
-        foreach ([
-            $this->oauth2RegisterLimiter->create('ip-' . ClientNetwork::of($request)),
-            $this->oauth2RegisterGlobalLimiter->create('global'),
-        ] as $limiter) {
-            $limit = $limiter->consume();
+        // Anonym und offen (RFC 7591, MCP-Connectoren), aber gedrosselt. Hier zaehlt
+        // jede Anfrage je Netz, die uebrigen Grenzen erst eine gueltige (unten).
+        $throttled = $this->throttled($this->oauth2RegisterLimiter->create('ip-' . ClientNetwork::of($request)));
 
-            if (!$limit->isAccepted()) {
-                $response = $this->registrationError('too_many_requests', 'Too many client registrations, try again later.');
-                $response->setStatusCode(JsonResponse::HTTP_TOO_MANY_REQUESTS);
-                $response->headers->set('Retry-After', (string) max(1, $limit->getRetryAfter()->getTimestamp() - time()));
-
-                return $response;
-            }
+        if (null !== $throttled) {
+            return $throttled;
         }
 
         try {
@@ -128,6 +122,18 @@ final class OAuth2DiscoveryController extends AbstractController
             );
         } catch (\Throwable $exception) {
             return $this->registrationError('invalid_redirect_uri', $exception->getMessage());
+        }
+
+        // Je Netz und Tag, dann erst insgesamt: Wer seine eigene Grenze erreicht hat,
+        // verbraucht nichts mehr von der gemeinsamen.
+        $throttled = $this->throttled(
+            $this->oauth2RegisterDailyLimiter->create(ClientNetwork::of($request)),
+            $this->oauth2RegisterDailyWideLimiter->create(ClientNetwork::wide($request)),
+            $this->oauth2RegisterGlobalLimiter->create('global'),
+        );
+
+        if (null !== $throttled) {
+            return $throttled;
         }
 
         $clientName = self::clientName($payload['client_name'] ?? null);
@@ -176,6 +182,26 @@ final class OAuth2DiscoveryController extends AbstractController
         $name = mb_substr($name, 0, self::MAX_CLIENT_NAME_LENGTH);
 
         return '' === $name ? self::DEFAULT_CLIENT_NAME : $name;
+    }
+
+    /**
+     * Fragt die Begrenzer der Reihe nach und hoert beim ersten vollen auf.
+     */
+    private function throttled(LimiterInterface ...$limiters): ?JsonResponse
+    {
+        foreach ($limiters as $limiter) {
+            $limit = $limiter->consume();
+
+            if (!$limit->isAccepted()) {
+                $response = $this->registrationError('too_many_requests', 'Too many client registrations, try again later.');
+                $response->setStatusCode(JsonResponse::HTTP_TOO_MANY_REQUESTS);
+                $response->headers->set('Retry-After', (string) max(1, $limit->getRetryAfter()->getTimestamp() - time()));
+
+                return $response;
+            }
+        }
+
+        return null;
     }
 
     private function registrationError(string $error, string $description): JsonResponse

@@ -56,8 +56,8 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
     #[Ignore]
     private ?string $email = null;
 
-    #[Assert\NotBlank]
-    #[Assert\Regex(pattern: '/https?\:\/\//', match: false, message: 'Der Benutzername darf keine Url enthalten')]
+    // Pflicht, Laenge und „keine Url“ prueft UsernameType, damit ein alter Name die
+    // uebrigen Formulare des Profils nicht sperrt.
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     #[Groups(['timelapse', 'post-list'])]
     protected ?string $username = null;
@@ -344,9 +344,17 @@ class User implements SocialNetworkProfileAble, RouteableInterface, PhotoInterfa
         return $this;
     }
 
-    public function setColor(string $color): User
+    /**
+     * Uebernimmt nur Farben der Form #rrggbb; alles andere laesst die Farbe, wie sie ist.
+     * Die Meldung dazu gibt ProfileColorType aus.
+     */
+    public function setColor(?string $color): User
     {
-        list($this->colorRed, $this->colorGreen, $this->colorBlue) = sscanf($color, "#%02x%02x%02x");
+        if (1 !== preg_match('/^#[0-9a-f]{6}$/iD', (string) $color)) {
+            return $this;
+        }
+
+        [$this->colorRed, $this->colorGreen, $this->colorBlue] = sscanf((string) $color, '#%02x%02x%02x');
 
         return $this;
     }

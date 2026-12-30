@@ -250,4 +250,24 @@ final class LoginMailAbuseTest extends AbstractControllerTestCase
 
         return html_entity_decode($match[1]);
     }
+
+    public function testManySmallNetworksOfOneProviderRangeShareALimit(): void
+    {
+        // 60 am Tag je /48, hier aus lauter verschiedenen /64.
+        $limiter = self::getContainer()->get('limiter.login_email_new_address_wide_network')->create('2001:db8:7::/48');
+        self::assertSame(60, $limiter->consume(0)->getLimit());
+        $limiter->consume(59);
+
+        self::assertCount(1, $this->requestLink('neu.' . uniqid() . '@example.org', '2001:db8:7:1::1'));
+
+        $global = self::getContainer()->get('limiter.login_email_new_address_global')->create('all');
+        $before = $global->consume(0)->getRemainingTokens();
+
+        self::assertSame([], $this->requestLink('neu.' . uniqid() . '@example.org', '2001:db8:7:2::1'));
+        self::assertResponseIsSuccessful();
+        self::assertSame($before, $global->consume(0)->getRemainingTokens(), 'Zaehlt nicht fuer die gemeinsame Grenze.');
+
+        self::assertCount(1, $this->requestLink('neu.' . uniqid() . '@example.org', '2001:db8:8:1::1'), 'Andere Netze sind nicht betroffen.');
+        self::assertCount(1, $this->requestLink(self::EXISTING, '2001:db8:7:3::1'), 'Konten auch nicht.');
+    }
 }

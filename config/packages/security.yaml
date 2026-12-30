@@ -179,3 +179,13 @@ security:
 
     access_decision_manager:
         strategy: unanimous
+
+when@prod:
+    security:
+        firewalls:
+            main:
+                remember_me:
+                    # Wie das Sitzungscookie (framework.yaml): Produktion laeuft nur ueber
+                    # HTTPS, `auto` haengt aber an Request::isSecure() und damit an
+                    # TRUSTED_PROXIES. Bestehende Cookies gelten weiter.
+                    secure: true
