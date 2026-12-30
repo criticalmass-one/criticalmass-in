@@ -9,6 +9,7 @@ import '@maplibre/maplibre-gl-leaflet';
 import iconRetinaUrl from 'leaflet/dist/images/marker-icon-2x.png';
 import iconUrl from 'leaflet/dist/images/marker-icon.png';
 import shadowUrl from 'leaflet/dist/images/marker-shadow.png';
+import { fitOptions } from '../../lib/map_fit';
 import { MAP_STYLE_URL, RASTER_TILE_URL } from '../../lib/map_sources';
 
 const SINGLE_POINT_ZOOM = 11;
@@ -152,8 +153,7 @@ export default class extends Controller {
             return;
         }
 
-        // Oben mehr Rand: Die Marker stehen ueber ihrem Punkt.
-        this.map.fitBounds(bounds, { paddingTopLeft: [20, 44], paddingBottomRight: [20, 20] });
+        this.map.fitBounds(bounds, fitOptions(this.map.getSize()));
     }
 
     async loadJson(url) {
