@@ -1,0 +1,26 @@
+{% extends 'v2/Layout/wide.html.twig' %}
+
+{% block title %}Routen in {{ city.city }}{% endblock %}
+
+{% block content %}
+    {% include 'v2/City/Includes/_head.html.twig' with { city: city, tab: 'statistic', heading: city.title } %}
+
+    <section class="cm-card cm-overlay">
+        {{ form_start(form, { attr: { class: 'cm-overlay-filter', id: 'route-overlay-filter', 'data-controller': 'auto-submit' } }) }}
+            {{ form_row(form.jahr, { attr: { 'data-action': 'change->auto-submit#submit' } }) }}
+            {{ form_row(form.quelle, { attr: { 'data-action': 'change->auto-submit#submit' } }) }}
+            <noscript><button type="submit" class="cm-btn cm-btn-go">Anzeigen</button></noscript>
+            <div class="cm-overlay-legend" id="route-overlay-legend">
+                <span><i class="is-tracks"></i>Tracks</span>
+                <span><i class="is-criticalmaps"></i>Critical Maps</span>
+            </div>
+        {{ form_end(form) }}
+        <div class="cm-overlay-map"
+             id="route-overlay-map"
+             data-controller="map--route-overlay-map"
+             data-map--route-overlay-map-url-value="{{ dataUrl }}"
+             data-map--route-overlay-map-center-latitude-value="{{ city.latitude }}"
+             data-map--route-overlay-map-center-longitude-value="{{ city.longitude }}"
+             data-map--route-overlay-map-zoom-value="12"></div>
+    </section>
+{% endblock %}

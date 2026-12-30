@@ -1,0 +1,555 @@
+// Vollbildkarten samt den Klassen, die ihre Controller selbst setzen; Rahmen und Kasten passt der Abschnitt am Ende an.
+@import "../criticalmass/user_heatmap";
+@import "../criticalmass/route_editor";
+
+// Track anzeigen
+.cm-tt-head p a {
+  color: var(--cm-accent-deep);
+}
+
+// Track bestaetigen
+.cm-tt-review {
+  p {
+    margin: 0 0 10px;
+  }
+}
+
+// Track beschneiden
+.cm-tt-range-map {
+  height: 50vh;
+  min-height: 280px;
+  max-height: 520px;
+  background: #e8eaed;
+  border-radius: var(--cm-r) var(--cm-r) 0 0;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.cm-tt-range-map + fieldset {
+  border-top: 1px solid var(--cm-line);
+}
+
+.cm-tt-slider {
+  padding: 4px 10px 14px;
+
+  .slider.slider-horizontal {
+    width: 100%;
+  }
+
+  .slider-track {
+    background: var(--cm-line);
+    box-shadow: none;
+    border-radius: var(--cm-r-s);
+  }
+
+  .slider-selection {
+    background: var(--cm-accent);
+    box-shadow: none;
+  }
+
+  .slider-handle,
+  .slider-handle.round {
+    background: var(--cm-card);
+    border: 2px solid var(--cm-accent);
+    border-radius: var(--cm-r-s);
+    box-shadow: none;
+  }
+}
+
+// Zeit anpassen
+.cm-tt-was {
+  margin: 0 0 14px;
+}
+
+// Mini-Mass
+.cm-tt-static {
+  background: #fafafb;
+  color: var(--cm-dim);
+}
+
+.cm-tt-subrides {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+
+  li {
+    display: flex;
+    gap: 14px;
+    padding: 10px 0;
+    border-top: 1px solid var(--cm-line);
+
+    &:first-child {
+      border-top: 0;
+    }
+  }
+
+  b {
+    display: block;
+    font-weight: 600;
+  }
+
+  p {
+    margin: 4px 0 0;
+    color: var(--cm-text);
+    font-size: .92rem;
+  }
+}
+
+.cm-tt-time {
+  flex: none;
+  width: 46px;
+  font-weight: 700;
+  font-feature-settings: "tnum";
+}
+
+.cm-tt-actions {
+  justify-content: flex-end;
+}
+
+// Social-Media-Vorschau
+.cm-tt-preview {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--cm-r-s);
+  margin-bottom: 12px;
+}
+
+.cm-tt-strava p {
+  margin: 0 0 12px;
+}
+
+// Offizieller Button, von Stravas Markenrichtlinien vorgeschrieben.
+.cm-strava-connect {
+  display: inline-block;
+  width: 193px;
+  height: 48px;
+  background: url("../../images/strava/connect.png") no-repeat center / contain;
+
+  @media (min-resolution: 2dppx) {
+    background-image: url("../../images/strava/connect@2x.png");
+  }
+}
+
+// Datenschutzhinweis am Upload
+.cm-tt-privacy {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--cm-line);
+  border-radius: var(--cm-r-s);
+  font-size: .92rem;
+  color: var(--cm-text);
+
+  a {
+    color: var(--cm-accent-deep);
+    font-weight: 600;
+  }
+}
+
+// Auswertung
+.cm-tt-analysis {
+  h2 {
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin: 0 0 8px;
+  }
+
+  > * + h2 {
+    margin-top: 20px;
+  }
+}
+
+// Viele Kennzahlen brechen in mehrere Zeilen um.
+:is(.cm-tt-analysis, .cm-route, .cm-act-summary) .cm-figures {
+  row-gap: 14px;
+}
+
+.cm-act-summary .cm-figures {
+  margin-top: 18px;
+}
+
+.cm-tt-curves {
+  margin-top: 18px;
+}
+
+// Aktivitaeten und Routen
+.cm-act-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 10px 16px;
+
+  > div:first-child {
+    min-width: 0;
+  }
+
+  h1 {
+    overflow-wrap: anywhere;
+  }
+}
+
+.cm-act-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+
+  > div {
+    flex: 0 1 200px;
+    min-width: 0;
+  }
+
+  .form-label {
+    margin-bottom: 4px;
+    font-size: .86rem;
+    color: var(--cm-dim);
+  }
+}
+
+.cm-act-power {
+  position: relative;
+  height: 320px;
+  margin-top: 16px;
+}
+
+.cm-act-power-s {
+  height: 220px;
+  margin-top: 0;
+}
+
+.cm-act-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .92rem;
+  font-feature-settings: "tnum";
+
+  th {
+    padding: 0 0 6px;
+    font-size: .84rem;
+    font-weight: 500;
+    color: var(--cm-dim);
+  }
+
+  td {
+    padding: 7px 0;
+    border-top: 1px solid var(--cm-line-soft);
+    vertical-align: top;
+  }
+
+  th + th,
+  td + td {
+    padding-left: 14px;
+  }
+
+  .cm-n {
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+.cm-act-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cm-act-date {
+  white-space: nowrap;
+}
+
+// Balken je Woche oder Tag
+.cm-act-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 48px;
+
+  span {
+    flex: 1;
+    min-width: 0;
+    min-height: 1px;
+    background: var(--cm-accent);
+  }
+}
+
+.cm-act-year {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 32px;
+  align-items: end;
+}
+
+.cm-act-months {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 16px;
+
+  a {
+    display: block;
+    color: var(--cm-ink);
+    text-decoration: none;
+
+    &:hover {
+      border-color: #b9bdc4;
+    }
+  }
+
+  h2 {
+    font-size: 1rem;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  p {
+    margin: 4px 0 12px;
+    font-size: .88rem;
+    color: var(--cm-dim);
+    font-feature-settings: "tnum";
+  }
+
+  b {
+    display: block;
+    font-size: 1.15rem;
+    color: var(--cm-ink);
+  }
+
+  .cm-act-bars span {
+    background: var(--cm-dim);
+  }
+}
+
+.cm-act-month {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+
+  th {
+    padding: 6px 8px;
+    font-size: .84rem;
+    font-weight: 500;
+    color: var(--cm-dim);
+    border-top: 1px solid var(--cm-line);
+  }
+
+  td {
+    height: 104px;
+    padding: 6px 8px;
+    vertical-align: top;
+    border-top: 1px solid var(--cm-line-soft);
+    font-size: .86rem;
+
+    & + td {
+      border-left: 1px solid var(--cm-line-soft);
+    }
+
+    &.is-outside {
+      background: #fafafb;
+      color: var(--cm-dim);
+    }
+  }
+
+  a {
+    display: block;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  small {
+    color: var(--cm-dim);
+  }
+}
+
+.cm-act-day {
+  color: var(--cm-dim);
+  font-feature-settings: "tnum";
+
+  span {
+    display: none;
+  }
+}
+
+.cm-pr-title form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+
+  > div {
+    flex: 1;
+    min-width: 0;
+    margin: 0 !important;
+  }
+
+  .cm-btn {
+    flex: none;
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+
+  &:has(.is-invalid) {
+    align-items: center;
+  }
+}
+
+// Heatmap und Routeneditor fuellen den Platz neben der Navigation, die Seite rollt nicht.
+.cm-shell-map .cm-main:has(> .route-editor, > .user-heatmap) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+
+  > .route-editor,
+  > .user-heatmap {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+
+  > .cm-flash {
+    margin: 8px;
+  }
+
+  > .cm-footer {
+    display: none;
+  }
+}
+
+.cm-v2 {
+  .route-editor__panel,
+  .user-heatmap__filter {
+    background: var(--cm-card);
+    border: 1px solid var(--cm-line);
+    border-radius: var(--cm-r);
+    box-shadow: none;
+  }
+
+  .user-heatmap__filter .cm-crumb {
+    grid-column: 1 / -1;
+    margin: 0 0 -6px;
+  }
+
+  .user-heatmap__filter .form-label,
+  .user-heatmap__count,
+  .route-editor__busy,
+  .place-suggest__detail {
+    color: var(--cm-dim);
+  }
+
+  .place-suggest {
+    border-color: var(--cm-line);
+    border-radius: var(--cm-r-s);
+  }
+
+  .place-suggest__option--active {
+    background: var(--cm-hover);
+  }
+
+  .route-editor__status {
+    border-radius: var(--cm-r-s);
+  }
+
+  :is(.route-editor, .user-heatmap) .leaflet-popup-content-wrapper {
+    border-radius: var(--cm-r-s);
+  }
+}
+
+@media (max-width: 900px) {
+  // Kopfleiste und Reiterleiste stehen fest darueber und darunter.
+  .cm-shell.cm-shell-map .cm-main:has(> .route-editor, > .user-heatmap) {
+    height: calc(100dvh - 51px - 54px - env(safe-area-inset-bottom));
+    padding: 0;
+  }
+
+  .cm-act-year {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .cm-act-months {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 12px;
+  }
+
+  .cm-act-power {
+    height: 240px;
+  }
+}
+
+@media (max-width: 700px) {
+  // Alle fuenf Reiter passen nebeneinander.
+  .cm-act-tabs {
+    gap: 14px;
+    font-size: .9rem;
+  }
+
+  .cm-act-wide {
+    display: none;
+  }
+
+  // Je Aktivitaet zwei Zeilen: Titel, darunter die Angaben.
+  .cm-act-rows {
+    thead {
+      display: none;
+    }
+
+    tr {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 12px;
+      padding: 8px 0;
+      border-top: 1px solid var(--cm-line-soft);
+
+      &:first-child {
+        border-top: 0;
+        padding-top: 0;
+      }
+    }
+
+    td,
+    td + td {
+      padding: 0;
+      border: 0;
+      color: var(--cm-dim);
+      font-size: .86rem;
+
+      &:empty {
+        display: none;
+      }
+    }
+
+    td:last-child:not(:first-child) {
+      display: none;
+    }
+
+    .cm-act-title {
+      flex: 0 0 100%;
+      font-size: .95rem;
+      color: var(--cm-ink);
+    }
+  }
+
+  // Der Monat als Liste der Tage, an denen etwas war.
+  .cm-act-month {
+    thead,
+    .is-empty {
+      display: none;
+    }
+
+    &,
+    tbody,
+    tr,
+    td {
+      display: block;
+      height: auto;
+    }
+
+    td,
+    td + td {
+      padding: 8px 16px;
+      border-left: 0;
+    }
+  }
+
+  .cm-act-day span {
+    display: inline;
+  }
+}

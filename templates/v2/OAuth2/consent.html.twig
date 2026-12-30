@@ -1,0 +1,47 @@
+{% extends 'v2/Layout/plain.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Autorisierung{% endblock %}
+
+{% block content %}
+    <section class="cm-card cm-login cm-consent">
+        <h1>Autorisierung</h1>
+
+        <p><strong>{{ client.name }}</strong> möchte auf dein Konto zugreifen.</p>
+
+        <p id="oauth2-redirect-host">Nach der Zustimmung geht es weiter zu <strong class="cm-consent-host">{{ redirect_host }}</strong>.</p>
+
+        {% if read_scopes|length > 0 %}
+            <p>Folgende Berechtigungen werden angefragt:</p>
+            <ul class="cm-list" id="oauth2-read-scopes">
+                {% for label in read_scopes %}
+                    <li>{{ label }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
+        <form method="post" action="{{ path('oauth2_consent') }}">
+            <input type="hidden" name="request_id" value="{{ request_id }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('oauth2_consent_' ~ request_id) }}">
+
+            {% if write_scopes|length > 0 %}
+                <fieldset class="cm-consent-write" id="oauth2-write-scopes">
+                    <legend>Schreibrechte für <span class="cm-consent-host">{{ redirect_host }}</span></legend>
+                    {% for scope, label in write_scopes %}
+                        {% set field_id = 'oauth2-write-' ~ scope|replace({':': '-'}) %}
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="write_scopes[]" value="{{ scope }}" id="{{ field_id }}">
+                            <label class="form-check-label" for="{{ field_id }}">{{ label }}</label>
+                        </div>
+                    {% endfor %}
+                </fieldset>
+            {% endif %}
+
+            <div class="cm-consent-acts">
+                <button type="submit" name="consent" value="deny" class="cm-btn">Ablehnen</button>
+                <button type="submit" name="consent" value="approve" class="cm-btn cm-btn-go">Erlauben</button>
+            </div>
+        </form>
+    </section>
+{% endblock %}

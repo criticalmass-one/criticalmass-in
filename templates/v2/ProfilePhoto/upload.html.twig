@@ -1,0 +1,45 @@
+{% extends 'v2/Layout/standard.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Profilfoto hochladen{% endblock %}
+
+{% block content %}
+    <div class="cm-page-head">
+        <div class="cm-crumb"><a href="{{ path('criticalmass_user_usermanagement') }}">Dein Konto</a></div>
+        <h1>Profilfoto</h1>
+    </div>
+
+    <section class="cm-card cm-pad cm-acc-form">
+        <div class="cm-acc-photo">
+            {% if app.user.imageName %}
+                <img src="{{ vich_uploader_asset(app.user, 'imageFile')|imagine_filter('user_profile_photo_medium') }}" alt="Dein Profilfoto">
+
+                {{ form_start(removeForm, { attr: {
+                    id: 'profile-photo-remove',
+                    'data-controller': 'confirm-submit',
+                    'data-confirm-submit-message-value': 'Profilfoto entfernen?',
+                    'data-action': 'submit->confirm-submit#confirm',
+                } }) }}
+                    {{ form_widget(removeForm.remove, { attr: { class: 'cm-btn' } }) }}
+                {{ form_end(removeForm) }}
+            {% else %}
+                {% include 'v2/Layout/_avatar.html.twig' with { user: app.user } %}
+            {% endif %}
+        </div>
+
+        {{ form_start(profilePhotoForm) }}
+            {{ form_errors(profilePhotoForm) }}
+            {{ form_row(profilePhotoForm.imageFile, { label: 'Neues Foto', attr: { 'aria-label': 'Neues Foto' } }) }}
+
+            <div class="cm-btn-row">
+                <a href="{{ path('criticalmass_user_usermanagement') }}" class="cm-btn">Abbrechen</a>
+                {{ form_widget(profilePhotoForm.submit, { label: 'Speichern', attr: { class: 'cm-btn cm-btn-go' } }) }}
+            </div>
+        {{ form_end(profilePhotoForm) }}
+    </section>
+{% endblock %}
+
+{% block rail %}
+    {% include 'v2/ProfileManagement/_rail.html.twig' %}
+{% endblock %}

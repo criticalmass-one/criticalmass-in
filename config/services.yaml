@@ -18,6 +18,8 @@ parameters:
     # der Schnittstelle, etwa https://photon.komoot.io/api/. Leer heisst: keine
     # Vorschlaege, das Feld sucht nur auf Enter und Knopf.
     env(PLACE_SUGGEST_URL): ''
+    # Ansicht fuer alle, die nichts gewaehlt haben: v1 oder v2 (nur mit FEATURE_DESIGN_V2=true).
+    env(DESIGN_DEFAULT): 'v1'
     # Geheimnis fuer den ride-generator (Kopf X-API-Token), derselbe Wert wie
     # API_AUTH_TOKEN dort. Leer heisst: Der Kopf wird nicht mitgeschickt.
     env(CRITICALMASS_RIDE_GENERATOR_TOKEN): ''
@@ -203,6 +205,14 @@ services:
     App\Criticalmass\Timeline\TimelineInterface:
         alias: App\Criticalmass\Timeline\CachedTimeline
         #alias: App\Criticalmass\Timeline\Timeline
+
+    # autoconfigure aus, sonst haengt ein zweites twig.loader-Tag ohne Prioritaet dran.
+    App\Twig\Loader\DesignAwareLoader:
+        autoconfigure: false
+        arguments:
+            $inner: '@twig.loader.native_filesystem'
+        tags:
+            - { name: twig.loader, priority: 100 }
 
     App\Criticalmass\Imagine\DataLoader\RemoteStreamLoader:
         arguments: ['@liip_imagine']

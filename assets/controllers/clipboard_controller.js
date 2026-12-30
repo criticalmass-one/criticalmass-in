@@ -18,6 +18,12 @@ export default class extends Controller {
             return;
         }
 
+        if (!icon) {
+            const label = button.textContent;
+            button.textContent = 'Kopiert';
+            setTimeout(() => { button.textContent = label; }, 1500);
+        }
+
         if (icon) {
             icon.classList.replace('fa-copy', 'fa-check');
             setTimeout(() => icon.classList.replace('fa-check', 'fa-copy'), 1500);

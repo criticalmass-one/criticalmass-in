@@ -40,13 +40,13 @@
                         <div class="mb-3">
                             <label class="form-label">Datum:</label>
                             <input class="form-control" type="text" disabled="disabled"
-                                   value="{{ track.startDate.format('d.m.Y') }}"/>
+                                   value="{{ track.startDateTime|date('d.m.Y', track.ride.city.timezone) }}"/>
                         </div>
 
                         <div class="mb-3">
                             <label class="form-label">Uhrzeit:</label>
                             <input class="form-control" type="text" disabled="disabled"
-                                   value="{{ track.startDate.format('H:i') }}"/>
+                                   value="{{ track.startDateTime|date('H:i', track.ride.city.timezone) }}"/>
                         </div>
 
                         <div class="mb-3">

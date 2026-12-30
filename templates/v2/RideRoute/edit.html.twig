@@ -1,0 +1,64 @@
+{% extends 'v2/Layout/standard.html.twig' %}
+
+{% block title %}Routenverlauf{% endblock %}
+
+{% block content %}
+    <header class="cm-page-head">
+        <div class="cm-crumb">
+            <a href="{{ object_path(city) }}">{{ city.city }}</a> / <a href="{{ object_path(ride) }}">{{ ride.title }}</a>
+        </div>
+        <h1>Routenverlauf</h1>
+    </header>
+
+    {% if rideRoute %}
+        <section class="cm-card cm-route" id="ride-route-current">
+            {# Bei abgesagter Tour bleibt vom Verlauf nur der Knopf zum Entfernen. #}
+            {% if ride.enabled %}
+                <div class="cm-route-map">
+                    <div data-controller="map--map"
+                         data-map--map-polyline-value="{{ rideRoute.polyline }}"
+                         data-map--map-polyline-color-value="#f4581c"></div>
+                </div>
+            {% endif %}
+            <div class="cm-pad cm-route-foot">
+                {% if ride.enabled %}
+                    <div class="cm-figures" id="ride-route-numbers">
+                        <div><b>{{ rideRoute.distance|number_format(1, ',', '.') }} km</b><small>Distanz</small></div>
+                        {% if rideRoute.elevationGain is not null %}
+                            <div><b>{{ rideRoute.elevationGain|number_format(0, ',', '.') }} m</b><small>Anstieg</small></div>
+                        {% endif %}
+                    </div>
+                {% endif %}
+                <div class="cm-btn-row">
+                    {% if ride.enabled %}
+                        <a class="cm-btn" href="{{ object_path(ride, 'caldera_criticalmass_ride_route_gpx') }}">GPX-Datei</a>
+                    {% endif %}
+                    {{ form_start(removeForm, { attr: {
+                        id: 'ride-route-remove',
+                        'data-controller': 'confirm-submit',
+                        'data-confirm-submit-message-value': 'Routenverlauf entfernen?',
+                        'data-action': 'submit->confirm-submit#confirm',
+                    } }) }}
+                        {{ form_widget(removeForm.remove, { attr: { class: 'cm-btn' } }) }}
+                    {{ form_end(removeForm) }}
+                </div>
+            </div>
+        </section>
+    {% endif %}
+
+    {{ form_start(form, { attr: { class: 'cm-card cm-form', id: 'ride-route-form' } }) }}
+        {{ form_errors(form) }}
+
+        <fieldset>
+            {{ form_row(form.file) }}
+            {% if form.plannedRoute is defined %}
+                {{ form_row(form.plannedRoute) }}
+            {% endif %}
+        </fieldset>
+
+        <div class="cm-form-submit">
+            <a class="cm-btn" href="{{ object_path(ride) }}">Abbrechen</a>
+            <button type="submit" class="cm-btn cm-btn-go" data-controller="submit-disabler" data-action="click->submit-disabler#disable">{{ rideRoute ? 'Ersetzen' : 'Speichern' }}</button>
+        </div>
+    {{ form_end(form) }}
+{% endblock %}

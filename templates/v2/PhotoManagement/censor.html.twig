@@ -1,0 +1,41 @@
+{% extends 'v2/Layout/wide.html.twig' %}
+
+{% block title %}Foto zensieren{% endblock %}
+
+{% block content %}
+    {% include 'v2/PhotoManagement/_crumb.html.twig' with { photo: photo } %}
+
+    <div class="cm-page-head">
+        <h1>Foto zensieren</h1>
+    </div>
+
+    <section class="cm-card cm-pad cm-pp-tool" data-controller="photo-censor">
+        {{ form_start(form, { attr: { 'data-photo-censor-target': 'form', 'data-action': 'submit->photo-censor#submit' } }) }}
+            {{ form_errors(form) }}
+
+            <p hidden data-photo-censor-target="failed">
+                <button type="button" class="cm-btn" data-action="photo-censor#reloadImage">Bild neu laden</button>
+            </p>
+
+            <div class="cm-pp-censor">
+                <div class="photo-censor" data-photo-censor-target="frame">
+                    <img class="photo-censor__image" alt=""
+                         src="{{ photo_image_url(photo, 'gallery_photo_standard') }}"
+                         data-photo-censor-target="image">
+                    <div class="photo-censor__overlay"
+                         data-photo-censor-target="overlay"
+                         data-action="pointerdown->photo-censor#pointerDown pointermove->photo-censor#pointerMove pointerup->photo-censor#pointerUp pointercancel->photo-censor#pointerCancel keydown->photo-censor#keyDown focusin->photo-censor#focusIn"></div>
+                </div>
+            </div>
+
+            {{ form_widget(form.areas, { attr: { 'data-photo-censor-target': 'areas' } }) }}
+            {{ form_widget(form.width, { attr: { 'data-photo-censor-target': 'width' } }) }}
+
+            <div class="cm-form-foot">
+                <a class="cm-btn" href="{{ returnUrl }}">Abbrechen</a>
+                <button type="button" class="cm-btn" disabled data-photo-censor-target="clear" data-action="photo-censor#clear">Alle entfernen</button>
+                <button type="submit" class="cm-btn cm-btn-go" disabled data-photo-censor-target="save">Speichern</button>
+            </div>
+        {{ form_end(form) }}
+    </section>
+{% endblock %}

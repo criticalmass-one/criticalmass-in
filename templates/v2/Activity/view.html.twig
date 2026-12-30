@@ -1,0 +1,88 @@
+{% extends 'v2/Layout/wide.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{# Fest „Aktivität“: Der Seitentitel landet im Verlauf des Browsers, der Name der Aufzeichnung nicht. #}
+{% block title %}Aktivität{% endblock %}
+
+{% block content %}
+    {% import 'Activity/_macros.html.twig' as macros %}
+
+    <div id="activity-view">
+        <div class="cm-page-head">
+            <div class="cm-crumb">
+                <a href="{{ path('criticalmass_user_usermanagement') }}">Dein Konto</a> / <a href="{{ path('caldera_activity_list') }}">Deine Aktivitäten</a>
+            </div>
+            <h1>{{ activity.displayTitle }}</h1>
+            <p>{{ activity.sport.label }}, {{ activity.startedAt|date('d.m.Y H:i', activity.timezone) }}&nbsp;Uhr</p>
+        </div>
+
+        <section class="cm-card cm-route">
+            {% if activity.polyline %}
+                <div class="cm-route-map">
+                    <div id="map"
+                         data-controller="map--map"
+                         data-map--map-polyline-value="{{ activity.polyline }}"
+                         data-map--map-polyline-color-value="{{ activity.user.color }}"></div>
+                </div>
+            {% endif %}
+
+            <div class="cm-pad">
+                <div class="cm-figures" id="activity-numbers">
+                    {% if activity.distance > 0 %}
+                        <div><b>{{ activity.distance|number_format(2, ',', '.') }}&nbsp;km</b><small>Distanz</small></div>
+                    {% endif %}
+                    <div><b>{{ macros.clock(activity.movingSeconds) }}</b><small>Bewegungszeit</small></div>
+                    <div><b>{{ macros.clock(activity.elapsedSeconds) }}</b><small>Gesamtzeit</small></div>
+                    {% if activity.averageSpeed %}
+                        <div><b>{{ activity.averageSpeed|number_format(1, ',', '.') }}&nbsp;km/h</b><small>Ø Tempo</small></div>
+                    {% endif %}
+                    {% if activity.maxSpeed %}
+                        <div><b>{{ activity.maxSpeed|number_format(1, ',', '.') }}&nbsp;km/h</b><small>Höchsttempo</small></div>
+                    {% endif %}
+                    {% if activity.elevationGain is not null %}
+                        <div><b>{{ activity.elevationGain|number_format(0, ',', '.') }}&nbsp;m</b><small>Anstieg</small></div>
+                    {% endif %}
+                    {% if activity.averageHeartRate %}
+                        <div><b>Ø {{ activity.averageHeartRate|number_format(0) }} / max. {{ activity.maxHeartRate|number_format(0) }}&nbsp;bpm</b><small>Herzfrequenz</small></div>
+                    {% endif %}
+                    {% if activity.averagePower %}
+                        <div><b>Ø {{ activity.averagePower|number_format(0) }} / max. {{ activity.maxPower|number_format(0) }}&nbsp;W</b><small>Leistung</small></div>
+                    {% endif %}
+                    {% if analysis and analysis.cadence %}
+                        <div><b>Ø {{ analysis.cadence.average|number_format(0) }}&nbsp;U/min</b><small>Trittfrequenz</small></div>
+                    {% endif %}
+                    {% if analysis and analysis.temperature %}
+                        <div><b>{{ analysis.temperature.min|number_format(0) }}–{{ analysis.temperature.max|number_format(0) }}&nbsp;°C</b><small>Temperatur</small></div>
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+
+        {% if analysis and (analysis.series.distance is defined or analysis.series.time is defined) %}
+            <section class="cm-card cm-pad">
+                <div data-controller="track-analysis"
+                     data-track-analysis-series-value="{{ analysis.series|json_encode }}"></div>
+            </section>
+        {% endif %}
+
+        {% if activity.powerCurve %}
+            {% set points = [] %}
+            {% for seconds, watts in activity.powerCurve %}
+                {% set points = points|merge([{ x: seconds, y: watts }]) %}
+            {% endfor %}
+            <section class="cm-card cm-pad cm-tt-analysis">
+                <h2>Leistungskurve</h2>
+                <div class="cm-act-power cm-act-power-s"
+                     data-controller="power-curve"
+                     data-power-curve-curves-value="{{ [{ label: activity.displayTitle, points: points }]|json_encode }}"></div>
+            </section>
+        {% endif %}
+
+        {% if analysis and analysis.bestEfforts is not empty %}
+            <section class="cm-card cm-pad cm-tt-analysis">
+                {% include 'v2/Activity/_best_efforts.html.twig' with { efforts: analysis.bestEfforts } only %}
+            </section>
+        {% endif %}
+    </div>
+{% endblock %}

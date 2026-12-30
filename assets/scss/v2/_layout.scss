@@ -1,0 +1,422 @@
+body.cm-v2 {
+  background: var(--cm-bg);
+  color: var(--cm-ink);
+  line-height: 1.5;
+  overflow-x: clip;
+}
+
+.cm-shell {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 20px;
+  display: grid;
+  grid-template-columns: 210px minmax(0, 600px) 300px;
+  gap: 32px;
+  align-items: start;
+
+  &.cm-shell-wide {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+}
+
+.cm-main {
+  padding: 16px 0 80px;
+  min-width: 0;
+}
+
+// Linke Spalte
+.cm-sidenav {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 0 20px;
+
+  nav a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px;
+    border-radius: var(--cm-r-s);
+    font-weight: 500;
+    color: var(--cm-text);
+    text-decoration: none;
+
+    svg {
+      flex: none;
+      stroke: currentColor;
+    }
+
+    &:hover {
+      background: var(--cm-hover);
+    }
+
+    &.is-active {
+      font-weight: 700;
+      color: var(--cm-ink);
+    }
+  }
+}
+
+.cm-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 1.08rem;
+  color: var(--cm-ink);
+  margin: 0 8px 26px;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: none;
+  }
+
+  svg {
+    stroke: currentColor;
+  }
+}
+
+.cm-upload {
+  display: block;
+  margin: 20px 8px 0;
+  background: var(--cm-accent-btn);
+  color: #fff;
+  border-radius: var(--cm-r-s);
+  padding: 10px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+
+  &:hover {
+    background: var(--cm-accent-deep);
+    color: #fff;
+    text-decoration: none;
+  }
+}
+
+.cm-me-wrap {
+  margin-top: auto;
+  min-width: 0;
+
+  .dropdown-menu {
+    min-width: 100%;
+    max-height: 80dvh;
+    overflow-y: auto;
+
+    form {
+      margin: 0;
+      border-top: 1px solid var(--cm-line-soft);
+    }
+
+    .dropdown-item.is-active {
+      font-weight: 700;
+    }
+  }
+}
+
+.cm-me {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--cm-r-s);
+  background: none;
+  font-weight: 600;
+  color: var(--cm-ink);
+  text-align: left;
+  min-width: 0;
+
+  &:hover,
+  &.show {
+    background: var(--cm-hover);
+  }
+
+  span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.cm-side-switch {
+  margin: 6px 8px 0;
+  font-size: .82rem;
+  color: var(--cm-dim);
+
+  .cm-upload + & {
+    margin-top: auto;
+  }
+}
+
+// Rechte Spalte
+.cm-rail {
+  position: sticky;
+  top: 0;
+  padding: 24px 0;
+  max-height: 100dvh;
+  overflow-y: auto;
+}
+
+// Fusszeile
+.cm-footer {
+  margin-top: 32px;
+  font-size: .82rem;
+  color: var(--cm-dim);
+  line-height: 1.8;
+
+  a {
+    color: var(--cm-dim);
+    text-decoration: underline;
+    text-decoration-color: var(--cm-line);
+  }
+
+  p {
+    margin: 0 0 6px;
+  }
+}
+
+// Aufzaehlung aus den Listenpunkten des Fusszeilen-Controllers
+.cm-foot-line {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+
+  ul {
+    display: inline;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: inline;
+
+    &:not(:last-child)::after {
+      content: ",";
+    }
+  }
+}
+
+// Die Vorlage laesst Leerraum um den Link, der sonst vor dem Komma stuende.
+.cm-foot-short li {
+  display: inline-flex;
+}
+
+// Menue auf schmalen Bildschirmen
+.cm-menu.offcanvas {
+  --bs-offcanvas-width: min(320px, 88vw);
+  --bs-offcanvas-bg: var(--cm-card);
+}
+
+.cm-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--cm-line);
+}
+
+.cm-menu-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 8px calc(16px + env(safe-area-inset-bottom));
+
+  nav a,
+  .cm-menu-list > a,
+  .cm-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 8px;
+    border: 0;
+    background: none;
+    font-weight: 500;
+    color: var(--cm-text);
+    text-align: left;
+    text-decoration: none;
+
+    &.is-active {
+      font-weight: 700;
+      color: var(--cm-ink);
+    }
+  }
+
+  svg {
+    flex: none;
+    stroke: currentColor;
+  }
+}
+
+.cm-menu-list {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cm-line);
+
+  form {
+    margin: 0;
+  }
+
+  .cm-link-btn {
+    padding: 9px 8px;
+  }
+}
+
+.cm-menu-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cm-ink);
+  line-height: 0;
+}
+
+// Mobil
+.cm-topbar,
+.cm-tabbar {
+  display: none;
+}
+
+// Inhalt der rechten Spalte, der ohne sie im Hauptteil erscheint
+.cm-rail-m {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .cm-shell {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  .cm-rail {
+    display: none;
+  }
+
+  .cm-rail-m {
+    display: block;
+  }
+}
+
+@media (max-width: 900px) {
+  .cm-shell,
+  .cm-shell.cm-shell-wide {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 12px;
+  }
+
+  .cm-sidenav {
+    display: none;
+  }
+
+  .cm-main {
+    padding: 8px 0 90px;
+  }
+
+  .cm-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 1020;
+    background: var(--cm-card);
+    border-bottom: 1px solid var(--cm-line);
+    padding: 10px 16px;
+
+    .cm-brand {
+      margin: 0;
+    }
+  }
+
+  .cm-topbar-actions {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+
+    a {
+      color: var(--cm-ink);
+    }
+
+    svg {
+      stroke: currentColor;
+    }
+  }
+
+  .cm-tabbar {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 1030;
+    background: var(--cm-card);
+    border-top: 1px solid var(--cm-line);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+
+    a {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      font-size: .7rem;
+      font-weight: 500;
+      color: var(--cm-dim);
+      text-decoration: none;
+
+      svg {
+        stroke: currentColor;
+      }
+
+      &.is-active {
+        color: var(--cm-ink);
+        font-weight: 700;
+      }
+    }
+  }
+}
+
+// Suche. Der search-Controller schaltet nur d-none um, nie .show.
+.cm-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 0 10px;
+  border: 1px solid var(--cm-line);
+  border-radius: var(--cm-r-s);
+  background: var(--cm-card);
+
+  svg {
+    flex: none;
+    stroke: var(--cm-dim);
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    padding: 8px 0;
+    background: transparent;
+    font-size: .9rem;
+    color: var(--cm-ink);
+
+    &:focus {
+      outline: none;
+    }
+  }
+
+  &:focus-within {
+    border-color: #b9bdc4;
+  }
+
+  .dropdown-menu {
+    display: block;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin-top: 4px;
+  }
+}

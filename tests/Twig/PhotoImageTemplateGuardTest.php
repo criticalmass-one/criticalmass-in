@@ -32,4 +32,25 @@ final class PhotoImageTemplateGuardTest extends TestCase
 
         self::assertSame([], $offenders, 'Fotos ueber photo_image_url(photo, filter) einbinden, nicht ueber imagine_filter.');
     }
+
+    /**
+     * Grosse Fassungen brauchen in der neuen Ansicht die Entscheidung, ob Gaeste
+     * nur das verpixelte Foto sehen. Sie faellt an genau zwei Stellen;
+     * Zensieren ist nur fuer Leute, die das Foto bearbeiten duerfen.
+     */
+    public function testOnlyTheBlurringTemplatesUseLargeRenditionsInTheNewDesign(): void
+    {
+        $offenders = [];
+
+        $finder = (new Finder())->files()->in(\dirname(__DIR__, 2) . '/templates/v2')->name('*.twig')
+            ->notPath(['Photo/_image.html.twig', 'Photo/show.html.twig', 'PhotoManagement/censor.html.twig']);
+
+        foreach ($finder as $file) {
+            if (1 === preg_match('/gallery_photo_(standard|large)/', $file->getContents())) {
+                $offenders[] = $file->getRelativePathname();
+            }
+        }
+
+        self::assertSame([], $offenders, 'Grosse Fotos ueber v2/Photo/_image.html.twig einbinden.');
+    }
 }

@@ -52,6 +52,7 @@ class RegionController extends AbstractController
         // Eine gruppierte Abfrage statt eines COUNT je Unterregion: jede Zeile nennt
         // die Regionskette einer Stadtgruppe und zaehlt fuer jede Region darin.
         $hasChildrenCities = false;
+        $childrenCityCount = 0;
 
         foreach ($cityRepository->countEnabledCitiesByRegionChain() as $row) {
             foreach ([$row['region1Id'], $row['region2Id'], $row['region3Id']] as $chainRegionId) {
@@ -67,6 +68,7 @@ class RegionController extends AbstractController
 
                 if ($chainRegionId === $region->getId()) {
                     $hasChildrenCities = true;
+                    $childrenCityCount += (int) $row['cityCount'];
                 }
             }
         }
@@ -77,6 +79,8 @@ class RegionController extends AbstractController
             'cities' => $cities,
             'cityCounter' => $cityCounter,
             'hasChildrenCities' => $hasChildrenCities,
+            // Read by v2/Region/index.html.twig only
+            'childrenCityCount' => $childrenCityCount,
         ]);
     }
 

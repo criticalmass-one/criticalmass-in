@@ -1,0 +1,416 @@
+// Bausteine der Foto-Werkzeuge, deren Klassen die Stimulus-Controller setzen
+@import "../criticalmass/photo_censor";
+@import "../criticalmass/photo_place";
+@import "../criticalmass/photo_relocate";
+
+// Fotogalerie
+.cm-masonry.cm-pp-masonry {
+  columns: 3;
+
+  figcaption a {
+    color: var(--cm-ink);
+  }
+}
+
+// Fotos bearbeiten
+.cm-pp-manage {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+  margin-bottom: 8px;
+
+  figure {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    background: #e3e5e8;
+    border-radius: 11px 11px 0 0;
+  }
+
+  .is-off img {
+    opacity: .45;
+  }
+
+  figcaption {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    font-size: .82rem;
+    color: var(--cm-dim);
+    font-feature-settings: "tnum";
+
+    b {
+      display: block;
+      color: var(--cm-ink);
+      font-weight: 600;
+    }
+  }
+
+  .cm-btn {
+    padding: 4px 9px;
+    font-size: .84rem;
+  }
+
+  .dropdown-menu {
+    border-color: var(--cm-line);
+    border-radius: var(--cm-r-s);
+    font-size: .9rem;
+
+    form {
+      margin: 0;
+    }
+  }
+}
+
+// Foto zensieren und verorten
+.cm-pp-tools {
+  margin: 12px 0;
+}
+
+.cm-pp-tool {
+  // Geaenderte, noch nicht gespeicherte Positionen; Gelb waere ein zweiter Akzent.
+  --bs-warning: var(--cm-ink);
+
+  h2 {
+    font-size: .95rem;
+    font-weight: 700;
+    margin: 0 0 6px;
+
+    .cm-dim {
+      font-weight: 500;
+    }
+  }
+
+  .cm-btn:disabled {
+    opacity: .5;
+    cursor: default;
+  }
+
+  .photo-censor__area--selected {
+    border-color: var(--cm-accent);
+  }
+
+  .photo-censor__area:focus-visible {
+    outline-color: var(--cm-accent);
+  }
+}
+
+.cm-pp-censor {
+  text-align: center;
+}
+
+.cm-pp-place {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+
+  > img {
+    width: 100%;
+    border-radius: var(--cm-r-s);
+
+    &.is-off {
+      opacity: .45;
+    }
+  }
+}
+
+.cm-pp-relocate {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+
+  .photo-relocate__list {
+    margin-bottom: 16px;
+  }
+}
+
+// Ausgeblendete Fotos
+.cm-pp-link {
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+.cm-pp-hidden-head form {
+  flex: none;
+}
+
+.cm-pp-hidden {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  > li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--cm-line-soft);
+
+    &:first-child {
+      border-top: 0;
+    }
+  }
+
+  form {
+    margin: 0;
+    flex: none;
+  }
+}
+
+.cm-pp-hidden-pic {
+  flex: none;
+  width: 96px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--cm-r-s);
+  background: var(--cm-line-soft);
+  color: var(--cm-dim);
+  font-size: .8rem;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.cm-pp-hidden-main {
+  flex: 1;
+  min-width: 0;
+  font-size: .9rem;
+
+  span {
+    display: block;
+    color: var(--cm-dim);
+    overflow-wrap: anywhere;
+
+    b {
+      font-weight: 600;
+      color: var(--cm-text);
+    }
+  }
+}
+
+// Hochladen
+.cm-pp-legal {
+  color: var(--cm-dim);
+  font-size: .88rem;
+  margin: 12px 0 0;
+}
+
+[data-track-privacy-hint] {
+  background: var(--cm-card);
+  border: 1px solid var(--cm-line);
+  border-radius: var(--cm-r-s);
+  color: var(--cm-text);
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-size: .92rem;
+
+  > i {
+    display: none;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: underline;
+  }
+}
+
+.cm-pp-summary {
+  margin: 12px 0 0;
+  font-weight: 600;
+}
+
+.cm-pp-sub {
+  font-size: 1rem;
+  font-weight: 700;
+  margin: 16px 0 6px;
+
+  .cm-dim {
+    font-weight: 500;
+  }
+}
+
+.cm-pp-month {
+  color: var(--cm-dim);
+  font-size: .92rem;
+  margin: 0 0 8px;
+}
+
+.cm-acc-cand h4 {
+  font-size: 1rem;
+  font-weight: 700;
+  margin: 0 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-acc-uploader .cm-more {
+  margin-top: 6px;
+}
+
+.cm-pp-error {
+  color: var(--cm-accent-deep);
+  font-size: .9rem;
+  margin: 6px 0 0;
+}
+
+// Meldungen
+.cm-pp-count {
+  color: var(--cm-dim);
+  font-weight: 500;
+  font-size: 1rem;
+}
+
+.cm-pp-report {
+  padding: 14px 18px 16px;
+
+  h2 {
+    font-size: .95rem;
+    font-weight: 700;
+    margin: 0 0 4px;
+  }
+}
+
+.cm-pp-report-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+
+  span {
+    color: var(--cm-dim);
+    margin-left: 4px;
+  }
+
+  > a {
+    flex: none;
+    font-weight: 600;
+    font-size: .9rem;
+    color: var(--cm-accent-deep);
+  }
+}
+
+.cm-pp-quote {
+  border-left: 2px solid var(--cm-line);
+  padding-left: 12px;
+  margin: 0 0 14px;
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+}
+
+.cm-pp-reasons {
+  margin-bottom: 14px;
+
+  li > div {
+    min-width: 0;
+  }
+
+  .cm-dim {
+    margin-left: 6px;
+    font-size: .86rem;
+  }
+
+  p {
+    margin: 2px 0 0;
+    font-size: .9rem;
+  }
+}
+
+.cm-pp-decide {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  gap: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cm-line-soft);
+
+  .form-label {
+    font-size: .86rem;
+    color: var(--cm-dim);
+    margin-bottom: 4px;
+  }
+
+  textarea {
+    border-color: var(--cm-line);
+    border-radius: var(--cm-r-s);
+    margin-bottom: 8px;
+  }
+}
+
+.cm-pp-report-form {
+  legend {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+
+  .form-check {
+    margin-bottom: 4px;
+  }
+
+  .mb-3 {
+    margin-bottom: 14px !important;
+  }
+
+  .captcha-widget {
+    margin-bottom: 12px;
+  }
+}
+
+@media (max-width: 900px) {
+  .cm-masonry.cm-pp-masonry {
+    columns: 2;
+  }
+
+  .cm-pp-manage {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+
+    figcaption {
+      flex-wrap: wrap;
+    }
+  }
+
+  .cm-pp-decide,
+  .cm-pp-place,
+  .cm-pp-relocate {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cm-pp-place > img {
+    max-width: 200px;
+  }
+
+  .cm-pp-tracks-head {
+    flex-wrap: wrap;
+  }
+
+  .cm-pp-hidden > li {
+    flex-wrap: wrap;
+
+    form {
+      margin-left: 110px;
+    }
+  }
+
+  .cm-pp-report-head {
+    flex-wrap: wrap;
+  }
+}

@@ -1,0 +1,14 @@
+{# Permalinks kommen aus fremden Feeds: nur http(s) verlinken. #}
+{% set permalink = item.feedItem.permalink|safe_url %}
+{% set text = item.feedItem.text|striptags|trim_intro %}
+<article class="cm-card cm-post">
+    <div class="cm-when">
+        <time datetime="{{ item.dateTime|date('c') }}" title="{{ item.dateTime|date('d.m.Y H:i') }} Uhr">{{ item.dateTime|time_ago_in_words }}</time>
+    </div>
+    {% if item.feedItem.title %}
+        <h3 class="cm-post-title">{% if permalink %}<a href="{{ permalink }}" rel="noopener nofollow ugc">{{ item.feedItem.title }}</a>{% else %}{{ item.feedItem.title }}{% endif %}</h3>
+    {% endif %}
+    <p class="cm-post-text">
+        {% if permalink %}<a class="cm-plain" href="{{ permalink }}" rel="noopener nofollow ugc">{{ text }}</a>{% else %}{{ text }}{% endif %}
+    </p>
+</article>

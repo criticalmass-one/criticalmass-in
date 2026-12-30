@@ -1,0 +1,157 @@
+{% extends 'v2/Layout/standard.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Hochgeladenes prüfen{% endblock %}
+
+{% macro ride_options(rides, selectedRide) %}
+    {% for ride in rides %}
+        <option value="{{ ride.id }}"{% if selectedRide and ride.id == selectedRide.id %} selected{% endif %}>{{ ride.city.city }}: {{ ride.title }}, {{ ride.dateTime|date('H:i', ride.city.timezone) }} Uhr</option>
+    {% endfor %}
+{% endmacro %}
+
+{% macro track_card(item, form) %}
+    {% set candidate = item.candidate %}
+    {% set suggestion = item.suggestionFor(item.preselectedRide) %}
+    {% set zone = item.preselectedRide ? item.preselectedRide.city.timezone : 'Europe/Berlin' %}
+    <article class="cm-card cm-pad cm-acc-cand">
+        <h4 title="{{ candidate.originalName }}">{{ candidate.name ?: candidate.originalName }}</h4>
+
+        <div class="cm-map"
+             data-controller="map--map"
+             data-map--map-lock-map-value="true"
+             data-map--map-polyline-color-value="#f4581c"
+             data-map--map-polyline-value="{{ candidate.polyline }}"
+             {% if item.meetingPoint %}
+                 data-map--map-marker-latitude-value="{{ item.meetingPoint[0] }}"
+                 data-map--map-marker-longitude-value="{{ item.meetingPoint[1] }}"
+                 data-map--map-marker-icon-value="fa-bicycle"
+                 data-map--map-marker-color-value="black"
+             {% endif %}></div>
+
+        <dl class="cm-acc-dl">
+            <dt>Start</dt>
+            <dd>{{ candidate.startDateTime|date('d.m.Y H:i', zone) }}&nbsp;Uhr</dd>
+            <dt>Strecke</dt>
+            <dd>{{ candidate.distance|number_format(1, ',', '.') }}&nbsp;km</dd>
+            {% if suggestion %}
+                {% if suggestion.meetingPointDistance is not null and suggestion.meetingPointTime %}
+                    <dt>{{ suggestion.cityCenter ? 'Stadtmitte' : 'Treffpunkt' }}</dt>
+                    <dd>{{ suggestion.meetingPointDistance }}&nbsp;m, {{ suggestion.meetingPointTime|date('H:i', zone) }}&nbsp;Uhr</dd>
+                    <dt>Danach</dt>
+                    <dd>{{ suggestion.kilometersAfter|number_format(1, ',', '.') }}&nbsp;km</dd>
+                {% endif %}
+                {% if suggestion.sharedKilometers > 0 %}
+                    <dt>Gemeinsame Strecke</dt>
+                    <dd>{{ suggestion.sharedKilometers|number_format(1, ',', '.') }}&nbsp;km</dd>
+                {% endif %}
+            {% endif %}
+            {% if item.replacesStrava %}
+                <dt>Ersetzt</dt>
+                <dd>Strava-Track</dd>
+            {% endif %}
+        </dl>
+
+        {{ form_start(form) }}
+            {% if form.ride is defined %}
+                {{ form_row(form.ride) }}
+            {% else %}
+                <p class="cm-dim">Keine Tour in diesem Zeitraum.</p>
+            {% endif %}
+            <div class="cm-btn-row">
+                {% if form.confirm is defined %}{{ form_widget(form.confirm, { attr: { class: 'cm-btn cm-btn-go' } }) }}{% endif %}
+                {{ form_widget(form.reject, { attr: { class: 'cm-btn' } }) }}
+            </div>
+        {{ form_end(form) }}
+    </article>
+{% endmacro %}
+
+{% block content %}
+    <div class="cm-page-head">
+        <div class="cm-crumb"><a href="{{ path('caldera_criticalmass_unified_upload') }}">Hochladen</a></div>
+        <h1>Hochgeladenes prüfen</h1>
+    </div>
+
+    <div class="cm-acc-sec-head">
+        <h2>Foto-Galerien <span class="cm-dim">{{ photoGalleries|length }}</span></h2>
+    </div>
+
+    {% if photoGalleries|length %}
+        {% for gallery in photoGalleries %}
+            <article class="cm-card cm-pad cm-acc-gallery">
+                <h3>
+                    {% if gallery.isDated %}{{ gallery.date|date('d.m.Y') }}{% else %}Ohne Datum{% endif %}
+                    <span class="cm-dim">{{ gallery.count }} Foto{{ gallery.count != 1 ? 's' }}</span>
+                </h3>
+
+                <div class="cm-acc-pics">
+                    {% for candidate in gallery.candidates|slice(0, 8) %}
+                        <img src="{{ path('caldera_criticalmass_unified_review_photo_preview', {'id': candidate.id}) }}"
+                             alt="{{ candidate.originalName }}" loading="lazy">
+                    {% endfor %}
+                    {% if gallery.count > 8 %}
+                        <span>+{{ gallery.count - 8 }}</span>
+                    {% endif %}
+                </div>
+
+                {% if gallery.canBeAssigned %}
+                    <form method="post" class="cm-acc-assign"
+                          action="{{ path('caldera_criticalmass_unified_review_photos_confirm', {'galleryKey': gallery.key}) }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('unified_review') }}"/>
+                        <select name="rideId" class="form-select" aria-label="Tour">
+                            {{ _self.ride_options(gallery.sameDateRides, gallery.suggestedRide) }}
+                        </select>
+                        <button type="submit" class="cm-btn cm-btn-go">Zuordnen</button>
+                    </form>
+                {% else %}
+                    <p class="cm-dim">Keine passende Tour an diesem Tag.</p>
+                {% endif %}
+
+                <form method="post"
+                      action="{{ path('caldera_criticalmass_unified_review_photos_reject', {'galleryKey': gallery.key}) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('unified_review') }}"/>
+                    <button type="submit" class="cm-btn">Galerie verwerfen</button>
+                </form>
+            </article>
+        {% endfor %}
+    {% else %}
+        <p class="cm-dim cm-acc-empty">Keine Foto-Galerien zum Prüfen.</p>
+    {% endif %}
+
+    <div class="cm-acc-sec-head cm-pp-tracks-head">
+        <h2>Tracks <span class="cm-dim">{{ matchedTrackCount + unresolvedTrackCount }}</span></h2>
+
+        {% if bulkForm %}
+            {{ form_start(bulkForm, { attr: { class: 'cm-btn-row' } }) }}
+                {% if matchedTrackCount %}{{ form_widget(bulkForm.confirmAll, { attr: { class: 'cm-btn cm-btn-go' } }) }}{% else %}{% do bulkForm.confirmAll.setRendered() %}{% endif %}
+                {% if unresolvedTrackCount %}{{ form_widget(bulkForm.rejectUnresolved, { attr: { class: 'cm-btn' } }) }}{% else %}{% do bulkForm.rejectUnresolved.setRendered() %}{% endif %}
+            {{ form_end(bulkForm) }}
+        {% endif %}
+    </div>
+
+    {% if matchedTrackCount + unresolvedTrackCount > 0 %}
+        {% include 'Track/_privacy_hint.html.twig' %}
+
+        {% for section in [
+            { title: 'Zugeordnet', count: matchedTrackCount, months: matchedTracks },
+            { title: 'Ungeklärt', count: unresolvedTrackCount, months: unresolvedTracks },
+        ]|filter(section => section.count > 0) %}
+            <h3 class="cm-pp-sub">{{ section.title }} <span class="cm-dim">{{ section.count }}</span></h3>
+
+            {% for month, items in section.months %}
+                <p class="cm-pp-month">{{ (month ~ '-01')|format_datetime(pattern='MMMM yyyy') }}</p>
+                <div class="cm-acc-cands">
+                    {% for item in items %}
+                        {{ _self.track_card(item, trackForms[item.candidate.id]) }}
+                    {% endfor %}
+                </div>
+            {% endfor %}
+        {% endfor %}
+    {% else %}
+        <p class="cm-dim cm-acc-empty">Keine Tracks zum Prüfen.</p>
+    {% endif %}
+{% endblock %}
+
+{% block rail %}
+    {% include 'v2/ProfileManagement/_rail.html.twig' %}
+{% endblock %}

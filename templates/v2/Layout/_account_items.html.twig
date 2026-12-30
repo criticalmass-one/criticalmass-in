@@ -1,0 +1,32 @@
+{# Parameter: route, class (Klasse je Eintrag) #}
+{% set photos = feature('photos') %}
+{% set items = [
+    { route: 'criticalmass_user_usermanagement', label: 'Dein Konto' },
+    { route: 'criticalmass_user_profile_photo', label: 'Profilfoto ändern' },
+    { route: 'criticalmass_user_profile_color', label: 'Profilfarbe wählen' },
+    { route: 'criticalmass_user_participation_list', label: 'Deine Touren' },
+    { route: 'caldera_criticalmass_track_list', label: 'Deine Tracks' },
+] %}
+{% if photos %}
+    {% set items = items|merge([{ route: 'caldera_criticalmass_photo_user_list', label: 'Deine Fotos' }]) %}
+{% endif %}
+{% if is_granted('ROLE_ACTIVITIES') %}
+    {% set items = items|merge([{ route: 'caldera_activity_list', label: 'Deine Aktivitäten' }]) %}
+{% endif %}
+{% if is_granted('ROLE_ADMIN') %}
+    {% set items = items|merge([
+        { route: 'caldera_criticalmass_moderation_reports', label: 'Gemeldete Beiträge' },
+        { route: 'caldera_criticalmass_moderation_hidden_photos', label: 'Ausgeblendete Fotos' },
+        { route: 'caldera_criticalmass_moderation_api_tokens', label: 'API-Tokens freigeben' },
+    ]) %}
+{% endif %}
+
+{% for item in items %}
+    <a class="{{ class }}{{ route == item.route ? ' is-active' }}" href="{{ path(item.route) }}"{% if route == item.route %} aria-current="page"{% endif %}>{{ item.label }}</a>
+{% endfor %}
+
+{# Abmelden geht nur per POST mit CSRF-Token (security.yaml). #}
+<form method="post" action="{{ path('logout') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+    <button type="submit" class="{{ class }}">Abmelden</button>
+</form>

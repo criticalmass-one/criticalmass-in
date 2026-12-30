@@ -637,12 +637,6 @@ parameters:
 			path: src/Controller/Track/StravaController.php
 
 		-
-			message: '#^Call to an undefined method App\\Controller\\Track\\TrackDownloadController\:\:get\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: src/Controller/Track/TrackDownloadController.php
-
-		-
 			message: '#^Parameter \#1 \$user of method App\\Repository\\TrackRepository\:\:findByUserQuery\(\) expects App\\Entity\\User, Symfony\\Component\\Security\\Core\\User\\UserInterface\|null given\.$#'
 			identifier: argument.type
 			count: 1
@@ -2477,12 +2471,6 @@ parameters:
 			identifier: assign.propertyType
 			count: 1
 			path: src/Entity/SocialNetworkProfile.php
-
-		-
-			message: '#^Attribute class App\\Criticalmass\\Router\\Attribute\\RouteParameter is not repeatable but is already present above the property\.$#'
-			identifier: attribute.nonRepeatable
-			count: 1
-			path: src/Entity/Subride.php
 
 		-
 			message: '#^Method App\\Entity\\Subride\:\:getSocialNetworkProfiles\(\) return type with generic interface Doctrine\\Common\\Collections\\Collection does not specify its types\: TKey, T$#'

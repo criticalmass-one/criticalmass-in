@@ -1,0 +1,22 @@
+{% import 'Activity/_macros.html.twig' as macros %}
+{% if efforts is not empty %}
+    <h2>Bestzeiten</h2>
+    <table class="cm-act-table" id="activity-best-efforts">
+        <thead>
+            <tr>
+                <th>Distanz</th>
+                <th class="cm-n">Zeit</th>
+                <th class="cm-n">Tempo</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for effort in efforts %}
+                <tr>
+                    <td>{{ effort.kilometers }}&nbsp;km</td>
+                    <td class="cm-n">{{ macros.clock(effort.seconds) }}</td>
+                    <td class="cm-n">{{ effort.speedKmh|number_format(1, ',', '.') }}&nbsp;km/h</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endif %}

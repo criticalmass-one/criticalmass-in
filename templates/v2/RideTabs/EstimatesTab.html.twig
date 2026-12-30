@@ -1,0 +1,59 @@
+<section class="cm-card cm-sect" id="estimates">
+    <h2>Schätzungen{% if estimates|length > 0 %} <span class="cm-cnt">{{ estimates|length }}</span>{% endif %}</h2>
+
+    {% if estimates|length > 0 %}
+        {% set canManage = estimates|filter(estimate => is_granted('edit', estimate) or is_granted('delete', estimate)) is not empty %}
+        <table class="cm-tbl">
+            <thead>
+                <tr><th>Von</th><th class="cm-r cm-hide-s">Datum</th><th class="cm-r">Schätzung</th>{% if canManage %}<th></th>{% endif %}</tr>
+            </thead>
+            <tbody>
+                {% set total = 0 %}
+                {% set weights = 0 %}
+                {% for estimate in estimates %}
+                    {% set total = total + estimate.estimatedParticipants * estimate.weight %}
+                    {% set weights = weights + estimate.weight %}
+                    <tr>
+                        <td>
+                            {% if estimate.user %}
+                                <span class="cm-who">{% include 'v2/Layout/_avatar.html.twig' with { user: estimate.user, small: true } %}{{ estimate.user.username }}</span>
+                            {% else %}
+                                <span class="cm-dim">Anonym</span>
+                            {% endif %}
+                        </td>
+                        <td class="cm-r cm-hide-s cm-d">{{ estimate.createdAt|date('d.m.Y H:i') }}</td>
+                        <td class="cm-r">{{ estimate.estimatedParticipants|number_format(0, ',', '.') }}</td>
+                        {% if canManage %}
+                            <td class="cm-r">
+                                <span class="cm-tbl-acts">
+                                    {% if is_granted('edit', estimate) %}
+                                        <a href="{{ object_path(ride, 'caldera_criticalmass_ride_editestimate', { estimateId: estimate.id }) }}">Bearbeiten</a>
+                                    {% endif %}
+                                    {% if is_granted('delete', estimate) %}
+                                        <form method="post" action="{{ object_path(ride, 'caldera_criticalmass_ride_deleteestimate', { estimateId: estimate.id }) }}"
+                                              data-controller="confirm-submit"
+                                              data-confirm-submit-message-value="Schätzung wirklich löschen?"
+                                              data-action="submit->confirm-submit#confirm">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('rideestimate_delete_' ~ estimate.id) }}">
+                                            <button type="submit">Löschen</button>
+                                        </form>
+                                    {% endif %}
+                                </span>
+                            </td>
+                        {% endif %}
+                    </tr>
+                {% endfor %}
+                {% if estimates|length > 1 %}
+                    <tr>
+                        <td class="cm-dim">Durchschnitt</td>
+                        <td class="cm-hide-s"></td>
+                        <td class="cm-r"><b>{{ (total / weights)|round(0)|number_format(0, ',', '.') }}</b></td>
+                        {% if canManage %}<td></td>{% endif %}
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    {% else %}
+        <p class="cm-empty">Noch keine Schätzungen.</p>
+    {% endif %}
+</section>

@@ -10,7 +10,7 @@ const MONTH_NAMES = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'S
  */
 export default class extends Controller {
     static targets = ['cell', 'button'];
-    static values = { metric: String };
+    static values = { metric: String, color: { type: String, default: '51, 122, 183' } };
 
     select(event) {
         this.metricValue = event.currentTarget.dataset.metric;
@@ -32,7 +32,7 @@ export default class extends Controller {
             const value = Number(cell.dataset[`value${metric.charAt(0).toUpperCase()}${metric.slice(1)}`] || 0);
             const share = max > 0 ? value / max : 0;
 
-            cell.style.backgroundColor = `rgba(51, 122, 183, ${value > 0 ? (0.15 + 0.85 * share).toFixed(2) : 0.06})`;
+            cell.style.backgroundColor = `rgba(${this.colorValue}, ${value > 0 ? (0.15 + 0.85 * share).toFixed(2) : 0.06})`;
             cell.classList.toggle('text-white', value > 0 && share > 0.55);
             cell.textContent = value > 0 ? String(value) : ' ';
             cell.title = `${MONTH_NAMES[Number(cell.dataset.month) - 1]} ${cell.dataset.year}: ${value} ${label}`;

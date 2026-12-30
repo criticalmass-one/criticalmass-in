@@ -1,0 +1,46 @@
+{% set route = app.request.attributes.get('_route') ?? '' %}
+{% set links = [
+    { route: 'criticalmass_user_usermanagement', label: 'Übersicht' },
+    { route: 'criticalmass_user_participation_list', label: 'Deine Touren' },
+    { route: 'criticalmass_user_year_review_latest', label: 'Dein Jahr', active: 'criticalmass_user_year_review' },
+    { route: 'caldera_criticalmass_track_list', label: 'Deine Tracks' },
+    { route: 'criticalmass_user_heatmap', label: 'Heatmap' },
+] %}
+{% if feature('photos') %}
+    {% set links = links|merge([{ route: 'caldera_criticalmass_photo_user_list', label: 'Deine Fotos' }]) %}
+{% endif %}
+{% if is_granted('ROLE_ACTIVITIES') %}
+    {% set links = links|merge([{ route: 'caldera_activity_list', label: 'Deine Aktivitäten' }]) %}
+{% endif %}
+{% set links = links|merge([
+    { route: 'criticalmass_user_profile_passkey_list', label: 'Passkeys' },
+    { route: 'criticalmass_user_profile_connected_apps', label: 'Verbundene Apps' },
+    { route: 'criticalmass_user_profile_api_token_list', label: 'API-Tokens' },
+    { route: 'criticalmass_user_data_export', label: 'Deine Daten' },
+]) %}
+
+<nav class="cm-box cm-acc-nav" aria-label="Dein Konto">
+    <h3>Dein Konto</h3>
+    {% for link in links %}
+        <a href="{{ path(link.route) }}"{% if route == link.active|default(link.route) %} class="is-active" aria-current="page"{% endif %}>{{ link.label }}</a>
+    {% endfor %}
+</nav>
+
+<div class="cm-box cm-acc-nav">
+    <h3>Hochladen</h3>
+    <a href="{{ path('caldera_criticalmass_unified_upload') }}"{% if route == 'caldera_criticalmass_unified_upload' %} class="is-active" aria-current="page"{% endif %}>Tracks und Fotos hochladen</a>
+    <a href="{{ path('caldera_criticalmass_unified_review') }}"{% if route == 'caldera_criticalmass_unified_review' %} class="is-active" aria-current="page"{% endif %}>Hochgeladenes prüfen</a>
+</div>
+
+{% if is_granted('ROLE_ADMIN') %}
+    <div class="cm-box cm-acc-nav">
+        <h3>Moderation</h3>
+        {% for link in [
+            { route: 'caldera_criticalmass_moderation_reports', label: 'Gemeldete Beiträge' },
+            { route: 'caldera_criticalmass_moderation_hidden_photos', label: 'Ausgeblendete Fotos' },
+            { route: 'caldera_criticalmass_moderation_api_tokens', label: 'API-Tokens freigeben' },
+        ] %}
+            <a href="{{ path(link.route) }}"{% if route == link.route %} class="is-active" aria-current="page"{% endif %}>{{ link.label }}</a>
+        {% endfor %}
+    </div>
+{% endif %}

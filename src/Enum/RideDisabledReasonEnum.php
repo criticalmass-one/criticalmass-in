@@ -17,7 +17,7 @@ enum RideDisabledReasonEnum: string
         return match($this) {
             self::DUPLICATE => 'diese Tour ist ein Duplikat einer anderen Tour, die in der gleichen Woche stattfindet',
             self::WRONG_WEBSITE_HANDLING => 'diese Tour wurde infolge einer manuellen Fehlbedienung der Webseite angelegt',
-            self::WRONG_AUTO_GENERATION => 'diese Tour wurde automatisch generiert, obwohl sie nicht stattindet',
+            self::WRONG_AUTO_GENERATION => 'diese Tour wurde automatisch generiert, obwohl sie nicht stattfindet',
             self::CANCELLED_WEATHER => 'diese Tour fand aufgrund der Witterungsbedingungen nicht statt',
             self::CANCELLED_PARTICIPANTS => 'diese Tour wurde aufgrund mangelnder Teilnehmerzahlen abgesagt',
             self::CANCELLED_AUTHORITIES => 'diese Tour wurde von der Polizei oder anderen Behörden untersagt',

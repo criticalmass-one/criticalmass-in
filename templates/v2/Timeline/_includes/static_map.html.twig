@@ -1,0 +1,11 @@
+{# Parameter: mapUrl, link, alt. Ohne Bild (Dienst nicht erreichbar, kein Token) bleibt die Stelle leer. #}
+{% if mapUrl %}
+    <a class="cm-static-map" href="{{ link }}">
+        <img src="{{ mapUrl }}"
+             alt="Karte: {{ alt }}"
+             width="{{ constant('App\\Criticalmass\\StaticMap\\StaticMapUrlGenerator::WIDTH') }}"
+             height="{{ constant('App\\Criticalmass\\StaticMap\\StaticMapUrlGenerator::HEIGHT') }}"
+             loading="lazy"
+             decoding="async">
+    </a>
+{% endif %}

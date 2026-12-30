@@ -1,0 +1,97 @@
+{% extends 'v2/Layout/map.html.twig' %}
+
+{% block title %}Übersichtskarte{% endblock %}
+
+{% block content %}
+    {% set c = 'map--day-map' %}
+
+    <div class="cm-daymap"
+         data-controller="{{ c }}"
+         data-{{ c }}-url-template-value="{{ path('caldera_criticalmass_ride_map_rides', {date: '0000-00-00'}) }}"
+         data-{{ c }}-zoom-value="6">
+
+        <div class="cm-daymap-map" data-{{ c }}-target="map"></div>
+
+        <aside class="cm-daymap-panel">
+            {{ form_start(form, {
+                action: path('caldera_criticalmass_ride_map'),
+                attr: {class: 'cm-daymap-filter', 'data-action': 'submit->' ~ c ~ '#submit'}
+            }) }}
+                <h1>Übersichtskarte</h1>
+
+                <div class="cm-daymap-date">
+                    <button type="button" class="cm-btn"
+                            data-action="{{ c }}#previousDay" aria-label="Zurück">
+                        <svg width="18" height="18" aria-hidden="true"><use href="#i-left"/></svg>
+                    </button>
+
+                    {{ form_label(form.date, null, {label_attr: {class: 'visually-hidden'}}) }}
+                    {{ form_widget(form.date, {attr: {
+                        'data-map--day-map-target': 'date',
+                        'data-action': 'change->' ~ c ~ '#changeDate'
+                    }}) }}
+
+                    <button type="button" class="cm-btn"
+                            data-action="{{ c }}#nextDay" aria-label="Weiter">
+                        <svg width="18" height="18" aria-hidden="true"><use href="#i-right"/></svg>
+                    </button>
+                </div>
+
+                <div class="cm-daymap-range">
+                    {{ form_label(form.range, null, {label_attr: {class: 'visually-hidden'}}) }}
+                    {{ form_widget(form.range, {attr: {
+                        'data-map--day-map-target': 'range',
+                        'data-action': 'change->' ~ c ~ '#changeDate'
+                    }}) }}
+
+                    <span class="cm-daymap-period" data-{{ c }}-target="period"></span>
+                </div>
+
+                {{ form_label(form.q, null, {label_attr: {class: 'visually-hidden'}}) }}
+                {{ form_widget(form.q, {attr: {
+                    placeholder: 'Stadt, Tour, Treffpunkt …',
+                    autocomplete: 'off',
+                    'data-map--day-map-target': 'search',
+                    'data-action': 'input->' ~ c ~ '#filter'
+                }}) }}
+
+                {{ form_widget(form.active, {attr: {
+                    'data-map--day-map-target': 'active',
+                    'data-action': 'change->' ~ c ~ '#filter'
+                }}) }}
+
+                <div class="dropdown cm-daymap-types">
+                    <button type="button"
+                            class="cm-btn dropdown-toggle"
+                            data-bs-toggle="dropdown"
+                            data-bs-auto-close="outside"
+                            aria-expanded="false">
+                        <span data-{{ c }}-target="typeLabel"
+                              data-all="Alle Tourarten"
+                              data-many="Tourarten">{{ form.type.vars.label }}</span>
+                    </button>
+
+                    <div class="dropdown-menu" role="group" aria-label="{{ form.type.vars.label }}">
+                        {% for typ in form.type %}
+                            {{ form_widget(typ, {attr: {
+                                'data-map--day-map-target': 'type',
+                                'data-action': 'change->' ~ c ~ '#filter'
+                            }}) }}
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <noscript>
+                    <button type="submit" class="cm-btn cm-btn-go">Anzeigen</button>
+                </noscript>
+            {{ form_end(form, {render_rest: false}) }}
+
+            <p class="cm-daymap-count" aria-live="polite">
+                <strong data-{{ c }}-target="visible">0</strong>
+                von <span data-{{ c }}-target="total">0</span> Touren im Ausschnitt
+            </p>
+
+            <ol class="cm-daymap-list" data-{{ c }}-target="list"></ol>
+        </aside>
+    </div>
+{% endblock %}

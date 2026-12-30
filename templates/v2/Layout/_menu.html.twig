@@ -1,0 +1,32 @@
+{# Das ganze Menü auf schmalen Bildschirmen, wo die linke Spalte fehlt. #}
+{% set route = app.request.attributes.get('_route') ?? '' %}
+<div class="offcanvas offcanvas-end cm-menu" id="cm-menu" tabindex="-1" aria-label="Menü">
+    <div class="cm-menu-head">
+        <b>Menü</b>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Schließen"></button>
+    </div>
+
+    <div class="cm-menu-body">
+        <nav aria-label="Alle Bereiche">
+            {% include 'v2/Layout/_nav_items.html.twig' with { route: route } %}
+        </nav>
+
+        <div class="cm-menu-list">
+            <a href="{{ path('caldera_criticalmass_ride_map') }}">Übersichtskarte</a>
+            <a href="{{ path('caldera_criticalmass_region_world') }}">Verzeichnis</a>
+            <a href="https://criticalmass.blog/criticalmass-one/hilfe/">Hilfe</a>
+        </div>
+
+        <div class="cm-menu-list">
+            {% if is_granted('IS_AUTHENTICATED_REMEMBERED') %}
+                {% include 'v2/Layout/_account_items.html.twig' with { route: route, class: 'cm-menu-item' } %}
+            {% else %}
+                <a href="{{ path('login') }}">Anmelden</a>
+            {% endif %}
+        </div>
+
+        {% if design_switch_available() %}
+            <div class="cm-menu-list">{% include 'v2/Layout/_design_switch.html.twig' %}</div>
+        {% endif %}
+    </div>
+</div>
