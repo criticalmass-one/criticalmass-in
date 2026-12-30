@@ -50,7 +50,21 @@ class GpxService implements GpxServiceInterface
 
     private function trackFilePath(Track $track): string
     {
-        return sprintf('%s/%s', $this->parameterBag->get('upload_destination.track'), $track->getTrackFilename());
+        return $this->filePath((string) $track->getTrackFilename());
+    }
+
+    private function filePath(string $trackFilename): string
+    {
+        return sprintf('%s/%s', $this->parameterBag->get('upload_destination.track'), $trackFilename);
+    }
+
+    public function forgetPointIndex(int $trackId, ?string $trackFilename): void
+    {
+        $key = $this->pointIndexKey($trackId, $trackFilename);
+
+        if (null !== $key) {
+            $this->cache?->delete($key);
+        }
     }
 
     /**
@@ -61,7 +75,7 @@ class GpxService implements GpxServiceInterface
      */
     private function pointIndex(Track $track): string
     {
-        $key = $this->pointIndexKey($track);
+        $key = $this->pointIndexKey($track->getId(), $track->getTrackFilename());
 
         if (null === $this->cache || null === $key) {
             return $this->buildPointIndex($track);
@@ -89,16 +103,13 @@ class GpxService implements GpxServiceInterface
      * Track-ID, Dateiname, Änderungszeit und Größe: Ein neuer Upload bekommt einen neuen
      * Namen, das Verschieben der Zeit schreibt die Datei neu.
      */
-    private function pointIndexKey(Track $track): ?string
+    private function pointIndexKey(?int $id, ?string $filename): ?string
     {
-        $id = $track->getId();
-        $filename = $track->getTrackFilename();
-
-        if (null === $id || null === $filename) {
+        if (null === $id || null === $filename || '' === $filename) {
             return null;
         }
 
-        $path = $this->trackFilePath($track);
+        $path = $this->filePath($filename);
         clearstatcache(true, $path);
         $modified = @filemtime($path);
         $size = @filesize($path);
@@ -409,7 +420,7 @@ class GpxService implements GpxServiceInterface
             }
         }
 
-        $staleIndexKey = $this->pointIndexKey($track);
+        $staleIndexKey = $this->pointIndexKey($track->getId(), $track->getTrackFilename());
 
         $gpxFile->save($this->trackFilePath($track), phpGPX::XML_FORMAT);
 

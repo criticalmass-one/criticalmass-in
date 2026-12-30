@@ -72,8 +72,13 @@ class TrackRepository extends ServiceEntityRepository
             ->getResult();
     }
 
-    public function findByUserAndRide(Ride $ride, User $user): ?Track
+    public function findByUserAndRide(Ride $ride, ?User $user): ?Track
     {
+        // Ohne Konto laesst sich ein Foto keinem Track mehr zuordnen.
+        if (null === $user) {
+            return null;
+        }
+
         $builder = $this->createQueryBuilder('t');
 
         $builder->select('t')
@@ -353,5 +358,50 @@ class TrackRepository extends ServiceEntityRepository
             ->orderBy('r.dateTime', $order);
 
         return $builder->getQuery();
+    }
+
+    /** Ob ein anderer, nicht geloeschter Track dieselbe Datei benutzt. */
+    public function isTrackFileUsedByOtherTracks(Track $track): bool
+    {
+        return 0 < (int) $this->createQueryBuilder('t')
+            ->select('COUNT(t.id)')
+            ->where('t.trackFilename = :filename')
+            ->andWhere('t.id != :id')
+            ->andWhere('t.deleted = false OR t.deleted IS NULL')
+            ->setParameter('filename', $track->getTrackFilename())
+            ->setParameter('id', $track->getId())
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Tracks, deren Frist abgelaufen ist und deren Datei noch liegt (#1713). Der zweite
+     * Teil der Bedingung ist eine Sicherung: ein sichtbarer Track nie.
+     *
+     * @return list<int>
+     */
+    public function findIdsRemovedBefore(\DateTime $removedBefore, bool $deleted): array
+    {
+        return array_map(intval(...), $this->createQueryBuilder('t')
+            ->select('t.id')
+            ->where('t.removedAt < :removedBefore')
+            ->andWhere('t.purgedAt IS NULL')
+            ->andWhere($deleted ? 't.deleted = true' : '(t.deleted = false OR t.deleted IS NULL) AND t.enabled = false')
+            ->setParameter('removedBefore', $removedBefore)
+            ->orderBy('t.id', 'ASC')
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
+    /** Unsichtbare Tracks ohne Zeitpunkt, etwa ersetzte Strava-Tracks; sie behalten ihre Datei. */
+    public function countHiddenWithoutRemovalTime(): int
+    {
+        return (int) $this->createQueryBuilder('t')
+            ->select('COUNT(t.id)')
+            ->where('t.removedAt IS NULL')
+            ->andWhere('t.purgedAt IS NULL')
+            ->andWhere('t.deleted = true OR t.enabled = false')
+            ->getQuery()
+            ->getSingleScalarResult();
     }
 }

@@ -9,6 +9,7 @@ use App\Criticalmass\Geo\Coord\CoordInterface;
 use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
 use App\Criticalmass\Router\Attribute as Routing;
 use App\Criticalmass\UploadFaker\FakeUploadable;
+use App\Entity\Trait\RemovableContentTrait;
 use App\EntityInterface\CoordinateInterface;
 use App\EntityInterface\PhotoInterface;
 use App\EntityInterface\PostableInterface;
@@ -35,6 +36,13 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
 #[ORM\Index(fields: ['imageName'], name: 'photo_image_name_index')]
 class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableInterface, PostableInterface, OrderedEntityInterface, CoordinateInterface
 {
+    use RemovableContentTrait;
+
+    /** Uebernommen von {@see User::getBlurGalleries()}, wenn das Konto geloescht wird. */
+    #[ORM\Column(name: 'blurred_without_owner', type: 'boolean', options: ['default' => false])]
+    #[Ignore]
+    protected bool $blurredWithoutOwner = false;
+
     #[Routing\RouteParameter(name: 'id')]
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
@@ -250,6 +258,7 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
 
     public function setEnabled(bool $enabled): Photo
     {
+        $this->noteActivation($enabled);
         $this->enabled = $enabled;
 
         return $this;
@@ -274,6 +283,7 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
 
     public function setDeleted(bool $deleted): Photo
     {
+        $this->noteDeletion($deleted);
         $this->deleted = $deleted;
 
         return $this;
@@ -329,6 +339,44 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
     public function getCoordinates(): ?string
     {
         return $this->coordinates;
+    }
+
+    /**
+     * Ob Gaeste nur die verschwommene Fassung sehen: nach der Einstellung des Kontos,
+     * ohne Konto nach der, die beim Loeschen des Kontos galt.
+     */
+    #[Ignore]
+    public function isBlurredForGuests(): bool
+    {
+        return null !== $this->user ? $this->user->getBlurGalleries() : $this->blurredWithoutOwner;
+    }
+
+    /**
+     * Vergisst Aufnahmeort, EXIF-Angaben und Sicherungskopie, nachdem die Dateien geloescht
+     * wurden. Die Zeile bleibt als geloescht stehen. `exifCreationDate` ist Pflicht und
+     * bekommt den Zeitpunkt des Hochladens; `imageName` ist ebenfalls Pflicht und zeigt
+     * danach auf keine Datei mehr.
+     */
+    public function clearCaptureData(): Photo
+    {
+        $this->setDeleted(true);
+        $this->latitude = null;
+        $this->longitude = null;
+        $this->coordinates = null;
+        $this->location = null;
+        $this->exifExposure = null;
+        $this->exifAperture = null;
+        $this->exifIso = null;
+        $this->exifFocalLength = null;
+        $this->exifCamera = null;
+        $this->exifCreationDate = null !== $this->creationDateTime ? clone $this->creationDateTime : $this->exifCreationDate;
+        $this->imageSize = null;
+        $this->backupName = null;
+        $this->backupSize = null;
+        $this->backupMimeType = null;
+        $this->purgedAt = self::now();
+
+        return $this;
     }
 
     /**

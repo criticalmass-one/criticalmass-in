@@ -58,4 +58,10 @@ interface GpxServiceInterface
     public function getEndDateTime(Track $track): ?\DateTime;
 
     public function shiftTimeAndSave(Track $track, \DateInterval $interval): void;
+
+    /**
+     * Wirft den gemerkten Punktindex des Tracks weg. Vor dem Loeschen der Datei aufrufen:
+     * Der Schluessel haengt an ihrer Aenderungszeit und Groesse.
+     */
+    public function forgetPointIndex(int $trackId, ?string $trackFilename): void;
 }

@@ -15,7 +15,7 @@
                         {% if not track.enabled %}<span class="cm-dim">deaktiviert</span>{% elseif not track.reviewed %}<span class="cm-dim">unbestätigt</span>{% endif %}
                     </div>
                     <div class="cm-when">
-                        <a class="cm-plain" href="{{ object_path(track) }}">{{ track.ride.dateTime|date('d.m.Y', zone) }}</a>, {{ track.user.username }}
+                        <a class="cm-plain" href="{{ object_path(track) }}">{{ track.ride.dateTime|date('d.m.Y', zone) }}</a>, {{ track.user.username|default('Anonym') }}
                     </div>
                     <div class="cm-map"
                          id="map-{{ track.id }}"

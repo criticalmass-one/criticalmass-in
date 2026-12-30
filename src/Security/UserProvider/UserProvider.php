@@ -250,6 +250,8 @@ class UserProvider implements UserProviderInterface, OAuthAwareUserProviderInter
         $user->setUsername('' !== $nickname && $this->isUsableNickname($nickname) ? $nickname : User::DEFAULT_USERNAME);
 
         $user->setEnabled(true);
+        // Wie beim Login-Link: alte Remember-me-Cookies zur selben Adresse passen nicht.
+        $user->renewSecurityStamp();
 
         $email = $this->adoptableEmail($response, $resourceOwnerName);
 

@@ -15,7 +15,7 @@ class PhotoCommentCollector extends AbstractTimelineCollector
 
         /** @var Post $postEntity */
         foreach ($postEntities as $postEntity) {
-            $userKey = $postEntity->getUser()->getId();
+            $userKey = $postEntity->getUser()?->getId() ?? 0;
             $rideKey = $postEntity->getPhoto()->getRide()->getId();
             $photoKey = $postEntity->getId();
 

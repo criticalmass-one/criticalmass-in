@@ -233,6 +233,7 @@ final class SessionRevocationTest extends AbstractControllerTestCase
         yield 'API-Token anlegen' => ['POST', '/profile/api-tokens'];
         yield 'OAuth trennen' => ['POST', '/profile/connection/strava/disconnect'];
         yield 'Datenexport' => ['GET', '/profile/export'];
+        yield 'Konto loeschen' => ['GET', '/profile/delete'];
         yield 'Benutzername' => ['GET', '/profile/username'];
         yield 'Andere Geraete abmelden' => ['POST', '/profile/sign-out-other-devices'];
         yield 'Weg zur frischen Anmeldung' => ['GET', '/profile/reauthenticate/passkeys'];

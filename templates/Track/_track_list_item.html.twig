@@ -25,7 +25,7 @@
                     style="height: 150px;"
                     data-controller="map--map"
                     data-map--map-lock-map-value="true"
-                    data-map--map-polyline-color-value="{{ track.user.color }}"
+                    data-map--map-polyline-color-value="{{ track.user.color|default('#a23336') }}"
                     data-map--map-polyline-value="{{ track.getPolylineString(constant('App\\Enum\\PolylineResolution::COARSE')) }}"
                 ></div>
             </div>
@@ -57,7 +57,7 @@
                             </div>
                             <div>
                                 <small class="text-muted d-block">Teilnehmer</small>
-                                <strong>{{ track.user.username }}</strong>
+                                <strong>{{ track.user.username|default('Anonym') }}</strong>
                             </div>
                         </div>
                     </div>

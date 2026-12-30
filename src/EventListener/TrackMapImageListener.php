@@ -122,7 +122,7 @@ class TrackMapImageListener
         $wasDeleted = isset($changeSet['deleted']) ? $changeSet['deleted'][0] : $track->getDeleted();
         $polyline = $track->getPolylineByResolution(PolylineResolution::COARSE);
 
-        if (!$wasEnabled || $wasDeleted || null === $polyline || null === $track->getUser()) {
+        if (!$wasEnabled || $wasDeleted || null === $polyline) {
             return;
         }
 
@@ -132,7 +132,8 @@ class TrackMapImageListener
             return;
         }
 
-        $color = $track->getUser()->getColor();
+        // Ohne Konto zeigt die Timeline die Vorgabefarbe.
+        $color = $track->getUser()?->getColor();
 
         $this->pending[md5($data . $color)] = [$data, $color];
         unset($this->restored[md5($data . $color)]);

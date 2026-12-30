@@ -76,6 +76,32 @@ class PhotoVisibilityChangerTest extends TestCase
         self::assertFalse($photo->isHiddenByModeration());
     }
 
+    /** #1713: Nur was der Eigentuemer ausblendet, wird nach vier Wochen geloescht. */
+    public function testOnlyTheOwnersDecisionStartsTheRetentionPeriod(): void
+    {
+        [$photo, $owner, $admin] = $this->scenario();
+        $changer = new PhotoVisibilityChanger();
+
+        $changer->setEnabled($photo, false, $admin, true);
+        self::assertNull($photo->getRemovedAt());
+
+        $changer->setEnabled($photo, true, $admin, true);
+        $changer->setEnabled($photo, false, $owner, false);
+        self::assertNotNull($photo->getRemovedAt());
+
+        $changer->setEnabled($photo, true, $owner, false);
+        self::assertNull($photo->getRemovedAt());
+    }
+
+    public function testAPurgedPhotoStaysHidden(): void
+    {
+        [$photo, , $admin] = $this->scenario();
+        $photo->setEnabled(false)->clearCaptureData();
+
+        $this->expectException(AccessDeniedException::class);
+        (new PhotoVisibilityChanger())->setDeleted($photo, false, $admin, true);
+    }
+
     /**
      * @return array{Photo, User, User}
      */

@@ -144,6 +144,10 @@
                 <div class="cm-acc-k">Deine Daten</div>
                 <a class="cm-btn" id="data-export-link" href="{{ path('criticalmass_user_data_export') }}">Herunterladen</a>
             </li>
+            <li>
+                <div class="cm-acc-k">Konto löschen</div>
+                <a class="cm-btn" id="account-delete-link" href="{{ path('criticalmass_user_account_delete') }}">Löschen</a>
+            </li>
             <li class="cm-acc-signout">
                 {% if is_granted('IS_AUTHENTICATED_FULLY') %}
                     <form method="post" action="{{ path('criticalmass_user_sign_out_other_devices') }}">

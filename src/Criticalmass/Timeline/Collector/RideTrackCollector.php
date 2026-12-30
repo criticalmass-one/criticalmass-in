@@ -24,7 +24,7 @@ class RideTrackCollector extends AbstractTimelineCollector
                 ->setDistance($trackEntity->getDistance())
                 ->setDuration($trackEntity->getDurationInSeconds())
                 ->setPolyline($trackEntity->getPolylineString(PolylineResolution::COARSE) ?? '')
-                ->setPolylineColor('rgb(' . $trackEntity->getUser()->getColorRed() . ', ' . $trackEntity->getUser()->getColorGreen() . ', ' . $trackEntity->getUser()->getColorBlue() . ')')
+                ->setPolylineColor(null !== $trackEntity->getUser() ? 'rgb(' . $trackEntity->getUser()->getColorRed() . ', ' . $trackEntity->getUser()->getColorGreen() . ', ' . $trackEntity->getUser()->getColorBlue() . ')' : 'rgb(0, 0, 0)')
                 ->setDateTime($trackEntity->getCreationDateTime())
                 ->setRideEnabled($trackEntity->getRide()->isEnabled());
 

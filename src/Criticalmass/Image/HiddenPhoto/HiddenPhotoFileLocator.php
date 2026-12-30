@@ -62,11 +62,19 @@ class HiddenPhotoFileLocator
      */
     public function allFiles(Photo $photo): array
     {
-        $names = array_values(array_unique(array_filter([
-            $this->safeName($photo->getImageName()),
-            $this->safeName($photo->getBackupName()),
-        ])));
+        return $this->filesNamed([$photo->getImageName(), $photo->getBackupName()]);
+    }
 
+    /**
+     * Wie {@see allFiles()}, für die Dateinamen eines Fotos.
+     *
+     * @param list<?string> $names
+     *
+     * @return list<string>
+     */
+    public function filesNamed(array $names): array
+    {
+        $names = array_values(array_unique(array_filter(array_map($this->safeName(...), $names))));
         $files = [];
 
         foreach ($this->roots() as $root => $photoDirectory) {

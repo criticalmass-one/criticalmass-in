@@ -76,6 +76,30 @@ final class TrackDeleteTest extends WebTestCase
         self::assertTrue($this->isDeleted());
     }
 
+    /** #1713: Ausblenden und Loeschen starten die Frist, Einblenden beendet sie. */
+    public function testHidingAndDeletingStartTheRetentionPeriod(): void
+    {
+        $toggle = sprintf('/track/%d/toggle', $this->track->getId());
+
+        foreach ([true, false] as $running) {
+            $form = $this->client->request('GET', '/track/list')->filter(sprintf('form[action="%s"]', $toggle));
+            self::assertGreaterThan(0, $form->count());
+            $this->client->submit($form->first()->form());
+
+            self::assertSame($running, null !== $this->removedAt());
+        }
+
+        $link = $this->client->request('GET', '/track/list')->filter(sprintf('a[href="/track/%d/delete"]', $this->track->getId()));
+        $this->client->request('POST', sprintf('/track/%d/delete', $this->track->getId()), ['_token' => $link->attr('data-delete-modal-token-value')]);
+
+        self::assertNotNull($this->removedAt());
+    }
+
+    private function removedAt(): ?string
+    {
+        return $this->em()->getConnection()->fetchOne('SELECT removed_at FROM track WHERE id = ?', [$this->track->getId()]);
+    }
+
     public function testDeletionNeedsTheToken(): void
     {
         $this->client->request('POST', sprintf('/track/%d/delete', $this->track->getId()), ['_token' => 'falsch']);

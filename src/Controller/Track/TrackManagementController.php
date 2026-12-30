@@ -5,6 +5,7 @@ namespace App\Controller\Track;
 use App\Controller\AbstractController;
 use App\Criticalmass\Util\PageNumber;
 use App\Entity\Track;
+use App\Entity\User;
 use App\Event\Track\TrackDeletedEvent;
 use App\Event\Track\TrackHiddenEvent;
 use App\Event\Track\TrackShownEvent;
@@ -15,6 +16,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\User\UserInterface;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/track', name: 'caldera_criticalmass_track_')]
@@ -43,13 +45,19 @@ class TrackManagementController extends AbstractController
 
     #[IsGranted('edit', 'track')]
     #[Route('/{id}/toggle', requirements: ['id' => '\d+'], name: 'toggle', methods: ['POST'], priority: 150)]
-    public function toggleAction(Request $request, EventDispatcherInterface $eventDispatcher, Track $track): Response
+    public function toggleAction(Request $request, EventDispatcherInterface $eventDispatcher, Track $track, #[CurrentUser] User $user): Response
     {
         if (!$this->isCsrfTokenValid('track_toggle_' . $track->getId(), $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
 
         $track->setEnabled(!$track->getEnabled());
+
+        // Der eigene, ausgeblendete Track verliert nach der Frist Datei und Verlauf (#1713).
+        // Blendet die Administration einen fremden aus, bleibt er zur Pruefung stehen.
+        if (!$track->getEnabled() && $user === $track->getUser()) {
+            $track->markHiddenByOwner();
+        }
 
         $this->managerRegistry->getManager()->flush();
 

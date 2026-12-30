@@ -21,7 +21,7 @@
 
                 {% if item.polyline %}
                     {{ include('Timeline/_includes/static_map.html.twig', {
-                        mapUrl: static_map_polyline(item.polyline, item.track.user.color),
+                        mapUrl: static_map_polyline(item.polyline, item.track.user.color|default(null)),
                         link: object_path(item.ride),
                         alt: item.rideTitle,
                         class: 'mb-3',
