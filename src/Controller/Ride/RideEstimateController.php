@@ -2,6 +2,7 @@
 
 namespace App\Controller\Ride;
 
+use App\Criticalmass\Statistic\ParticipantEstimateWriter;
 use App\Criticalmass\Captcha\CaptchaInterface;
 use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Criticalmass\Router\ObjectRouterInterface;
@@ -40,9 +41,10 @@ class RideEstimateController extends AbstractController
         RideEstimateRepository $rideEstimateRepository,
         EventDispatcherInterface $eventDispatcher,
         ObjectRouterInterface $objectRouter,
+        ParticipantEstimateWriter $estimateWriter,
         ?UserInterface $user = null
     ): Response {
-        [$rideEstimate, $isUpdate] = $this->findOrCreateEstimate($rideEstimateRepository, $ride, $user);
+        $rideEstimate = $this->draftEstimate($rideEstimateRepository, $ride, $user);
 
         $estimateForm = $this->createForm(RideEstimateType::class, $rideEstimate, [
             'action' => $objectRouter->generate($ride, 'caldera_criticalmass_ride_addestimate')
@@ -51,11 +53,7 @@ class RideEstimateController extends AbstractController
         $estimateForm->handleRequest($request);
 
         if ($estimateForm->isSubmitted() && $estimateForm->isValid()) {
-            $manager = $this->managerRegistry->getManager();
-            $manager->persist($estimateForm->getData());
-            $manager->flush();
-
-            $this->dispatchEstimateEvent($eventDispatcher, $rideEstimate, $isUpdate);
+            $this->saveEstimate($rideEstimate, $ride, $estimateWriter, $eventDispatcher);
         }
 
         return $this->redirect($objectRouter->generate($ride));
@@ -77,9 +75,10 @@ class RideEstimateController extends AbstractController
         #[Target] RateLimiterFactoryInterface $rideEstimateGuestRideTotalLimiter,
         #[Target] RateLimiterFactoryInterface $rideEstimateGuestAttemptLimiter,
         CaptchaInterface $captcha,
+        ParticipantEstimateWriter $estimateWriter,
         ?UserInterface $user = null
     ): Response {
-        [$rideEstimate, $isUpdate] = $this->findOrCreateEstimate($rideEstimateRepository, $ride, $this->getUser());
+        $rideEstimate = $this->draftEstimate($rideEstimateRepository, $ride, $this->getUser());
 
         $estimateForm = $this->createForm(RideEstimateType::class, $rideEstimate, [
             'action' => $objectRouter->generate($ride, 'caldera_criticalmass_ride_addestimate_anonymous')
@@ -135,11 +134,7 @@ class RideEstimateController extends AbstractController
                 $rideEstimate->setSource(RideEstimate::SOURCE_GUEST);
             }
 
-            $manager = $this->managerRegistry->getManager();
-            $manager->persist($estimateForm->getData());
-            $manager->flush();
-
-            $this->dispatchEstimateEvent($eventDispatcher, $rideEstimate, $isUpdate);
+            $this->saveEstimate($rideEstimate, $ride, $estimateWriter, $eventDispatcher);
 
             return $this->redirect($objectRouter->generate($ride));
         }
@@ -233,38 +228,38 @@ class RideEstimateController extends AbstractController
     }
 
     /**
-     * Ein angemeldeter Benutzer hat je Tour hoechstens eine Teilnehmerschaetzung:
-     * eine erneute Abgabe aktualisiert sie, statt den Durchschnitt mit einer
-     * weiteren Zeile zu verzerren.
-     *
-     * @return array{0: RideEstimate, 1: bool}
+     * Vorlage fuer das Formular, bei einem Konto mit seiner bisherigen Zahl. Gespeichert
+     * wird sie nur fuer Gaeste, siehe saveEstimate().
      */
-    private function findOrCreateEstimate(RideEstimateRepository $rideEstimateRepository, Ride $ride, ?UserInterface $user): array
+    private function draftEstimate(RideEstimateRepository $rideEstimateRepository, Ride $ride, ?UserInterface $user): RideEstimate
     {
+        $draft = (new RideEstimate())->setRide($ride);
+
         if ($user instanceof User) {
-            $rideEstimate = $rideEstimateRepository->findParticipantEstimateByUserAndRide($user, $ride);
-
-            if ($rideEstimate) {
-                $rideEstimate->setDateTime(new \DateTime());
-
-                return [$rideEstimate, true];
-            }
+            $draft
+                ->setUser($user)
+                ->setEstimatedParticipants($rideEstimateRepository->findParticipantEstimateByUserAndRide($user, $ride)?->getEstimatedParticipants());
         }
 
-        $rideEstimate = new RideEstimate();
-        $rideEstimate
-            ->setUser($user instanceof User ? $user : null)
-            ->setRide($ride);
-
-        return [$rideEstimate, false];
+        return $draft;
     }
 
-    private function dispatchEstimateEvent(EventDispatcherInterface $eventDispatcher, RideEstimate $rideEstimate, bool $isUpdate): void
+    private function saveEstimate(RideEstimate $draft, Ride $ride, ParticipantEstimateWriter $estimateWriter, EventDispatcherInterface $eventDispatcher): void
     {
-        if ($isUpdate) {
-            $eventDispatcher->dispatch(new RideEstimateUpdatedEvent($rideEstimate), RideEstimateUpdatedEvent::NAME);
-        } else {
-            $eventDispatcher->dispatch(new RideEstimateCreatedEvent($rideEstimate), RideEstimateCreatedEvent::NAME);
+        $user = $draft->getUser();
+
+        if ($user instanceof User) {
+            $estimateWriter->write($user, $ride, static fn (RideEstimate $estimate): RideEstimate => $estimate
+                ->setEstimatedParticipants($draft->getEstimatedParticipants())
+                ->setDateTime(new \DateTime()));
+
+            return;
         }
+
+        $manager = $this->managerRegistry->getManager();
+        $manager->persist($draft);
+        $manager->flush();
+
+        $eventDispatcher->dispatch(new RideEstimateCreatedEvent($draft), RideEstimateCreatedEvent::NAME);
     }
 }
