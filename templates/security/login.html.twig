@@ -48,14 +48,14 @@
 
                     <div class="login-divider">oder über</div>
 
-                    <div class="d-flex gap-2">
-                        <a class="btn btn-facebook flex-fill"
+                    <div class="login-oauth">
+                        <a class="btn btn-facebook"
                            href="{{ path('hwi_oauth_service_redirect', {'service': 'facebook' }) }}">
                             <i class="fab fa-facebook-f me-1" aria-hidden="true"></i>Facebook
                         </a>
-                        <a class="btn btn-strava flex-fill"
+                        <a class="strava-connect"
                            href="{{ path('hwi_oauth_service_redirect', {'service': 'strava' }) }}">
-                            <i class="fab fa-strava me-1" aria-hidden="true"></i>Strava
+                            <span class="visually-hidden">Connect with Strava</span>
                         </a>
                     </div>
                 </div>

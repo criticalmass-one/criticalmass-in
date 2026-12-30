@@ -37,7 +37,7 @@
 
         <div class="cm-oauth">
             <a href="{{ path('hwi_oauth_service_redirect', { service: 'facebook' }) }}"><svg width="18" height="18" aria-hidden="true"><use href="#l-facebook"/></svg>Facebook</a>
-            <a href="{{ path('hwi_oauth_service_redirect', { service: 'strava' }) }}"><svg width="18" height="18" aria-hidden="true"><use href="#l-strava"/></svg>Strava</a>
+            <a class="cm-strava-connect" href="{{ path('hwi_oauth_service_redirect', { service: 'strava' }) }}"><span class="visually-hidden">Connect with Strava</span></a>
         </div>
     </section>
 {% endblock %}
