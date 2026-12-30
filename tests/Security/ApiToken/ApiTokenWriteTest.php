@@ -368,7 +368,39 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
 
         self::assertSame(409, $this->api('PUT', '/api/noch-frei', $token, $city + ['city' => 'Hamburg']));
         self::assertSame(400, $this->api('PUT', '/api/noch-frei', $token, $city + ['city' => '***']));
+        self::assertSame(400, $this->api('PUT', '/api/noch-frei', $token, $city + ['city' => 'Langer Name' . str_repeat('!', 50)]));
         self::assertSame($before, $this->connection()->fetchOne($cities));
+    }
+
+    /** @return iterable<string, array{string, ApiScope, string, array<string, mixed>}> */
+    public static function newEntries(): iterable
+    {
+        yield 'Zyklus' => ['create_cycle', ApiScope::CycleWrite, '/api/hamburg/cycles', ['dayOfWeek' => 5, 'weekOfMonth' => 0, 'location' => 'Rathaus', 'latitude' => 53.5, 'longitude' => 9.9]];
+        yield 'Tour' => ['create_ride', ApiScope::RideWrite, '/api/hamburg/2031-05-07', ['title' => 'Grenztour', 'dateTime' => 1935939600]];
+        yield 'Mini-Mass' => ['create_subride', ApiScope::SubrideWrite, '{ride}/subride', ['title' => 'Grenzmasse', 'location' => 'Altona', 'dateTime' => '2031-03-28 17:30:00']];
+    }
+
+    /** @param array<string, mixed> $payload */
+    #[DataProvider('newEntries')]
+    public function testCyclesRidesAndMiniMassesAreLimitedPerAccount(string $limiter, ApiScope $scope, string $path, array $payload): void
+    {
+        [, $ridePath] = $this->ride();
+        $path = str_replace('{ride}', $ridePath, $path);
+        $this->em()->clear();
+        $token = $this->token($scope);
+
+        self::assertSame(200, $this->api('PUT', $path, $token, $payload), (string) $this->client->getResponse()->getContent());
+        $this->em()->clear();
+
+        $bucket = static::getContainer()->get('limiter.' . $limiter)->create('user-' . $this->user(self::USER)->getId());
+        $bucket->consume($bucket->consume(0)->getRemainingTokens());
+
+        if ('create_ride' === $limiter) {
+            $path = '/api/hamburg/2031-05-08';
+            $payload['dateTime'] += 86400;
+        }
+
+        self::assertSame(429, $this->api('PUT', $path, $token, $payload));
     }
 
     public function testNewEntriesAreLimitedPerAccountExceptForAdministrators(): void
