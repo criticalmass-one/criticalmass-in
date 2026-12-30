@@ -17,7 +17,7 @@ use Doctrine\Migrations\AbstractMigration;
  * Erst ausfuehren, wenn der neue Code laeuft: Der alte liest die Spalte bei jeder
  * Abfrage von Tracks mit.
  */
-final class Version20261230120000 extends AbstractMigration
+final class Version20261230130000 extends AbstractMigration
 {
     public function getDescription(): string
     {
