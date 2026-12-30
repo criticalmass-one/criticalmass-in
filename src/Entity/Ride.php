@@ -48,6 +48,14 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
      * eingeschalteter Lesesperre ohne Token nicht. Die Apps sind im Umlauf:
      * nichts entfernen oder umbenennen.
      */
+    /** Rahmen fuer das Datum einer Tour; die erste Critical Mass fuhr 1992. */
+    public const string EARLIEST_DATE_TIME = '1990-01-01';
+    public const string LATEST_DATE_TIME = '+10 years';
+
+    /** Obergrenzen fuer geschaetzte Strecke (Kilometer) und Dauer (Stunden), weit ueber jeder Tour. */
+    public const float MAX_ESTIMATED_DISTANCE = 1000.0;
+    public const float MAX_ESTIMATED_DURATION = 240.0;
+
     public const string PUBLIC_LIST_GROUP = 'public-ride-list';
 
     /** Dazu mit `extended` die Stadt. */
@@ -121,6 +129,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[OE\Order(direction: 'ASC')]
     #[DataQuery\Sortable]
     #[DataQuery\DateTimeQueryable(format: 'strict_date', pattern: 'Y-m-d')]
+    #[Assert\Range(min: self::EARLIEST_DATE_TIME, max: self::LATEST_DATE_TIME, notInRangeMessage: 'Bitte gib ein Datum zwischen {{ min }} und {{ max }} an.')]
     #[ORM\Column(type: 'datetime', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?\DateTime $dateTime = null;
@@ -167,12 +176,14 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
+    #[Assert\Range(min: 0, max: self::MAX_ESTIMATED_DISTANCE)]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?float $estimatedDistance = null;
 
     #[DataQuery\Sortable]
     #[DataQuery\Queryable]
+    #[Assert\Range(min: 0, max: self::MAX_ESTIMATED_DURATION)]
     #[ORM\Column(type: 'float', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
     protected ?float $estimatedDuration = null;
@@ -729,12 +740,15 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     public function getDurationInterval(): \DateInterval
     {
-        $totalMinutes = $this->estimatedDuration * 60.0;
+        $duration = $this->estimatedDuration ?? 0.0;
 
-        $hours = floor($totalMinutes / 60.0);
-        $minutes = ((int) $totalMinutes) % 60;
+        if (!($duration >= 0.0 && $duration <= self::MAX_ESTIMATED_DURATION)) {
+            $duration = 0.0;
+        }
 
-        return new \DateInterval('PT' . $hours . 'H' . $minutes . 'M');
+        $totalMinutes = (int) ($duration * 60.0);
+
+        return new \DateInterval(sprintf('PT%dH%dM', intdiv($totalMinutes, 60), $totalMinutes % 60));
     }
 
     public function getAverageVelocity(): float
