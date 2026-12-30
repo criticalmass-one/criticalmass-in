@@ -243,6 +243,8 @@ Everything is confirmed on **one review page** at `/upload/review` (`UnifiedRevi
 
 **Daily limits per account** (`Criticalmass/Upload/Quota/UploadQuota`, limiters `upload_daily_files` and `upload_daily_volume`): call `isExhausted()` before storing and `record()` after; duplicates and skipped files do not count. City and ride image forms go through `ImageFormThrottle::accept()` between `handleRequest()` and `isValid()`; without an image the form is not throttled.
 
+**Storing and matching:** original names go through `Upload/Naming/OriginalFilename::clean()` (control characters, 255 characters, extension kept). `UploadCandidateStore` writes file and row together and removes the file if the row cannot be stored. The review page shows 50 tracks per page, "Alle übernehmen/verwerfen" act on all of them. A photo candidate is imported in one transaction that locks its row, so parallel confirmations import it once. Track matching compares against at most 150 stored routes per ride (3 per account), the grid keeps at most 200,000 points.
+
 **Temporary copies:** whoever calls `UploadFaker::fakeUpload()` removes the returned file with `discard()` in a `finally` block, after the last reader (`PhotoUploadedEvent` still reads EXIF from it).
 
 **Frontend note:** the uploader is **Uppy** (`assets/controllers/unified_upload_controller.js`), no Compressor plugin so image EXIF survives. The `@uppy/*` packages are declared in `package.json`, but `package-lock.json` is **frozen** — `webpack`/`@babel/core` are not declared deps and survive only via the committed lock, so any re-resolution (`npm install`/`yarn install`) breaks the tree; use `npm ci`, and regenerate the lock deliberately when adding frontend deps. Frontend assets are **not** built in CI.
@@ -253,6 +255,7 @@ Everything is confirmed on **one review page** at `/upload/review` (`UnifiedRevi
 27 3 * * *  php -d memory_limit=-1 bin/console criticalmass:photos:purge-import-candidates --quiet
 37 3 * * *  php -d memory_limit=-1 bin/console criticalmass:tracks:purge-import-candidates --quiet
 47 3 * * *  php -d memory_limit=-1 bin/console criticalmass:removed-content:purge --quiet
+17 * * * *  php -d memory_limit=-1 bin/console criticalmass:tracks:remove-withdrawn-map-images --quiet
 ```
 
 **What a track file is, is decided by its content** (`Geo/TrackFile/TrackFileContent`), not by name or MIME type: finfo reports FIT as `application/octet-stream` like any other binary and some GPX as `text/html`. The name only picks the pipeline (track or photo) and is the fallback when the content is unknown. Stored tracks are always `<uniqid>.gpx` (`Upload/Naming/TrackFileNamer`).
@@ -300,6 +303,8 @@ Der öffentliche Verlauf einer Tour: `RideRoute` (Tabelle `ride_route`), `RideRo
 - **Noch offen:** v2-Fassung der Tourseite und des Formulars.
 
 ### Geplante Routen (privat, unter `/aktivitaeten/routen`)
+
+Je Konto höchstens 2.000 Routen (`PlannedRouteRepository::MAX_PER_ACCOUNT`), Importe zählen zusätzlich als Upload. Entwürfe im `sessionStorage` entfernt das Abmelden (`forget_drafts_controller.js`, an jedes neue Abmeldeformular hängen).
 
 Routen zum Nachfahren, getrennt von den Aufzeichnungen: `PlannedRoute` (Tabelle `planned_route`), `PlannedRouteController`, `Criticalmass/PlannedRoute/`. Wie Aktivitäten nur mit `ROLE_ACTIVITIES`, nur für den Besitzer (fremde Nummern 404, auch für Admins), alle Antworten `private, no-store`. Einstieg ist der Knopf „Routen“ in der Aktivitätenliste, kein Menüpunkt.
 
@@ -516,6 +521,9 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
 - **`disabledByModeration`** an Tour und Zyklus: von der Administration (oder einem eigenen Dienst) abgesagt oder
   beendet; das hebt nur sie wieder auf (`RideVoter`, `CityCycleVoter`). Bei einem künftigen Enddatum ist bis dahin nur
   das Datum gesperrt. Alles andere ändert jedes Konto.
+- **Social-Media-Profile** legt, ändert und schaltet nur `SocialNetwork/ProfileWriter` ab, für Webseite, API und MCP:
+  Adressprüfung (`IdentifierPolicy`, nur neue und geänderte Kennungen, ohne DNS-Abfrage), 10 neue und 30 geänderte
+  Profile je Konto und Tag, Sperre je Profil, Ab- und Anmelden bei feeds. Die aufgelöste Zieladresse prüft feeds.
 - **Social-Media-Profil**: Scheitert das Lösen bei feeds, behält es seine Feeds-ID;
   `criticalmass:social-network:release-from-feeds` holt es nach. Beiträge ohne aktives Profil zeigt die Timeline nicht.
   Scheitert das Anmelden, entsteht das Profil trotzdem: `PUT /api/{citySlug}/socialnetwork-profiles` und das
