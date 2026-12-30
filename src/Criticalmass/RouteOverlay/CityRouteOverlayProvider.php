@@ -59,6 +59,16 @@ class CityRouteOverlayProvider
     }
 
     /**
+     * Unter diesem Schluessel steht der Stand einer Stadt. RouteOverlayCacheInvalidator
+     * verwirft ihn mit, und lines() liest ihn vor den Tracks: Eine Berechnung, die vorher
+     * begonnen hat, legt ihr Ergebnis unter dem alten Stand ab, wo es niemand mehr liest.
+     */
+    public static function versionKey(int $cityId): string
+    {
+        return 'route_overlay_version_' . $cityId;
+    }
+
+    /**
      * Die Daten der anonymen Overlay-Seite, je Stadt, Jahr und Quelle eine
      * Stunde zwischengespeichert: Vorher lud jeder Aufruf alle Tracks der Stadt
      * samt Polylinien neu (Fund G11). Aendert sich ein Track oder eine Tour der
@@ -72,7 +82,8 @@ class CityRouteOverlayProvider
     public function lines(City $city, ?int $year, array $sources): array
     {
         sort($sources);
-        $key = sprintf('route_overlay_%d_%s_%s', (int) $city->getId(), $year ?? 'all', implode('-', $sources));
+        $version = $this->cache->get(self::versionKey((int) $city->getId()), static fn (): string => bin2hex(random_bytes(8)));
+        $key = sprintf('route_overlay_%d_%s_%s_%s', (int) $city->getId(), $version, $year ?? 'all', implode('-', $sources));
 
         return $this->cache->get($key, function (ItemInterface $item) use ($city, $year, $sources): array {
             $item->expiresAfter(self::CACHE_TTL);
