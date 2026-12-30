@@ -50,7 +50,7 @@ final class ExpiredTokenPurgerTest extends AbstractOAuth2FlowTestCase
         self::assertSame('connected', trim((string) $this->em()->find(RefreshToken::class, 'connected-refresh')?->getAccessToken()?->getIdentifier()));
         self::assertNull($this->em()->find(RefreshToken::class, 'expired-refresh'));
         self::assertNull($this->em()->find(RefreshToken::class, 'revoked-refresh'));
-        self::assertCount(1, (new ConnectedApps($this->em()))->findForUser($user));
+        self::assertCount(1, static::getContainer()->get(ConnectedApps::class)->findForUser($user));
     }
 
     public function testAConnectedAppCanStillRefreshAfterThePurge(): void

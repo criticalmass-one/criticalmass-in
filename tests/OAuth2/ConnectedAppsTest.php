@@ -2,6 +2,13 @@
 
 namespace Tests\OAuth2;
 
+use App\OAuth2\ConnectedApps;
+use App\OAuth2\TokenIssueLock;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\DriverException;
+use League\Bundle\OAuth2ServerBundle\Service\CredentialsRevokerInterface;
+
 /**
  * „Verbundene Apps“ im Profil: Übersicht und Widerruf erteilter OAuth2-Zugriffe
  * (Fund F5). Vorher ließ sich ein einmal erteilter Zugriff nur über das
@@ -121,5 +128,77 @@ final class ConnectedAppsTest extends AbstractOAuth2FlowTestCase
 
         self::assertResponseRedirects();
         self::assertStringContainsString('/login', (string) $this->client->getResponse()->headers->get('Location'));
+    }
+
+    /**
+     * Eine zweite Verbindung haelt die Sperre; die eigene wartet hoechstens kurz.
+     */
+    private function holdLock(string $function): Connection
+    {
+        $own = $this->em()->getConnection();
+        $second = DriverManager::getConnection($own->getParams());
+        $second->executeStatement(sprintf('SELECT %s(hashtextextended(?, 0))', $function), [TokenIssueLock::KEY]);
+        $own->executeStatement("SET LOCAL lock_timeout = '200ms'");
+
+        return $second;
+    }
+
+    public function testRevokingWaitsForTokenRequestsInProgress(): void
+    {
+        $user = $this->createUser();
+        $clientId = $this->registerClient();
+        $second = $this->holdLock('pg_advisory_lock_shared');
+
+        try {
+            $this->expectException(DriverException::class);
+            static::getContainer()->get(ConnectedApps::class)->revoke($user, $clientId);
+        } finally {
+            $second->close();
+        }
+    }
+
+    public function testRevokingEverythingWaitsForTokenRequestsInProgress(): void
+    {
+        $user = $this->createUser();
+        $second = $this->holdLock('pg_advisory_lock_shared');
+
+        try {
+            $this->expectException(DriverException::class);
+            static::getContainer()->get(CredentialsRevokerInterface::class)->revokeCredentialsForUser($user);
+        } finally {
+            $second->close();
+        }
+    }
+
+    public function testTokenRequestsWaitForARevocationInProgress(): void
+    {
+        $user = $this->createUser();
+        $this->client->loginUser($user, 'user');
+        $clientId = $this->registerClient();
+        $code = $this->obtainCode($clientId);
+        $second = $this->holdLock('pg_advisory_lock');
+        $this->client->catchExceptions(false);
+
+        try {
+            $this->expectException(DriverException::class);
+            $this->exchangeCode($clientId, $code);
+        } finally {
+            $second->close();
+        }
+    }
+
+    public function testTokenRequestsDoNotWaitForEachOther(): void
+    {
+        $user = $this->createUser();
+        $this->client->loginUser($user, 'user');
+        $clientId = $this->registerClient();
+        $code = $this->obtainCode($clientId);
+        $second = $this->holdLock('pg_advisory_lock_shared');
+
+        try {
+            self::assertSame(200, $this->health($this->exchangeCode($clientId, $code)['access_token']));
+        } finally {
+            $second->close();
+        }
     }
 }

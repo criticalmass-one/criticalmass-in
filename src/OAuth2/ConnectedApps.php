@@ -28,6 +28,7 @@ class ConnectedApps
 {
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
+        private readonly TokenIssueLock $tokenIssueLock,
     ) {
     }
 
@@ -139,6 +140,8 @@ class ConnectedApps
         $userIdentifiers = TokenSubject::allOf($user);
 
         return $this->entityManager->wrapInTransaction(function () use ($userIdentifiers, $clientIdentifier): int {
+            $this->tokenIssueLock->beforeRevoking();
+
             $accessTokenIds = $this->entityManager->createQueryBuilder()
                 ->select('at.identifier')
                 ->from(AccessToken::class, 'at')
