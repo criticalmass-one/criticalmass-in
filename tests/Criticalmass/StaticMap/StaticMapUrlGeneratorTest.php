@@ -2,15 +2,34 @@
 
 namespace Tests\Criticalmass\StaticMap;
 
+use App\Criticalmass\StaticMap\StaticMapImageRegistry;
 use App\Criticalmass\StaticMap\StaticMapUrlGenerator;
-use PHPUnit\Framework\TestCase;
+use Doctrine\DBAL\Connection;
 use Psr\Log\NullLogger;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
-class StaticMapUrlGeneratorTest extends TestCase
+/** Transaktions-isoliert. */
+class StaticMapUrlGeneratorTest extends KernelTestCase
 {
+    private Connection $connection;
+
+    protected function setUp(): void
+    {
+        $this->connection = static::getContainer()->get(Connection::class);
+        $this->connection->beginTransaction();
+        $this->connection->executeStatement('DELETE FROM static_map_image');
+    }
+
+    protected function tearDown(): void
+    {
+        $this->connection->rollBack();
+
+        parent::tearDown();
+    }
+
     private const string IMAGE = 'https://maps.jetzt/maps/0123456789abcdef0123456789abcdef.webp';
 
     public function testPolylineAsksOnceAndRemembersTheUrl(): void
@@ -134,9 +153,11 @@ class StaticMapUrlGeneratorTest extends TestCase
         $generator = $this->generator($client);
         $generator->forPolyline('abc', '#112233');
 
-        self::assertTrue($generator->removePolyline('abc', '#112233'));
+        $generator->withdrawPolyline('abc', '#112233');
         self::assertNull($generator->forPolyline('abc', '#112233'));
-        self::assertSame(['POST', 'DELETE'], array_map(static fn (string $request): string => explode(' ', $request)[0], $requests));
+        self::assertSame(1, $generator->removeWithdrawn());
+        self::assertNull($generator->forPolyline('abc', '#112233'));
+        self::assertSame(0, $generator->removeWithdrawn());
 
         $generator->allowPolyline('abc', '#112233');
         self::assertSame(self::IMAGE, $generator->forPolyline('abc', '#112233'));
@@ -148,50 +169,95 @@ class StaticMapUrlGeneratorTest extends TestCase
         ], $requests);
     }
 
-    public function testTheRouteIsAlreadyBlockedWhileTheImageIsRemoved(): void
+    public function testTheImagesInEveryFormerColorAreRemoved(): void
     {
-        $cache = new ArrayAdapter();
-        $client = new MockHttpClient(function (string $method) use ($cache) {
+        $deleted = [];
+        $client = new MockHttpClient(function (string $method, string $url, array $options) use (&$deleted) {
             if ('DELETE' === $method) {
-                $refusing = new MockHttpClient(fn () => throw new \LogicException('darf nicht fragen'));
-                self::assertNull($this->generator($refusing, cache: $cache)->forPolyline('abc'));
+                $deleted[] = basename($url);
 
                 return new MockResponse('', ['http_code' => 204]);
             }
 
-            return new MockResponse(json_encode(['url' => self::IMAGE]));
-        });
-        $generator = $this->generator($client, cache: $cache);
+            $color = ltrim(json_decode($options['body'], true)['elements'][0]['color'], '#');
 
-        // Die Adresse ist nicht gemerkt, der Dienst nennt sie erneut.
-        self::assertTrue($generator->removePolyline('abc'));
-        self::assertNull($generator->forPolyline('abc'));
+            return new MockResponse(json_encode(['url' => 'https://maps.jetzt/maps/' . $color . '.webp']));
+        });
+
+        $generator = $this->generator($client);
+        $generator->forPolyline('abc', '#112233');
+        $generator->forPolyline('abc', '#445566');
+        $generator->forPolyline('xyz', '#112233');
+
+        $generator->withdrawPolyline('abc', '#445566');
+        self::assertSame(2, $generator->removeWithdrawn());
+
+        sort($deleted);
+        self::assertSame(['112233.webp', '445566.webp'], $deleted);
+        self::assertNull($generator->forPolyline('abc', '#112233'));
+        self::assertNotNull($generator->forPolyline('xyz', '#112233'));
+    }
+
+    public function testAnImageThatWasNeverNotedIsAskedForAndRemoved(): void
+    {
+        $client = new MockHttpClient([new MockResponse(json_encode(['url' => self::IMAGE])), new MockResponse('', ['http_code' => 404])]);
+        $generator = $this->generator($client);
+
+        $generator->withdrawPolyline('abc');
+        self::assertSame(1, $generator->removeWithdrawn());
         self::assertSame(2, $client->getRequestsCount());
     }
 
-    public function testRemovingAnImageThatIsAlreadyGoneSucceeds(): void
+    public function testAFailedRemovalIsRepeatedLater(): void
     {
-        $client = new MockHttpClient([new MockResponse(json_encode(['url' => self::IMAGE])), new MockResponse('', ['http_code' => 404])]);
+        $status = 500;
+        $client = new MockHttpClient(function (string $method) use (&$status) {
+            return 'DELETE' === $method ? new MockResponse('', ['http_code' => $status]) : new MockResponse(json_encode(['url' => self::IMAGE]));
+        });
 
-        self::assertTrue($this->generator($client)->removePolyline('abc'));
+        $generator = $this->generator($client);
+        $generator->withdrawPolyline('abc');
+
+        self::assertSame(0, $generator->removeWithdrawn());
+        self::assertSame(0, $generator->removeWithdrawn(microtime(true) - 1));
+        self::assertSame(1, $this->registry()->countWithdrawn());
+
+        $status = 204;
+        self::assertSame(1, $generator->removeWithdrawn());
+        self::assertSame(0, $this->registry()->countWithdrawn());
     }
 
-    public function testFailedRemovalIsReported(): void
+    public function testAnUnavailableServiceIsNotAskedForEveryImage(): void
     {
-        $client = new MockHttpClient([new MockResponse(json_encode(['url' => self::IMAGE])), new MockResponse('', ['http_code' => 500])]);
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse('', ['http_code' => 503]));
+        $generator = $this->generator($client);
 
-        self::assertFalse($this->generator($client)->removePolyline('abc'));
+        foreach (range(1, 10) as $number) {
+            $generator->withdrawPolyline('route' . $number);
+        }
+
+        self::assertSame(0, $generator->removeWithdrawn());
+        self::assertSame(3, $client->getRequestsCount());
+        self::assertSame(10, $this->registry()->countWithdrawn());
     }
 
     public function testRemovingWithoutTokenAsksNobody(): void
     {
         $client = new MockHttpClient(fn () => throw new \LogicException('darf nicht fragen'));
+        $generator = $this->generator($client, '');
 
-        self::assertFalse($this->generator($client, '')->removePolyline('abc'));
+        $generator->withdrawPolyline('abc');
+        self::assertSame(0, $generator->removeWithdrawn());
+        self::assertSame(0, $this->registry()->countWithdrawn());
+    }
+
+    private function registry(): StaticMapImageRegistry
+    {
+        return new StaticMapImageRegistry($this->connection);
     }
 
     private function generator(MockHttpClient $client, string $token = 'geheim', ArrayAdapter $cache = new ArrayAdapter()): StaticMapUrlGenerator
     {
-        return new StaticMapUrlGenerator($client, $cache, new NullLogger(), 'https://maps.jetzt/', $token);
+        return new StaticMapUrlGenerator($client, $cache, new NullLogger(), 'https://maps.jetzt/', $token, $this->registry());
     }
 }

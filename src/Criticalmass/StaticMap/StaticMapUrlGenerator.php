@@ -29,6 +29,7 @@ class StaticMapUrlGenerator
     private const float TIMEOUT_SECONDS = 4.0;
     private const int URL_LIFETIME = 30 * 86400;
     private const int FAILURE_LIFETIME = 600;
+    private const int MAX_CONSECUTIVE_FAILURES = 3;
 
     /**
      * So lange bestellt niemand ein entferntes Bild neu. Muss laenger sein als
@@ -48,6 +49,7 @@ class StaticMapUrlGenerator
         private readonly string $mapsJetztUrl,
         #[Autowire('%env(MAPS_JETZT_TOKEN)%')]
         private readonly string $mapsJetztToken,
+        private readonly StaticMapImageRegistry $registry,
     ) {
     }
 
@@ -57,39 +59,95 @@ class StaticMapUrlGenerator
             return null;
         }
 
-        return $this->generate($this->polylineElements($polyline, $color));
+        return $this->generate($this->polylineElements($polyline, $color), self::routeHash($polyline));
     }
 
     /**
-     * Entfernt das Bild einer Strecke bei maps.jetzt und sperrt sie hier fuer
-     * kurze Zeit, forPolyline() liefert dann null.
-     *
-     * Ist die Adresse nicht mehr gemerkt, nennt sie der Dienst erneut: Gleicher
-     * Inhalt ergibt dort dieselbe Datei.
+     * Zieht alle Bilder einer Strecke zurueck, in jeder Farbe, in der sie bestellt wurden, und
+     * sperrt sie hier fuer kurze Zeit: forPolyline() liefert dann null. Fragt noch niemanden,
+     * das Entfernen uebernimmt removeWithdrawn().
      */
-    public function removePolyline(string $polyline, ?string $color = null): bool
+    public function withdrawPolyline(string $polyline, ?string $color = null): void
     {
         if ('' === $this->mapsJetztToken || '' === $polyline) {
-            return false;
+            return;
         }
 
         $payload = $this->payload($this->polylineElements($polyline, $color));
-        $item = $this->cache->getItem($this->cacheKey($payload));
-        $url = $item->get();
+        $keys = $this->registry->withdraw($this->cacheKey($payload), self::routeHash($polyline), (string) json_encode($payload));
 
-        // Erst sperren, dann loeschen, sonst bestellt eine Ansicht dazwischen es neu.
-        $this->cache->save($item->set(null)->expiresAfter(self::REMOVED_LIFETIME));
+        foreach ($keys as $key) {
+            $this->block($key);
+        }
+    }
 
-        $url ??= $this->requestUrl($payload);
-
-        if (null === $url) {
-            $this->logger->warning('Kartenbild nicht entfernt: Adresse unbekannt');
-
-            return false;
+    /**
+     * Entfernt zurueckgezogene Bilder bei maps.jetzt. Was nicht gelingt, bleibt fuer den
+     * naechsten Aufruf vorgemerkt.
+     *
+     * @param float $deadline Unix-Zeit, ab der kein weiteres Bild angefangen wird
+     *
+     * @return int Zahl der entfernten Bilder
+     */
+    public function removeWithdrawn(float $deadline = INF, int $limit = 200): int
+    {
+        if ('' === $this->mapsJetztToken) {
+            return 0;
         }
 
+        $removed = 0;
+        $failures = 0;
+
+        foreach ($this->registry->findWithdrawn($limit) as $image) {
+            // Mehrere Fehlschlaege hintereinander: Der Dienst ist nicht da, der Rest wartet.
+            if (microtime(true) >= $deadline || $failures >= self::MAX_CONSECUTIVE_FAILURES) {
+                break;
+            }
+
+            if ($this->remove($image)) {
+                $this->registry->forget($image['cache_key']);
+                ++$removed;
+                $failures = 0;
+            } else {
+                $this->registry->countAttempt($image['cache_key']);
+                ++$failures;
+            }
+        }
+
+        return $removed;
+    }
+
+    /**
+     * Ist die Adresse nicht vermerkt, nennt sie der Dienst erneut: Gleicher Inhalt ergibt
+     * dort dieselbe Datei.
+     *
+     * @param array{cache_key: string, route_hash: string, filename: ?string, payload: ?string} $image
+     */
+    private function remove(array $image): bool
+    {
+        $filename = $image['filename'];
+
+        if (null === $filename) {
+            $cached = $this->cache->getItem($image['cache_key'])->get();
+            $payload = json_decode((string) $image['payload'], true);
+            $url = \is_string($cached) ? $cached : (\is_array($payload) ? $this->requestUrl($payload) : null);
+
+            if (null === $url) {
+                $this->logger->warning('Kartenbild nicht entfernt: Adresse unbekannt');
+
+                return false;
+            }
+
+            $filename = self::filename($url);
+            $this->registry->remember($image['cache_key'], $image['route_hash'], $filename);
+        }
+
+        // Erst sperren, dann loeschen, sonst bestellt eine Ansicht dazwischen es neu. Auch beim
+        // spaeteren Versuch: Zeigt ein anderer Track dieselbe Strecke, steht die Adresse
+        // vielleicht wieder im Zwischenspeicher.
+        $this->block($image['cache_key']);
+
         try {
-            $filename = basename((string) parse_url($url, \PHP_URL_PATH));
             $statusCode = $this->httpClient->request('DELETE', rtrim($this->mapsJetztUrl, '/') . '/api/maps/' . rawurlencode($filename), [
                 'auth_bearer' => $this->mapsJetztToken,
                 'timeout' => self::TIMEOUT_SECONDS,
@@ -112,11 +170,34 @@ class StaticMapUrlGenerator
     }
 
     /**
-     * Hebt die Sperre aus removePolyline() auf, wenn die Strecke wieder zu sehen ist.
+     * Hebt withdrawPolyline() auf, wenn die Strecke wieder zu sehen ist.
      */
     public function allowPolyline(string $polyline, ?string $color = null): void
     {
-        $this->cache->delete($this->cacheKey($this->payload($this->polylineElements($polyline, $color))));
+        if ('' === $this->mapsJetztToken || '' === $polyline) {
+            return;
+        }
+
+        $keys = $this->registry->restore(self::routeHash($polyline));
+
+        foreach (array_unique([$this->cacheKey($this->payload($this->polylineElements($polyline, $color))), ...$keys]) as $key) {
+            $this->cache->delete($key);
+        }
+    }
+
+    private function block(string $cacheKey): void
+    {
+        $this->cache->save($this->cache->getItem($cacheKey)->set(null)->expiresAfter(self::REMOVED_LIFETIME));
+    }
+
+    private static function routeHash(string $polyline): string
+    {
+        return md5($polyline);
+    }
+
+    private static function filename(string $url): string
+    {
+        return basename((string) parse_url($url, \PHP_URL_PATH));
     }
 
     public function forMarker(?float $latitude, ?float $longitude, string $icon = 'bicycle', string $color = self::RIDE_COLOR): ?string
@@ -137,7 +218,7 @@ class StaticMapUrlGenerator
     /**
      * @param list<array<string, string|int|float>> $elements
      */
-    private function generate(array $elements): ?string
+    private function generate(array $elements, ?string $routeHash = null): ?string
     {
         if ('' === $this->mapsJetztToken) {
             return null;
@@ -146,8 +227,18 @@ class StaticMapUrlGenerator
         $payload = $this->payload($elements);
         $key = $this->cacheKey($payload);
 
-        return $this->cache->get($key, function (ItemInterface $item) use ($payload): ?string {
+        return $this->cache->get($key, function (ItemInterface $item) use ($payload, $key, $routeHash): ?string {
             $url = $this->requestUrl($payload);
+
+            if (null !== $url && null !== $routeHash) {
+                try {
+                    $this->registry->remember($key, $routeHash, self::filename($url));
+                } catch (\Throwable $exception) {
+                    // Die Karte ist da; ohne Vermerk erfragt removeWithdrawn() die Adresse neu.
+                    $this->logger->warning('Kartenbild nicht vermerkt', ['exception' => $exception::class]);
+                }
+            }
+
             $item->expiresAfter(null === $url ? self::FAILURE_LIFETIME : self::URL_LIFETIME);
 
             return $url;

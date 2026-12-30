@@ -8,7 +8,6 @@ use App\Enum\PolylineResolution;
 use App\EventListener\TrackMapImageListener;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Events;
-use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /** Welche Aenderungen an einem Track sein Kartenbild entfernen. Transaktions-isoliert. */
@@ -20,7 +19,9 @@ final class TrackMapImageListenerTest extends KernelTestCase
     private string $polyline;
 
     /** @var list<array{string, ?string}> */
-    private array $removed = [];
+    private array $withdrawn = [];
+
+    private int $removals = 0;
 
     /** @var list<string> */
     private array $allowed = [];
@@ -32,18 +33,20 @@ final class TrackMapImageListenerTest extends KernelTestCase
         $this->em->getConnection()->beginTransaction();
 
         $generator = $this->createStub(StaticMapUrlGenerator::class);
-        $generator->method('removePolyline')->willReturnCallback(function (string $polyline, ?string $color): bool {
-            $this->removed[] = [$polyline, $color];
+        $generator->method('withdrawPolyline')->willReturnCallback(function (string $polyline, ?string $color): void {
+            $this->withdrawn[] = [$polyline, $color];
+        });
 
-            return true;
+        $generator->method('removeWithdrawn')->willReturnCallback(function (): int {
+            return ++$this->removals;
         });
 
         $generator->method('allowPolyline')->willReturnCallback(function (string $polyline): void {
             $this->allowed[] = $polyline;
         });
 
-        $this->listener = new TrackMapImageListener(static fn (): StaticMapUrlGenerator => $generator, new NullLogger());
-        $this->em->getEventManager()->addEventListener(Events::onFlush, $this->listener);
+        $this->listener = new TrackMapImageListener(static fn (): StaticMapUrlGenerator => $generator);
+        $this->em->getEventManager()->addEventListener([Events::onFlush, Events::postFlush], $this->listener);
 
         foreach ($this->em->getRepository(Track::class)->findBy(['enabled' => true, 'deleted' => false]) as $track) {
             if ('' !== (string) $track->getPolylineString(PolylineResolution::COARSE)) {
@@ -66,14 +69,16 @@ final class TrackMapImageListenerTest extends KernelTestCase
     private function flush(): array
     {
         $this->em->flush();
-        self::assertSame([], $this->removed, 'Waehrend des Flush geht keine Anfrage hinaus.');
-        $this->listener->removeImages();
-        $removed = $this->removed;
-        $this->removed = [];
-        $this->listener->removeImages();
-        self::assertSame([], $this->removed, 'Jedes Bild nur einmal.');
+        $withdrawn = $this->withdrawn;
+        $this->withdrawn = [];
 
-        return $removed;
+        self::assertSame(0, $this->removals, 'Waehrend des Flush geht keine Anfrage hinaus.');
+        $this->listener->removeImages();
+        $this->listener->removeImages();
+        self::assertSame([] === $withdrawn ? 0 : 1, $this->removals, 'Nur einmal je Aenderung.');
+        $this->removals = 0;
+
+        return $withdrawn;
     }
 
     public function testHidingAndDeletingRemoveTheImage(): void
@@ -112,11 +117,13 @@ final class TrackMapImageListenerTest extends KernelTestCase
 
     public function testTheListenerIsRegistered(): void
     {
-        $listeners = array_filter(
-            $this->em->getEventManager()->getListeners(Events::onFlush),
-            fn (object $listener): bool => $listener instanceof TrackMapImageListener && $listener !== $this->listener,
-        );
+        foreach ([Events::onFlush, Events::postFlush] as $event) {
+            $listeners = array_filter(
+                $this->em->getEventManager()->getListeners($event),
+                fn (object $listener): bool => $listener instanceof TrackMapImageListener && $listener !== $this->listener,
+            );
 
-        self::assertCount(1, $listeners);
+            self::assertCount(1, $listeners);
+        }
     }
 }

@@ -783,8 +783,10 @@ Die neue Gestaltung ist ein **freiwilliger Test**, den Nutzer selbst einschalten
   jeder Link aus Menü und Fußzeile auch in der neuen Ansicht erreichbar ist.
 - **Menü:** Hauptpunkte in `_nav_items`, Kontopunkte in `_account_items` (Klappmenü links, auf
   schmalen Bildschirmen `_menu`). Neue Menüpunkte dort eintragen, nie nur an einer Stelle.
-- **Kartenbilder von Tracks** (`static_map_polyline`) immer mit `track.user.color` bestellen: Unter
-  dieser Farbe löscht `TrackMapImageListener` das Bild eines zurückgezogenen Tracks.
+- **Kartenbilder von Tracks** (`static_map_polyline`) mit `track.user.color` bestellen. Jedes Bild steht mit
+  dem Hash der Strecke in `static_map_image` (`StaticMapImageRegistry`); zieht `TrackMapImageListener` einen Track
+  zurück, gehen die Bilder in allen Farben weg. Was scheitert, bleibt vorgemerkt und wird von
+  `criticalmass:tracks:remove-withdrawn-map-images` (stündlich per crontab) nachgeholt.
 - **Texte:** keine Erklär- oder Hinweistexte, keine Untertitel, die nur beschreiben, was
   zu sehen ist. Beschriftungen, Leerzustände und Inhalte der alten Seite bleiben.
 - **Formulare** immer über die FormTypes der Controller rendern, nie Felder oder Tokens von
