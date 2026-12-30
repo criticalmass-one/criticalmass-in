@@ -82,7 +82,6 @@ class PhotoController extends BaseController
      * <li><code>description</code></li>
      * <li><code>creationDateTime</code></li>
      * <li><code>imageSize</code></li>
-     * <li><code>updatedAt</code></li>
      * <li><code>location</code></li>
      * <li><code>exifExposure</code></li>
      * <li><code>exifAperture</code></li>
