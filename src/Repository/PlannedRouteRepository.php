@@ -13,6 +13,11 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class PlannedRouteRepository extends ServiceEntityRepository
 {
+    /** So viele Routen darf ein Konto behalten. */
+    public const int MAX_PER_ACCOUNT = 2_000;
+
+    public const string MESSAGE_FULL = 'Du hast schon sehr viele Routen gespeichert. Lösche eine alte, bevor du eine neue anlegst.';
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, PlannedRoute::class);
@@ -40,5 +45,10 @@ class PlannedRouteRepository extends ServiceEntityRepository
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
+    }
+
+    public function isFull(User $user): bool
+    {
+        return $this->count(['user' => $user]) >= self::MAX_PER_ACCOUNT;
     }
 }

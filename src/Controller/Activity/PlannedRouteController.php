@@ -13,6 +13,7 @@ use App\Criticalmass\PlannedRoute\RouteGeometry;
 use App\Criticalmass\PlannedRoute\Routing\RoutingPreference;
 use App\Criticalmass\PlannedRoute\Routing\RoutingProfile;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRouterInterface;
+use App\Criticalmass\Upload\Quota\UploadQuota;
 use App\Criticalmass\Util\PageNumber;
 use App\Entity\PlannedRoute;
 use App\Entity\User;
@@ -85,6 +86,8 @@ class PlannedRouteController extends AbstractController
         Request $request,
         #[CurrentUser] User $user,
         PlannedRouteImporter $importer,
+        PlannedRouteRepository $repository,
+        UploadQuota $uploadQuota,
         #[Target] RateLimiterFactoryInterface $uploadLimiter,
     ): Response {
         $form = $this->createForm(PlannedRouteImportType::class);
@@ -101,11 +104,20 @@ class PlannedRouteController extends AbstractController
                     throw new PlannedRouteImportException(PlannedRouteImporter::MESSAGE_NOT_GPX);
                 }
 
+                if ($uploadQuota->isExhausted($user, (int) $file->getSize())) {
+                    throw new PlannedRouteImportException(UploadQuota::MESSAGE_EXHAUSTED);
+                }
+
+                if ($repository->isFull($user)) {
+                    throw new PlannedRouteImportException(PlannedRouteRepository::MESSAGE_FULL);
+                }
+
                 $route = $importer->import($user, $file->getPathname(), $file->getClientOriginalName(), $form->get('title')->getData());
 
                 $manager = $this->managerRegistry->getManager();
                 $manager->persist($route);
                 $manager->flush();
+                $uploadQuota->record($user, (int) $file->getSize());
 
                 return $this->keepPrivate($this->redirectToRoute('caldera_planned_route_view', ['id' => $route->getId()]));
             } catch (PlannedRouteImportException $exception) {
@@ -253,6 +265,10 @@ class PlannedRouteController extends AbstractController
 
         if (null !== $retryAfter) {
             $form->addError(new FormError(self::MESSAGE_THROTTLED));
+        }
+
+        if ($form->isSubmitted() && null === $plannedRoute->getId() && $repository->isFull($plannedRoute->getUser())) {
+            $form->addError(new FormError(PlannedRouteRepository::MESSAGE_FULL));
         }
 
         if ($form->isSubmitted() && $form->isValid()) {
