@@ -8,13 +8,14 @@ use App\Criticalmass\PlaceSuggest\PlaceSuggesterInterface;
 use App\Criticalmass\PlaceSuggest\PlaceSuggestException;
 use App\Criticalmass\PlaceSuggest\PlaceSuggestion;
 use App\Entity\User;
+use App\Security\Session\SessionPause;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -47,7 +48,7 @@ class PlannedRoutePlaceController extends AbstractController
         #[CurrentUser] User $user,
         PlaceSuggesterInterface $suggester,
         #[Target] RateLimiterFactoryInterface $placeSuggestLimiter,
-        TokenStorageInterface $tokenStorage,
+        SessionPause $sessionPause,
     ): JsonResponse {
         // Der Körper ist JSON, das Token reist deshalb als Kopfzeile.
         if (!$this->isCsrfTokenValid(self::CSRF_TOKEN_ID, (string) $request->headers->get('X-CSRF-Token', ''))) {
@@ -74,29 +75,12 @@ class PlannedRoutePlaceController extends AbstractController
             return $response;
         }
 
-        // Die Sitzung liegt in einer Datei und bliebe bis zum Ende der Anfrage gesperrt.
-        $session = $request->hasSession() && $request->getSession()->isStarted() ? $request->getSession() : null;
-        $sessionId = $session?->getId();
-        $session?->save();
-
         try {
-            $places = $suggester->suggest($query);
+            $places = $sessionPause->during($request, static fn (): array => $suggester->suggest($query));
         } catch (PlaceSuggestException) {
             $places = null;
-        }
-
-        // Am Ende der Anfrage schreibt Symfony die Anmeldung in die Sitzung zurück und öffnet
-        // sie dafür neu. Hat sich das Konto inzwischen abgemeldet, vergäbe PHP eine neue
-        // Nummer, und die Anmeldung landete darin (siehe PlannedRouteSegmentController).
-        if (null !== $session) {
-            $session->start();
-
-            if ($session->getId() !== $sessionId) {
-                $tokenStorage->setToken(null);
-                $session->invalidate();
-
-                return $this->answer(Response::HTTP_FORBIDDEN);
-            }
+        } catch (AccessDeniedHttpException) {
+            return $this->answer(Response::HTTP_FORBIDDEN);
         }
 
         if (null === $places) {

@@ -7,6 +7,7 @@ use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoFileLocator;
 use App\Criticalmass\Image\HiddenPhoto\PhotoViewAccess;
 use App\Criticalmass\Image\HiddenPhoto\PrivatePhotoRenderer;
 use App\Entity\Photo;
+use App\Security\Session\SessionPause;
 use App\Twig\Extension\PhotoImageTwigExtension;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -48,7 +49,7 @@ class HiddenPhotoController extends AbstractController
      * und nginx liefert sie jedem aus.
      */
     #[Route('/photo/{id}/image/{filter}', requirements: ['id' => '\d+', 'filter' => 'gallery_photo_(thumb|standard|large)'], name: 'caldera_criticalmass_photo_private_image', methods: ['GET'], priority: 180)]
-    public function privateImageAction(Request $request, Photo $photo, string $filter, PhotoViewAccess $viewAccess, PrivatePhotoRenderer $renderer, PhotoImageTwigExtension $photoImage): Response
+    public function privateImageAction(Request $request, Photo $photo, string $filter, PhotoViewAccess $viewAccess, PrivatePhotoRenderer $renderer, PhotoImageTwigExtension $photoImage, SessionPause $sessionPause): Response
     {
         // Was oeffentlich liegt, rendert die Route nicht privat: Sonst legte jeder
         // anonyme Aufruf eine zweite Kopie unter var/photos-hidden an. Verschwimmt
@@ -62,13 +63,8 @@ class HiddenPhotoController extends AbstractController
             throw $this->createNotFoundException();
         }
 
-        // Die Datei-Sitzung sperrt fuer die Dauer des Requests. Ohne diese Zeile
-        // luden die Vorschaubilder einer Galerie nacheinander statt parallel.
-        if ($request->hasSession() && $request->getSession()->isStarted()) {
-            $request->getSession()->save();
-        }
-
-        $filename = $renderer->render($photo, $filter);
+        // Mit gesperrter Sitzung luden die Vorschaubilder einer Galerie nacheinander.
+        $filename = $sessionPause->during($request, static fn (): ?string => $renderer->render($photo, $filter));
 
         if (null === $filename) {
             throw $this->createNotFoundException();
