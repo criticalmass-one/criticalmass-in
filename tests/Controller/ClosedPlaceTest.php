@@ -2,11 +2,16 @@
 
 namespace Tests\Controller;
 
+use App\Design\DesignChoice;
+use App\Criticalmass\Geo\Coord\Coord;
+use App\Criticalmass\MassTrackImport\FileTrackImporter\FileTrackImporterInterface;
+use App\Criticalmass\MassTrackImport\Review\TrackReviewAssembler;
 use App\Criticalmass\Visibility\ContentPlace;
 use App\Entity\BlockedCity;
 use App\Entity\Board;
 use App\Entity\City;
 use App\Entity\CityCycle;
+use App\Entity\ForumSubscription;
 use App\Entity\Location;
 use App\Entity\Photo;
 use App\Entity\Post;
@@ -16,6 +21,7 @@ use App\Entity\SocialNetworkProfile;
 use App\Entity\Subride;
 use App\Entity\Thread;
 use App\Entity\Track;
+use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 use App\Criticalmass\MassTrackImport\Matching\DoctrineCandidateRideFinder;
 use App\Mcp\Tool\GetPhotoTool;
@@ -34,6 +40,8 @@ use App\Security\ServiceToken\ServiceToken;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\BrowserKit\Cookie;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Inhalte einer abgeschalteten Stadt oder eines abgeschalteten Forums und einer
@@ -52,6 +60,8 @@ class ClosedPlaceTest extends AbstractControllerTestCase
 
     protected function setUp(): void
     {
+        // Nur waehlbar; ohne Cookie bleibt es bei der alten Ansicht.
+        $_ENV['FEATURE_DESIGN_V2'] = 'true';
         $this->client = static::createClient();
         $this->client->disableReboot();
         $this->em()->getConnection()->beginTransaction();
@@ -65,6 +75,8 @@ class ClosedPlaceTest extends AbstractControllerTestCase
         if ($connection->isTransactionActive()) {
             $connection->rollBack();
         }
+
+        unset($_ENV['FEATURE_DESIGN_V2']);
 
         parent::tearDown();
     }
@@ -514,6 +526,173 @@ class ClosedPlaceTest extends AbstractControllerTestCase
         self::assertNotContains($this->ids['{photo}'], $photos());
         self::assertNotSame([], $photos());
         self::assertSame([], $feeds());
+    }
+
+    public function testTheTimelineLeavesOutThreadsAndRepliesOfClosedPlaces(): void
+    {
+        $em = $this->em();
+
+        foreach (['cityThread' => 'Stadtantwort', 'boardThread' => 'Forenantwort'] as $slug => $text) {
+            $thread = $em->getRepository(Thread::class)->findOneBy(['slug' => $this->ids['{' . $slug . '}']]);
+            self::assertInstanceOf(Thread::class, $thread);
+            $em->persist((new Post())->setUser($this->user(self::OWNER))->setText($text)->setThread($thread));
+        }
+
+        $em->flush();
+        $em->clear();
+        $texts = static fn (): array => [
+            ...array_map(static fn (Post $post): ?string => $post->getText(), static::getContainer()->get(PostRepository::class)->findForTimelineThreadPostCollector()),
+            ...array_map(static fn (Thread $thread): ?string => $thread->getTitle(), static::getContainer()->get(ThreadRepository::class)->findForTimelineThreadCollector()),
+        ];
+        $expected = ['Stadtantwort', 'Forenantwort', 'Stadtthema', 'Forenthema'];
+        self::assertSame($expected, array_values(array_intersect($expected, $texts())));
+
+        $this->closeCity();
+        self::assertSame(['Forenantwort', 'Forenthema'], array_values(array_intersect($expected, $texts())));
+        $this->closeBoard();
+        self::assertSame([], array_intersect($expected, $texts()));
+    }
+
+    public function testAPhotoDownloadFollowsTheSameRule(): void
+    {
+        $this->user(self::OTHER)->setRoles(['ROLE_USER', 'ROLE_PHOTO_DOWNLOAD']);
+        $this->em()->flush();
+        $this->loginAs($this->client, self::OTHER);
+        $file = static::getContainer()->getParameter('upload_destination.photo') . '/hamburg_ride_001.jpg';
+        $created = !is_file($file);
+
+        if ($created) {
+            (new Filesystem())->dumpFile($file, 'jpg');
+        }
+
+        try {
+            self::assertSame(200, $this->statusOf('/photo/{photo}/download'));
+            $this->closeCity();
+            self::assertSame(404, $this->statusOf('/photo/{photo}/download'));
+        } finally {
+            if ($created) {
+                unlink($file);
+            }
+        }
+    }
+
+    public function testTheUploadReviewOffersNoRideOfADisabledCity(): void
+    {
+        $candidate = function (): TrackImportCandidate {
+            $ride = $this->em()->find(Ride::class, $this->ids['{rideId}']);
+            self::assertInstanceOf(Ride::class, $ride);
+
+            return (new TrackImportCandidate())
+                ->setUser($this->user(self::OWNER))
+                ->setRide($ride)
+                ->setStartDateTime(clone $ride->getDateTime())
+                ->setElapsedTime(3600)
+                ->setStartCoord(new Coord((float) $ride->getLatitude(), (float) $ride->getLongitude()))
+                ->setEndCoord(new Coord((float) $ride->getLatitude(), (float) $ride->getLongitude()))
+                ->setTrackFilename('fehlt.gpx');
+        };
+        $assembler = static::getContainer()->get(TrackReviewAssembler::class);
+
+        $open = $assembler->item($candidate(), $this->user(self::OWNER));
+        self::assertTrue($open->isMatched());
+        self::assertSame($this->ids['{rideId}'], $open->preselectedRide()?->getId());
+
+        $this->closeCity();
+        $closed = $candidate();
+        $item = $assembler->item($closed, $this->user(self::OWNER));
+        self::assertFalse($item->isMatched());
+        self::assertNull($item->preselectedRide());
+        self::assertNotContains($this->ids['{rideId}'], array_map(static fn (Ride $ride): ?int => $ride->getId(), $item->rideChoices));
+
+        $this->expectExceptionMessage('The city of the ride takes no tracks.');
+        static::getContainer()->get(FileTrackImporterInterface::class)->importCandidate($closed);
+    }
+
+    public function testASubscriptionToAClosedThreadNamesNoTitle(): void
+    {
+        $em = $this->em();
+
+        foreach (['cityThread', 'boardThread'] as $slug) {
+            $thread = $em->getRepository(Thread::class)->findOneBy(['slug' => $this->ids['{' . $slug . '}']]);
+            $em->persist((new ForumSubscription())->setUser($this->user(self::OTHER))->setThread($thread));
+        }
+
+        $em->flush();
+        $em->clear();
+        $this->loginAs($this->client, self::OTHER);
+        $this->client->getCookieJar()->set(new Cookie(DesignChoice::COOKIE, DesignChoice::V2));
+        self::assertStringContainsString('Stadtthema', $this->body('/forum/subscriptions'));
+
+        $em->getConnection()->executeStatement('UPDATE thread SET enabled = false WHERE slug = ?', [$this->ids['{boardThread}']]);
+        $this->closeCity();
+
+        foreach ([DesignChoice::V1, DesignChoice::V2] as $design) {
+            $this->client->getCookieJar()->set(new Cookie(DesignChoice::COOKIE, $design));
+            $page = $this->body('/forum/subscriptions');
+            self::assertSame(DesignChoice::V2 === $design, str_contains($page, 'cm-v2'));
+            self::assertStringNotContainsString('Stadtthema', $page);
+            self::assertStringNotContainsString('Forenthema', $page);
+            self::assertStringNotContainsString((string) $this->ids['{boardThread}'], $page);
+            self::assertStringNotContainsString((string) $this->ids['{cityThread}'], $page);
+            self::assertSame(2, substr_count($page, 'Zurückgezogenes Thema'));
+        }
+
+        self::assertSame(404, $this->statusOf('/forum/subscribe/thread/{boardThread}', 'POST'));
+        self::assertSame(404, $this->statusOf('/forum/subscribe/thread/{cityThread}', 'POST'));
+
+        // Beenden laesst es sich weiter.
+        $crawler = $this->client->request('GET', '/forum/subscriptions');
+        $this->client->submit($crawler->selectButton('Beenden')->first()->form());
+        self::assertResponseRedirects();
+        $em->clear();
+        self::assertCount(1, $em->getRepository(ForumSubscription::class)->findBy(['user' => $this->user(self::OTHER)]));
+    }
+
+    public function testTheAdministrationSeesNoBrokenImagesOfADisabledCity(): void
+    {
+        $this->hamburg()->setImageName('stadtbild.jpg');
+        $this->em()->find(Ride::class, $this->ids['{rideId}'])?->setImageName('tourbild.jpg');
+        $this->em()->flush();
+        $this->em()->clear();
+        $this->loginAs($this->client, self::ADMIN);
+        $pages = ['/hamburg' => 'city_image_wide', '/hamburg/{ride}/socialpreview' => 'ride_photo_preview'];
+
+        foreach ([true, false] as $open) {
+            foreach ([DesignChoice::V1, DesignChoice::V2] as $design) {
+                $this->client->getCookieJar()->set(new Cookie(DesignChoice::COOKIE, $design));
+
+                foreach ($pages as $page => $filter) {
+                    self::assertSame($open, str_contains($this->body($page), $filter), $design . ' ' . $page);
+                }
+            }
+
+            $this->closeCity();
+        }
+    }
+
+    public function testTheForumOverviewLeavesOutAWithdrawnLastThread(): void
+    {
+        $em = $this->em();
+        $thread = $em->getRepository(Thread::class)->findOneBy(['slug' => $this->ids['{boardThread}']]);
+        $em->getRepository(Board::class)->findOneBy(['slug' => 'eigenes-forum'])?->setLastThread($thread);
+        $em->flush();
+        $em->clear();
+
+        $shown = function (): array {
+            return array_map(function (string $design): bool {
+                $this->client->getCookieJar()->set(new Cookie(DesignChoice::COOKIE, $design));
+
+                $page = $this->body('/boards/overview');
+                self::assertSame(DesignChoice::V2 === $design, str_contains($page, 'cm-v2'));
+
+                return str_contains($page, (string) $this->ids['{boardThread}']);
+            }, [DesignChoice::V1, DesignChoice::V2]);
+        };
+
+        self::assertSame([true, true], $shown());
+        $em->getConnection()->executeStatement('UPDATE thread SET enabled = false WHERE slug = ?', [$this->ids['{boardThread}']]);
+        $em->clear();
+        self::assertSame([false, false], $shown());
     }
 
     /** Objekt und Abfrage muessen dieselbe Antwort geben. */

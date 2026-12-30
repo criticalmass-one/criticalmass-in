@@ -6,6 +6,7 @@ use App\Criticalmass\MassTrackImport\ExistingTracks\ExistingTrackFinder;
 use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\TrackFileFormat;
 use App\Event\Track\TrackHiddenEvent;
 use App\Criticalmass\UploadFaker\UploadFakerInterface;
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Entity\Ride;
 use App\Entity\Track;
 use App\Entity\TrackImportCandidate;
@@ -46,6 +47,10 @@ class FileTrackImporter implements FileTrackImporterInterface
 
         if ($ride === null) {
             throw new \RuntimeException('Cannot import a candidate that is not assigned to a ride.');
+        }
+
+        if (!ContentPlace::isOpen($ride)) {
+            throw new \RuntimeException('The city of the ride takes no tracks.');
         }
 
         $storagePath = $candidate->getTrackFilename();
