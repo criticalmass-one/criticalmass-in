@@ -196,7 +196,7 @@ class PhotoRepository extends ServiceEntityRepository
         $counter = [];
 
         foreach ($this->ridesForCountedRows($builder->getQuery()->getResult()) as [$ride, $anzahl]) {
-            $key = $ride->getDateTime()->format('Y-m-d') . '_' . $ride->getId();
+            $key = ($ride->getDateTime()?->format('Y-m-d') ?? '0000-00-00') . '_' . $ride->getId();
 
             $rides[$key] = $ride;
             $counter[$key] = $anzahl;

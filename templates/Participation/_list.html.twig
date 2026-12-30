@@ -37,7 +37,7 @@
                     </td>
 
                     <td>
-                        {{ participation.ride.dateTime|date('d.m.Y H:i') }}&nbsp;Uhr
+                        {% if participation.ride.dateTime %}{{ participation.ride.dateTime|date('d.m.Y H:i') }}&nbsp;Uhr{% else %}–{% endif %}
                     </td>
 
                     <td class="text-nowrap">

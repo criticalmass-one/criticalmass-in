@@ -35,7 +35,7 @@
                         {% set counter = row[1] %}
                         <tr>
                             <td>
-                                {{ ride.dateTime.format('d. m. Y') }}
+                                {{ ride.dateTime ? ride.dateTime.format('d. m. Y') : '–' }}
                             </td>
                             <td>
                                 <a href="{{ object_path(ride.city) }}">

@@ -17,7 +17,7 @@
                     {% set ride = row[0] %}
                     {% set counter = row[1] %}
                     <tr>
-                        <td class="d">{{ ride.dateTime|date('d.m.Y', ride.city.timezone) }}</td>
+                        <td class="d">{{ ride.dateTime ? ride.dateTime|date('d.m.Y', ride.city.timezone) : '–' }}</td>
                         <td class="t">
                             <a href="{{ object_path(ride) }}">{{ ride.title }}</a>
                             <span><a href="{{ object_path(ride.city) }}">{{ ride.city.city }}</a></span>

@@ -212,6 +212,10 @@
                                 </label>
 
                                 {{ form_widget(form.slug, { 'attr' : { 'class': 'form-control' } }) }}
+
+                                {% if form_errors(form.slug) %}
+                                    <div class="invalid-feedback d-block">{{ form_errors(form.slug) }}</div>
+                                {% endif %}
                             </div>
                         </div>
                     </div>

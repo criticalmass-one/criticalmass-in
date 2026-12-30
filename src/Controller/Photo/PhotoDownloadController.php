@@ -46,7 +46,7 @@ class PhotoDownloadController extends AbstractController
         $downloadFilename = str_replace(["\r", "\n"], ' ', sprintf(
             'criticalmass_%s_%s.jpg',
             $photo->getCity()->getMainSlugString(),
-            $photo->getRide()->getDateTime()->format('Y-m-d')
+            $photo->getRide()?->getDateTime()?->format('Y-m-d') ?? $photo->getId()
         ));
 
         $response->setContentDisposition(

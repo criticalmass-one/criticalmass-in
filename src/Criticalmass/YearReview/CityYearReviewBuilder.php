@@ -36,6 +36,7 @@ class CityYearReviewBuilder
             ->select('r.dateTime')
             ->from(Ride::class, 'r')
             ->where('r.city = :city')
+            ->andWhere('r.dateTime IS NOT NULL')
             ->setParameter('city', $city)
             ->getQuery()
             ->getSingleColumnResult();

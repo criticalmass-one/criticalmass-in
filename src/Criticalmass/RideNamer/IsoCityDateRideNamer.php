@@ -9,8 +9,8 @@ class IsoCityDateRideNamer implements RideNamerInterface
     public function generateTitle(Ride $ride): string
     {
         $cityTitle = $ride->getCity()->getTitle();
-        $date = $ride->getDateTime()->format('Y-m-d');
+        $date = $ride->getDateTime()?->format('Y-m-d');
 
-        return sprintf('%s %s', $cityTitle, $date);
+        return trim(sprintf('%s %s', $cityTitle, $date));
     }
 }

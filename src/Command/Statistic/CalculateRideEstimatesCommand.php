@@ -42,7 +42,7 @@ class CalculateRideEstimatesCommand extends Command
         foreach ($rides as $ride) {
             $table->addRow([
                 ConsoleText::escaped($ride->getCity()->getCity()),
-                $ride->getDateTime()->format('Y-m-d H:i'),
+                $ride->getDateTime()?->format('Y-m-d H:i'),
                 $ride->getEstimatedParticipants(),
                 $ride->getEstimatedDistance(),
                 $ride->getEstimatedDuration(),
