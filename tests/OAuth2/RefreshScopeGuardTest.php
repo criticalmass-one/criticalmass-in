@@ -3,10 +3,12 @@
 namespace Tests\OAuth2;
 
 use App\OAuth2\RefreshScopeGuard;
+use App\OAuth2\TokenSubject;
 use League\OAuth2\Server\Entities\ClientEntityInterface;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\Repositories\ScopeRepositoryInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 final class RefreshScopeGuardTest extends KernelTestCase
 {
@@ -17,7 +19,7 @@ final class RefreshScopeGuardTest extends KernelTestCase
 
         $this->expectException(OAuthServerException::class);
 
-        (new RefreshScopeGuard($inner))->finalizeScopes([], 'refresh_token', $this->createStub(ClientEntityInterface::class), 'user@example.org');
+        $this->guard($inner)->finalizeScopes([], 'refresh_token', $this->createStub(ClientEntityInterface::class), 'user@example.org');
     }
 
     public function testOtherGrantsAreHandedThrough(): void
@@ -25,7 +27,7 @@ final class RefreshScopeGuardTest extends KernelTestCase
         $inner = $this->createMock(ScopeRepositoryInterface::class);
         $inner->expects(self::once())->method('finalizeScopes')->willReturn([]);
 
-        self::assertSame([], (new RefreshScopeGuard($inner))->finalizeScopes([], 'authorization_code', $this->createStub(ClientEntityInterface::class)));
+        self::assertSame([], $this->guard($inner)->finalizeScopes([], 'authorization_code', $this->createStub(ClientEntityInterface::class)));
     }
 
     public function testTheGuardIsWiredIntoTheAuthorizationServer(): void
@@ -33,5 +35,10 @@ final class RefreshScopeGuardTest extends KernelTestCase
         self::bootKernel();
 
         self::assertInstanceOf(RefreshScopeGuard::class, self::getContainer()->get(ScopeRepositoryInterface::class));
+    }
+
+    private function guard(ScopeRepositoryInterface $inner): RefreshScopeGuard
+    {
+        return new RefreshScopeGuard($inner, $this->createStub(TokenSubject::class), $this->createStub(RateLimiterFactoryInterface::class));
     }
 }
