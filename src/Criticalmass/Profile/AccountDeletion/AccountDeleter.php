@@ -169,12 +169,14 @@ class AccountDeleter
             $parameters,
         );
 
+        $connection->executeStatement('UPDATE photo SET description = NULL WHERE user_id = :user AND (deleted = true OR enabled = false)', $parameters);
         $connection->executeStatement('UPDATE ride_estimate SET latitude = NULL, longitude = NULL WHERE user_id = :user', $parameters);
         $connection->executeStatement('UPDATE post SET latitude = NULL, longitude = NULL WHERE user_id = :user', $parameters);
 
-        // Zurueckgezogene Beitraege, ausser es ist noch ueber eine Meldung zu entscheiden.
+        // Zurueckgezogene Beitraege, auch die in zurueckgezogenen Themen, ausser es ist noch ueber eine Meldung zu entscheiden.
         $connection->executeStatement(
-            "UPDATE post SET message = '' WHERE user_id = :user AND enabled = false
+            "UPDATE post SET message = '' WHERE user_id = :user
+                AND (enabled = false OR EXISTS (SELECT 1 FROM thread t WHERE t.id = post.thread_id AND t.enabled = false))
                 AND NOT EXISTS (SELECT 1 FROM post_report r WHERE r.post_id = post.id AND r.status = :open)",
             [...$parameters, 'open' => PostReportStatusEnum::OPEN->value],
         );

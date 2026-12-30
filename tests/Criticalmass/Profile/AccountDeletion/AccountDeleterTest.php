@@ -89,6 +89,9 @@ final class AccountDeleterTest extends KernelTestCase
         $postId = $this->insert('post', ['user_id' => $this->userId, 'ride_id' => $this->rideId, 'message' => 'Schoene Tour', 'datetime' => self::NOW, 'enabled' => true, 'latitude' => 53.5, 'longitude' => 9.9]);
         $withdrawnPostId = $this->insert('post', ['user_id' => $this->userId, 'ride_id' => $this->rideId, 'message' => 'Zurueckgezogen', 'datetime' => self::NOW, 'enabled' => false]);
         $reportedPostId = $this->insert('post', ['user_id' => $this->userId, 'ride_id' => $this->rideId, 'message' => 'Gemeldet', 'datetime' => self::NOW, 'enabled' => false]);
+        $withdrawnThreadId = $this->insert('thread', ['title' => 'Weg', 'slug' => 'konto-weg', 'enabled' => false]);
+        $threadPostId = $this->insert('post', ['user_id' => $this->userId, 'thread_id' => $withdrawnThreadId, 'message' => 'Im zurueckgezogenen Thema', 'datetime' => self::NOW, 'enabled' => true]);
+        $this->connection->executeStatement("UPDATE photo SET description = 'Text' WHERE user_id = :user", ['user' => $this->userId]);
         $this->insert('post_report', ['post_id' => $reportedPostId, 'reason' => 'SPAM', 'createdat' => self::NOW, 'status' => 'OPEN']);
         $estimateId = $this->insert('ride_estimate', ['user_id' => $this->userId, 'ride_id' => $this->rideId, 'estimatedparticipants' => 100, 'latitude' => 53.5, 'longitude' => 9.9]);
         $tokenId = $this->insert('api_token', ['user_id' => $this->userId, 'name' => 'n', 'purpose' => 'p', 'token_hash' => str_repeat('a', 64), 'token_hint' => 'aaaa', 'requested_scopes' => '[]', 'granted_scopes' => '[]', 'created_at' => self::NOW]);
@@ -104,6 +107,7 @@ final class AccountDeleterTest extends KernelTestCase
         $tracks = $this->trackFilesystem();
         $tracks->write('konto-test.gpx', 'gpx');
         $tracks->write('konto-test-hidden.gpx', 'gpx');
+        $indexKey = $this->rememberPointIndex($trackId, 'konto-test.gpx');
         $activities = self::getContainer()->get('oneup_flysystem.flysystem_activity_filesystem');
         $activities->write($this->userId . '/bb/test.gpx', 'gpx');
         $visiblePhoto = $this->photoFile('konto-test.jpg');
@@ -132,6 +136,7 @@ final class AccountDeleterTest extends KernelTestCase
         self::assertSame(12.5, (float) $track['distance']);
         self::assertSame(1, $this->polylines($trackId));
         self::assertFalse($tracks->fileExists('konto-test.gpx'));
+        self::assertFalse(self::getContainer()->get('cache.app')->hasItem($indexKey));
 
         // Der ausgeblendete verliert auch den Verlauf.
         self::assertSame(0, $this->polylines($hiddenTrackId));
@@ -143,7 +148,9 @@ final class AccountDeleterTest extends KernelTestCase
         self::assertTrue($photo['enabled']);
         self::assertNotNull($photo['latitude']);
         self::assertFileExists($visiblePhoto);
+        self::assertSame('Text', $photo['description']);
         self::assertNull($this->row('photo', $hiddenPhotoId)['latitude']);
+        self::assertNull($this->row('photo', $hiddenPhotoId)['description']);
         self::assertFileDoesNotExist($hiddenPhoto);
 
         $post = $this->row('post', $postId);
@@ -151,6 +158,7 @@ final class AccountDeleterTest extends KernelTestCase
         self::assertNull($post['latitude']);
         self::assertSame('Schoene Tour', $post['message']);
         self::assertSame('', $this->row('post', $withdrawnPostId)['message']);
+        self::assertSame('', $this->row('post', $threadPostId)['message']);
         self::assertSame('Gemeldet', $this->row('post', $reportedPostId)['message']);
 
         $estimate = $this->row('ride_estimate', $estimateId);
@@ -227,6 +235,17 @@ final class AccountDeleterTest extends KernelTestCase
     private function trackFilesystem(): FilesystemOperator
     {
         return self::getContainer()->get('oneup_flysystem.flysystem_track_track_filesystem');
+    }
+
+    /** Legt an, was GpxService sich zu einer Datei merkt, und gibt den Schluessel zurueck. */
+    private function rememberPointIndex(int $trackId, string $filename): string
+    {
+        $path = self::getContainer()->getParameter('upload_destination.track') . '/' . $filename;
+        $key = sprintf('gpx_point_index_1_%d_%s_%d_%d', $trackId, sha1($filename), filemtime($path), filesize($path));
+        $cache = self::getContainer()->get('cache.app');
+        $cache->save($cache->getItem($key)->set('index'));
+
+        return $key;
     }
 
     private function photo(string $imageName, bool $enabled): int

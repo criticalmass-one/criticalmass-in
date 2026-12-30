@@ -29,8 +29,12 @@ class AccountDeleteController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             // Dateien werden erst nach dem Commit geloescht; ein geschlossener Tab darf
-            // das nicht abbrechen.
+            // das nicht abbrechen, eine grosse Fotosammlung auch nicht.
             ignore_user_abort(true);
+
+            if (0 < (int) ini_get('max_execution_time')) {
+                set_time_limit(600);
+            }
 
             $accountDeleter->delete($user);
 
