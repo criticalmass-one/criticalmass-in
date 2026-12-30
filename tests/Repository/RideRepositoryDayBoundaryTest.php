@@ -47,6 +47,44 @@ final class RideRepositoryDayBoundaryTest extends KernelTestCase
     #[DataProvider('rideTimes')]
     public function testRideIsFoundOnItsUtcDay(string $dateTime, bool $expected): void
     {
+        [$city, $slugString] = $this->city();
+        $ride = $this->ride($city, $dateTime);
+        $this->em->flush();
+
+        /** @var RideRepository $repository */
+        $repository = $this->em->getRepository(Ride::class);
+        $day = new \DateTime('2026-12-26', new \DateTimeZone('UTC'));
+        $expectedRide = $expected ? $ride : null;
+
+        self::assertSame($expectedRide, $repository->findOneByCitySlugAndDay($slugString, $day));
+        self::assertSame($expectedRide, $repository->findCityRideByDate($city, $day));
+        self::assertSame($expectedRide, $repository->findByCitySlugAndRideDate($slugString, '2026-12-26'));
+    }
+
+    /** Die Adresse mit dem Datum gehoert der Tour ohne eigenen Slug, egal wann sie angelegt wurde. */
+    public function testTheDateLeadsToTheRideWithoutItsOwnSlug(): void
+    {
+        [$city, $slugString] = $this->city();
+        $this->ride($city, '2026-12-26 18:00:00')->setSlug('kidical-mass-dezember-2026');
+        $this->em->flush();
+        $ride = $this->ride($city, '2026-12-26 18:00:00');
+        $this->em->flush();
+        $this->ride($city, '2026-12-26 18:00:00')->setSlug('lichterfahrt-dezember-2026');
+        $this->em->flush();
+
+        /** @var RideRepository $repository */
+        $repository = $this->em->getRepository(Ride::class);
+        $day = new \DateTime('2026-12-26', new \DateTimeZone('UTC'));
+
+        self::assertSame($ride, $repository->findOneByCitySlugAndDay($slugString, $day));
+        self::assertSame($ride, $repository->findCityRideByDate($city, $day));
+        self::assertSame($ride, $repository->findByCitySlugAndRideDate($slugString, '2026-12-26'));
+        self::assertSame($ride, $repository->findFirstByCitySlugAndMonth($slugString, $day));
+    }
+
+    /** @return array{City, string} */
+    private function city(): array
+    {
         $slugString = 'tagesrand-' . substr(md5(uniqid('', true)), 0, 10);
 
         $city = new City();
@@ -61,20 +99,17 @@ final class RideRepositoryDayBoundaryTest extends KernelTestCase
         $this->em->persist($slug);
         $city->setMainSlug($slug);
 
+        return [$city, $slugString];
+    }
+
+    private function ride(City $city, string $dateTime): Ride
+    {
         $ride = new Ride();
         $ride->setCity($city);
         $ride->setTitle('Tagesrand-Tour');
         $ride->setDateTime(new \DateTime($dateTime, new \DateTimeZone('UTC')));
         $this->em->persist($ride);
-        $this->em->flush();
 
-        /** @var RideRepository $repository */
-        $repository = $this->em->getRepository(Ride::class);
-        $day = new \DateTime('2026-12-26', new \DateTimeZone('UTC'));
-        $expectedRide = $expected ? $ride : null;
-
-        self::assertSame($expectedRide, $repository->findOneByCitySlugAndDay($slugString, $day));
-        self::assertSame($expectedRide, $repository->findCityRideByDate($city, $day));
-        self::assertSame($expectedRide, $repository->findByCitySlugAndRideDate($slugString, '2026-12-26'));
+        return $ride;
     }
 }

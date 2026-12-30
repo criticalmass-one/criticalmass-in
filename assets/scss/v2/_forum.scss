@@ -63,6 +63,10 @@
     outline: none;
   }
 
+  &:focus-within {
+    border-color: var(--cm-ink);
+  }
+
   button {
     border: 0;
     background: none;

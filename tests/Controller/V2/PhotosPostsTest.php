@@ -73,6 +73,8 @@ class PhotosPostsTest extends AbstractControllerTestCase
         self::assertSelectorTextContains('.cm-page-head h1', 'Fotos');
         self::assertSelectorTextContains('.cm-sidenav a.is-active', 'Fotos');
         self::assertSelectorExists('.cm-pp-masonry figure img');
+        // Die Galerien der Städte sind auch ohne die rechte Spalte erreichbar.
+        self::assertSelectorExists('main .cm-rail-m a[href$="/galleries"]');
     }
 
     public function testManageAndUploadPages(): void

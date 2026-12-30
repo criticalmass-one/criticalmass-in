@@ -24,6 +24,7 @@
 {% endmacro %}
 
 {% block content %}
+    <h1 class="visually-hidden">Suche</h1>
     <form class="cm-q" action="{{ path('caldera_criticalmass_search_query') }}" method="get" role="search" data-controller="search">
         <svg width="20" height="20" aria-hidden="true"><use href="#i-search"/></svg>
         <input type="search" name="query" value="{{ query }}" aria-label="Suchbegriff" placeholder="Stadt oder Tour suchen" autocomplete="off" data-search-target="input"{% if query is empty %} autofocus{% endif %}>

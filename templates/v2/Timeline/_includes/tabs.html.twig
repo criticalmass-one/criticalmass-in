@@ -2,7 +2,7 @@
 {% set hasStandardTab = timelineContentList.standard is defined %}
 
 {% if hasStandardTab or networkTabs is not empty %}
-    <div class="cm-tabs" role="tablist">
+    <div class="cm-tabs" data-controller="active-tab" role="tablist">
         {% if hasStandardTab %}
             <button class="active" id="timeline-tab-standard" data-bs-toggle="tab" data-bs-target="#timeline-pane-standard" type="button" role="tab" aria-controls="timeline-pane-standard" aria-selected="true">Neuigkeiten</button>
         {% endif %}

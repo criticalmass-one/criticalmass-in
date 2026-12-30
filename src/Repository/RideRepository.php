@@ -12,6 +12,7 @@ use App\Entity\Ride;
 use App\Entity\CitySlug;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\AbstractQuery;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Query\ResultSetMapping;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -301,6 +302,19 @@ class RideRepository extends ServiceEntityRepository
     }
 
     /**
+     * Stehen an einem Tag mehrere Touren, gehoert die Adresse mit dem Datum der Tour ohne
+     * eigenen Slug; die anderen haben ihre eigene Adresse. Danach entscheidet die Nummer,
+     * damit immer dieselbe Tour erscheint.
+     */
+    private function preferRideOfTheDateUrl(QueryBuilder $builder): void
+    {
+        $builder
+            ->addSelect("CASE WHEN r.slug IS NULL OR r.slug = '' THEN 0 ELSE 1 END AS HIDDEN hasOwnSlug")
+            ->addOrderBy('hasOwnSlug', 'ASC')
+            ->addOrderBy('r.id', 'ASC');
+    }
+
+    /**
      * Wie findCityRideByDate(), loest die Stadt aber direkt ueber den Slug auf (eine Abfrage statt zwei).
      */
     public function findOneByCitySlugAndDay(string $citySlug, \DateTime $dateTime): ?Ride
@@ -319,6 +333,8 @@ class RideRepository extends ServiceEntityRepository
             ->setParameter('fromDateTime', DateTimeUtil::getDayStartDateTime($dateTime))
             ->setParameter('untilDateTime', DateTimeUtil::getDayEndDateTime($dateTime))
             ->setMaxResults(1);
+
+        $this->preferRideOfTheDateUrl($builder);
 
         return $builder->getQuery()->getOneOrNullResult();
     }
@@ -343,6 +359,8 @@ class RideRepository extends ServiceEntityRepository
             ->setParameter('startDateTime', DateTimeUtil::getMonthStartDateTime($monthDateTime))
             ->setParameter('endDateTime', DateTimeUtil::getMonthEndDateTime($monthDateTime))
             ->setMaxResults(1);
+
+        $this->preferRideOfTheDateUrl($builder);
 
         return $builder->getQuery()->getOneOrNullResult();
     }
@@ -485,6 +503,8 @@ class RideRepository extends ServiceEntityRepository
             ->setParameter('untilDateTime', $untilDateTime)
             ->setMaxResults(1);
 
+        $this->preferRideOfTheDateUrl($builder);
+
         $query = $builder->getQuery();
 
         return $query->getOneOrNullResult();
@@ -509,6 +529,8 @@ class RideRepository extends ServiceEntityRepository
             ->setParameter('fromDateTime', $fromDateTime)
             ->setParameter('untilDateTime', $untilDateTime)
             ->setMaxResults(1);
+
+        $this->preferRideOfTheDateUrl($builder);
 
         $query = $builder->getQuery();
 

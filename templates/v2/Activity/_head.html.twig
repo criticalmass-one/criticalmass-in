@@ -8,7 +8,7 @@
     {% if actions is defined %}<div class="cm-btn-row">{{ actions }}</div>{% endif %}
 </div>
 
-<nav class="cm-tabs cm-act-tabs" aria-label="Aktivitäten">
+<nav class="cm-tabs cm-act-tabs" data-controller="active-tab" aria-label="Aktivitäten">
     {% for tab in [
         { route: 'caldera_activity_list', label: 'Aktivitäten' },
         { route: 'caldera_activity_calendar', label: 'Kalender' },

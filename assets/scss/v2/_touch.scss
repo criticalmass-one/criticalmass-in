@@ -1,0 +1,13 @@
+// Zuletzt, damit es gegen die Bausteine davor gewinnt.
+@media (max-width: 900px) {
+  // Unter 16 px zoomt iOS beim Tippen in ein Feld die ganze Seite heran.
+  .cm-v2 :is(.form-control, .form-select, .cm-search input, .cm-find input, .cm-q input) {
+    font-size: 16px;
+  }
+
+  // Knoepfe, die wie Verweise aussehen, bekommen am Handy mehr Hoehe.
+  .cm-link-btn,
+  .cm-v2 .cm-main form > button:not([class]) {
+    min-height: 32px;
+  }
+}

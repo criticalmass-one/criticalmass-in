@@ -4,13 +4,16 @@ namespace Tests\Controller\V2;
 
 use App\Criticalmass\SocialNetwork\FeedsApi\Dto\FeedItem;
 use App\Criticalmass\StaticMap\StaticMapUrlGenerator;
+use App\Criticalmass\Timeline\Item\PhotoCommentItem;
 use App\Criticalmass\Timeline\Item\RidePhotoItem;
 use App\Criticalmass\Timeline\Item\RideTrackItem;
 use App\Criticalmass\Timeline\Item\SocialNetworkFeedItemItem;
 use App\Entity\FrontpageTeaser;
 use App\Entity\FrontpageTeaserButton;
 use App\Entity\Photo;
+use App\Entity\Post;
 use App\Entity\Track;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class TimelineItemsTest extends AbstractV2TestCase
 {
@@ -80,6 +83,23 @@ final class TimelineItemsTest extends AbstractV2TestCase
             ['gallery_photo_thumb', 'gallery_photo_standard'],
         );
         self::assertContains($matches[1], $urls);
+    }
+
+    /** Das Bild ist der ganze Verweis, ohne Text dafuer hat er keinen Namen. */
+    #[TestWith(['v2/Timeline/Items/photoComment.html.twig'])]
+    #[TestWith(['Timeline/Items/photoComment.html.twig'])]
+    public function testCommentedPhotosHaveAName(string $template): void
+    {
+        $photo = $this->em()->getRepository(Photo::class)->findOneBy(['enabled' => true, 'deleted' => false]);
+        self::assertInstanceOf(Photo::class, $photo);
+        $post = (new Post())->setPhoto($photo)->setUser($photo->getUser())->setText('Schön!')->setDateTime(new \DateTime());
+        $this->em()->persist($post);
+        $this->em()->flush();
+
+        $item = (new PhotoCommentItem())->setRide($photo->getRide())->addPost($post);
+        $item->setUser($photo->getUser())->setDateTime(new \DateTime());
+
+        self::assertStringContainsString('alt="Foto von ' . $photo->getUser()->getUsername() . '"', $this->render($template, ['item' => $item]));
     }
 
     public function testForumPreviewDoesNotEscapeTheTextTwice(): void
