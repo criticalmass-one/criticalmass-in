@@ -3,11 +3,13 @@
 namespace Tests\Criticalmass\Image\PhotoManipulator;
 
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
+use App\Criticalmass\Image\HiddenPhoto\PublicPhotoImages;
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoFileLocator;
 use App\Criticalmass\Image\PhotoManipulator\Cache\PhotoCache;
 use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulator;
 use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorage;
+use App\Criticalmass\Image\PhotoUpdate\LockedPhotoUpdater;
 use App\Entity\Photo;
 use App\Repository\PhotoRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -220,7 +222,7 @@ final class CensorPipelineTest extends TestCase
             return true;
         });
 
-        $hiddenPhotoCache = new HiddenPhotoCache($this->root . '/hidden', $this->root, $photoRepository, new NullLogger());
+        $hiddenPhotoCache = new HiddenPhotoCache($this->root . '/hidden', $this->root, $photoRepository, new NullLogger(), $this->createStub(PublicPhotoImages::class));
         $photoCache = new PhotoCache($uploaderHelper, $cacheManager, $filterService, $hiddenPhotoCache);
 
         $manager = $this->createMock(ObjectManager::class);
@@ -228,12 +230,16 @@ final class CensorPipelineTest extends TestCase
         $registry = $this->createMock(ManagerRegistry::class);
         $registry->method('getManager')->willReturn($manager);
 
+        $photoUpdater = $this->createStub(LockedPhotoUpdater::class);
+        $photoUpdater->method('update')->willReturnCallback(static fn (Photo $photo, callable $change): mixed => $change($photo));
+
         $storage = new PhotoStorage(
             $uploaderHelper,
             $photoCache,
             $registry,
             new Filesystem(new LocalFilesystemAdapter($this->root . '/public/photos')),
             $this->imagine,
+            $photoUpdater,
         );
 
         self::assertTrue($storage->exists($photo));

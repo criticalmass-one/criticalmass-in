@@ -208,4 +208,25 @@ class PhotoCensorSecurityTest extends AbstractControllerTestCase
         self::assertSame([-90], $this->manipulator->rotateCalls);
         $limiter->reset();
     }
+
+    /** Wie beim Zensieren: Ein geloeschtes Foto bearbeitet nur noch die Administration. */
+    public function testTheOwnerCannotRotateADeletedPhoto(): void
+    {
+        $client = $this->client();
+        $photo = $this->photo();
+        $this->token($client, $photo);
+        $token = $this->csrfToken($client, 'photo_rotate_' . $photo->getId());
+        $connection = static::getContainer()->get('doctrine')->getConnection();
+        $connection->executeStatement('UPDATE photo SET deleted = true WHERE id = ?', [$photo->getId()]);
+        static::getContainer()->get('doctrine')->getManager()->clear();
+
+        try {
+            $client->request('POST', sprintf('/photo/%d/rotate', $photo->getId()), ['_token' => $token]);
+
+            self::assertResponseStatusCodeSame(404);
+            self::assertSame([], $this->manipulator->rotateCalls);
+        } finally {
+            $connection->executeStatement('UPDATE photo SET deleted = false WHERE id = ?', [$photo->getId()]);
+        }
+    }
 }

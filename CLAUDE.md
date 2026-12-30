@@ -406,6 +406,11 @@ Nutzerbezug dazu, gehört sie auch dort hinein, in die Dateiliste von `Profile/e
   setzt `removed_at` mit.
 - Dateien, deren Namen eine andere, nicht gelöschte Zeile trägt, bleiben liegen.
 
+### Sitzung während langer Arbeit freigeben
+
+Nur über `Security/Session/SessionPause::during()`: Es öffnet die Sitzung danach wieder und bricht mit 403 ab, wenn sie
+inzwischen beendet wurde. Ein bloßes `$session->save()` meldete das Konto mit der Antwort in einer neuen Sitzung wieder an.
+
 ### Sitzungscookie nur bei Bedarf
 
 Ein `createView()` auf ein Formular mit CSRF-Schutz startet eine Sitzung, auch wenn das Template das Formular gar
@@ -463,11 +468,17 @@ nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu f
 - `enabled`/`deleted` nur über `PhotoVisibilityChanger` ändern: Was die Moderation ausgeblendet hat
   (`hiddenByModeration`), hebt nur die Moderation wieder auf. Blendet sie ein Foto aus, das schon ausgeblendet ist,
   gilt es ab dann ebenfalls als ihre Entscheidung.
+- **Sichtbarkeit und Dateinamen eines Fotos nur über `LockedPhotoUpdater::update()` ändern:** Es sperrt die Zeile, lädt das
+  Foto neu und speichert; alle Änderungen gehören in den Aufruf (das Neuladen verwirft andere). `PhotoStorage::save()` und
+  `PhotoFilePurger::purge()` laufen darüber: Wurde das Foto während des Drehens oder Zensierens gelöscht oder ersetzt, wird
+  nichts gespeichert (409). `HiddenPhotoCache` fragt nach dem Verschieben noch einmal die Datenbank.
 - Beim Zusammenführen von Touren übernimmt die Zieltour `restrictedPhotoAccess` einer Quelltour, die Fotos hat.
 - Rendert Liip eine Fassung, während das Foto gerade ausgeblendet wird, prüft
   `PhotoVisibilityCacheResolver` nach dem Ablegen per DBAL nach und verschiebt sie sofort.
 - Fehlende Fassungen berechnet die Resolve-Route nur in engen Grenzen (`RenditionGate`: 4 rechnen, 6 warten,
-  6 je Client-Netz, davon 3 rechnend — zusammen höchstens die Hälfte des FPM-Pools), sonst 503. Die Vorschaubilder eines Uploads
+  6 je Client-Netz, davon 3 rechnend — zusammen höchstens die Hälfte des FPM-Pools), sonst 503. Private Fassungen zählen
+  dort für Netz und Konto, dazu je 1.000 am Stück und 120 je Minute (`PrivateRenditionQuota`, nur was wirklich gerechnet
+  wird); ist gerade kein Platz, kommt eine andere vorhandene Fassung. Die Vorschaubilder eines Uploads
   berechnet deshalb der `UploadedPhotoThumbnailListener` nach der Antwort.
 - **Wege ohne Doctrine sieht der Listener nicht.** `ride.restrictedphotoaccess` lässt sich nur per SQL setzen
   (kein Formular, keine API), ebenso `app_user.blurgalleries` — danach, wie nach jedem rohen SQL an `photo.enabled`/`deleted`, immer
@@ -568,6 +579,9 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
   `criticalmass:social-network:release-from-feeds` holt es nach. Beiträge ohne aktives Profil zeigt die Timeline nicht.
   Scheitert das Anmelden, entsteht das Profil trotzdem: `PUT /api/{citySlug}/socialnetwork-profiles` und das
   MCP-Werkzeug melden es als `feeds_sync` (`ok`/`failed`), `criticalmass:social-network:migrate-to-feeds` holt es nach.
+- **`Track::hiddenByModeration`**: von der Administration ausgeblendet; das Konto blendet ihn nicht wieder ein (Recht `toggle`
+  im `TrackVoter`), selbst Ausgeblendetes schon. Die Administration findet ihn dafür in der Trackliste der Stadt.
+- **Routen-Overlay** (`/{stadt}/routen/daten`): `private, no-cache` mit ETag; nur die Anwendung hält die Linien vor.
 - **Track**: Wird er ausgeblendet, gelöscht oder beschnitten, entfernt `TrackMapImageListener` sein Kartenbild bei
   maps.jetzt; 15 Minuten lang wird es nicht neu bestellt (länger als die Timeline im Cache liegt).
 

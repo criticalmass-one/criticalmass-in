@@ -10,15 +10,16 @@ use App\Criticalmass\PlannedRoute\Routing\SegmentRequestParser;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRouterInterface;
 use App\Criticalmass\PlannedRoute\Routing\SegmentRoutingException;
 use App\Entity\User;
+use App\Security\Session\SessionPause;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\LockInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -72,7 +73,7 @@ class PlannedRouteSegmentController extends AbstractController
         SegmentRequestParser $parser,
         SegmentRouterInterface $router,
         #[Target] RateLimiterFactoryInterface $routeSegmentLimiter,
-        TokenStorageInterface $tokenStorage,
+        SessionPause $sessionPause,
         LockFactory $lockFactory,
     ): JsonResponse {
         // Der Körper ist JSON, das Token reist deshalb als Kopfzeile.
@@ -90,55 +91,40 @@ class PlannedRouteSegmentController extends AbstractController
             return $this->answer(Response::HTTP_SERVICE_UNAVAILABLE);
         }
 
-        // Die Sitzung liegt in einer Datei und bleibt bis zum Ende der Anfrage gesperrt.
-        // Ohne Freigabe warteten alle anderen Anfragen des Kontos, solange hier gewartet
-        // und gerechnet wird.
-        $session = $request->hasSession() && $request->getSession()->isStarted() ? $request->getSession() : null;
-        $sessionId = $session?->getId();
-        $session?->save();
-
         $routed = null;
         $retryAfter = null;
-        $lock = $lockFactory->createLock(self::LOCK_PREFIX . $user->getId(), self::LOCK_TTL_SECONDS);
 
-        if ($this->acquire($lock)) {
-            try {
-                // Gezählt wird je Rechnung am Dienst, nicht je Aufruf — ein Abschnitt mit
-                // Alternativen sind mehrere — und erst mit der Sperre: Wer nur auf den vorigen
-                // Aufruf wartet, verbraucht kein Kontingent. Den zweiten Versuch mit Treppen, den
-                // der Client für `mtb` nach „kein Weg“ anhängt, zählt niemand: höchstens eine
-                // weitere Rechnung je Abschnitt, und der Editor merkt sich „kein Weg“.
-                $limit = $routeSegmentLimiter->create('user-' . $user->getId())->consume(count($batch->segments) * $batch->preference->alternatives());
+        try {
+            $sessionPause->during($request, function () use (&$routed, &$retryAfter, $user, $batch, $router, $routeSegmentLimiter, $lockFactory): void {
+                $lock = $lockFactory->createLock(self::LOCK_PREFIX . $user->getId(), self::LOCK_TTL_SECONDS);
 
-                if ($limit->isAccepted()) {
+                if ($this->acquire($lock)) {
                     try {
-                        $routed = $router->route($batch->profile, $batch->segments, $batch->preference);
-                    } catch (SegmentRoutingException) {
-                        // Bleibt null: 503.
+                        // Gezählt wird je Rechnung am Dienst, nicht je Aufruf — ein Abschnitt mit
+                        // Alternativen sind mehrere — und erst mit der Sperre: Wer nur auf den vorigen
+                        // Aufruf wartet, verbraucht kein Kontingent. Den zweiten Versuch mit Treppen, den
+                        // der Client für `mtb` nach „kein Weg“ anhängt, zählt niemand: höchstens eine
+                        // weitere Rechnung je Abschnitt, und der Editor merkt sich „kein Weg“.
+                        $limit = $routeSegmentLimiter->create('user-' . $user->getId())->consume(count($batch->segments) * $batch->preference->alternatives());
+
+                        if ($limit->isAccepted()) {
+                            try {
+                                $routed = $router->route($batch->profile, $batch->segments, $batch->preference);
+                            } catch (SegmentRoutingException) {
+                                // Bleibt null: 503.
+                            }
+                        } else {
+                            $retryAfter = max(1, $limit->getRetryAfter()->getTimestamp() - time());
+                        }
+                    } finally {
+                        $lock->release();
                     }
                 } else {
-                    $retryAfter = max(1, $limit->getRetryAfter()->getTimestamp() - time());
+                    $retryAfter = 1;
                 }
-            } finally {
-                $lock->release();
-            }
-        } else {
-            $retryAfter = 1;
-        }
-
-        // Am Ende der Anfrage schreibt Symfony die Anmeldung in die Sitzung zurück und
-        // öffnet sie dafür neu. Hat sich das Konto inzwischen abgemeldet, gibt es die alte
-        // Sitzung nicht mehr; PHP vergäbe eine neue Nummer, und die Anmeldung landete darin —
-        // der Browser wäre wieder angemeldet. Deshalb hier selbst öffnen und nachsehen.
-        if (null !== $session) {
-            $session->start();
-
-            if ($session->getId() !== $sessionId) {
-                $tokenStorage->setToken(null);
-                $session->invalidate();
-
-                return $this->answer(Response::HTTP_FORBIDDEN);
-            }
+            });
+        } catch (AccessDeniedHttpException) {
+            return $this->answer(Response::HTTP_FORBIDDEN);
         }
 
         if (null !== $retryAfter) {

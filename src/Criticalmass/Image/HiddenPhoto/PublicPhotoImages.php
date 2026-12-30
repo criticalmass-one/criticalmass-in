@@ -47,6 +47,20 @@ class PublicPhotoImages
     }
 
     /**
+     * Sind die Dateien dieses Namens endgueltig geloescht? Nein, solange ihn noch ein
+     * Foto traegt, dessen Dateien bleiben sollen, und bei unbekannten Namen.
+     *
+     * @phpstan-impure
+     */
+    public function isPurged(string $name): bool
+    {
+        return true === $this->connection->fetchOne(
+            'SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(purged_at) FROM photo WHERE imagename = :name OR backupname = :name',
+            ['name' => $name],
+        );
+    }
+
+    /**
      * Alle Dateinamen, deren Fassung in diesem Filter oeffentlich liegen darf.
      *
      * @return array<string, true>

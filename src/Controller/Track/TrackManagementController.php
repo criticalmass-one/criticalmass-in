@@ -41,7 +41,7 @@ class TrackManagementController extends AbstractController
         ]);
     }
 
-    #[IsGranted('edit', 'track')]
+    #[IsGranted('toggle', 'track')]
     #[Route('/{id}/toggle', requirements: ['id' => '\d+'], name: 'toggle', methods: ['POST'], priority: 150)]
     public function toggleAction(Request $request, EventDispatcherInterface $eventDispatcher, Track $track): Response
     {
@@ -50,6 +50,8 @@ class TrackManagementController extends AbstractController
         }
 
         $track->setEnabled(!$track->getEnabled());
+        // Den eigenen Track blendet auch ein Administrator nur als sein Konto aus.
+        $track->setHiddenByModeration(!$track->getEnabled() && $track->getUser() !== $this->getUser());
 
         $this->managerRegistry->getManager()->flush();
 

@@ -118,6 +118,26 @@ class CityRouteOverlayControllerTest extends AbstractControllerTestCase
         self::assertContains($ride->getId(), array_column($this->lines($client, '?jahr=' . $year), 'rideId'));
     }
 
+    /** Kein Zwischenspeicher darf die Linien ausliefern, ohne vorher nachzufragen. */
+    public function testEveryUseOfTheLinesIsRevalidated(): void
+    {
+        $client = static::createClient();
+        $this->lines($client);
+
+        $response = $client->getResponse();
+        self::assertTrue($response->headers->hasCacheControlDirective('private'));
+        self::assertTrue($response->headers->hasCacheControlDirective('no-cache'));
+        self::assertFalse($response->headers->hasCacheControlDirective('public'));
+        self::assertNotNull($response->getEtag());
+
+        $client->request('GET', '/hamburg/routen/daten', server: ['HTTP_IF_NONE_MATCH' => $response->getEtag()]);
+        self::assertResponseStatusCodeSame(304);
+        self::assertSame('', (string) $client->getResponse()->getContent());
+
+        $client->request('GET', '/hamburg/routen/daten?quelle=criticalmaps', server: ['HTTP_IF_NONE_MATCH' => $response->getEtag()]);
+        self::assertResponseStatusCodeSame(200);
+    }
+
     public function testAnUnknownYearIsRejected(): void
     {
         $client = static::createClient();

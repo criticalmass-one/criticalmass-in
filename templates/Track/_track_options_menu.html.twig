@@ -18,7 +18,7 @@
                     </button>
                 </form>
             </li>
-        {% else %}
+        {% elseif is_granted('toggle', track) %}
             <li>
                 <form method="post" action="{{ object_path(track, 'caldera_criticalmass_track_toggle') }}">
                     <input type="hidden" name="_token" value="{{ csrf_token('track_toggle_' ~ track.id) }}">

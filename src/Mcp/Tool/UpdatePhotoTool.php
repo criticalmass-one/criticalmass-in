@@ -4,12 +4,12 @@ namespace App\Mcp\Tool;
 
 use App\Criticalmass\Geo\CoordinatePayload;
 use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
+use App\Criticalmass\Image\PhotoUpdate\LockedPhotoUpdater;
 use App\Mcp\Support\EntityResolver;
 use App\Entity\Photo;
 use App\Entity\User;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
-use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
@@ -21,7 +21,7 @@ final class UpdatePhotoTool implements McpToolInterface
 {
     public function __construct(
         private readonly EntityResolver $resolver,
-        private readonly ManagerRegistry $registry,
+        private readonly LockedPhotoUpdater $photoUpdater,
         // Schreib-Scopes bekommen ueber MCP nur Administratoren: Was sie an
         // fremden Fotos ausblenden, gilt als Moderationsentscheidung (F25); bei
         // eigenen bleibt es ihre Entscheidung als Hochladende. Die
@@ -83,32 +83,36 @@ final class UpdatePhotoTool implements McpToolInterface
                 throw new McpToolException(sprintf('photo.description: %s', $violations[0]->getMessage()));
             }
 
-            $photo->setDescription($description);
+            $data['description'] = $description;
         }
 
-        if (array_key_exists('enabled', $data)) {
-            if (!\is_bool($data['enabled'])) {
-                throw new McpToolException('photo.enabled muss ein Boolean sein.');
+        foreach (['enabled', 'deleted'] as $field) {
+            if (array_key_exists($field, $data) && !\is_bool($data[$field])) {
+                throw new McpToolException(sprintf('photo.%s muss ein Boolean sein.', $field));
             }
-            $this->visibilityChanger->setEnabled($photo, $data['enabled'], $this->actor(), true);
         }
 
-        if (array_key_exists('deleted', $data)) {
-            if (!\is_bool($data['deleted'])) {
-                throw new McpToolException('photo.deleted muss ein Boolean sein.');
+        $this->photoUpdater->update($photo, function (Photo $photo) use ($data): void {
+            if (array_key_exists('description', $data)) {
+                $photo->setDescription($data['description']);
             }
-            $this->visibilityChanger->setDeleted($photo, $data['deleted'], $this->actor(), true);
-        }
 
-        if (array_key_exists('latitude', $data)) {
-            $photo->setLatitude(null === $data['latitude'] ? null : (float) $data['latitude']);
-        }
+            if (array_key_exists('enabled', $data)) {
+                $this->visibilityChanger->setEnabled($photo, $data['enabled'], $this->actor(), true);
+            }
 
-        if (array_key_exists('longitude', $data)) {
-            $photo->setLongitude(null === $data['longitude'] ? null : (float) $data['longitude']);
-        }
+            if (array_key_exists('deleted', $data)) {
+                $this->visibilityChanger->setDeleted($photo, $data['deleted'], $this->actor(), true);
+            }
 
-        $this->registry->getManager()->flush();
+            if (array_key_exists('latitude', $data)) {
+                $photo->setLatitude(null === $data['latitude'] ? null : (float) $data['latitude']);
+            }
+
+            if (array_key_exists('longitude', $data)) {
+                $photo->setLongitude(null === $data['longitude'] ? null : (float) $data['longitude']);
+            }
+        });
 
         return $this->serializer->serialize($photo, 'json', ['groups' => ['photo-details']]);
     }

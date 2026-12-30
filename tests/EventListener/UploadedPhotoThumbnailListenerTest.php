@@ -2,7 +2,9 @@
 
 namespace Tests\EventListener;
 
+use App\Criticalmass\Image\HiddenPhoto\PrivatePhotoRenderer;
 use App\Entity\Photo;
+use App\Entity\Ride;
 use App\Event\Photo\PhotoUploadedEvent;
 use App\EventListener\UploadedPhotoThumbnailListener;
 use Liip\ImagineBundle\Service\FilterService;
@@ -27,7 +29,14 @@ final class UploadedPhotoThumbnailListenerTest extends TestCase
             return true;
         });
 
-        return new UploadedPhotoThumbnailListener(static fn (): FilterService => $filterService, new NullLogger(), $budget);
+        $privateRenderer = $this->createStub(PrivatePhotoRenderer::class);
+        $privateRenderer->method('render')->willReturnCallback(function (Photo $photo, string $filter): string {
+            $this->rendered[] = [(string) $photo->getImageName(), 'private:' . $filter];
+
+            return '/private/file.jpg';
+        });
+
+        return new UploadedPhotoThumbnailListener(static fn (): FilterService => $filterService, static fn (): PrivatePhotoRenderer => $privateRenderer, new NullLogger(), $budget);
     }
 
     private static function photo(string $name, bool $enabled = true): Photo
@@ -58,7 +67,19 @@ final class UploadedPhotoThumbnailListenerTest extends TestCase
         self::assertSame('0', ini_get('max_execution_time'), 'Auf der Kommandozeile bleibt die Laufzeit unbegrenzt.');
     }
 
-    public function testPhotosThatAreNotPublicAreLeftOut(): void
+    public function testPhotosOfARestrictedRideAreRenderedPrivately(): void
+    {
+        $photo = self::photo('restricted.jpg');
+        $photo->setRide((new Ride())->setRestrictedPhotoAccess(true));
+
+        $listener = $this->listener();
+        $listener->onPhotoUploaded(new PhotoUploadedEvent($photo));
+        $listener->renderThumbnails();
+
+        self::assertSame([['restricted.jpg', 'private:gallery_photo_thumb']], $this->rendered);
+    }
+
+    public function testDisabledPhotosAreLeftOut(): void
     {
         $listener = $this->listener();
         $listener->onPhotoUploaded(new PhotoUploadedEvent(self::photo('hidden.jpg', false)));

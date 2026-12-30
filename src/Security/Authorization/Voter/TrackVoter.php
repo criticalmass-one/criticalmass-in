@@ -28,6 +28,12 @@ class TrackVoter extends AbstractVoter
         return $this->isOwnerOrAdmin($track, $user, $isAdmin) && (!$track->getDeleted() || $isAdmin);
     }
 
+    /** Was die Administration ausgeblendet hat, blendet nur sie wieder ein. */
+    protected function canToggle(Track $track, User $user, bool $isAdmin): bool
+    {
+        return $this->canEdit($track, $user, $isAdmin) && ($isAdmin || $track->getEnabled() || !$track->isHiddenByModeration());
+    }
+
     private function isOwnerOrAdmin(Track $track, User $user, bool $isAdmin): bool
     {
         if ($isAdmin) {

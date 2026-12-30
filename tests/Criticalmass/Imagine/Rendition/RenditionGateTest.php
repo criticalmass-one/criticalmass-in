@@ -366,4 +366,29 @@ final class RenditionGateTest extends TestCase
         self::assertSame('ok', $results['other']);
         self::assertSame('ok', $gate->render('thumb', 'one-more.jpg', static fn (): string => 'ok', client: '192.0.2.1'), 'Danach ist der Anteil wieder frei.');
     }
+
+    /** Private Fassungen zaehlen fuer Konto und Netz: Ein Konto bekommt ueber mehrere Netze nicht mehr Plaetze. */
+    public function testARequestCountsForEachOfItsClients(): void
+    {
+        $locks = new LockFactory(new InMemoryStore());
+        $gate = $this->gate(locks: $locks, wait: 0.1);
+        $results = [];
+
+        $nested = function (int $depth) use (&$nested, &$results, $gate): string {
+            if ($depth < RenditionGate::MAX_RENDERS_PER_CLIENT) {
+                return $gate->render('thumb', 'photo-' . $depth . '.jpg', static fn (): string => $nested($depth + 1), client: ['192.0.2.' . $depth, 'user-1']);
+            }
+
+            $render = static fn (): string => 'ok';
+            $results['same account'] = self::thrownBy(static fn () => $gate->render('thumb', 'one-more.jpg', $render, client: ['192.0.2.9', 'user-1']));
+            $results['other account'] = $gate->render('thumb', 'other.jpg', $render, client: ['192.0.2.0', 'user-2']);
+
+            return 'ok';
+        };
+
+        self::assertSame('ok', $nested(0));
+        self::assertInstanceOf(RenditionBusyException::class, $results['same account']);
+        self::assertSame('ok', $results['other account']);
+        self::assertSame('ok', $gate->render('thumb', 'one-more.jpg', static fn (): string => 'ok', client: ['192.0.2.9', 'user-1']), 'Danach ist jeder Platz wieder frei.');
+    }
 }

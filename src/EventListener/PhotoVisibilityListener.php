@@ -3,6 +3,7 @@
 namespace App\EventListener;
 
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
+use App\Criticalmass\Image\HiddenPhoto\PublicPhotoImages;
 use App\Criticalmass\Imagine\Rendition\ClosedPlaceImages;
 use App\Entity\City;
 use App\Entity\Photo;
@@ -55,6 +56,7 @@ class PhotoVisibilityListener
         private readonly PhotoRepository $photoRepository,
         private readonly LoggerInterface $logger,
         private readonly ClosedPlaceImages $closedPlaceImages,
+        private readonly PublicPhotoImages $publicPhotoImages,
     ) {
     }
 
@@ -109,7 +111,9 @@ class PhotoVisibilityListener
         $this->concealed = [];
 
         foreach ($photos as $photo) {
-            if (!$photo->isPubliclyVisible()) {
+            // Eine andere Anfrage kann es inzwischen wieder eingeblendet haben. Die
+            // verschwommene Fassung darf bei jedem oeffentlichen Foto oeffentlich liegen.
+            if (!$photo->isPubliclyVisible() && !$this->publicPhotoImages->contains((string) $photo->getImageName(), Photo::BLURRED_FILTER)) {
                 $this->apply($photo);
             }
         }

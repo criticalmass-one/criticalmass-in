@@ -19,8 +19,6 @@ use Symfony\Component\Routing\Attribute\Route;
  */
 class CityRouteOverlayController extends AbstractController
 {
-    private const int MAX_AGE = 3600;
-
     #[Route('/{citySlug}/routen', name: 'caldera_criticalmass_city_route_overlay', methods: ['GET'], priority: 100)]
     public function showAction(Request $request, City $city, FormFactoryInterface $formFactory, CityYearReviewBuilder $yearReviewBuilder): Response
     {
@@ -58,8 +56,12 @@ class CityRouteOverlayController extends AbstractController
             : [$source];
 
         $response = new JsonResponse(['lines' => $provider->lines($city, $year, $sources)]);
-        $response->setPublic();
-        $response->setMaxAge(self::MAX_AGE);
+        // Jede Verwendung fragt nach: Ein zurueckgezogener Track verschwindet so aus
+        // Browsern und Proxys, sobald ihn der Zwischenspeicher der Anwendung vergisst.
+        $response->setPrivate();
+        $response->headers->addCacheControlDirective('no-cache');
+        $response->setEtag(hash('xxh128', (string) $response->getContent()));
+        $response->isNotModified($request);
 
         return $response;
     }

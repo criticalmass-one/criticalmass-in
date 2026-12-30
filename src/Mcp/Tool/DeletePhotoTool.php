@@ -3,10 +3,11 @@
 namespace App\Mcp\Tool;
 
 use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
+use App\Criticalmass\Image\PhotoUpdate\LockedPhotoUpdater;
 use App\Mcp\Support\EntityResolver;
+use App\Entity\Photo;
 use App\Entity\User;
 use App\OAuth2\OAuthScope;
-use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Bundle\SecurityBundle\Security;
 
 /**
@@ -16,7 +17,7 @@ final class DeletePhotoTool implements McpToolInterface
 {
     public function __construct(
         private readonly EntityResolver $resolver,
-        private readonly ManagerRegistry $registry,
+        private readonly LockedPhotoUpdater $photoUpdater,
         // Schreib-Scopes bekommen ueber MCP nur Administratoren: Was sie an
         // fremden Fotos ausblenden, gilt als Moderationsentscheidung (F25); bei
         // eigenen bleibt es ihre Entscheidung als Hochladende. Die
@@ -59,9 +60,7 @@ final class DeletePhotoTool implements McpToolInterface
         }
 
         $photo = $this->resolver->photo((int) $arguments['photoId']);
-        $this->visibilityChanger->setDeleted($photo, true, $this->actor(), true);
-
-        $this->registry->getManager()->flush();
+        $this->photoUpdater->update($photo, fn (Photo $photo) => $this->visibilityChanger->setDeleted($photo, true, $this->actor(), true));
 
         return json_encode(['status' => 'ok', 'deletedPhotoId' => $photo->getId()], JSON_THROW_ON_ERROR);
     }

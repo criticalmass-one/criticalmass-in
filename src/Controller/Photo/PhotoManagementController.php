@@ -9,6 +9,7 @@ use App\Criticalmass\Image\PhotoManipulator\CensorAreaOutsideImageException;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulatorInterface;
 use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorageInterface;
 use App\Criticalmass\Image\PhotoPlacement\PlacementMap;
+use App\Criticalmass\Image\PhotoUpdate\LockedPhotoUpdater;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Util\PageNumber;
 use App\Criticalmass\Visibility\ContentVisibility;
@@ -49,15 +50,13 @@ class PhotoManagementController extends AbstractController
 
     #[IsGranted('edit', 'photo')]
     #[Route('/managephotos/{id}/delete', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_delete', methods: ['POST'], priority: 170)]
-    public function deleteAction(Request $request, Photo $photo, ManagerRegistry $registry, PhotoVisibilityChanger $visibilityChanger): Response
+    public function deleteAction(Request $request, Photo $photo, LockedPhotoUpdater $photoUpdater, PhotoVisibilityChanger $visibilityChanger): Response
     {
         $this->denyUnlessCsrfTokenValid($request, 'photo_delete_', $photo);
         $this->saveReferer($request);
 
         // Die Liip-Fassungen raeumt PhotoVisibilityListener nach dem Flush weg.
-        $visibilityChanger->setDeleted($photo, true, $this->currentUser(), $this->isGranted('ROLE_ADMIN'));
-
-        $registry->getManager()->flush();
+        $photoUpdater->update($photo, fn (Photo $photo) => $visibilityChanger->setDeleted($photo, true, $this->currentUser(), $this->isGranted('ROLE_ADMIN')));
 
         return $this->createRedirectResponseForSavedReferer($request);
     }
@@ -103,16 +102,15 @@ class PhotoManagementController extends AbstractController
 
     #[IsGranted('edit', 'photo')]
     #[Route('/photo/{id}/toggle', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_photo_toggle', methods: ['POST'], priority: 170)]
-    public function toggleAction(Request $request, Photo $photo, ManagerRegistry $registry, PhotoVisibilityChanger $visibilityChanger): Response
+    public function toggleAction(Request $request, Photo $photo, LockedPhotoUpdater $photoUpdater, PhotoVisibilityChanger $visibilityChanger): Response
     {
         $this->denyUnlessCsrfTokenValid($request, 'photo_toggle_', $photo);
         $this->saveReferer($request);
 
         // Ein von der Moderation ausgeblendetes Foto schaltet nur die
         // Moderation wieder ein (F25); der Changer wirft sonst eine 403.
-        $visibilityChanger->setEnabled($photo, !$photo->isEnabled(), $this->currentUser(), $this->isGranted('ROLE_ADMIN'));
-
-        $registry->getManager()->flush();
+        $enabled = !$photo->isEnabled();
+        $photoUpdater->update($photo, fn (Photo $photo) => $visibilityChanger->setEnabled($photo, $enabled, $this->currentUser(), $this->isGranted('ROLE_ADMIN')));
 
         return $this->createRedirectResponseForSavedReferer($request);
     }
@@ -298,9 +296,11 @@ class PhotoManagementController extends AbstractController
         Request $request,
         Photo $photo,
         PhotoManipulatorInterface $photoManipulator,
+        PhotoStorageInterface $photoStorage,
         #[Target] RateLimiterFactoryInterface $photoRotateLimiter,
     ): Response {
         $this->denyUnlessCsrfTokenValid($request, 'photo_rotate_', $photo);
+        $this->denyUnlessImageEditable($photo, $photoStorage);
         // Gleicher teurer Pfad wie Zensieren (ganzes Bild dekodieren, alle Fassungen
         // neu bauen), das Token ist wiederverwendbar (F31).
         $this->throttle($photoRotateLimiter);
@@ -328,11 +328,7 @@ class PhotoManagementController extends AbstractController
         ObjectRouterInterface $objectRouter,
         #[Target] RateLimiterFactoryInterface $photoCensorLimiter,
     ): Response {
-        // Geloeschte Fotos sehen nur Administratoren; 404 wie auf der Fotoseite.
-        // Ohne Originaldatei (nur noch Bildfassungen vorhanden) gibt es nichts zu bearbeiten.
-        if (($photo->isDeleted() && !$this->isGranted('ROLE_ADMIN')) || !$photoStorage->exists($photo)) {
-            throw $this->createNotFoundException();
-        }
+        $this->denyUnlessImageEditable($photo, $photoStorage);
 
         $tokenId = 'photo_censor_' . $photo->getId();
 
@@ -405,6 +401,17 @@ class PhotoManagementController extends AbstractController
         }
 
         return $this->generateUrl('caldera_criticalmass_photo_show', ['id' => $photo->getId()]);
+    }
+
+    /**
+     * Drehen und Zensieren: Geloeschte Fotos sehen nur Administratoren; 404 wie auf der
+     * Fotoseite. Ohne Originaldatei (nur noch Bildfassungen vorhanden) gibt es nichts zu bearbeiten.
+     */
+    private function denyUnlessImageEditable(Photo $photo, PhotoStorageInterface $photoStorage): void
+    {
+        if (($photo->isDeleted() && !$this->isGranted('ROLE_ADMIN')) || !$photoStorage->exists($photo)) {
+            throw $this->createNotFoundException();
+        }
     }
 
     /**

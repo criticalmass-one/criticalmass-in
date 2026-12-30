@@ -8,6 +8,7 @@ use App\Criticalmass\DataQuery\Query\OpenPlaceQuery;
 use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Criticalmass\Geo\CoordinatePayload;
 use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
+use App\Criticalmass\Image\PhotoUpdate\LockedPhotoUpdater;
 use App\Security\ApiToken\ApiAccess;
 use App\Security\ApiToken\ApiScope;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
@@ -172,7 +173,7 @@ class PhotoController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the photo does not exist')]
     #[ApiAccess(ApiScope::PhotoWrite)]
-    public function updatePhotoAction(Request $request, int $id, PhotoVisibilityChanger $visibilityChanger, ValidatorInterface $validator): JsonResponse
+    public function updatePhotoAction(Request $request, int $id, PhotoVisibilityChanger $visibilityChanger, LockedPhotoUpdater $photoUpdater, ValidatorInterface $validator): JsonResponse
     {
         $photo = $this->managerRegistry->getRepository(Photo::class)->find($id);
 
@@ -201,32 +202,34 @@ class PhotoController extends BaseController
                 return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['description' => $violations[0]->getMessage()]);
             }
 
-            $photo->setDescription($description);
+            $payload['description'] = $description;
         }
 
-        if (array_key_exists('enabled', $payload)) {
-            if (!is_bool($payload['enabled'])) {
-                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['enabled' => 'enabled must be a boolean.']);
+        foreach (['enabled', 'deleted'] as $field) {
+            if (array_key_exists($field, $payload) && !is_bool($payload[$field])) {
+                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, [$field => $field . ' must be a boolean.']);
             }
-            $this->changeVisibility($visibilityChanger, $photo, 'enabled', $payload['enabled']);
         }
 
-        if (array_key_exists('deleted', $payload)) {
-            if (!is_bool($payload['deleted'])) {
-                return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['deleted' => 'deleted must be a boolean.']);
+        $photoUpdater->update($photo, function (Photo $photo) use ($payload, $visibilityChanger): void {
+            if (array_key_exists('description', $payload)) {
+                $photo->setDescription($payload['description']);
             }
-            $this->changeVisibility($visibilityChanger, $photo, 'deleted', $payload['deleted']);
-        }
 
-        if (array_key_exists('latitude', $payload)) {
-            $photo->setLatitude(null === $payload['latitude'] ? null : (float) $payload['latitude']);
-        }
+            foreach (['enabled', 'deleted'] as $field) {
+                if (array_key_exists($field, $payload)) {
+                    $this->changeVisibility($visibilityChanger, $photo, $field, $payload[$field]);
+                }
+            }
 
-        if (array_key_exists('longitude', $payload)) {
-            $photo->setLongitude(null === $payload['longitude'] ? null : (float) $payload['longitude']);
-        }
+            if (array_key_exists('latitude', $payload)) {
+                $photo->setLatitude(null === $payload['latitude'] ? null : (float) $payload['latitude']);
+            }
 
-        $this->managerRegistry->getManager()->flush();
+            if (array_key_exists('longitude', $payload)) {
+                $photo->setLongitude(null === $payload['longitude'] ? null : (float) $payload['longitude']);
+            }
+        });
 
         return $this->createStandardResponse($photo, ['groups' => ['photo-details']]);
     }
@@ -240,7 +243,7 @@ class PhotoController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 404, description: 'Returned when the photo does not exist')]
     #[ApiAccess(ApiScope::PhotoWrite)]
-    public function deletePhotoAction(int $id, PhotoVisibilityChanger $visibilityChanger): JsonResponse
+    public function deletePhotoAction(int $id, PhotoVisibilityChanger $visibilityChanger, LockedPhotoUpdater $photoUpdater): JsonResponse
     {
         $photo = $this->managerRegistry->getRepository(Photo::class)->find($id);
 
@@ -250,8 +253,7 @@ class PhotoController extends BaseController
 
         $this->denyForeignObject($photo->getUser());
 
-        $this->changeVisibility($visibilityChanger, $photo, 'deleted', true);
-        $this->managerRegistry->getManager()->flush();
+        $photoUpdater->update($photo, fn (Photo $photo) => $this->changeVisibility($visibilityChanger, $photo, 'deleted', true));
 
         return new JsonResponse(['status' => 'ok', 'deletedPhotoId' => $id]);
     }

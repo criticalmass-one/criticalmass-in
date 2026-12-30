@@ -37,6 +37,7 @@ class HiddenPhotoCache
         private readonly string $projectDirectory,
         private readonly PhotoRepository $photoRepository,
         private readonly LoggerInterface $logger,
+        private readonly PublicPhotoImages $publicPhotoImages,
     ) {
     }
 
@@ -136,7 +137,13 @@ class HiddenPhotoCache
             return false;
         }
 
-        return $dryRun || $this->move($source, $this->renditionPath($this->hiddenRoot(), $filter, $name));
+        if ($dryRun) {
+            return true;
+        }
+
+        $target = $this->renditionPath($this->hiddenRoot(), $filter, $name);
+
+        return $this->move($source, $target) && $this->keepUnlessPurged($target, $name);
     }
 
     /**
@@ -204,6 +211,10 @@ class HiddenPhotoCache
      * Fassung, die dort inzwischen neu entstanden ist, wird nicht ueberschrieben;
      * die private Kopie bleibt dann liegen.
      *
+     * Nach dem Verschieben zaehlt noch einmal der Stand der Datenbank: Hat eine andere
+     * Anfrage das Foto inzwischen ausgeblendet, wandert die Fassung sofort zurueck.
+     * Kommt deren Commit erst nach der Abfrage, raeumt ihr eigener Durchgang die Datei weg.
+     *
      * @return int Anzahl zurueckverschobener Dateien
      */
     public function reveal(Photo $photo): int
@@ -237,8 +248,14 @@ class HiddenPhotoCache
                 continue;
             }
 
-            if ($this->move($source, $target)) {
+            if (!$this->move($source, $target)) {
+                continue;
+            }
+
+            if ($this->publicPhotoImages->contains($name, $filter)) {
                 ++$moved;
+            } else {
+                $this->move($target, $source);
             }
         }
 
@@ -361,7 +378,24 @@ class HiddenPhotoCache
             return null;
         }
 
-        return $target;
+        return $this->keepUnlessPurged($target, $name) ? $target : null;
+    }
+
+    /**
+     * Wurden die Dateien des Fotos endgueltig geloescht, waehrend diese Fassung noch
+     * entstand, faellt sie gleich wieder weg.
+     */
+    private function keepUnlessPurged(string $file, string $name): bool
+    {
+        if (!$this->publicPhotoImages->isPurged($name)) {
+            return true;
+        }
+
+        if (!@unlink($file)) {
+            $this->logger->error('Rendition of a purged photo could not be removed', ['file' => $file]);
+        }
+
+        return false;
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace Tests\Criticalmass\Image\PhotoManipulator\Cache;
 
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
+use App\Criticalmass\Image\HiddenPhoto\PublicPhotoImages;
 use App\Criticalmass\Image\PhotoManipulator\Cache\PhotoCache;
 use App\Entity\Photo;
 use App\Repository\PhotoRepository;
@@ -229,7 +230,7 @@ class PhotoCacheTest extends TestCase
         $repository = $this->createStub(PhotoRepository::class);
         $repository->method('findBy')->willReturn([]);
 
-        $hiddenPhotoCache = new HiddenPhotoCache($root . '/hidden', $root . '/project', $repository, new NullLogger());
+        $hiddenPhotoCache = new HiddenPhotoCache($root . '/hidden', $root . '/project', $repository, new NullLogger(), $this->createStub(PublicPhotoImages::class));
 
         try {
             (new PhotoCache($this->createUploaderHelper(null), $cacheManager, $this->createMock(FilterService::class), $hiddenPhotoCache))
