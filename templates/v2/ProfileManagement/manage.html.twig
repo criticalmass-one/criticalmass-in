@@ -158,7 +158,7 @@
                     {# Verlangt eine frische Anmeldung, der Weg führt über /login und zurück. #}
                     <a class="cm-btn" href="{{ path('criticalmass_user_reauthenticate', {target: 'profile'}) }}">Auf allen anderen Geräten abmelden</a>
                 {% endif %}
-                <form method="post" action="{{ path('logout') }}">
+                <form method="post" action="{{ path('logout') }}" data-controller="forget-drafts" data-action="submit->forget-drafts#forget">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
                     <button type="submit" class="cm-btn">Abmelden</button>
                 </form>

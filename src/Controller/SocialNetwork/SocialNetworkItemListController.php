@@ -3,6 +3,7 @@
 namespace App\Controller\SocialNetwork;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\SocialNetwork\FeedsApi\FeedItemProvider;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedItemProviderInterface;
 use App\Criticalmass\Util\PageNumber;
 use App\Entity\City;
@@ -29,6 +30,7 @@ class SocialNetworkItemListController extends AbstractController
             'items' => $items,
             'city' => $city,
             'page' => $page,
+            'hasNextPage' => [] !== $items && $page < FeedItemProvider::MAX_PAGE,
         ]);
     }
 }

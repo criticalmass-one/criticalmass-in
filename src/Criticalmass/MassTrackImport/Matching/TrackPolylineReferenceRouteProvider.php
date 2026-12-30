@@ -4,6 +4,7 @@ namespace App\Criticalmass\MassTrackImport\Matching;
 
 use App\Criticalmass\Geo\PointReduction\PointCap;
 use App\Entity\Ride;
+use App\Entity\Track;
 use App\Entity\TrackPolyline;
 use App\Enum\PolylineResolution;
 use Doctrine\ORM\EntityManagerInterface;
@@ -14,6 +15,10 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 class TrackPolylineReferenceRouteProvider implements ReferenceRouteProviderInterface
 {
+    /** Höchstens so viele Strecken je Tour, darunter höchstens so viele desselben Kontos. */
+    public const int MAX_ROUTES = 150;
+    public const int MAX_ROUTES_PER_ACCOUNT = 3;
+
     /** @var array<int, array<int, list<array{0: float, 1: float}>>> Strecken je Tour, je Track-ID */
     private array $cache = [];
 
@@ -51,16 +56,19 @@ class TrackPolylineReferenceRouteProvider implements ReferenceRouteProviderInter
      */
     private function load(Ride $ride): array
     {
+        $trackIds = $this->referenceTrackIds($ride);
+
+        if ([] === $trackIds) {
+            return [];
+        }
+
         /** @var list<array{trackId: int, polyline: string}> $rows */
         $rows = $this->entityManager->createQueryBuilder()
             ->from(TrackPolyline::class, 'p')
             ->select('IDENTITY(p.track) AS trackId', 'p.polyline')
-            ->join('p.track', 't')
-            ->where('t.ride = :ride')
-            ->andWhere('t.enabled = true')
-            ->andWhere('t.deleted = false')
+            ->where('p.track IN (:tracks)')
             ->andWhere('p.resolution = :resolution')
-            ->setParameter('ride', $ride)
+            ->setParameter('tracks', $trackIds)
             ->setParameter('resolution', PolylineResolution::COARSE->value)
             ->getQuery()
             ->getArrayResult();
@@ -83,5 +91,44 @@ class TrackPolylineReferenceRouteProvider implements ReferenceRouteProviderInter
         }
 
         return $routes;
+    }
+
+    /**
+     * Welche Tracks der Tour als Vergleich dienen: die zuerst hochgeladenen, je Konto nur
+     * wenige. So verdrängt niemand mit eigenen Dateien die Strecken der anderen.
+     *
+     * @return list<int>
+     */
+    private function referenceTrackIds(Ride $ride): array
+    {
+        /** @var list<array{id: int, userId: ?int}> $rows */
+        $rows = $this->entityManager->createQueryBuilder()
+            ->from(Track::class, 't')
+            ->select('t.id', 'IDENTITY(t.user) AS userId')
+            ->where('t.ride = :ride')
+            ->andWhere('t.enabled = true')
+            ->andWhere('t.deleted = false')
+            ->orderBy('t.id', 'ASC')
+            ->setParameter('ride', $ride)
+            ->getQuery()
+            ->getArrayResult();
+
+        $trackIds = [];
+        $perAccount = [];
+
+        foreach ($rows as ['id' => $id, 'userId' => $userId]) {
+            // Tracks gelöschter Konten gehören niemandem und zählen einzeln.
+            if (null !== $userId && ($perAccount[$userId] = ($perAccount[$userId] ?? 0) + 1) > self::MAX_ROUTES_PER_ACCOUNT) {
+                continue;
+            }
+
+            $trackIds[] = (int) $id;
+
+            if (count($trackIds) >= self::MAX_ROUTES) {
+                break;
+            }
+        }
+
+        return $trackIds;
     }
 }

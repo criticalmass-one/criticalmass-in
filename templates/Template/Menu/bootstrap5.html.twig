@@ -93,7 +93,7 @@
     {%- set postCsrfTokenId = item.getExtra('post_csrf_token_id') %}
     {%- if postCsrfTokenId %}
         {# Aktionen wie Abmelden: nur per POST mit CSRF-Token, nie als Link. #}
-        <form method="post" action="{{ item.uri }}" class="m-0">
+        <form method="post" action="{{ item.uri }}" class="m-0"{% if 'logout' == postCsrfTokenId %} data-controller="forget-drafts" data-action="submit->forget-drafts#forget"{% endif %}>
             <input type="hidden" name="_csrf_token" value="{{ csrf_token(postCsrfTokenId) }}">
             <button type="submit"{{ macros.attributes(linkAttributes) }}>
                 {%- if icon is not empty %}

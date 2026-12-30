@@ -5,6 +5,7 @@ namespace App\Repository;
 use App\Entity\PhotoImportCandidate;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -97,5 +98,21 @@ class PhotoImportCandidateRepository extends ServiceEntityRepository
             ->setParameter('id', $candidate->getId())
             ->getQuery()
             ->getSingleScalarResult();
+    }
+
+    /**
+     * Sperrt die Zeile bis zum Ende der Transaktion und wartet dafür auf andere Anfragen.
+     *
+     * @return bool false, wenn es die Zeile nicht (mehr) gibt
+     */
+    public function lockCandidate(PhotoImportCandidate $candidate): bool
+    {
+        return null !== $this->createQueryBuilder('c')
+            ->select('c.id')
+            ->where('c.id = :id')
+            ->setParameter('id', $candidate->getId())
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->getOneOrNullResult();
     }
 }

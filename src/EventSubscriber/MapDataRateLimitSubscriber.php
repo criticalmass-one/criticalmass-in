@@ -22,6 +22,7 @@ final class MapDataRateLimitSubscriber implements EventSubscriberInterface
         'caldera_criticalmass_region_map_data',
         'caldera_criticalmass_promotion_map_data',
         'caldera_criticalmass_ride_map_data',
+        'caldera_criticalmass_city_route_overlay_data',
     ];
 
     public function __construct(

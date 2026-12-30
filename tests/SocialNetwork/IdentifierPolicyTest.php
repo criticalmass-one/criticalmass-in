@@ -27,10 +27,9 @@ class IdentifierPolicyTest extends TestCase
         yield 'Bluesky-Handle' => ['criticalmass.bsky.social', 'bluesky_profile'];
         yield 'Bluesky eigene Domain' => ['criticalmass.de', 'bluesky_profile'];
         yield 'Bluesky-Adresse' => ['https://bsky.app/profile/criticalmass.bsky.social', 'bluesky_profile'];
-        // Bekannte Grenze: Der Name wird nicht aufgeloest. Das ist kein
-        // SSRF-Schutz; feeds muss die Ziel-IP selbst pruefen.
-        yield 'Grenze: nip.io' => ['https://127.0.0.1.nip.io/', 'homepage'];
-        yield 'Grenze: localtest.me' => ['https://localtest.me/', 'homepage'];
+        yield 'Unterstrich im Namen' => ['https://critical_mass.example.org/', 'homepage'];
+        yield 'Name mit Ziffern' => ['https://1000raeder.de/', 'homepage'];
+        yield 'Endung im Namen' => ['https://mein-local.de/', 'homepage'];
     }
 
     #[DataProvider('acceptedProvider')]
@@ -52,6 +51,19 @@ class IdentifierPolicyTest extends TestCase
         yield 'localhost' => ['http://localhost:8080/', 'homepage'];
         yield 'sub.localhost' => ['http://foo.localhost/', 'homepage'];
         yield 'Name ohne Punkt' => ['http://intranet/', 'homepage'];
+        yield 'Adresse im Namen: nip.io' => ['https://127.0.0.1.nip.io/', 'homepage'];
+        yield 'Adresse im Namen: sslip.io' => ['https://10-0-0-1.sslip.io/', 'homepage'];
+        yield 'localtest.me' => ['https://foo.localtest.me/', 'homepage'];
+        yield '.internal' => ['http://metadata.google.internal/', 'homepage'];
+        yield '.local' => ['http://drucker.local/', 'homepage'];
+        yield '.lan mit Punkt am Ende' => ['http://nas.lan./', 'homepage'];
+        yield '.home.arpa' => ['http://nas.home.arpa/', 'homepage'];
+        yield 'fritz.box' => ['http://fritz.box/', 'homepage'];
+        yield 'Sonderziffern' => ['http://①②⑦.0.0.1/', 'homepage'];
+        yield 'kodierter Punkt im Host' => ['http://127.0.0%2e1/', 'homepage'];
+        yield 'kodierte Endung im Host' => ['https://nas.example%2elocal/', 'homepage'];
+        yield 'zu lang' => ['https://example.org/' . str_repeat('a', 240), 'homepage'];
+        yield 'Mastodon-Handle auf interne Endung' => ['@a@chat.internal', 'mastodon'];
         yield 'javascript' => ['javascript:alert(1)', 'homepage'];
         yield 'file' => ['file:///etc/passwd', 'homepage'];
         yield 'nur Handle' => ['@criticalmass', 'twitter'];
@@ -67,5 +79,12 @@ class IdentifierPolicyTest extends TestCase
     public function testRejected(string $identifier, ?string $network): void
     {
         self::assertFalse(IdentifierPolicy::isAcceptable($identifier, $network));
+    }
+
+    public function testNormalizeCompletesTheScheme(): void
+    {
+        self::assertSame('https://instagram.com/criticalmass', IdentifierPolicy::normalize(' instagram.com/criticalmass ', 'instagram_profile'));
+        self::assertSame('criticalmass.bsky.social', IdentifierPolicy::normalize('criticalmass.bsky.social', 'bluesky_profile'));
+        self::assertSame('@criticalmass', IdentifierPolicy::normalize('@criticalmass', 'twitter'));
     }
 }

@@ -45,6 +45,18 @@ final class FeedsProfileRegistrarTest extends TestCase
         self::assertSame(LogLevel::ERROR, $this->records[0][0]);
     }
 
+    public function testAnUnacceptableAddressIsNotSentToFeeds(): void
+    {
+        $client = $this->createMock(FeedsApiClientInterface::class);
+        $client->expects(self::never())->method('createProfile');
+        $profile = $this->profile()->setIdentifier('http://mustermann.internal/');
+
+        self::assertFalse($this->registrar($client)->register($profile));
+        self::assertNull($profile->getFeedsProfileId());
+        self::assertSame(LogLevel::WARNING, $this->records[0][0]);
+        $this->assertNoIdentifierLogged();
+    }
+
     public function testASuccessStoresTheFeedsIdAndLogsNoIdentifier(): void
     {
         $client = $this->createStub(FeedsApiClientInterface::class);

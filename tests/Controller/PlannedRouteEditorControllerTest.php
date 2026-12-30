@@ -19,11 +19,13 @@ use App\Criticalmass\PlannedRoute\Routing\SegmentRoutingException;
 use App\Entity\Activity;
 use App\Entity\PlannedRoute;
 use App\Entity\User;
+use App\Repository\PlannedRouteRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use Psr\Log\NullLogger;
 use Symfony\Bridge\PhpUnit\ClockMock;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\DomCrawler\Field\FileFormField;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -849,6 +851,50 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
         $this->assertInstanceOf(PlannedRoute::class, $saved);
         $this->assertSame($line, $saved->getPolyline());
         $this->assertSame('Feierabendrunde', $saved->getTitle());
+    }
+
+    public function testAFullAccountKeepsWhatWasDrawnAndCanStillEdit(): void
+    {
+        $client = static::createClient();
+        $owner = $this->grant($client, self::OWNER_EMAIL);
+        $route = $this->route($owner, 'Feierabendrunde');
+        $line = RouteGeometry::encodePolyline($this->points(3));
+        $connection = $this->manager()->getConnection();
+        $connection->executeStatement(
+            "INSERT INTO planned_route (title, polyline, distance, source, createdat, updatedat, user_id) SELECT 'voll', '', 1, 'test_full', '2020-01-01', '2020-01-01', :user FROM generate_series(1, :rows)",
+            ['user' => $owner->getId(), 'rows' => PlannedRouteRepository::MAX_PER_ACCOUNT - 1],
+        );
+
+        try {
+            foreach (['/neu' => false, '/' . $route->getId() . '/bearbeiten' => true] as $path => $saved) {
+                $form = $client->request('GET', '/aktivitaeten/routen' . $path)->selectButton('Speichern')->form();
+                $form['planned_route[polyline]'] = $line;
+                $form['planned_route[waypoints]'] = '[{"i": 0, "mode": "straight"}, {"i": 2, "mode": "straight"}]';
+                $form['planned_route[elevations]'] = '';
+                $crawler = $client->submit($form);
+
+                if ($saved) {
+                    $this->assertResponseRedirects('/aktivitaeten/routen/' . $route->getId());
+
+                    continue;
+                }
+
+                $this->assertStringContainsString(PlannedRouteRepository::MESSAGE_FULL, $this->editor($crawler)->text());
+                $this->assertSame($line, $crawler->selectButton('Speichern')->form()['planned_route[polyline]']->getValue());
+            }
+
+            $path = sys_get_temp_dir() . '/planned-route-full-' . uniqid() . '.gpx';
+            file_put_contents($path, RouteTestFiles::track(61));
+            $form = $client->request('GET', '/aktivitaeten/routen/import')->selectButton('Importieren')->form();
+            $file = $form->get('planned_route_import[file]');
+            $this->assertInstanceOf(FileFormField::class, $file);
+            $file->upload($path);
+            $crawler = $client->submit($form);
+            unlink($path);
+            $this->assertStringContainsString(PlannedRouteRepository::MESSAGE_FULL, $crawler->filter('#planned-route-import form')->text());
+        } finally {
+            $connection->executeStatement("DELETE FROM planned_route WHERE source = 'test_full'");
+        }
     }
 
     public function testForeignAndUnknownRoutesAreNotFound(): void

@@ -5,6 +5,7 @@ namespace App\Criticalmass\Upload;
 use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\TrackFileFormat;
 use App\Criticalmass\Upload\Handler\PhotoUploadHandler;
 use App\Criticalmass\Upload\Handler\TrackUploadHandler;
+use App\Criticalmass\Upload\Naming\OriginalFilename;
 use App\Entity\User;
 
 /**
@@ -24,6 +25,7 @@ class UploadDispatcher implements UploadDispatcherInterface
 
     public function dispatch(string $filePath, string $originalName, User $user): UploadResult
     {
+        $originalName = OriginalFilename::clean($originalName);
         $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
 
         if (null !== TrackFileFormat::detect($originalName)) {

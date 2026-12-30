@@ -201,8 +201,12 @@
                     {% endfor %}
                 </div>
             {% else %}
-                <p class="text-muted">Keine.</p>
+                {% if section.count == 0 %}<p class="text-muted">Keine.</p>{% endif %}
             {% endfor %}
         {% endfor %}
+
+        {% if pagination.pageCount > 1 %}
+            <div class="mt-4">{{ knp_pagination_render(pagination) }}</div>
+        {% endif %}
     </div>
 {% endblock %}

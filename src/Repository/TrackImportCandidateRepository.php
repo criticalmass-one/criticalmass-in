@@ -6,6 +6,8 @@ use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\Query;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 class TrackImportCandidateRepository extends ServiceEntityRepository
@@ -74,6 +76,44 @@ class TrackImportCandidateRepository extends ServiceEntityRepository
             ->orderBy('tic.createdAt', 'DESC');
 
         return $builder->getQuery()->getResult();
+    }
+
+    /**
+     * Offene Uploads für die Prüfseite: erst die zugeordneten, dann die ungeklärten, je die
+     * neueste Aufzeichnung zuerst.
+     */
+    public function findReviewableUploadsQuery(User $user): Query
+    {
+        return $this->reviewableUploads($user)
+            ->addSelect('CASE WHEN tic.ride IS NULL THEN 1 ELSE 0 END AS HIDDEN unresolved')
+            ->orderBy('unresolved', 'ASC')
+            ->addOrderBy('tic.startDateTime', 'DESC')
+            ->addOrderBy('tic.id', 'DESC')
+            ->getQuery();
+    }
+
+    /**
+     * @return array{matched: int, unresolved: int}
+     */
+    public function countReviewableUploads(User $user): array
+    {
+        /** @var array{matched: int|string, total: int|string} $counts */
+        $counts = $this->reviewableUploads($user)
+            ->select('COUNT(tic.ride) AS matched', 'COUNT(tic.id) AS total')
+            ->getQuery()
+            ->getSingleResult();
+
+        return ['matched' => (int) $counts['matched'], 'unresolved' => (int) $counts['total'] - (int) $counts['matched']];
+    }
+
+    private function reviewableUploads(User $user): QueryBuilder
+    {
+        return $this->createQueryBuilder('tic')
+            ->where('tic.user = :user')
+            ->andWhere('tic.rejected = false')
+            ->andWhere('tic.source = :source')
+            ->setParameter('user', $user)
+            ->setParameter('source', TrackImportCandidate::CANDIDATE_SOURCE_UPLOAD);
     }
 
     /**
