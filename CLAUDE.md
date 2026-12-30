@@ -585,6 +585,9 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
 - **Track**: Wird er ausgeblendet, gelöscht oder beschnitten, entfernt `TrackMapImageListener` sein Kartenbild bei
   maps.jetzt; 15 Minuten lang wird es nicht neu bestellt (länger als die Timeline im Cache liegt).
 
+**Absage, Enddatum und `disabledByModeration` schreibt nur `Moderation\LockedChange`** (Webseite, API, MCP): Es sperrt die
+Zeile und lädt sie neu; Rechte prüfen und Formular bauen gehört in die übergebene Funktion, nicht davor.
+
 **Beenden eines Zyklus** (`disable`) darf jedes Konto, außer die Administration hat das Enddatum gesetzt, auch ein künftiges.
 
 ### Zahlen einer Tour
@@ -596,6 +599,13 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
   Dauer prüft nur, wer sie setzt (`Ride::ESTIMATE_VALIDATION_GROUP` in API und MCP), nicht die Formulare.
 - Nur sichtbare, nicht gelöschte Tracks liefern Schätzungen (`RideEstimateConverter`). Gelöschte Tracks sind für das
   Konto noch lesbar, aber nicht änderbar (`TrackVoter`).
+- **Berechnete Werte** (`estimatedParticipants`, `estimatedDistance`, `estimatedDuration`) und der Slug einer Tour sind für
+  API-Tokens von Konten gesperrt (403, `RideController::denyRideServiceFields()`); eigene Dienste und MCP setzen sie.
+- **Gastschätzungen** je Tour und Tag: 3 je Anschluss, 20 je größerem Netz (`ClientNetwork::wide()`), 200 insgesamt.
+- **Eine Tour braucht ein Datum** (`NotNull` an `Ride::$dateTime`, der Konstruktor setzt keines vor). API und MCP nehmen beim
+  Anlegen das Datum aus der Adresse, wenn die Daten keines nennen (`Util\RideIdentifier`). Die Spalte bleibt nullable, der
+  Bestand kann Touren ohne Datum haben: Listen und Statistik lassen sie in der Abfrage weg (`dateTime IS NOT NULL`), Seiten
+  zu einer Tour zeigen einen Strich (`RideWithoutDateTest`).
 - Ändert sich, was `TrackAnalyzer` berechnet: `TrackAnalysisProvider::VERSION` erhöhen.
 
 ### Bearbeiten wie in einem Wiki
@@ -609,6 +619,9 @@ Persönliches (Fotos, Tracks, Schätzungen, Teilnahmen, Beiträge) gehört dem K
 Weil jedes Konto alles ändern darf, schreibt eine Aktion **nur per POST mit gültigem CSRF-Token** (FormType oder
 `isCsrfTokenValid()`). `WikiEditProtectionTest` prüft das für Städte, Touren, Mini-Masses und Zyklen gegen die Tabellen;
 neue schreibende Aktionen dort eintragen.
+
+**`RideChangeLimit`**: 200 Änderungen an Touren je Konto und Tag (bearbeiten, Vorschaubild, absagen, einschalten;
+Webseite und API zusammen). Administratoren und Dienste sind ausgenommen.
 
 ### Teilnahmen
 
@@ -649,6 +662,9 @@ kennen nur den Slug und nehmen die Region mit der kleinsten ID.
 
 - **Neue Städte speichert nur `CityCreator`** (Webseite, API, MCP). Jeder Slug gehört genau einer Stadt (Unique-Index
   `cityslug_slug_unique`), ist nie leer und höchstens 50 Zeichen lang; sonst kommt eine `CitySlugException`.
+- **Slugs von Touren** vergibt nur die Administration (Webseite, MCP) oder ein eigener Dienst; ein neuer oder geänderter Slug ist
+  je Stadt eindeutig (`UniqueRideSlug`). Kein Unique-Index: Der Bestand kann Doppelte haben und bleibt bearbeitbar, die
+  Adresse gehört dann der Tour mit der kleinsten ID.
 - **`CreationLimit`** zählt neue Städte (50), Zyklen (100), Touren (300) und Mini-Masses (300) je Konto und Tag, auf der
   Webseite und mit API-Token zusammen. Administratoren und Dienste mit Dienst-Token (ride-generator) sind ausgenommen.
   Beim Kopieren zählt jede Mini-Mass; Touren aus einem Zyklus zählt weiter `cycle_execute`.

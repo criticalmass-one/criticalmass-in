@@ -217,7 +217,7 @@ class SubrideController extends AbstractController
      */
     private function localWallTime(Ride $ride): \DateTime
     {
-        $local = (clone $ride->getDateTime())->setTimezone(new \DateTimeZone($ride->getCity()->getTimezone() ?? 'Europe/Berlin'));
+        $local = (clone ($ride->getDateTime() ?? new \DateTime()))->setTimezone(new \DateTimeZone($ride->getCity()->getTimezone() ?? 'Europe/Berlin'));
 
         return new \DateTime($local->format('Y-m-d H:i:s'));
     }

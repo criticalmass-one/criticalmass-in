@@ -19,7 +19,8 @@ class SingleRideForDayValidator extends ConstraintValidator
      */
     public function validate($ride, Constraint $constraint): void
     {
-        if ($ride->getSlug()) {
+        // Ohne Datum gibt es keinen Tag zu vergleichen, das Datum selbst verlangt die Entitaet.
+        if ($ride->getSlug() || null === $ride->getDateTime()) {
             return;
         }
 
@@ -43,7 +44,7 @@ class SingleRideForDayValidator extends ConstraintValidator
                 continue;
             }
 
-            if ($oldRide->getDateTime()->format('Y-m-d') === $ride->getDateTime()->format('Y-m-d')) {
+            if ($oldRide->getDateTime()?->format('Y-m-d') === $ride->getDateTime()->format('Y-m-d')) {
                 ++$foundRidesForSameDay;
             }
         }

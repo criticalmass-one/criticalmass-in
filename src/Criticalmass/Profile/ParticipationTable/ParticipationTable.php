@@ -24,8 +24,14 @@ class ParticipationTable implements \Countable, \Iterator
 
     public function addParticipation(Participation $participation): ParticipationTable
     {
-        $ride = $participation->getRide();
-        $year = (int) $ride->getDateTime()->format('Y');
+        $dateTime = $participation->getRide()?->getDateTime();
+
+        // Ohne Datum gehoert die Tour in kein Jahr.
+        if (null === $dateTime) {
+            return $this;
+        }
+
+        $year = (int) $dateTime->format('Y');
 
         $this->createYearList($year);
 

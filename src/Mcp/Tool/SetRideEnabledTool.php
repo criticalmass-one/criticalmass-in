@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Moderation\LockedChange;
 use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
 use Doctrine\Persistence\ManagerRegistry;
@@ -15,6 +16,7 @@ final class SetRideEnabledTool implements McpToolInterface
     public function __construct(
         private readonly EntityResolver $resolver,
         private readonly ManagerRegistry $registry,
+        private readonly LockedChange $lockedChange,
     ) {
     }
 
@@ -53,10 +55,11 @@ final class SetRideEnabledTool implements McpToolInterface
         }
 
         $ride = $this->resolver->ride((string) ($arguments['citySlug'] ?? ''), (string) ($arguments['rideIdentifier'] ?? ''));
-        // Schreib-Werkzeuge stehen nur Administratoren offen.
-        $ride->setEnabled($arguments['enabled'])->setDisabledByModeration(!$arguments['enabled']);
-
-        $this->registry->getManager()->flush();
+        $this->lockedChange->apply($ride, function () use ($ride, $arguments): void {
+            // Schreib-Werkzeuge stehen nur Administratoren offen.
+            $ride->setEnabled($arguments['enabled'])->setDisabledByModeration(!$arguments['enabled']);
+            $this->registry->getManager()->flush();
+        });
 
         return json_encode([
             'status' => 'ok',

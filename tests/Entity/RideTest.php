@@ -77,13 +77,13 @@ final class RideTest extends TestCase
     }
 
     #[Test]
-    public function newRideIsEnabledAndDatedNow(): void
+    public function newRideIsEnabledAndHasNoDate(): void
     {
         $ride = new Ride();
 
         self::assertTrue($ride->isEnabled());
         self::assertNull($ride->getDisabledReason());
-        self::assertEqualsWithDelta(time(), $ride->getDateTime()->getTimestamp(), 5);
+        self::assertNull($ride->getDateTime());
         self::assertEqualsWithDelta(time(), $ride->getCreatedAt()->getTimestamp(), 5);
     }
 }

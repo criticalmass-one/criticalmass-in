@@ -43,7 +43,7 @@
                                         <td>
                                             <a href="{{ object_path(ride) }}" class="text-decoration-none">
                                                 <i class="far fa-calendar-alt text-muted me-1"></i>
-                                                {{ ride.dateTime.format('d.m.Y') }}
+                                                {{ ride.dateTime ? ride.dateTime.format('d.m.Y') : '–' }}
                                             </a>
                                         </td>
                                         <td>

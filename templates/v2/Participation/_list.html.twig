@@ -4,10 +4,10 @@
             {% for participation in participationList %}
                 {% set ride = participation.ride %}
                 <tr>
-                    <td class="d">{{ ride.dateTime|date('d.m.Y', ride.city.timezone) }}</td>
+                    <td class="d">{{ ride.dateTime ? ride.dateTime|date('d.m.Y', ride.city.timezone) : '–' }}</td>
                     <td class="t">
                         <a href="{{ object_path(ride) }}">{{ ride.title }}</a>
-                        <span><a href="{{ object_path(ride.city) }}">{{ ride.city.city }}</a>, {{ ride.dateTime|date('H:i', ride.city.timezone) }}&nbsp;Uhr</span>
+                        <span><a href="{{ object_path(ride.city) }}">{{ ride.city.city }}</a>{% if ride.dateTime %}, {{ ride.dateTime|date('H:i', ride.city.timezone) }}&nbsp;Uhr{% endif %}</span>
                     </td>
                     <td class="a">
                         {% if ride.acceptsParticipation and not participation.goingYes %}

@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Moderation\LockedChange;
 use App\Entity\CityCycle;
 use App\Mcp\Support\EntityResolver;
 use App\Mcp\Support\McpActor;
@@ -23,6 +24,7 @@ final class UpdateCycleTool extends AbstractWriteTool
         McpActor $actor,
         private readonly EntityResolver $resolver,
         private readonly CityCycleRepository $cityCycleRepository,
+        private readonly LockedChange $lockedChange,
     ) {
         parent::__construct($registry, $serializer, $validator, $actor);
     }
@@ -67,14 +69,16 @@ final class UpdateCycleTool extends AbstractWriteTool
             throw new McpToolException('Cycle nicht gefunden oder gehört nicht zu dieser Stadt.');
         }
 
-        $previousValidUntil = null === $cycle->getValidUntil() ? null : clone $cycle->getValidUntil();
-        $this->deserializeInto(\is_array($arguments['cycle'] ?? null) ? $arguments['cycle'] : [], $cycle);
-        $cycle->setUpdatedAt(new \DateTime());
-        $cycle->setUser($this->actor->user());
+        $this->lockedChange->apply($cycle, function () use ($cycle, $arguments): void {
+            $previousValidUntil = null === $cycle->getValidUntil() ? null : clone $cycle->getValidUntil();
+            $this->deserializeInto(\is_array($arguments['cycle'] ?? null) ? $arguments['cycle'] : [], $cycle);
+            $cycle->setUpdatedAt(new \DateTime());
+            $cycle->setUser($this->actor->user());
 
-        $this->validateEntity($cycle);
-        $cycle->recordModeration($previousValidUntil);
-        $this->flush();
+            $this->validateEntity($cycle);
+            $cycle->recordModeration($previousValidUntil);
+            $this->flush();
+        });
 
         return $this->serializer->serialize($cycle, 'json', ['groups' => CityCycle::API_GROUPS]);
     }

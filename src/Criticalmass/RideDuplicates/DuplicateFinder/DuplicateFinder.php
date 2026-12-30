@@ -12,6 +12,11 @@ class DuplicateFinder extends AbstractDuplicateFinder
         $duplicateRideList = [];
 
         foreach ($rideList as $key => $ride) {
+            // Ohne Datum gibt es keinen Tag, an dem sich zwei Touren doppeln.
+            if (null === $ride->getDateTime()) {
+                continue;
+            }
+
             $cityId = $ride->getCity()->getId();
 
             if (!array_key_exists($cityId, $filteredRideList)) {

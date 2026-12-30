@@ -33,6 +33,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Vich\UploaderBundle\Mapping\Attribute as Vich;
 
 #[CriticalAssert\SingleRideForDay]
+#[CriticalAssert\UniqueRideSlug]
 #[Vich\Uploadable]
 #[Routing\DefaultRoute(name: 'caldera_criticalmass_ride_show')]
 #[ORM\Table(name: 'ride')]
@@ -56,6 +57,9 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
      * Formularen kommen beide nicht vor, dort hielte ein gespeicherter Wert jede Aenderung auf.
      */
     public const string ESTIMATE_VALIDATION_GROUP = 'ride-estimates';
+
+    /** Beim Absagen zaehlt nur der Grund: Auch eine Tour ohne Datum laesst sich absagen. */
+    public const string DISABLE_VALIDATION_GROUP = 'ride-disable';
 
     /**
      * Die Felder, die Karten-Apps aus /api/ride lesen; mehr gibt es dort bei
@@ -135,6 +139,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[OE\Order(direction: 'ASC')]
     #[DataQuery\Sortable]
     #[DataQuery\DateTimeQueryable(format: 'strict_date', pattern: 'Y-m-d')]
+    #[Assert\NotNull(message: 'Bitte gib Datum und Uhrzeit der Tour an.')]
     #[Assert\Range(min: self::EARLIEST_DATE_TIME, max: self::LATEST_DATE_TIME, notInRangeMessage: 'Bitte gib ein Datum zwischen {{ min }} und {{ max }} an.')]
     #[ORM\Column(type: 'datetime', nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write', self::PUBLIC_LIST_GROUP])]
@@ -291,7 +296,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Ignore]
     private Collection $trackImportCandidates;
 
-    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'])]
+    #[Assert\Length(max: TextLength::DESCRIPTION, maxMessage: TextLength::MESSAGE_TOO_LONG, normalizer: [TextLength::class, 'normalizeLineBreaks'], groups: ['Default', self::DISABLE_VALIDATION_GROUP])]
     #[ORM\Column(type: 'text', nullable: true)]
     #[Groups(['ride-list', self::PUBLIC_LIST_GROUP])]
     private ?string $disabledReasonMessage = null;
@@ -309,7 +314,6 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
 
     public function __construct()
     {
-        $this->dateTime = new \DateTime();
         $this->createdAt = new \DateTime();
 
         $this->weathers = new ArrayCollection();
@@ -529,7 +533,9 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     #[Ignore]
     public function isSameRide(Ride $ride): bool
     {
-        return $ride->getCity()->getId() == $this->getCity()->getId() && $ride->getDateTime()->format('Y-m-d') == $this->getDateTime()->format('Y-m-d');
+        return null !== $this->dateTime
+            && $ride->getCity()->getId() == $this->getCity()->getId()
+            && $ride->getDateTime()?->format('Y-m-d') === $this->dateTime->format('Y-m-d');
     }
 
     public function __toString(): string
@@ -570,7 +576,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     /** @deprecated */
     public function setDate(\DateTime $date): Ride
     {
-        $this->dateTime = new \DateTime($date->format('Y-m-d') . ' ' . $this->dateTime->format('H:i:s'),
+        $this->dateTime = new \DateTime($date->format('Y-m-d') . ' ' . ($this->dateTime?->format('H:i:s') ?? '00:00:00'),
             $date->getTimezone());
 
         return $this;
@@ -579,7 +585,7 @@ class Ride implements ParticipateableInterface, PhotoInterface, RouteableInterfa
     /** @deprecated */
     public function setTime(\DateTime $time): Ride
     {
-        $this->dateTime = new \DateTime($this->dateTime->format('Y-m-d') . ' ' . $time->format('H:i:s'),
+        $this->dateTime = new \DateTime(($this->dateTime ?? $time)->format('Y-m-d') . ' ' . $time->format('H:i:s'),
             $time->getTimezone());
 
         return $this;

@@ -151,6 +151,7 @@ class CityRouteOverlayProvider
             ->join('t.trackPolylines', 'p', 'WITH', 'p.resolution = :resolution')
             ->where('r.city = :city')
             ->andWhere('r.enabled = true')
+            ->andWhere('r.dateTime IS NOT NULL')
             ->andWhere('t.enabled = true')
             ->andWhere('t.deleted = false')
             ->setParameter('city', $city)
@@ -207,7 +208,7 @@ class CityRouteOverlayProvider
         $lines = [];
 
         foreach ($rides as $ride) {
-            if ($start && $end && ($ride->getDateTime() < $start || $ride->getDateTime() >= $end)) {
+            if (null === $ride->getDateTime() || ($start && $end && ($ride->getDateTime() < $start || $ride->getDateTime() >= $end))) {
                 continue;
             }
 

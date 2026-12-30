@@ -31,7 +31,7 @@
             <div>
                 <b>{{ participationYesList|length }} {{ participationYesList|length == 1 ? 'Tour' : 'Touren' }}</b>
                 {% set firstRide = (participationYesList|last).ride %}
-                <small>seit {{ firstRide.dateTime|date('d.m.Y', firstRide.city.timezone) }}</small>
+                {% if firstRide.dateTime %}<small>seit {{ firstRide.dateTime|date('d.m.Y', firstRide.city.timezone) }}</small>{% endif %}
             </div>
             <div>
                 {% if currentStreak.rideList|length > 0 %}

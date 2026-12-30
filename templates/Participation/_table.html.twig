@@ -88,7 +88,7 @@
 
                 {% if firstRide %}
                 <p>
-                    seit {{ participationYesList|last.ride.dateTime|date('d.m.Y') }} hast du an
+                    {% if firstRide.ride.dateTime %}seit {{ firstRide.ride.dateTime|date('d.m.Y') }} hast du an{% else %}Du hast an{% endif %}
                 </p>
 
                 <p>

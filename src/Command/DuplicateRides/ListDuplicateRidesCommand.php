@@ -104,7 +104,7 @@ class ListDuplicateRidesCommand extends Command
         $table->addRow([
             $ride->getId(),
             ConsoleText::escaped($ride->getSlug()),
-            $ride->getDateTime()->format('Y-m-d H:i:s'),
+            $ride->getDateTime()?->format('Y-m-d H:i:s'),
             sprintf('%s (%f, %f)', ConsoleText::escaped($ride->getLocation()), $ride->getLatitude(), $ride->getLongitude()),
             ConsoleText::escaped(mb_substr($ride->getDescription() ?? '', 0, 32)),
             $ride->getParticipations()->count(),

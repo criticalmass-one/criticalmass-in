@@ -1031,4 +1031,23 @@ final class WriteToolsTest extends AbstractMcpTestCase
             self::assertStringContainsString('timezone', $result['text'], $tool);
         }
     }
+
+    public function testCreateRideNeedsADateAndAFreeSlug(): void
+    {
+        $city = $this->createCity();
+        $token = $this->obtainAccessToken('ride:write');
+        $create = fn (array $ride): array => $this->callTool($token, 'create_ride', ['citySlug' => $city->getMainSlugString(), 'rideIdentifier' => 'sommertour', 'ride' => $ride]);
+
+        $result = $create(['title' => 'Ohne Datum']);
+        self::assertTrue($result['isError']);
+        self::assertStringContainsString('dateTime', $result['text']);
+
+        self::assertFalse($create(['title' => 'Mit Datum', 'dateTime' => '2031-05-07 17:00:00'])['isError']);
+
+        $result = $create(['title' => 'Gleicher Slug', 'dateTime' => '2031-05-08 17:00:00']);
+        self::assertTrue($result['isError']);
+        self::assertStringContainsString('slug', $result['text']);
+
+        self::assertSame(['Mit Datum'], array_map(static fn (Ride $ride): ?string => $ride->getTitle(), $this->em()->getRepository(Ride::class)->findBy(['city' => $city])));
+    }
 }

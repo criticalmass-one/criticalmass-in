@@ -2,6 +2,7 @@
 
 namespace Tests\Controller;
 
+use App\Criticalmass\RateLimit\ClientNetwork;
 use App\Criticalmass\Captcha\CaptchaInterface;
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
@@ -225,6 +226,15 @@ class RideEstimateControllerTest extends AbstractControllerTestCase
         $this->guestRideLimiter($ride, $ipKey)->reset();
         $this->guestAttemptLimiter($ipKey)->reset();
         $this->guestRideTotalLimiter($ride)->reset();
+        $this->guestRideWideLimiter($ride, $ipKey)->reset();
+    }
+
+    private function guestRideWideLimiter(Ride $ride, string $ip): LimiterInterface
+    {
+        /** @var RateLimiterFactoryInterface $wide */
+        $wide = static::getContainer()->get('limiter.ride_estimate_guest_ride_wide');
+
+        return $wide->create(sprintf('ip-%s-ride-%d', ClientNetwork::wideFromIp(explode('/', $ip)[0]), $ride->getId()));
     }
 
     private function guestAttemptLimiter(string $ipKey): LimiterInterface
@@ -405,7 +415,7 @@ class RideEstimateControllerTest extends AbstractControllerTestCase
         $this->assertNotNull($ride);
         $this->resetGuestLimiters($ride);
         $this->resetGuestLimiters($ride, '192.0.2.7');
-        $this->guestRideTotalLimiter($ride)->consume(19);
+        $this->guestRideTotalLimiter($ride)->consume(199);
 
         $before = $this->countGuestEstimates($ride);
 
@@ -490,5 +500,38 @@ class RideEstimateControllerTest extends AbstractControllerTestCase
         $this->loginAs($client, 'testuser@criticalmass.in');
         $crawler = $client->request('GET', $this->buildRideUrl($ride) . '/anonymousestimate');
         $this->assertCount(0, $crawler->filter('[data-captcha]'));
+    }
+
+    public function testAWideNetworkCannotFillTheLimitOfARide(): void
+    {
+        $client = static::createClient();
+        $this->stubCaptcha($client);
+        $ride = $this->getFirstRideForCity('hamburg');
+        $this->assertNotNull($ride);
+        $addresses = array_map(static fn (int $i): string => '192.0.2.' . $i, range(1, 8));
+
+        foreach ([...$addresses, '198.51.100.1'] as $ip) {
+            $this->resetGuestLimiters($ride, $ip);
+        }
+
+        $before = $this->countGuestEstimates($ride);
+
+        // Drei je Adresse waeren 24, das Netz bekommt 20.
+        foreach ($addresses as $ip) {
+            for ($i = 0; $i < 3; ++$i) {
+                $this->postGuestEstimate($client, $ride, '500', $ip);
+            }
+        }
+
+        $this->assertSame($before + 20, $this->countGuestEstimates($ride));
+        // Eine Absage kostet den Gast seine eigene Marke nicht.
+        $this->assertSame(3, $this->guestRideLimiter($ride, '192.0.2.8')->consume(0)->getRemainingTokens());
+
+        $this->postGuestEstimate($client, $ride, '500', '198.51.100.1');
+        $this->assertSame($before + 21, $this->countGuestEstimates($ride));
+
+        foreach ([...$addresses, '198.51.100.1'] as $ip) {
+            $this->resetGuestLimiters($ride, $ip);
+        }
     }
 }

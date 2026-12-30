@@ -67,7 +67,7 @@ class ImportRideEstimatesCommand extends Command
         foreach ($estimateList as $estimation) {
             $table->addRow([
                 ConsoleText::escaped($estimation->getRide()->getCity()->getCity()),
-                $estimation->getRide()->getDateTime()->format('Y-m-d H:i'),
+                $estimation->getRide()->getDateTime()?->format('Y-m-d H:i'),
                 $estimation->getEstimatedParticipants(),
             ]);
         }
