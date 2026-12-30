@@ -330,6 +330,25 @@ class PhotoRepository extends ServiceEntityRepository
         return $this->nurAnzeigbareBilder($builder)->getQuery();
     }
 
+    /**
+     * Alle Fotos eines Kontos zu einer Tour, die eine Position tragen, auch ausgeblendete.
+     *
+     * @return list<Photo>
+     */
+    public function findPositionedByUserAndRide(User $user, Ride $ride): array
+    {
+        return $this->createQueryBuilder('p')
+            ->where('p.ride = :ride')
+            ->andWhere('p.user = :user')
+            ->andWhere('p.latitude IS NOT NULL')
+            ->andWhere('p.longitude IS NOT NULL')
+            ->setParameter('ride', $ride)
+            ->setParameter('user', $user)
+            ->orderBy('p.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function findPhotosByUserAndRide(User $user, Ride $ride): array
     {
         $query = $this->buildQueryPhotosByUserAndRide($user, $ride);

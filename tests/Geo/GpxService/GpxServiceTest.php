@@ -598,4 +598,28 @@ class GpxServiceTest extends TestCase
 
         return [$gpxService, $track, $directory . '/' . $filename];
     }
+
+    public function testMatchPositionsTellsPointsInRangeFromCutOffOnes(): void
+    {
+        $points = $this->gpxService->getPoints($this->createMockTrack('braunschweig.gpx', 0, 1000));
+        $position = static fn (int $i): array => ['latitude' => (float) $points[$i]->latitude, 'longitude' => (float) $points[$i]->longitude];
+        $near = $position(15);
+        $near['latitude'] += 0.00001;
+
+        $matches = $this->gpxService->matchPositions($this->createMockTrack('braunschweig.gpx', 10, 20), [
+            1 => $position(0),
+            2 => $position(15),
+            3 => $near,
+            4 => $position(count($points) - 1),
+        ]);
+        ksort($matches);
+
+        self::assertSame([1 => false, 2 => true, 4 => false], $matches);
+    }
+
+    public function testMatchPositionsNeedsTheFile(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->gpxService->matchPositions($this->createMockTrack('missing.gpx', 0, 10), [['latitude' => 1.0, 'longitude' => 1.0]]);
+    }
 }

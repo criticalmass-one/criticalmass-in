@@ -265,6 +265,40 @@ class GpxService implements GpxServiceInterface
         return abs($leftTimestamp - $targetTimestamp) < abs($rightTimestamp - $targetTimestamp) ? self::indexPoint($index, $left) : self::indexPoint($index, $right);
     }
 
+    public function matchPositions(Track $track, array $positions): array
+    {
+        if (!is_file($this->trackFilePath($track))) {
+            throw new \RuntimeException('Track file is missing.');
+        }
+
+        $wanted = [];
+
+        foreach ($positions as $key => $position) {
+            $wanted[self::positionKey($position['latitude'], $position['longitude'])][] = $key;
+        }
+
+        $index = $this->pointIndex($track);
+        $count = intdiv(strlen($index), self::POINT_INDEX_BYTES);
+        [$first, $stop] = self::sliceBounds($count, $track->getStartPoint(), $track->getEndPoint());
+        $matches = [];
+
+        for ($position = 0; $position < $count; ++$position) {
+            [, $latitude, $longitude] = self::indexEntry($index, $position);
+
+            foreach ($wanted[self::positionKey($latitude, $longitude)] ?? [] as $key) {
+                $matches[$key] = ($matches[$key] ?? false) || ($position >= $first && $position < $stop);
+            }
+        }
+
+        return $matches;
+    }
+
+    /** Sechs Nachkommastellen, etwa zehn Zentimeter: So weit geben auch Formulare eine Stelle unveraendert zurueck. */
+    private static function positionKey(float $latitude, float $longitude): string
+    {
+        return sprintf('%.6F,%.6F', $latitude, $longitude);
+    }
+
     public function generatePolylineAtResolution(Track $track, PolylineResolution $resolution): string
     {
         return $this->generatePolylineFromPoints($this->getPointsInRange($track), $resolution);

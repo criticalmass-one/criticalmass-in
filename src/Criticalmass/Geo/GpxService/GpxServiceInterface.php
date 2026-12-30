@@ -45,6 +45,17 @@ interface GpxServiceInterface
 
     public function findPointAtTime(Track $track, \DateTimeInterface $dateTime, ?\DateTimeZone $timeZone = null): ?Point;
 
+    /**
+     * Sucht Stellen unter den Punkten der ganzen Datei, auch den abgeschnittenen.
+     *
+     * @param array<int, array{latitude: float, longitude: float}> $positions
+     *
+     * @return array<int, bool> je Schluessel, ob die Stelle im Bereich des Tracks liegt; ohne Eintrag ist sie kein Punkt des Tracks
+     *
+     * @throws \RuntimeException wenn die Datei fehlt
+     */
+    public function matchPositions(Track $track, array $positions): array;
+
     public function generatePolylineAtResolution(Track $track, PolylineResolution $resolution): string;
 
     public function calculateDistance(Track $track): float;
