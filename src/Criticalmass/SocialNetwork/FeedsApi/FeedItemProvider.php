@@ -11,6 +11,12 @@ use Symfony\Contracts\Cache\ItemInterface;
 
 class FeedItemProvider implements FeedItemProviderInterface
 {
+    /**
+     * Die Liste reicht nur ein Jahr zurueck (NewsPeriod). Jede Seite ist eine
+     * Anfrage an feeds und ein eigener Cache-Eintrag.
+     */
+    public const int MAX_PAGE = 50;
+
     public function __construct(
         private readonly FeedsApiClientInterface $feedsApiClient,
         private readonly SocialNetworkProfileRepository $profileRepository,
@@ -22,6 +28,10 @@ class FeedItemProvider implements FeedItemProviderInterface
     /** @return FeedItem[] */
     public function getFeedItemsForCity(City $city, int $page = 1, bool $refresh = false): array
     {
+        if ($page < 1 || $page > self::MAX_PAGE) {
+            return [];
+        }
+
         $profileIds = $this->getFeedsProfileIdsForCity($city);
 
         if (empty($profileIds)) {
@@ -42,12 +52,12 @@ class FeedItemProvider implements FeedItemProviderInterface
                 // orders and paginates them, so a city with ten profiles costs
                 // one round trip and yields one page of items — not ten pages
                 // stacked on top of each other.
-                return $this->feedsApiClient->getItems(
+                return self::visible($this->feedsApiClient->getItems(
                     profileIds: $profileIds,
                     page: $page,
                     orderDirection: 'desc',
                     since: NewsPeriod::start(),
-                );
+                ));
             } catch (\Throwable) {
                 // The Feeds API being unavailable must not take the page down:
                 // show no social items rather than a 500.
@@ -79,17 +89,32 @@ class FeedItemProvider implements FeedItemProviderInterface
             $item->expiresAfter($this->feedsCacheTtl);
 
             try {
-                return $this->feedsApiClient->getTimelineItems(
+                return self::visible($this->feedsApiClient->getTimelineItems(
                     limit: $limit,
                     since: $since,
                     until: $until,
                     orderDirection: 'desc',
-                );
+                ));
             } catch (\Throwable) {
                 // A Feeds API outage must not break the timeline/home page.
                 return [];
             }
         }, $refresh ? INF : null);
+    }
+
+    /**
+     * Bei feeds ausgeblendete oder geloeschte Beitraege zeigt die Seite nicht.
+     *
+     * @param FeedItem[] $items
+     *
+     * @return list<FeedItem>
+     */
+    private static function visible(array $items): array
+    {
+        return array_values(array_filter(
+            $items,
+            static fn (FeedItem $item): bool => !$item->getHidden() && !$item->getDeleted(),
+        ));
     }
 
     public static function startOfDay(?\DateTimeInterface $dateTime): ?\DateTimeImmutable

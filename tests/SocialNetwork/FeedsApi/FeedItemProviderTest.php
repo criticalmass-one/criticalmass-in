@@ -296,4 +296,39 @@ class FeedItemProviderTest extends TestCase
 
         $this->assertSame([null, INF, INF], $this->cacheBetas);
     }
+
+    private static function flaggedItem(int $id, bool $hidden, bool $deleted): FeedItem
+    {
+        return FeedItem::fromApiResponse([
+            'id' => $id,
+            'uniqueIdentifier' => 'item-' . $id,
+            'text' => 'Post ' . $id,
+            'dateTime' => '2026-12-01T12:00:00+00:00',
+            'createdAt' => '2026-12-01T12:00:00+00:00',
+            'profile' => ['id' => 1],
+            'hidden' => $hidden,
+            'deleted' => $deleted,
+        ]);
+    }
+
+    public function testHiddenAndDeletedItemsAreLeftOut(): void
+    {
+        $this->setupCachePassthrough();
+        $this->profileRepository->method('findByCity')->willReturn([$this->createProfile(1)]);
+        $items = [self::flaggedItem(1, true, false), self::flaggedItem(2, false, false), self::flaggedItem(3, false, true)];
+        $this->feedsApiClient->method('getItems')->willReturn($items);
+        $this->feedsApiClient->method('getTimelineItems')->willReturn($items);
+
+        self::assertSame([$items[1]], $this->provider->getFeedItemsForCity($this->createCity(1)));
+        self::assertSame([$items[1]], $this->provider->getTimelineItems());
+    }
+
+    public function testPagesBeyondTheLimitAskNeitherCacheNorFeeds(): void
+    {
+        $this->profileRepository->method('findByCity')->willReturn([$this->createProfile(1)]);
+        $this->cache->expects(self::never())->method('get');
+        $this->feedsApiClient->expects(self::never())->method('getItems');
+
+        self::assertSame([], $this->provider->getFeedItemsForCity($this->createCity(1), FeedItemProvider::MAX_PAGE + 1));
+    }
 }
