@@ -224,6 +224,7 @@ class SocialNetworkProfileController extends BaseController
     {
         return match ($exception->refusal) {
             ProfileWriteRefusal::Identifier => $this->createErrors(Response::HTTP_BAD_REQUEST, ['identifier' => 'A complete public http(s) address is required.']),
+            ProfileWriteRefusal::Foreign => $this->createErrors(Response::HTTP_FORBIDDEN, ['profile' => 'This profile belongs to another account.']),
             ProfileWriteRefusal::Busy => $this->createErrors(Response::HTTP_CONFLICT, ['profile' => 'The profile is being changed right now, please try again.']),
             ProfileWriteRefusal::AddLimit, ProfileWriteRefusal::ChangeLimit => $this->createErrors(Response::HTTP_TOO_MANY_REQUESTS, ['profile' => 'Daily limit reached, please try again tomorrow.']),
         };

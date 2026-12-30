@@ -7,6 +7,9 @@ use App\Criticalmass\SocialNetwork\FeedsApi\Dto\Profile;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
 use App\Criticalmass\SocialNetwork\Network\NetworkInterface;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
+use App\Criticalmass\SocialNetwork\ProfileWriteException;
+use App\Criticalmass\SocialNetwork\ProfileWriteRefusal;
+use App\Criticalmass\SocialNetwork\ProfileWriter;
 use App\Entity\City;
 use App\Entity\SocialNetworkProfile;
 use App\Repository\SocialNetworkProfileRepository;
@@ -855,6 +858,64 @@ class SocialNetworkProfileAbuseTest extends AbstractControllerTestCase
             self::assertSame(['create:' . $stored], self::$feedsCalls);
         } finally {
             $this->removeProfile($stored);
+        }
+    }
+
+    /** Das Profil eines Kontos aendert nur dieses selbst oder die Administration. */
+    public function testTheProfileOfAnAccountIsNotEditedByOthers(): void
+    {
+        $client = $this->client();
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $em->getConnection()->beginTransaction();
+
+        try {
+            $own = (new SocialNetworkProfile())
+                ->setUser($this->getUser(self::ADMIN))
+                ->setNetwork('homepage')
+                ->setIdentifier('https://konto.example/')
+                ->setCreatedAt(new \DateTime())
+                ->setFeedsProfileId(9103);
+            $em->persist($own);
+            $em->flush();
+            $id = (int) $own->getId();
+
+            $this->loginAs($client, self::USER);
+            $this->resetLimiters(self::USER);
+            $client->request('GET', '/hamburg/socialnetwork/list');
+            $token = $this->csrfToken($client, 'socialnetwork_disable_' . $id);
+
+            $client->request('GET', sprintf('/socialnetwork/%d/edit', $id));
+            self::assertResponseStatusCodeSame(403);
+            $client->request('POST', sprintf('/socialnetwork/%d/edit', $id));
+            self::assertResponseStatusCodeSame(403);
+            $client->request('POST', sprintf('/socialnetwork/%d/disable', $id), ['_token' => $token]);
+            self::assertResponseStatusCodeSame(403);
+
+            // Dieselbe Regel gilt fuer jeden Schreibweg, auch API und MCP.
+            $writer = static::getContainer()->get(ProfileWriter::class);
+            $profile = $em->find(SocialNetworkProfile::class, $id);
+            self::assertNotNull($profile);
+
+            foreach ([
+                fn () => $writer->update($profile, $this->getUser(self::USER), static fn () => self::fail('Es wird nichts geaendert.')),
+                fn () => $writer->disable($profile, $this->getUser(self::USER)),
+            ] as $write) {
+                try {
+                    $write();
+                    self::fail('Die Aenderung wird abgelehnt.');
+                } catch (ProfileWriteException $exception) {
+                    self::assertSame(ProfileWriteRefusal::Foreign, $exception->refusal);
+                }
+            }
+
+            self::assertTrue($profile->isEnabled());
+            self::assertSame([], self::$feedsCalls);
+            self::assertTrue($writer->mayChange($profile, $this->getUser(self::ADMIN)));
+            self::assertTrue($writer->mayChange($profile, null), 'Eigene Dienste');
+            $profile->setUser($this->getUser(self::USER));
+            self::assertTrue($writer->mayChange($profile, $this->getUser(self::USER)));
+        } finally {
+            $em->getConnection()->rollBack();
         }
     }
 }
