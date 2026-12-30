@@ -78,6 +78,7 @@ class ErrorPagesTest extends AbstractControllerTestCase
     public function testNotFoundInOldDesign(): void
     {
         $client = static::createClient();
+        $client->getCookieJar()->set(new Cookie(DesignChoice::COOKIE, DesignChoice::V1));
 
         $client->request('GET', '/_error/404');
 
@@ -91,6 +92,7 @@ class ErrorPagesTest extends AbstractControllerTestCase
     public function testForbiddenInOldDesignOffersLogin(): void
     {
         $client = static::createClient();
+        $client->getCookieJar()->set(new Cookie(DesignChoice::COOKIE, DesignChoice::V1));
 
         $client->request('GET', '/_error/403');
 
@@ -105,6 +107,7 @@ class ErrorPagesTest extends AbstractControllerTestCase
     public function testForbiddenInOldDesignHidesLoginWhenSignedIn(): void
     {
         $client = static::createClient();
+        $client->getCookieJar()->set(new Cookie(DesignChoice::COOKIE, DesignChoice::V1));
         $this->loginAs($client, 'testuser@criticalmass.in');
 
         $client->request('GET', '/_error/403');

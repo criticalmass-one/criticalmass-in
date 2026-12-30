@@ -4,6 +4,7 @@ namespace Tests\Controller;
 
 use App\Design\DesignChoice;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\BrowserKit\Cookie;
 
 class DesignControllerTest extends AbstractControllerTestCase
 {
@@ -109,6 +110,7 @@ class DesignControllerTest extends AbstractControllerTestCase
     public function testFooterOffersTheSwitchOnlyWithFlag(): void
     {
         $client = static::createClient();
+        $client->getCookieJar()->set(new Cookie(DesignChoice::COOKIE, DesignChoice::V1));
 
         $client->request('GET', '/login');
         self::assertSelectorTextContains('footer', 'Neue Ansicht ausprobieren');

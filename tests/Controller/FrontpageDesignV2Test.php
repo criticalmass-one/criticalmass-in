@@ -40,6 +40,7 @@ class FrontpageDesignV2Test extends AbstractControllerTestCase
     public function testOldDesignStaysUntouched(): void
     {
         $client = static::createClient();
+        $client->getCookieJar()->set(new Cookie(DesignChoice::COOKIE, DesignChoice::V1));
 
         $client->request('GET', '/');
 
@@ -55,7 +56,7 @@ class FrontpageDesignV2Test extends AbstractControllerTestCase
         $client->request('GET', '/');
         $newHtml = (string) $client->getResponse()->getContent();
 
-        $client->getCookieJar()->clear();
+        $client->getCookieJar()->set(new Cookie(DesignChoice::COOKIE, DesignChoice::V1));
         $client->request('GET', '/');
         $oldHtml = (string) $client->getResponse()->getContent();
 

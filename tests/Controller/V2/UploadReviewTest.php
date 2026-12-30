@@ -148,7 +148,7 @@ class UploadReviewTest extends AbstractControllerTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('.cm-pager');
 
-        $client->getCookieJar()->expire(DesignChoice::COOKIE);
+        $client->getCookieJar()->set(new Cookie(DesignChoice::COOKIE, DesignChoice::V1));
         $client->request('GET', '/upload/review?page=2');
         self::assertSelectorNotExists('body.cm-v2');
         self::assertSelectorExists('.pagination');
