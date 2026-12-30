@@ -55,7 +55,14 @@ class ForumSubscriptionRepository extends ServiceEntityRepository
      */
     public function findForUser(User $user): array
     {
+        // Die Anzeige fragt je Zeile, ob Thema, Forum und Stadt offen sind.
         return $this->createQueryBuilder('s')
+            ->addSelect('t', 'tb', 'tc', 'b', 'c')
+            ->leftJoin('s.thread', 't')
+            ->leftJoin('t.board', 'tb')
+            ->leftJoin('t.city', 'tc')
+            ->leftJoin('s.board', 'b')
+            ->leftJoin('s.city', 'c')
             ->where('s.user = :user')
             ->setParameter('user', $user)
             ->orderBy('s.createdAt', 'DESC')

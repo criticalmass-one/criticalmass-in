@@ -3,6 +3,7 @@
 namespace Tests\Controller;
 
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
+use App\Criticalmass\Imagine\Rendition\ClosedPlaceImages;
 use App\Criticalmass\Image\HiddenPhoto\PublicPhotoImages;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Timeline\Item\PhotoCommentItem;
@@ -223,7 +224,7 @@ final class BlurredPhotoRenditionTest extends AbstractControllerTestCase
             return ++$asked <= $answersBeforeHiding;
         });
 
-        (new CommandTester(new ConcealPhotoRenditionsCommand($container->get(HiddenPhotoCache::class), $images)))->execute([]);
+        (new CommandTester(new ConcealPhotoRenditionsCommand($container->get(HiddenPhotoCache::class), $images, $this->createStub(ClosedPlaceImages::class))))->execute([]);
 
         self::assertGreaterThan($answersBeforeHiding, $asked);
         self::assertFileDoesNotExist($public);

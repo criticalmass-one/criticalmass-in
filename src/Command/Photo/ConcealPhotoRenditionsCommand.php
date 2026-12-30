@@ -4,6 +4,7 @@ namespace App\Command\Photo;
 
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
 use App\Criticalmass\Image\HiddenPhoto\PublicPhotoImages;
+use App\Criticalmass\Imagine\Rendition\ClosedPlaceImages;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -19,6 +20,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Staedten, die Fassungen alter Namen nach dem Drehen oder Zensieren (backupName) und verwaiste Dateien (F16, F17, F27),
  * ausserdem die unverschwommenen Fassungen von Fotos, die vor Gaesten
  * verschwimmen.
+ *
+ * Titelbilder von Staedten und Tourbilder folgen derselben Regel (ClosedPlaceImages).
  *
  * Die Namensliste je Filter ist nur eine Vorauswahl. Vor jedem Verschieben und,
  * beim Zurueckholen, auch danach gilt der Stand der Datenbank: Waehrend des Laufs
@@ -36,6 +39,7 @@ class ConcealPhotoRenditionsCommand extends Command
     public function __construct(
         private readonly HiddenPhotoCache $hiddenPhotoCache,
         private readonly PublicPhotoImages $publicPhotoImages,
+        private readonly ClosedPlaceImages $closedPlaceImages,
     ) {
         parent::__construct();
     }
@@ -112,6 +116,8 @@ class ConcealPhotoRenditionsCommand extends Command
         }
 
         $io->table(['Filter', 'Private but public photo', 'Moved back'], $revealRows);
+
+        $io->writeln(sprintf($dryRun ? 'City and ride images to move: %d' : 'City and ride images moved: %d', $this->closedPlaceImages->syncAll(dryRun: $dryRun)));
 
         if ($failed > 0) {
             $io->error(sprintf('%d renditions could not be moved, see the log.', $failed));

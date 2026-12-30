@@ -330,4 +330,21 @@ class FeedsApiClientTest extends TestCase
 
         $this->client->deleteProfile(1);
     }
+
+    public function testAnUnreadableItemDoesNotHideTheOthers(): void
+    {
+        $item = static fn (int $id, mixed $dateTime = '2026-12-01T12:00:00+00:00'): array => [
+            'id' => $id,
+            'uniqueIdentifier' => 'item-' . $id,
+            'text' => 'Beitrag',
+            'dateTime' => $dateTime,
+            'createdAt' => '2026-12-01T12:00:00+00:00',
+        ];
+        $member = [$item(1), $item(2, 'kein Datum'), $item(3, ['x']), $item(7, ''), $item(8, null), ['id' => 4], 'kein Eintrag', ['text' => null] + $item(5), $item(6)];
+        $this->httpClient->method('request')->willReturn($this->createMockResponse(200, ['member' => $member]));
+        $ids = static fn (array $items): array => array_map(static fn (FeedItem $feedItem): int => $feedItem->getId(), $items);
+
+        self::assertSame([1, 6], $ids($this->client->getItems()));
+        self::assertSame([1, 6], $ids($this->client->getTimelineItems()));
+    }
 }

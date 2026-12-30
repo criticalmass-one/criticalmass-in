@@ -9,6 +9,7 @@ enum ProfileWriteRefusal
     case AddLimit;
     case ChangeLimit;
     case Busy;
+    case Foreign;
 
     /** Text fuer Webseite und MCP. */
     public function message(): string
@@ -18,6 +19,7 @@ enum ProfileWriteRefusal
             self::AddLimit => 'Du hast heute schon sehr viele Profile eingetragen. Morgen geht es wieder.',
             self::ChangeLimit => 'Du hast heute schon sehr viele Profile geändert. Morgen geht es wieder.',
             self::Busy => 'Das Profil wird gerade von jemand anderem geändert. Bitte versuche es gleich noch einmal.',
+            self::Foreign => 'Dieses Profil gehört zu einem anderen Konto.',
         };
     }
 }

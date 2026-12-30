@@ -52,23 +52,24 @@ class TrackReviewAssembler
 
     public function item(TrackImportCandidate $candidate, User $user): TrackReviewItem
     {
+        $matchedRide = TrackReviewItem::matchedRide($candidate);
         $suggestions = $this->suggestions($candidate);
         $choices = [];
 
-        foreach ([$candidate->getRide(), ...array_map(static fn (TrackSuggestion $s): Ride => $s->ride, $suggestions), ...$this->ridesInWindow($candidate)] as $ride) {
+        foreach ([$matchedRide, ...array_map(static fn (TrackSuggestion $s): Ride => $s->ride, $suggestions), ...$this->ridesInWindow($candidate)] as $ride) {
             if (null !== $ride && null !== $ride->getId()) {
                 $choices[$ride->getId()] ??= $ride;
             }
         }
 
-        $shownRide = $candidate->getRide() ?? ($suggestions[0] ?? null)?->ride;
+        $shownRide = $matchedRide ?? ($suggestions[0] ?? null)?->ride;
 
         return new TrackReviewItem(
             candidate: $candidate,
             suggestions: $suggestions,
             rideChoices: array_values($choices),
             meetingPoint: $this->meetingPoint($shownRide),
-            replacesStrava: null !== $candidate->getRide() && $this->existingTrackFinder->find($user, $candidate->getRide())->hasStravaTrack(),
+            replacesStrava: null !== $matchedRide && $this->existingTrackFinder->find($user, $matchedRide)->hasStravaTrack(),
         );
     }
 

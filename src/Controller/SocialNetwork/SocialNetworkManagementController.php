@@ -34,6 +34,10 @@ class SocialNetworkManagementController extends AbstractController
         SocialNetworkHelperInterface $socialNetworkHelper,
         ProfileWriter $profileWriter,
     ): Response {
+        if (!$profileWriter->mayChange($socialNetworkProfile, $this->account())) {
+            throw $this->createAccessDeniedException();
+        }
+
         if (Request::METHOD_POST !== $request->getMethod()) {
             $form = $this->createForm(SocialNetworkProfileEditType::class, $socialNetworkProfile);
 
@@ -95,6 +99,10 @@ class SocialNetworkManagementController extends AbstractController
         SocialNetworkHelper $socialNetworkHelper,
         ProfileWriter $profileWriter,
     ): Response {
+        if (!$profileWriter->mayChange($socialNetworkProfile, $this->account())) {
+            throw $this->createAccessDeniedException();
+        }
+
         if (!$this->isCsrfTokenValid('socialnetwork_disable_' . $socialNetworkProfile->getId(), $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }

@@ -4,6 +4,7 @@ namespace App\Criticalmass\SocialNetwork;
 
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileRegistrar;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileReleaser;
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Entity\SocialNetworkProfile;
 use App\Entity\User;
 use Doctrine\Persistence\ManagerRegistry;
@@ -17,7 +18,8 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  * Webseite, API und MCP: Adresspruefung, Drosseln je Konto, Sperre je Profil und
  * der Abgleich mit feeds.
  *
- * Aendern und Abschalten darf jedes Konto (Wiki-Prinzip). Die Drosseln daempfen
+ * Aendern und Abschalten darf jedes Konto (Wiki-Prinzip), ausser das persoenliche
+ * Profil eines anderen Kontos (mayChange()). Die Drosseln daempfen
  * nur grosse Mengen; die Administration und die eigenen Dienste (kein Konto)
  * sind ausgenommen.
  */
@@ -33,6 +35,18 @@ class ProfileWriter
         #[Target('socialnetwork_change')]
         private readonly RateLimiterFactoryInterface $socialnetworkChangeLimiter,
     ) {
+    }
+
+    /**
+     * Das Profil einer Stadt, Tour oder Mini-Mass pflegen alle, das eines Kontos nur
+     * dieses selbst, die Administration und die eigenen Dienste.
+     */
+    public function mayChange(SocialNetworkProfile $profile, ?User $actor): bool
+    {
+        return null === $profile->getUser()
+            || [] !== ContentPlace::placesOf($profile)
+            || self::isPrivileged($actor)
+            || $actor?->getId() === $profile->getUser()->getId();
     }
 
     /**
@@ -82,6 +96,7 @@ class ProfileWriter
             // Erst unter der Sperre den Stand lesen: Eine parallele Aenderung kann
             // die Feeds-ID inzwischen ersetzt haben.
             $manager->refresh($profile);
+            $this->checkOwner($profile, $actor);
             $before = [$profile->getIdentifier(), $profile->getNetwork()];
 
             if (!$apply()) {
@@ -124,6 +139,8 @@ class ProfileWriter
             $manager = $this->registry->getManager();
             $manager->refresh($profile);
 
+            $this->checkOwner($profile, $actor);
+
             if (!$profile->isEnabled()) {
                 return;
             }
@@ -134,6 +151,18 @@ class ProfileWriter
         } finally {
             $lock->release();
         }
+    }
+
+    private function checkOwner(SocialNetworkProfile $profile, ?User $actor): void
+    {
+        if (!$this->mayChange($profile, $actor)) {
+            throw new ProfileWriteException(ProfileWriteRefusal::Foreign);
+        }
+    }
+
+    private static function isPrivileged(?User $actor): bool
+    {
+        return null === $actor || in_array('ROLE_ADMIN', $actor->getRoles(), true);
     }
 
     private function checkIdentifier(SocialNetworkProfile $profile): void
@@ -150,11 +179,11 @@ class ProfileWriter
 
     private function consume(RateLimiterFactoryInterface $limiter, ?User $actor, ProfileWriteRefusal $refusal): void
     {
-        if (null === $actor || in_array('ROLE_ADMIN', $actor->getRoles(), true)) {
+        if (self::isPrivileged($actor)) {
             return;
         }
 
-        if (!$limiter->create('user-' . $actor->getId())->consume()->isAccepted()) {
+        if (!$limiter->create('user-' . $actor?->getId())->consume()->isAccepted()) {
             throw new ProfileWriteException($refusal);
         }
     }

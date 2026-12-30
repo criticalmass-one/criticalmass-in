@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\MassTrackImport\Review;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Entity\Ride;
 use App\Entity\TrackImportCandidate;
 
@@ -21,9 +22,19 @@ final readonly class TrackReviewItem
     ) {
     }
 
+    /**
+     * Die beim Hochladen erkannte Tour, solange ihre Stadt offen ist.
+     */
+    public static function matchedRide(TrackImportCandidate $candidate): ?Ride
+    {
+        $ride = $candidate->getRide();
+
+        return null !== $ride && ContentPlace::isOpen($ride) ? $ride : null;
+    }
+
     public function isMatched(): bool
     {
-        return null !== $this->candidate->getRide();
+        return null !== self::matchedRide($this->candidate);
     }
 
     /**
@@ -31,7 +42,7 @@ final readonly class TrackReviewItem
      */
     public function preselectedRide(): ?Ride
     {
-        return $this->candidate->getRide() ?? ($this->suggestions[0] ?? null)?->ride;
+        return self::matchedRide($this->candidate) ?? ($this->suggestions[0] ?? null)?->ride;
     }
 
     public function suggestionFor(?Ride $ride): ?TrackSuggestion

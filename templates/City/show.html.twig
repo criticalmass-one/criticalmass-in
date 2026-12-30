@@ -13,7 +13,7 @@
 
         {{ include('City/Includes/_tabs.html.twig', { tab: 'city' }) }}
 
-        {% if city.imageName %}
+        {% if city.imageName and city.enabled %}
             {# Header mit Bild, Titel und Optionen als Overlay #}
             <div class="card border-0 shadow-sm mb-4 overflow-hidden">
                 <div class="position-relative">

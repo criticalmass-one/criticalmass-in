@@ -33,11 +33,11 @@
                         <div>
                             {% if subscription.globalScope %}
                                 <a href="{{ path('caldera_criticalmass_board_overview') }}">{{ subscription.label }}</a>
-                            {% elseif subscription.thread and subscription.thread.enabled %}
+                            {% elseif subscription.thread and subscription.thread.openForPosts %}
                                 <a href="{{ object_path(subscription.thread) }}">{{ subscription.label }}</a>
-                            {% elseif subscription.board %}
+                            {% elseif subscription.board and subscription.board.enabled %}
                                 <a href="{{ object_path(subscription.board) }}">{{ subscription.label }}</a>
-                            {% elseif subscription.city %}
+                            {% elseif subscription.city and subscription.city.enabled %}
                                 <a href="{{ object_path(subscription.city, 'caldera_criticalmass_board_listcitythreads') }}">{{ subscription.label }}</a>
                             {% else %}
                                 <b>{{ subscription.label }}</b>

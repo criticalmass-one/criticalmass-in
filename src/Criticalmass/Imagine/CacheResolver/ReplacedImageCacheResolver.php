@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Imagine\CacheResolver;
 
+use App\Criticalmass\Imagine\Rendition\ClosedPlaceImages;
 use App\Criticalmass\Imagine\Rendition\ReplacedImageRenditions;
 use App\Entity\City;
 use App\Entity\Ride;
@@ -24,6 +25,9 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireDecorated;
  * PhotoVisibilityCacheResolver wird per DBAL gefragt, weil die Identity Map des
  * ORM den Stand vor dem Ersetzen haelt.
  *
+ * Wird die Stadt waehrenddessen abgeschaltet, wandert die Datei ins private
+ * Verzeichnis (ClosedPlaceImages).
+ *
  * Fassungen von Fotos laufen hier unveraendert durch: Ihr Loader steht nicht in
  * ReplacedImageRenditions::LOADERS.
  */
@@ -43,6 +47,7 @@ final class ReplacedImageCacheResolver implements ResolverInterface
         #[Autowire(service: 'liip_imagine.filter.configuration')]
         private readonly FilterConfiguration $filterConfiguration,
         private readonly LoggerInterface $logger,
+        private readonly ClosedPlaceImages $closedPlaceImages,
     ) {
     }
 
@@ -67,11 +72,19 @@ final class ReplacedImageCacheResolver implements ResolverInterface
         }
 
         try {
-            $table = $this->tableOf((string) $filter);
+            $class = $this->classOf((string) $filter);
 
-            if (null !== $table && false === $this->connection->fetchOne(sprintf('SELECT 1 FROM %s WHERE imagename = :name LIMIT 1', $table), ['name' => $name])) {
-                $this->inner->remove([$name], [(string) $filter]);
+            if (null === $class) {
+                return;
             }
+
+            if (false === $this->connection->fetchOne(sprintf('SELECT 1 FROM %s WHERE imagename = :name LIMIT 1', self::TABLES[$class]), ['name' => $name])) {
+                $this->inner->remove([$name], [(string) $filter]);
+
+                return;
+            }
+
+            $this->closedPlaceImages->sync($class, $name);
         } catch (\Throwable $exception) {
             $this->logger->error('A freshly rendered image could not be checked for being replaced', ['filter' => $filter, 'name' => $name, 'exception' => $exception]);
         }
@@ -82,10 +95,13 @@ final class ReplacedImageCacheResolver implements ResolverInterface
         $this->inner->remove($paths, $filters);
     }
 
-    private function tableOf(string $filter): ?string
+    /**
+     * @return key-of<self::TABLES>|null
+     */
+    private function classOf(string $filter): ?string
     {
         $class = array_search($this->filterConfiguration->get($filter)['data_loader'] ?? null, ReplacedImageRenditions::LOADERS, true);
 
-        return false === $class ? null : self::TABLES[$class];
+        return false === $class ? null : $class;
     }
 }
