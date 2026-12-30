@@ -18,8 +18,7 @@ use Symfony\Component\HttpFoundation\Request;
  *
  * Wo sich alle Besucher eine gemeinsame Grenze teilen, zaehlt davor zusaetzlich
  * {@see self::wide()}: das Netz, das ein Anbieter ueblicherweise am Stueck vergibt
- * (IPv6 /48, IPv4 /24). Sonst fuellte ein einziger Anschluss mit vielen /64 die
- * gemeinsame Grenze allein.
+ * (IPv6 /48, IPv4 /24).
  */
 final class ClientNetwork
 {

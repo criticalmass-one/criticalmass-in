@@ -42,9 +42,8 @@ framework:
             limit: 20
             interval: '1 day'
 
-        # Dasselbe je groesserem Netz (IPv6 /48, IPv4 /24, ClientNetwork::wide()): Ein
-        # Anschluss mit vielen /64 zaehlte sonst als viele Absender. Weit genug fuer
-        # Mobilfunknetze, in denen sich viele Leute einen Bereich teilen.
+        # Dasselbe je groesserem Netz (IPv6 /48, IPv4 /24, ClientNetwork::wide()).
+        # Weit genug fuer Mobilfunknetze, in denen sich viele Leute einen Bereich teilen.
         login_email_new_address_wide_network:
             policy: sliding_window
             limit: 60
@@ -368,8 +367,7 @@ framework:
         # Dieselbe Registrierung insgesamt, gegen viele IPs auf einmal. Der
         # Eimer ist mit Absicht weit: Wer ihn leert, sperrt auch echte
         # Connectoren aus (429 bis zum Ende des Fensters). Gezaehlt werden nur
-        # gueltige Anfragen, die unter den Grenzen je Netz liegen; 2000 am Tag
-        # brauchen also mindestens zehn getrennte Netze (/24 bzw. /48). Die Zeilen in
+        # gueltige Anfragen, die unter den Grenzen je Netz liegen. Die Zeilen in
         # oauth2_client bleiben dabei klein.
         # Im Notfall zuruecksetzen: Schluessel „global“ im Pool cache.rate_limiter.
         oauth2_register_global:

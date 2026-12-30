@@ -154,6 +154,10 @@ final class ApiRateLimitSubscriber implements EventSubscriberInterface
         $limit = $this->apiTokenFailureLimiter->create(ClientNetwork::of($request))->consume();
 
         if (!$limit->isAccepted()) {
+            // Ueber der Grenze zaehlt nur noch die Tagessumme, das Protokoll des
+            // Tokens (ApiAccessSubscriber) bekommt keine eigene Zeile mehr.
+            $request->attributes->remove(ApiTokenAuthenticator::REQUEST_ATTRIBUTE);
+
             $this->reject($limit, 'Too many rejected API tokens.');
         }
     }
