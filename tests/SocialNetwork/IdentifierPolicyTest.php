@@ -27,6 +27,7 @@ class IdentifierPolicyTest extends TestCase
         yield 'Bluesky-Handle' => ['criticalmass.bsky.social', 'bluesky_profile'];
         yield 'Bluesky eigene Domain' => ['criticalmass.de', 'bluesky_profile'];
         yield 'Bluesky-Adresse' => ['https://bsky.app/profile/criticalmass.bsky.social', 'bluesky_profile'];
+        yield 'Unterstrich im Namen' => ['https://critical_mass.example.org/', 'homepage'];
         yield 'Name mit Ziffern' => ['https://1000raeder.de/', 'homepage'];
         yield 'Endung im Namen' => ['https://mein-local.de/', 'homepage'];
     }
@@ -59,6 +60,8 @@ class IdentifierPolicyTest extends TestCase
         yield '.home.arpa' => ['http://nas.home.arpa/', 'homepage'];
         yield 'fritz.box' => ['http://fritz.box/', 'homepage'];
         yield 'Sonderziffern' => ['http://①②⑦.0.0.1/', 'homepage'];
+        yield 'kodierter Punkt im Host' => ['http://127.0.0%2e1/', 'homepage'];
+        yield 'kodierte Endung im Host' => ['https://nas.example%2elocal/', 'homepage'];
         yield 'zu lang' => ['https://example.org/' . str_repeat('a', 240), 'homepage'];
         yield 'Mastodon-Handle auf interne Endung' => ['@a@chat.internal', 'mastodon'];
         yield 'javascript' => ['javascript:alert(1)', 'homepage'];

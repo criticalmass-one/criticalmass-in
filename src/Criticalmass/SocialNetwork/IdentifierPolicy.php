@@ -136,7 +136,8 @@ final class IdentifierPolicy
             return false;
         }
 
-        if (!str_contains($host, '.')) {
+        // Alles andere, etwa Prozentzeichen, liest der abrufende Client womoeglich anders.
+        if (1 !== preg_match('/^[a-z0-9._-]+$/D', $host) || !str_contains($host, '.')) {
             return false;
         }
 
