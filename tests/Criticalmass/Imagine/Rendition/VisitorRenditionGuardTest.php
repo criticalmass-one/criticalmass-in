@@ -129,6 +129,19 @@ final class VisitorRenditionGuardTest extends TestCase
         self::assertInstanceOf(NotLoadableException::class, self::thrownBy(fn () => $this->guard()->assertMayRender('gallery_photo_blurred', 'a.jpg')));
     }
 
+    public function testClearRenditionsAreNotRenderedPubliclyWhenGuestsSeeThemBlurred(): void
+    {
+        $this->visitFrom('192.0.2.1');
+
+        $open = (new Photo())->setUser((new User())->setBlurGalleries(false));
+        $blurred = (new Photo())->setUser((new User())->setBlurGalleries(true));
+
+        foreach (['gallery_photo_thumb', 'gallery_photo_standard'] as $filter) {
+            self::assertInstanceOf(NotLoadableException::class, self::thrownBy(fn () => $this->guard(photos: [$blurred])->assertMayRender($filter, 'a.jpg')));
+            self::assertNull(self::thrownBy(fn () => $this->guard(photos: [$open])->assertMayRender($filter, 'a.jpg')));
+        }
+    }
+
     public function testNoOtherStorageCanBeChosen(): void
     {
         $this->visitFrom('192.0.2.1');

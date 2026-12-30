@@ -11,8 +11,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
 use Symfony\Component\DependencyInjection\Attribute\AutowireDecorated;
 
 /**
- * Prueft nach dem Ablegen einer Galerie-Fassung noch einmal, ob das Foto
- * oeffentlich ist, und verschiebt sie sonst sofort ins private Verzeichnis.
+ * Prueft nach dem Ablegen einer Galerie-Fassung noch einmal, ob sie
+ * oeffentlich liegen darf, und verschiebt sie sonst sofort ins private
+ * Verzeichnis. Das trifft auch jede unverschwommene Fassung eines Fotos, das vor
+ * Gaesten verschwimmt, gleich auf welchem Weg sie berechnet wurde.
  *
  * Der Liip-Loader prueft die Sichtbarkeit vor dem Rendern. Mit Imagick und
  * Wasserzeichen dauert das Rendern aber bis zu einigen Sekunden; wird das Foto
@@ -65,7 +67,7 @@ final class PhotoVisibilityCacheResolver implements ResolverInterface
         }
 
         try {
-            if (!$this->publicPhotoImages->contains($name)) {
+            if (!$this->publicPhotoImages->contains($name, (string) $filter)) {
                 $this->hiddenPhotoCache->concealRendition((string) $filter, $name);
                 $this->logger->notice('Rendition of a non-public photo moved out of the public cache right after rendering', ['filter' => $filter, 'name' => $name]);
             }

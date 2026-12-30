@@ -263,7 +263,7 @@ Je Art einstellbar über `UPLOAD_DIR_TRACKS`, `_PHOTOS`, `_CITIES`, `_RIDES`, `_
 
 - **Die Anwendung verschiebt keine Dateien.** Umzug: Verzeichnis verschieben, Variable setzen, `cache:clear`. Auf demselben Dateisystem ist das Verschieben ein Umbenennen, unabhängig von der Größe. Die Einstellung zählt erst, wenn die Dateien dort liegen, sonst fehlen alle Originale.
 - `public/media/cache` zieht **nicht** mit um: nginx liefert es direkt aus, und für rund 1.000 Fotos ist es die einzige Kopie.
-- Ausgeliefert werden Originale nur über Controller; alle Templates benutzen Liip-Fassungen. `public/.htaccess` sperrt `tracks`, `photos` und `users` ganz und in allen Upload-Verzeichnissen samt `media` jede Skript-Endung.
+- Ausgeliefert werden Originale nur über Controller; alle Templates benutzen Liip-Fassungen. `public/.htaccess` sperrt alle Upload-Verzeichnisse (`tracks`, `photos`, `users`, `cities`, `rides`, `teaser`) ganz und dort samt `media` jede Skript-Endung.
 
 ### Aktivitäten (private Aufzeichnungen, später caldera.cc)
 
@@ -438,6 +438,11 @@ nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu f
 
 - **Nur öffentliche Fotos** (`Photo::isPubliclyVisible()`: aktiv, nicht gelöscht, Tour ohne
   `restrictedPhotoAccess`) haben Fassungen unter `public/media/cache`; nur sie rendert der Liip-Loader.
+- **Verschwimmt ein Foto vor Gästen, ist nur `gallery_photo_blurred` öffentlich.** Welche Fassung öffentlich liegen darf,
+  entscheidet allein `Photo::isRenditionPublic($filter)` (als SQL: `PublicPhotoImages`); Cache, Listener, Resolver, Liip und
+  der Befehl fragen dort. `photo_image_url()` liefert Gästen die verschwommene Fassung und Angemeldeten die private Route,
+  Templates treffen keine eigene Auswahl. Bei HTML, das für alle gemeinsam im Cache liegt (Timeline), drittes Argument
+  `true`. Ohne Original entsteht die verschwommene Fassung aus der größten vorhandenen (`PhotoRenditionFallbackLoader`).
 - Fotos in Templates immer über **`photo_image_url(photo, filter)`** einbinden, nie über
   `vich_uploader_asset(photo)|imagine_filter(...)`. Für nicht öffentliche Fotos zeigt die Adresse auf
   `/photo/{id}/image/{filter}` (prüft `PhotoViewAccess`, rendert nach `var/photos-hidden/media/cache`).
@@ -447,14 +452,16 @@ nginx liefert `public/media/cache/<filter>/<name>` direkt aus, ohne die App zu f
 - Endgültig gelöscht werden Dateien nur über `PhotoFilePurger` (Moderation, Ablauf der Frist) und beim Löschen eines
   Kontos (siehe oben) — nie die eines sichtbaren Fotos.
 - `enabled`/`deleted` nur über `PhotoVisibilityChanger` ändern: Was die Moderation ausgeblendet hat
-  (`hiddenByModeration`), hebt nur die Moderation wieder auf.
+  (`hiddenByModeration`), hebt nur die Moderation wieder auf. Blendet sie ein Foto aus, das schon ausgeblendet ist,
+  gilt es ab dann ebenfalls als ihre Entscheidung.
+- Beim Zusammenführen von Touren übernimmt die Zieltour `restrictedPhotoAccess` einer Quelltour, die Fotos hat.
 - Rendert Liip eine Fassung, während das Foto gerade ausgeblendet wird, prüft
   `PhotoVisibilityCacheResolver` nach dem Ablegen per DBAL nach und verschiebt sie sofort.
 - Fehlende Fassungen berechnet die Resolve-Route nur in engen Grenzen (`RenditionGate`: 4 rechnen, 6 warten,
-  6 je Client-Netz — zusammen höchstens die Hälfte des FPM-Pools), sonst 503. Die Vorschaubilder eines Uploads
+  6 je Client-Netz, davon 3 rechnend — zusammen höchstens die Hälfte des FPM-Pools), sonst 503. Die Vorschaubilder eines Uploads
   berechnet deshalb der `UploadedPhotoThumbnailListener` nach der Antwort.
 - **Wege ohne Doctrine sieht der Listener nicht.** `ride.restrictedphotoaccess` lässt sich nur per SQL setzen
-  (kein Formular, keine API) — danach, wie nach jedem rohen SQL an `photo.enabled`/`deleted`, immer
+  (kein Formular, keine API), ebenso `app_user.blurgalleries` — danach, wie nach jedem rohen SQL an `photo.enabled`/`deleted`, immer
   `criticalmass:photos:conceal-renditions` laufen lassen.
 - `/api/photo` und MCP `list_photos` filtern eingeschränkte Touren in der Abfrage (`PublicPhotoQuery`), nicht
   danach — sonst stimmen `size` und das Blättern nicht.
@@ -492,10 +499,19 @@ bearbeiten“ (`/{stadt}/{tour}/managephotos`) und von der Fotoseite. Berechtigt
   in rohen Bildpunkten rechnet. Umgerechnet wird über die Breite; eine Fläche bis an den unteren Rand der Fassung wird bis
   zur letzten Bildzeile gezogen. Das Kreuz entfernt nur beim Antippen (ein Ziehen dort verschiebt). Begrenzer `photo_censor`.
 - **`PhotoStorage::save()` vergibt bei jedem Speichern einen neuen Dateinamen** (gilt auch fürs Drehen), sonst lieferte
-  nginx die alte Fassung weiter aus. Die abgelöste Datei wird zur Sicherung, wenn es noch keine gibt; sonst wird sie samt
+  nginx die alte Fassung weiter aus. Die abgelöste Datei wird zur Sicherung, wenn es noch keine gibt, **unter einem neuen
+  zufälligen Namen**: Der alte stand in öffentlichen Adressen. Die Datei unter dem alten Namen wird samt
   Fassungen entfernt, außer ein anderer Datensatz trägt den Namen. Die Sicherung des Originals bleibt immer.
   Die Fassungen des alten Namens werden **vor** dem Flush entfernt (scheitert das, wird nichts gespeichert) und danach
   noch zweimal ohne Ausnahme (`removeStaleRenditions()`: je Filter einzeln, der Rest wandert ins private Verzeichnis).
+- **Eine Bearbeitung je Foto zur Zeit:** `open()` sperrt das Foto (`photo-edit-<id>`, wartet höchstens 10 s, sonst 503) und
+  lädt es neu, `save()` oder `close()` gibt es frei. Wer nach `open()` nicht speichert, ruft `close()`. Wurde das Bild
+  zwischen Anzeige und Absenden ersetzt (Feld `image`), wendet die Zensurseite die Flächen nicht an (422).
+- **Positionen aus Tracks:** Fotos ohne GPS-Angabe bekommen beim Hochladen die Stelle des nächsten Trackpunkts. Beim
+  Beschneiden, Ausblenden und Löschen eines Tracks entfernt `TrackPhotoPositionSubscriber` die Positionen, die exakt auf
+  einem nicht mehr sichtbaren Punkt liegen (`TrackPositionWithdrawal`); andere Orte bleiben. Zeigt ein anderer
+  sichtbarer Track desselben Kontos zur Tour die Stelle (bis 25 m), wechselt das Foto auf dessen nächsten Punkt. Einblenden stellt nichts wieder
+  her. Bestand: `criticalmass:photos:withdraw-track-positions [--dry-run]`; Tracks ohne lesbare Datei bleiben außen vor.
 - **Verorten** (`/photo/{id}/place`, `PhotoCoordType`, `map/photo_place_controller.js`) und **Fotos einer Tour verorten**
   (`/{stadt}/{tour}/relocatephotos`, `PhotoPositionsType` mit **einem** JSON-Feld der geänderten Fotos,
   `PhotoPositionList`, `map/photo_relocate_controller.js`). Eine Liste, die ein Foto nennt, das nicht auf der Seite steht

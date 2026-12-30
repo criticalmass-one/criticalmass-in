@@ -41,8 +41,10 @@ class HiddenPhotoCache
     }
 
     /**
-     * Verschiebt alle oeffentlichen Fassungen des Fotos (aktueller Name und
-     * Sicherung) ins private Verzeichnis.
+     * Verschiebt die Fassungen des Fotos (aktueller Name und Sicherung), die
+     * nicht oeffentlich liegen duerfen, ins private Verzeichnis: bei einem
+     * oeffentlichen Foto, das vor Gaesten verschwimmt, alle ausser der
+     * verschwommenen.
      *
      * @return int Anzahl verschobener Dateien
      */
@@ -66,20 +68,20 @@ class HiddenPhotoCache
 
     /**
      * Verschiebt die oeffentlichen Fassungen eines Dateinamens ins private
-     * Verzeichnis — es sei denn, ein anderes oeffentliches Foto traegt genau
-     * diesen Namen als aktuelles Bild.
+     * Verzeichnis — es sei denn, ein oeffentliches Foto traegt genau diesen
+     * Namen als aktuelles Bild und zeigt die Fassung auch Gaesten.
      *
      * @return int Anzahl verschobener Dateien
      */
     public function concealName(string $name, ?Photo $owner = null): int
     {
-        if (null === self::safeName($name) || $this->isCurrentImageOfAPublicPhoto($name, $owner)) {
+        if (null === self::safeName($name)) {
             return 0;
         }
 
         $moved = 0;
 
-        foreach ($this->renditions($this->publicRoot(), $name) as $filter => $source) {
+        foreach ($this->misplacedRenditions($name, $owner) as $filter => $source) {
             if ($this->move($source, $this->renditionPath($this->hiddenRoot(), $filter, $name))) {
                 ++$moved;
             }
@@ -92,21 +94,21 @@ class HiddenPhotoCache
      * Raeumt die oeffentlichen Fassungen eines abgeloesten Dateinamens weg,
      * die sich nicht loeschen liessen: Sie werden ins private Verzeichnis
      * verschoben. Traegt ein oeffentliches Foto den Namen als aktuelles Bild,
-     * duerfen sie liegen bleiben.
+     * bleibt liegen, was es auch Gaesten zeigt.
      *
      * @return list<string> Dateien, die weiterhin oeffentlich liegen, obwohl sie es nicht duerften
      */
     public function concealStaleName(string $name): array
     {
-        if (null === self::safeName($name) || $this->isCurrentImageOfAPublicPhoto($name, null)) {
+        if (null === self::safeName($name)) {
             return [];
         }
 
-        foreach ($this->renditions($this->publicRoot(), $name) as $filter => $source) {
+        foreach ($this->misplacedRenditions($name, null) as $filter => $source) {
             $this->move($source, $this->renditionPath($this->hiddenRoot(), $filter, $name));
         }
 
-        $left = array_values($this->renditions($this->publicRoot(), $name));
+        $left = array_values($this->misplacedRenditions($name, null));
 
         if ([] !== $left) {
             $this->logger->critical('Outdated photo renditions are still public and could neither be removed nor moved', ['files' => $left]);
@@ -117,8 +119,8 @@ class HiddenPhotoCache
 
     /**
      * Verschiebt eine einzelne oeffentliche Fassung ins private Verzeichnis,
-     * ohne Rueckfrage an die Datenbank — der Aufrufer hat geprueft, dass kein
-     * oeffentliches Foto diesen Namen traegt.
+     * ohne Rueckfrage an die Datenbank — der Aufrufer hat geprueft, dass sie
+     * nicht oeffentlich liegen darf (PublicPhotoImages).
      */
     public function concealRendition(string $filter, string $name): bool
     {
@@ -137,8 +139,8 @@ class HiddenPhotoCache
 
     /**
      * Holt eine private Fassung zurueck nach public/media/cache, sofern dort
-     * keine liegt. Der Aufrufer hat geprueft, dass der Name das aktuelle Bild
-     * eines oeffentlichen Fotos ist.
+     * keine liegt. Der Aufrufer hat geprueft, dass sie oeffentlich liegen darf
+     * (PublicPhotoImages).
      */
     public function revealRendition(string $filter, string $name): bool
     {
@@ -194,7 +196,7 @@ class HiddenPhotoCache
 
     /**
      * Holt die privaten Fassungen des aktuellen Bildes zurueck nach
-     * `public/media/cache`, sofern das Foto wieder oeffentlich ist. Eine
+     * `public/media/cache`, soweit Gaeste sie sehen duerfen. Eine
      * Fassung, die dort inzwischen neu entstanden ist, wird nicht ueberschrieben;
      * die private Kopie bleibt dann liegen.
      *
@@ -219,6 +221,10 @@ class HiddenPhotoCache
         $moved = 0;
 
         foreach ($this->renditions($this->hiddenRoot(), $name) as $filter => $source) {
+            if (!$photo->isRenditionPublic($filter)) {
+                continue;
+            }
+
             $target = $this->renditionPath($this->publicRoot(), $filter, $name);
 
             if (file_exists($target)) {
@@ -298,6 +304,29 @@ class HiddenPhotoCache
         return $files;
     }
 
+    /**
+     * Die beste vorhandene unverschwommene Fassung, privat oder oeffentlich:
+     * Ersatz fuer ein Original, das nicht mehr vorliegt.
+     */
+    public function largestRendition(string $name): ?string
+    {
+        if (null === self::safeName($name)) {
+            return null;
+        }
+
+        foreach (['gallery_photo_large', 'gallery_photo_standard', 'gallery_photo_thumb'] as $filter) {
+            foreach ([$this->hiddenRoot(), $this->publicRoot()] as $root) {
+                $file = $this->renditionPath($root, $filter, $name);
+
+                if (is_file($file) && !is_link($file)) {
+                    return $file;
+                }
+            }
+        }
+
+        return null;
+    }
+
     public function privateRenditionPath(string $filter, string $name): ?string
     {
         if (null === self::safeName($filter) || null === self::safeName($name)) {
@@ -358,28 +387,37 @@ class HiddenPhotoCache
         return $files;
     }
 
-    private function isCurrentImageOfAPublicPhoto(string $name, ?Photo $owner): bool
+    /**
+     * Fassungen dieses Namens unter public/, die dort nicht liegen duerfen.
+     *
+     * @return array<string, string> Filter => Datei
+     */
+    private function misplacedRenditions(string $name, ?Photo $owner): array
     {
+        $files = $this->renditions($this->publicRoot(), $name);
+
+        if ([] === $files) {
+            return [];
+        }
+
         /** @var list<Photo> $photos */
         $photos = $this->photoRepository->findBy(['imageName' => $name], null, 5);
 
-        foreach ($photos as $photo) {
-            if ($owner !== null && $photo->getId() === $owner->getId()) {
-                // Die eigene Sicht zaehlt, nicht der womoeglich noch alte Stand
-                // derselben Zeile aus einer anderen Abfrage.
-                if ($owner->isPubliclyVisible() && $owner->getImageName() === $name) {
-                    return true;
-                }
+        if (null !== $owner) {
+            // Die eigene Sicht zaehlt, nicht der womoeglich noch alte Stand
+            // derselben Zeile aus einer anderen Abfrage.
+            $photos = array_filter($photos, static fn (Photo $photo): bool => $photo->getId() !== $owner->getId());
 
-                continue;
-            }
-
-            if ($photo->isPubliclyVisible()) {
-                return true;
+            if ($owner->getImageName() === $name) {
+                $photos[] = $owner;
             }
         }
 
-        return false;
+        return array_filter(
+            $files,
+            static fn (string $filter): bool => !array_any($photos, static fn (Photo $photo): bool => $photo->isRenditionPublic($filter)),
+            ARRAY_FILTER_USE_KEY,
+        );
     }
 
     private function move(string $source, string $target): bool

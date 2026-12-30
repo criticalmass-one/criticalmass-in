@@ -351,16 +351,25 @@ class PhotoManagementController extends AbstractController
                 $this->throttle($photoCensorLimiter);
 
                 try {
-                    $photoManipulator
-                        ->open($photo)
-                        ->censor($censor['areas'], $censor['width'])
-                        ->save();
+                    $photoManipulator->open($photo);
 
-                    $this->addFlash('success', 'Foto gespeichert.');
+                    // Die Flaechen gelten fuer das Bild, das die Seite gezeigt hat. Wurde es
+                    // inzwischen gedreht oder zensiert, laegen sie an der falschen Stelle.
+                    if (PhotoCensorType::imageKey($photo) === ($form->getData()['image'] ?? null)) {
+                        $photoManipulator
+                            ->censor($censor['areas'], $censor['width'])
+                            ->save();
 
-                    return new RedirectResponse($this->photoToolReturnUrl($photo, $objectRouter), Response::HTTP_SEE_OTHER);
+                        $this->addFlash('success', 'Foto gespeichert.');
+
+                        return new RedirectResponse($this->photoToolReturnUrl($photo, $objectRouter), Response::HTTP_SEE_OTHER);
+                    }
+
+                    $form->addError(new FormError(PhotoCensorType::MESSAGE_CHANGED));
                 } catch (CensorAreaOutsideImageException) {
                     $form->addError(new FormError(PhotoCensorType::MESSAGE_INVALID));
+                } finally {
+                    $photoManipulator->close();
                 }
             }
         }
@@ -368,6 +377,7 @@ class PhotoManagementController extends AbstractController
         return $this->render('PhotoManagement/censor.html.twig', [
             'photo' => $photo,
             'form' => $form,
+            'imageKey' => PhotoCensorType::imageKey($photo),
             'returnUrl' => $this->photoToolReturnUrl($photo, $objectRouter),
         ]);
     }

@@ -249,7 +249,9 @@ class PhotoRepository extends ServiceEntityRepository
     {
         $builder = $this->createQueryBuilder('p');
 
-        $builder->select('p')
+        $builder->select('p', 'u')
+            // Ob das Foto vor Gaesten verschwimmt, haengt an der Person.
+            ->leftJoin('p.user', 'u')
             ->where($builder->expr()->eq('p.ride', ':ride'))
             ->setParameter('ride', $ride)
             ->andWhere($builder->expr()->eq('p.enabled', ':enabled'))
@@ -330,6 +332,25 @@ class PhotoRepository extends ServiceEntityRepository
         return $this->nurAnzeigbareBilder($builder)->getQuery();
     }
 
+    /**
+     * Alle Fotos eines Kontos zu einer Tour, die eine Position tragen, auch ausgeblendete.
+     *
+     * @return list<Photo>
+     */
+    public function findPositionedByUserAndRide(User $user, Ride $ride): array
+    {
+        return $this->createQueryBuilder('p')
+            ->where('p.ride = :ride')
+            ->andWhere('p.user = :user')
+            ->andWhere('p.latitude IS NOT NULL')
+            ->andWhere('p.longitude IS NOT NULL')
+            ->setParameter('ride', $ride)
+            ->setParameter('user', $user)
+            ->orderBy('p.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function findPhotosByUserAndRide(User $user, Ride $ride): array
     {
         $query = $this->buildQueryPhotosByUserAndRide($user, $ride);
@@ -343,7 +364,8 @@ class PhotoRepository extends ServiceEntityRepository
         // Fotos samt Tour, Stadt und Hauptslug. Ein ORDER BY RANDOM() ueber die
         // gejointe Menge muesste alle Fotos mit Tour und Stadt verbinden, bevor
         // es die wenigen herausgreift — das war doppelt so langsam wie vorher.
-        // Ohne die Joins laedt dagegen jede Foto-URL Tour und Stadt einzeln.
+        // Ohne die Joins laedt dagegen jede Foto-URL Tour und Stadt einzeln, und jede
+        // Bildadresse die Person (Photo::isBlurredForGuests()).
         $builder = $this->createQueryBuilder('p');
 
         $builder
@@ -375,7 +397,8 @@ class PhotoRepository extends ServiceEntityRepository
         }
 
         $photos = $this->createQueryBuilder('p')
-            ->select('p', 'r', 'rc', 'rcs', 'pc', 'pcs')
+            ->select('p', 'r', 'rc', 'rcs', 'pc', 'pcs', 'u')
+            ->leftJoin('p.user', 'u')
             ->leftJoin('p.ride', 'r')
             ->leftJoin('r.city', 'rc')
             ->leftJoin('rc.mainSlug', 'rcs')

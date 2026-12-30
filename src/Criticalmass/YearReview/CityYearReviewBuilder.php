@@ -317,7 +317,14 @@ class CityYearReviewBuilder
         }
 
         /** @var list<Photo> $photos */
-        $photos = $this->entityManager->getRepository(Photo::class)->findBy(['id' => $ids]);
+        $photos = $this->entityManager->createQueryBuilder()
+            ->select('p', 'u')
+            ->from(Photo::class, 'p')
+            ->leftJoin('p.user', 'u')
+            ->where('p.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->getQuery()
+            ->getResult();
         usort($photos, static fn (Photo $a, Photo $b): int => array_search($a->getId(), $ids, true) <=> array_search($b->getId(), $ids, true));
 
         return $photos;

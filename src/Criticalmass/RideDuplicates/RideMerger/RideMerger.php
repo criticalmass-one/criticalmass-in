@@ -14,6 +14,12 @@ class RideMerger extends AbstractRideMerger
 
         /** @var Ride $sourceRide */
         foreach ($this->sourceRides as $sourceRide) {
+            // Zeigt eine Quelltour ihre Fotos nur Angemeldeten, gilt das fuer die
+            // zusammengefuehrte Tour: Die Fotos wechseln nur die Tour, nicht ihr Publikum.
+            if ($sourceRide->getRestrictedPhotoAccess() && !$sourceRide->getPhotos()->isEmpty()) {
+                $this->targetRide->setRestrictedPhotoAccess(true);
+            }
+
             $relationProperties = ['weather', 'estimate', 'track', 'subride', 'post', 'photo', 'socialNetworkProfile', 'rideRoute'];
 
             foreach ($relationProperties as $relationProperty) {

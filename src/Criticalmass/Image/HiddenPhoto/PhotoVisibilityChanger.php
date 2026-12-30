@@ -29,6 +29,8 @@ class PhotoVisibilityChanger
     public function setEnabled(Photo $photo, bool $enabled, ?User $actor, bool $moderator): void
     {
         if ($enabled === $photo->isEnabled()) {
+            $this->confirmHiding($photo, !$enabled, $actor, $moderator);
+
             return;
         }
 
@@ -50,6 +52,8 @@ class PhotoVisibilityChanger
     public function setDeleted(Photo $photo, bool $deleted, ?User $actor, bool $moderator): void
     {
         if ($deleted === $photo->isDeleted()) {
+            $this->confirmHiding($photo, $deleted, $actor, $moderator);
+
             return;
         }
 
@@ -75,6 +79,14 @@ class PhotoVisibilityChanger
     {
         if (!$this->mayReveal($photo, $moderator)) {
             throw new AccessDeniedException($photo->isPurged() ? 'The files of this photo have been deleted.' : 'This photo was hidden by the moderation.');
+        }
+    }
+
+    /** Blendet die Moderation aus, was schon ausgeblendet ist, gilt ab da ihre Entscheidung. */
+    private function confirmHiding(Photo $photo, bool $hiding, ?User $actor, bool $moderator): void
+    {
+        if ($hiding) {
+            $this->markModeration($photo, $actor, $moderator);
         }
     }
 

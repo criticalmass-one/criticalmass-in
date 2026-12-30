@@ -9,6 +9,9 @@ interface PhotoManipulatorInterface
     public function open(ManipulateablePhotoInterface $photo): PhotoManipulatorInterface;
     public function save(): string;
 
+    /** Gibt das Foto fuer andere frei, wenn nach open() nicht gespeichert wird. */
+    public function close(): void;
+
     public function rotate(int $angle): PhotoManipulatorInterface;
 
     /**

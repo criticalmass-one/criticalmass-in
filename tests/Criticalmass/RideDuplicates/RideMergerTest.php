@@ -156,4 +156,28 @@ final class RideMergerTest extends TestCase
         self::assertCount(3, $merged->getTracks());
         self::assertContains($ownTrack, $merged->getTracks()->toArray());
     }
+
+    #[Test]
+    public function photosKeepTheirAudience(): void
+    {
+        $target = $this->ride(1);
+        $restricted = $this->ride(2)->setRestrictedPhotoAccess(true);
+        $photo = (new Photo())->setRide($restricted);
+        $restricted->addPhoto($photo);
+
+        (new RideMerger())->setTargetRide($target)->addSourceRide($restricted)->merge();
+
+        self::assertTrue($target->getRestrictedPhotoAccess());
+        self::assertFalse($photo->isPubliclyVisible());
+    }
+
+    #[Test]
+    public function aRestrictedRideWithoutPhotosRestrictsNothing(): void
+    {
+        $target = $this->ride(1);
+
+        (new RideMerger())->setTargetRide($target)->addSourceRide($this->ride(2)->setRestrictedPhotoAccess(true))->merge();
+
+        self::assertFalse($target->getRestrictedPhotoAccess());
+    }
 }

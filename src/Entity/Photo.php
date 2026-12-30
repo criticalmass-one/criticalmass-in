@@ -38,6 +38,9 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
 {
     use RemovableContentTrait;
 
+    /** Die einzige Fassung, die Gaeste sehen, wenn {@see isBlurredForGuests()} gilt. */
+    public const string BLURRED_FILTER = 'gallery_photo_blurred';
+
     /** Uebernommen von {@see User::getBlurGalleries()}, wenn das Konto geloescht wird. */
     #[ORM\Column(name: 'blurred_without_owner', type: 'boolean', options: ['default' => false])]
     #[Ignore]
@@ -172,8 +175,7 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
     #[Ignore]
     protected ?string $backupMimeType = null;
 
-    /** Verraet, wann ein Foto zuletzt bearbeitet (z. B. zensiert) wurde. */
-    #[DataQuery\Sortable]
+    /** Verraet, wann ein Foto zuletzt bearbeitet (z. B. zensiert) wurde: weder ausgegeben noch sortierbar. */
     #[ORM\Column(type: 'datetime')]
     #[Ignore]
     protected ?\DateTime $updatedAt = null;
@@ -315,6 +317,16 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
         }
 
         return !($this->ride?->getRestrictedPhotoAccess() ?? false);
+    }
+
+    /**
+     * Darf diese Bildfassung oeffentlich liegen (public/media/cache)? Verschwimmen die
+     * Fotos vor Gaesten, gilt das nur fuer die verschwommene; alle anderen bekommt, wer
+     * angemeldet ist, ueber die private Bildroute.
+     */
+    public function isRenditionPublic(string $filter): bool
+    {
+        return $this->isPubliclyVisible() && (!$this->isBlurredForGuests() || self::BLURRED_FILTER === $filter);
     }
 
     public function getLatitude(): ?float

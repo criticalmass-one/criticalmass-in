@@ -265,6 +265,82 @@ class GpxService implements GpxServiceInterface
         return abs($leftTimestamp - $targetTimestamp) < abs($rightTimestamp - $targetTimestamp) ? self::indexPoint($index, $left) : self::indexPoint($index, $right);
     }
 
+    public function matchPositions(Track $track, array $positions): array
+    {
+        if (!is_file($this->trackFilePath($track))) {
+            throw new \RuntimeException('Track file is missing.');
+        }
+
+        $wanted = [];
+
+        foreach ($positions as $key => $position) {
+            $wanted[self::positionKey($position['latitude'], $position['longitude'])][] = $key;
+        }
+
+        $index = $this->pointIndex($track);
+        $count = intdiv(strlen($index), self::POINT_INDEX_BYTES);
+        [$first, $stop] = self::sliceBounds($count, $track->getStartPoint(), $track->getEndPoint());
+        $matches = [];
+
+        for ($position = 0; $position < $count; ++$position) {
+            [, $latitude, $longitude] = self::indexEntry($index, $position);
+
+            foreach ($wanted[self::positionKey($latitude, $longitude)] ?? [] as $key) {
+                $matches[$key] = ($matches[$key] ?? false) || ($position >= $first && $position < $stop);
+            }
+        }
+
+        return $matches;
+    }
+
+    public function nearestPositions(Track $track, array $positions, float $maxMeters): array
+    {
+        if (!is_file($this->trackFilePath($track))) {
+            throw new \RuntimeException('Track file is missing.');
+        }
+
+        // Nach Breite in Baender so hoch wie der Abstand sortiert: Je Punkt bleiben nur
+        // die Stellen im eigenen und in den beiden benachbarten Baendern zu vergleichen.
+        $metersPerDegree = 111_320.0;
+        $band = $maxMeters / $metersPerDegree;
+        $bands = [];
+
+        foreach ($positions as $key => $position) {
+            $middle = (int) floor($position['latitude'] / $band);
+            $scale = cos(deg2rad($position['latitude']));
+
+            foreach ([$middle - 1, $middle, $middle + 1] as $row) {
+                $bands[$row][$key] = [$position['latitude'], $position['longitude'], $scale];
+            }
+        }
+
+        $index = $this->pointIndex($track);
+        [$first, $stop] = self::sliceBounds(intdiv(strlen($index), self::POINT_INDEX_BYTES), $track->getStartPoint(), $track->getEndPoint());
+        $distances = [];
+        $nearest = [];
+
+        for ($position = $first; $position < $stop; ++$position) {
+            [, $latitude, $longitude] = self::indexEntry($index, $position);
+
+            foreach ($bands[(int) floor($latitude / $band)] ?? [] as $key => [$wantedLatitude, $wantedLongitude, $scale]) {
+                $distance = $metersPerDegree * hypot($latitude - $wantedLatitude, ($longitude - $wantedLongitude) * $scale);
+
+                if ($distance <= $maxMeters && $distance < ($distances[$key] ?? INF)) {
+                    $distances[$key] = $distance;
+                    $nearest[$key] = ['latitude' => $latitude, 'longitude' => $longitude];
+                }
+            }
+        }
+
+        return $nearest;
+    }
+
+    /** Sechs Nachkommastellen, etwa zehn Zentimeter: So weit geben auch Formulare eine Stelle unveraendert zurueck. */
+    private static function positionKey(float $latitude, float $longitude): string
+    {
+        return sprintf('%.6F,%.6F', $latitude, $longitude);
+    }
+
     public function generatePolylineAtResolution(Track $track, PolylineResolution $resolution): string
     {
         return $this->generatePolylineFromPoints($this->getPointsInRange($track), $resolution);

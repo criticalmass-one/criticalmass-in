@@ -360,6 +360,24 @@ class TrackRepository extends ServiceEntityRepository
         return $builder->getQuery();
     }
 
+    /**
+     * Tracks mit Datei, von denen ein Teil oder alles nicht oeffentlich ist.
+     *
+     * @return list<int>
+     */
+    public function findIdsWithWithdrawnPoints(): array
+    {
+        return array_map(intval(...), $this->createQueryBuilder('t')
+            ->select('t.id')
+            ->where('t.enabled = false OR t.deleted = true OR t.startPoint > 0 OR t.endPoint < t.points - 1')
+            ->andWhere('t.trackFilename IS NOT NULL')
+            ->andWhere('t.user IS NOT NULL')
+            ->andWhere('t.ride IS NOT NULL')
+            ->orderBy('t.id', 'ASC')
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
     /** Ob ein anderer, nicht geloeschter Track dieselbe Datei benutzt. */
     public function isTrackFileUsedByOtherTracks(Track $track): bool
     {

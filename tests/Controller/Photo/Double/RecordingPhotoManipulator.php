@@ -21,9 +21,20 @@ final class RecordingPhotoManipulator implements PhotoManipulatorInterface
 
     public bool $areasOutsideImage = false;
 
+    /** @var (\Closure(ManipulateablePhotoInterface): void)|null was eine Anfrage davor am Foto geaendert hat */
+    public ?\Closure $onOpen = null;
+
     public function open(ManipulateablePhotoInterface $photo): PhotoManipulatorInterface
     {
+        if (null !== $this->onOpen) {
+            ($this->onOpen)($photo);
+        }
+
         return $this;
+    }
+
+    public function close(): void
+    {
     }
 
     public function save(): string
