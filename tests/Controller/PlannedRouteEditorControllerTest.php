@@ -25,6 +25,7 @@ use PHPUnit\Framework\Attributes\Group;
 use Psr\Log\NullLogger;
 use Symfony\Bridge\PhpUnit\ClockMock;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\DomCrawler\Field\FileFormField;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -885,7 +886,9 @@ class PlannedRouteEditorControllerTest extends AbstractControllerTestCase
             $path = sys_get_temp_dir() . '/planned-route-full-' . uniqid() . '.gpx';
             file_put_contents($path, RouteTestFiles::track(61));
             $form = $client->request('GET', '/aktivitaeten/routen/import')->selectButton('Importieren')->form();
-            $form['planned_route_import[file]']->upload($path);
+            $file = $form->get('planned_route_import[file]');
+            $this->assertInstanceOf(FileFormField::class, $file);
+            $file->upload($path);
             $crawler = $client->submit($form);
             unlink($path);
             $this->assertStringContainsString(PlannedRouteRepository::MESSAGE_FULL, $crawler->filter('#planned-route-import form')->text());

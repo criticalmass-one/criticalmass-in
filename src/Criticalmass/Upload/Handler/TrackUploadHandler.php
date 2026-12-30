@@ -95,7 +95,7 @@ class TrackUploadHandler
             $storagePath,
             $gpxXml,
             $candidate,
-            fn (): bool => 0 < $this->registry->getRepository(TrackImportCandidate::class)->count(['trackFilename' => $storagePath]),
+            fn (): bool => null !== $this->registry->getRepository(TrackImportCandidate::class)->findOneBy(['trackFilename' => $storagePath]),
         );
 
         if ($result->isMatched() && null !== $best) {

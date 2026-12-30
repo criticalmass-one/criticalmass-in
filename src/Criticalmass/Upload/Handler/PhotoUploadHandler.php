@@ -63,7 +63,7 @@ class PhotoUploadHandler
             $parsed->getImageBytes(),
             $candidate,
             // Nicht das eigene Repository: Nach einem Fehlschlag gibt es einen neuen EntityManager.
-            fn (): bool => 0 < $this->registry->getRepository(PhotoImportCandidate::class)->count(['stagedFilename' => $path]),
+            fn (): bool => null !== $this->registry->getRepository(PhotoImportCandidate::class)->findOneBy(['stagedFilename' => $path]),
         );
 
         return new UploadResult(UploadResult::KIND_PHOTO, UploadResult::STATUS_STAGED, 'Bild gespeichert — du kannst es gleich einer Tour zuordnen.', strlen($parsed->getImageBytes()));

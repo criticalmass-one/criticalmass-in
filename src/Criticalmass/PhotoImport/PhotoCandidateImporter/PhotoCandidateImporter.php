@@ -137,7 +137,7 @@ class PhotoCandidateImporter implements PhotoCandidateImporterInterface
         }
 
         try {
-            if (0 === $this->registry->getRepository(Photo::class)->count(['imageName' => $filename])) {
+            if (null === $this->registry->getRepository(Photo::class)->findOneBy(['imageName' => $filename])) {
                 $this->uploadHandler->remove($photo, 'imageFile');
             }
         } catch (\Throwable $exception) {
