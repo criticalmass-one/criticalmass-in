@@ -981,7 +981,8 @@ a.cm-kv:hover {
   }
 
   .cm-tbl .cm-sub,
-  #cityRideList td a {
+  #cityRideList td a,
+  #ride-list-table td a {
     overflow-wrap: anywhere;
   }
 
@@ -1298,5 +1299,16 @@ a.cm-kv:hover {
 @media (min-width: 600px) and (max-width: 900px) {
   .cm-masonry {
     columns: 3;
+  }
+}
+
+@media (max-width: 360px) {
+  #ride-list-table {
+    font-size: .86rem;
+
+    th + th,
+    td + td {
+      padding-left: 8px;
+    }
   }
 }
