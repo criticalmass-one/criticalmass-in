@@ -107,7 +107,6 @@ body.cm-v2 {
 
     form {
       margin: 0;
-      border-top: 1px solid var(--cm-line-soft);
     }
 
     .dropdown-item.is-active {
@@ -249,6 +248,13 @@ body.cm-v2 {
     flex: none;
     stroke: currentColor;
   }
+}
+
+.cm-menu-sep {
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--cm-line);
+  opacity: 1;
 }
 
 .cm-menu-list {

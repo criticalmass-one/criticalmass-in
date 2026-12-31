@@ -1,8 +1,10 @@
-{% extends 'v2/Layout/standard.html.twig' %}
+{% extends 'v2/Layout/wide.html.twig' %}
 
 {% block title %}Gemeldete Beiträge{% endblock %}
 
 {% block content %}
+    {% include 'v2/Moderation/_tabs.html.twig' %}
+
     <div class="cm-forum-head">
         <h1>Gemeldete Beiträge <span class="cm-pp-count">{{ groups|length }}</span></h1>
     </div>
@@ -52,8 +54,4 @@
     {% else %}
         <p class="cm-card cm-pad cm-empty">Keine offenen Meldungen.</p>
     {% endfor %}
-{% endblock %}
-
-{% block rail %}
-    {% include 'v2/Moderation/_rail.html.twig' %}
 {% endblock %}

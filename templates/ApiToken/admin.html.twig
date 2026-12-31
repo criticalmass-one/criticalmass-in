@@ -12,6 +12,7 @@
 {% block content %}
     <div class="container" id="api-token-admin">
         {{ include('Flash/_flash.html.twig') }}
+        {{ include('Moderation/_tabs.html.twig') }}
 
         {% for apiToken in apiTokens %}
             <div class="card border-0 shadow-sm mb-3" id="api-token-{{ apiToken.id }}">

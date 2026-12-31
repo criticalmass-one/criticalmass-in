@@ -1,0 +1,12 @@
+{% set route = app.request.attributes.get('_route') ?? '' %}
+<ul class="nav nav-tabs mb-4" id="moderation-tabs">
+    {% for tab in [
+        { route: 'caldera_criticalmass_moderation_reports', label: 'Gemeldete Beiträge' },
+        { route: 'caldera_criticalmass_moderation_hidden_photos', label: 'Ausgeblendete Fotos' },
+        { route: 'caldera_criticalmass_moderation_api_tokens', label: 'API-Tokens' },
+    ] %}
+        <li class="nav-item">
+            <a class="nav-link{{ route == tab.route ? ' active' }}" href="{{ path(tab.route) }}"{% if route == tab.route %} aria-current="page"{% endif %}>{{ tab.label }}</a>
+        </li>
+    {% endfor %}
+</ul>
