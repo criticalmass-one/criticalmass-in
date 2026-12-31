@@ -1,8 +1,10 @@
-{% extends 'v2/Layout/standard.html.twig' %}
+{% extends 'v2/Layout/wide.html.twig' %}
 
 {% block title %}Ausgeblendete Fotos{% endblock %}
 
 {% block content %}
+    {% include 'v2/Moderation/_tabs.html.twig' %}
+
     <div class="cm-forum-head cm-pp-hidden-head">
         <h1>Ausgeblendete Fotos <span class="cm-pp-count">{{ pagination.totalItemCount }}</span></h1>
         {{ form_start(filter, { attr: { id: 'hidden-photos-filter', 'data-controller': 'auto-submit' } }) }}
@@ -47,8 +49,4 @@
     </section>
 
     {% include 'v2/City/Includes/_pagenav.html.twig' with { pagination: pagination } %}
-{% endblock %}
-
-{% block rail %}
-    {% include 'v2/Moderation/_rail.html.twig' %}
 {% endblock %}

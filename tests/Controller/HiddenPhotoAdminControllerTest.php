@@ -164,13 +164,13 @@ class HiddenPhotoAdminControllerTest extends AbstractControllerTestCase
         static::getContainer()->get(PhotoFilePurger::class)->purge($photo, $administrator);
     }
 
-    public function testTheAccountMenuLinksTheListForAdmins(): void
+    public function testTheAccountMenuLinksTheModerationForAdmins(): void
     {
         $client = static::createClient();
         $this->loginAs($client, self::ADMIN);
 
         $client->request('GET', '/');
 
-        self::assertSelectorExists('a[href="/moderation/fotos"]');
+        self::assertSelectorExists('a[href="/moderation/reports"]');
     }
 }
