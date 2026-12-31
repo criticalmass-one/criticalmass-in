@@ -761,7 +761,7 @@ Die neue Gestaltung ist ein **freiwilliger Test**, den Nutzer selbst einschalten
 
 ### Tests (`tests/`)
 
-Mirror `src/` structure. Controller tests extend `AbstractControllerTestCase`. Domain tests cover entities, serializers, validators, ride namer, geo, participation, statistics, etc. PHPUnit 11, `APP_ENV=test`.
+Mirror `src/` structure. Controller tests extend `AbstractControllerTestCase`. Domain tests cover entities, serializers, validators, ride namer, geo, participation, statistics, etc. PHPUnit 12, `APP_ENV=test`.
 
 Im dev-Modus meldet `/dev/login/{email}` (`DevLoginController`) ohne Mail an – praktisch, um angemeldete
 Seiten im Browser oder per headless Chrome anzusehen.

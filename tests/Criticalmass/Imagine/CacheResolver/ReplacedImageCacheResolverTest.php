@@ -49,6 +49,14 @@ final class ReplacedImageCacheResolverTest extends TestCase
         yield 'ride' => ['ride_photo_preview', 'ride'];
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function filterNames(): iterable
+    {
+        foreach (self::filters() as $name => [$filter]) {
+            yield $name => [$filter];
+        }
+    }
+
     #[DataProvider('filters')]
     public function testARenditionOfAnImageReplacedMeanwhileIsRemoved(string $filter, string $table): void
     {
@@ -58,7 +66,7 @@ final class ReplacedImageCacheResolverTest extends TestCase
         self::assertStringContainsString('FROM ' . $table . ' ', $this->queries[0]);
     }
 
-    #[DataProvider('filters')]
+    #[DataProvider('filterNames')]
     public function testARenditionOfTheCurrentImageStays(string $filter): void
     {
         $this->store('current.jpg', $filter, true);
