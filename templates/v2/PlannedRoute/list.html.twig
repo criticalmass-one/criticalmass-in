@@ -39,6 +39,6 @@
             </table>
         </section>
 
-        {{ knp_pagination_render(routes) }}
+        {% include 'v2/Board/_pager.html.twig' with { items: routes } %}
     </div>
 {% endblock %}

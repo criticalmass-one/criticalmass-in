@@ -81,7 +81,7 @@
                 <dt>ISO</dt><dd>{{ photo.exifIso }}</dd>
             {% endif %}
             {% if photo.exifFocalLength %}
-                <dt>Brennweite</dt><dd>{{ photo.exifFocalLength }} mm</dd>
+                <dt>Brennweite</dt><dd>{{ photo.exifFocalLength|number_format(1, ',', '.') }} mm</dd>
             {% endif %}
         </dl>
 

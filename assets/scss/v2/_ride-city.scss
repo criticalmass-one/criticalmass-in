@@ -44,6 +44,10 @@
   color: var(--cm-text);
   overflow-wrap: anywhere;
 
+  > :first-child {
+    margin-top: 0;
+  }
+
   h1,
   h2,
   h3,
@@ -283,6 +287,10 @@
     font-weight: 400;
   }
 
+  .cm-show-s {
+    display: none;
+  }
+
   .cm-na {
     color: var(--cm-dim);
   }
@@ -425,11 +433,12 @@
 // Vorige / naechste
 .cm-pager-card {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   overflow: hidden;
 
   a {
     display: block;
+    overflow-wrap: anywhere;
     padding: 12px 18px;
     color: var(--cm-ink);
     text-decoration: none;
@@ -442,6 +451,10 @@
   > :nth-child(2) {
     border-left: 1px solid var(--cm-line);
     text-align: right;
+  }
+
+  > a:only-child {
+    grid-column: 1 / -1;
   }
 
   small {
@@ -464,14 +477,16 @@
 // Rechte Spalte
 .cm-kv {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 10px;
+  gap: 0 10px;
   padding: 3px 0;
   font-size: .92rem;
   color: var(--cm-ink);
   text-decoration: none;
 
   span {
+    margin-left: auto;
     color: var(--cm-dim);
     text-align: right;
     overflow-wrap: anywhere;
@@ -961,6 +976,15 @@ a.cm-kv:hover {
     display: none;
   }
 
+  .cm-tbl .cm-show-s {
+    display: block;
+  }
+
+  .cm-tbl .cm-sub,
+  #cityRideList td a {
+    overflow-wrap: anywhere;
+  }
+
   .cm-pager-card a {
     padding: 12px 16px;
   }
@@ -973,10 +997,6 @@ a.cm-kv:hover {
     h1 {
       font-size: 1.25rem;
     }
-  }
-
-  .cm-thumbgrid {
-    grid-template-columns: repeat(2, 1fr);
   }
 
   .cm-bars-wrap {
@@ -1235,5 +1255,48 @@ a.cm-kv:hover {
 
   .cm-tbl th.dt-ordering-desc .dt-column-order::after {
     content: " \2193";
+  }
+}
+
+@media (max-width: 560px) {
+  .cm-thumbgrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.cm-tbl tr:has(.cm-who) td {
+  vertical-align: middle;
+}
+
+.cm-pics-foot .cm-more {
+  flex: none;
+  white-space: nowrap;
+}
+
+.cm-empty + .cm-pics-foot {
+  margin-top: 4px;
+
+  > span {
+    display: none;
+  }
+}
+
+// Vier Fotos als Zweierraster, fuenf ohne Luecke
+.cm-pics:has(> :nth-child(4):last-child) {
+  grid-template-columns: repeat(2, 1fr);
+
+  .cm-lead {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+
+.cm-pics > :nth-child(5):last-child {
+  grid-column: span 2;
+}
+
+@media (min-width: 600px) and (max-width: 900px) {
+  .cm-masonry {
+    columns: 3;
   }
 }

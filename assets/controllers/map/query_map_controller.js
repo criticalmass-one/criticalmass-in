@@ -1,6 +1,8 @@
 // controllers/query_map_controller.js
 import BaseMapController from './base_map_controller';
 import L from 'leaflet';
+import 'leaflet.markercluster';
+import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import { compileTemplate } from '../../lib/mini_template';
 
 // Erst holen, wenn wirklich eine Karte im Dokument steht. Ohne diese Zeile
@@ -47,7 +49,13 @@ export default class extends BaseMapController {
             return;
         }
 
-        const group = L.featureGroup();
+        const clustered = items.length > 50;
+
+        if (clustered) {
+            this.map.setMaxZoom(19);
+        }
+
+        const group = clustered ? L.markerClusterGroup({ showCoverageOnHover: false }) : L.featureGroup();
         const icon = this.getIconForType(this.markerTypeValue);
         const popupTemplate = this.getPopupTemplate();
 

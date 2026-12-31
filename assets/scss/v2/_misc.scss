@@ -472,6 +472,7 @@
   margin-top: auto;
   padding-top: 32px;
   display: flex;
+  align-items: center;
   gap: 18px;
   flex-wrap: wrap;
   justify-content: center;
@@ -818,7 +819,7 @@
   }
 
   .cm-ride-hits .cm-d {
-    width: 82px;
+    width: 92px;
   }
 
   .cm-solo {
@@ -857,5 +858,28 @@
   .cm-form-submit .cm-btn {
     flex: 1;
     justify-content: center;
+  }
+}
+
+.cm-hits .cm-hit {
+  font-weight: 400;
+}
+
+.cm-mgrid th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--cm-card);
+}
+
+@media (max-width: 560px) {
+  .cm-month-nav {
+    grid-template-columns: auto 1fr auto;
+    gap: 8px;
+
+    h2 {
+      font-size: .95rem;
+      text-align: center;
+    }
   }
 }

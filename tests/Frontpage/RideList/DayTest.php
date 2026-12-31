@@ -9,13 +9,15 @@ use PHPUnit\Framework\TestCase;
 
 class DayTest extends TestCase
 {
-    private function createRide(string $cityName): Ride
+    private function createRide(string $cityName, ?string $utc = null, string $timezone = 'Europe/Berlin'): Ride
     {
         $city = $this->createMock(City::class);
         $city->method('getCity')->willReturn($cityName);
+        $city->method('getTimezone')->willReturn($timezone);
 
         $ride = $this->createMock(Ride::class);
         $ride->method('getCity')->willReturn($city);
+        $ride->method('getDateTime')->willReturn($utc ? new \DateTime($utc, new \DateTimeZone('UTC')) : null);
 
         return $ride;
     }
@@ -86,6 +88,24 @@ class DayTest extends TestCase
         }
 
         $this->assertEquals(['Berlin', 'Hamburg', 'München'], $cities);
+    }
+
+    public function testSortsByLocalTimeBeforeCity(): void
+    {
+        $day = new Day(new \DateTime('2024-06-28'));
+
+        $day->addRide($this->createRide('Aachen', '2024-06-28 18:00'));
+        $day->addRide($this->createRide('London', '2024-06-28 17:30', 'Europe/London'));
+        $day->addRide($this->createRide('Zwickau', '2024-06-28 16:00'));
+        $day->addRide($this->createRide('Berlin', '2024-06-28 18:00'));
+        $day->sort();
+
+        $cities = [];
+        foreach ($day as $ride) {
+            $cities[] = $ride->getCity()->getCity();
+        }
+
+        $this->assertSame(['Zwickau', 'London', 'Aachen', 'Berlin'], $cities);
     }
 
     public function testSortWithSingleRide(): void

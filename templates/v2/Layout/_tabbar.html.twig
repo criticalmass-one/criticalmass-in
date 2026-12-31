@@ -3,7 +3,7 @@
     <a href="{{ path('caldera_criticalmass_frontpage') }}"{% if route == 'caldera_criticalmass_frontpage' or route starts with 'caldera_criticalmass_timeline' %} class="is-active"{% endif %}>
         <svg width="22" height="22" aria-hidden="true"><use href="#i-home"/></svg>Timeline
     </a>
-    <a href="{{ path('caldera_criticalmass_explore') }}"{% if route starts with 'caldera_criticalmass_explore' %} class="is-active"{% endif %}>
+    <a href="{{ path('caldera_criticalmass_explore') }}"{% if route starts with 'caldera_criticalmass_explore' or route starts with 'caldera_criticalmass_ride_map' %} class="is-active"{% endif %}>
         <svg width="22" height="22" aria-hidden="true"><use href="#i-map"/></svg>Karte
     </a>
     {% if is_granted('IS_AUTHENTICATED_REMEMBERED') %}
