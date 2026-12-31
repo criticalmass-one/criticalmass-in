@@ -44,7 +44,7 @@
                             </td>
                             <td class="cm-n{{ thread.postNumber == 0 ? ' cm-zero' }}">{{ thread.postNumber }}</td>
                             <td class="cm-last">
-                                {% if thread.lastPost %}{% include 'v2/Board/_last_post.html.twig' with { thread: thread } %}{% endif %}
+                                {% if thread.lastPost %}{% include 'v2/Board/_last_post.html.twig' with { thread: thread, hideTitle: true } %}{% endif %}
                             </td>
                         </tr>
                     {% endfor %}

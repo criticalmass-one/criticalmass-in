@@ -9,9 +9,13 @@
         {% if items|length > 0 %}
             {% for item in items %}
                 {% set permalink = item.permalink|safe_url %}
+                {% set text = item.text|trim_intro %}
+                {% set opening = (item.title ?? '')|trim|trim('.…', 'right')|trim %}
                 <article class="cm-news">
                     <div class="cm-when" title="{{ item.dateTime|date('d.m.Y H:i') }} Uhr">{{ item.dateTime|format_datetime(pattern="d. MMMM yyyy") }}</div>
-                    <h3>{% if permalink %}<a href="{{ permalink }}" rel="noopener nofollow ugc">{{ item.title ?? 'Beitrag' }}</a>{% else %}{{ item.title ?? 'Beitrag' }}{% endif %}</h3>
+                    {% if opening and not (text|striptags|trim starts with opening) %}
+                        <h3>{% if permalink %}<a href="{{ permalink }}" rel="noopener nofollow ugc">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</h3>
+                    {% endif %}
                     <p>{{ item.text|trim_intro }}</p>
                     {% if permalink %}<a class="cm-more" href="{{ permalink }}" rel="noopener nofollow ugc">Weiterlesen</a>{% endif %}
                 </article>

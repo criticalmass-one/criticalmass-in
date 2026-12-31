@@ -2,6 +2,9 @@ import { Controller } from '@hotwired/stimulus';
 import Chart from 'chart.js/auto';
 import { measuredValue, monthsInOrder } from '../lib/statistic_series';
 
+const MAX_CITIES = 10;
+const COLORS = ['#d9480f', '#337ab7', '#2b8a3e', '#862e9c', '#e67700', '#0b7285', '#c2255c', '#495057', '#5c940d', '#5f3dc4'];
+
 // Erst holen, wenn die Seite das braucht: Dieser Controller zieht
 // Chart.js herein, und das gehoert nicht in jede Seite, die es nie
 // benutzt.
@@ -114,35 +117,34 @@ export default class extends Controller {
         return { aspectRatio: window.innerWidth < 600 ? 1 : 2 };
     }
 
+    // Mehr als zehn Linien kann niemand auseinanderhalten: Es bleiben die Staedte mit den hoechsten Werten.
     createDatasets(list) {
-        return this.cities.map(city => {
-            const data = this.rideMonths.map(rideMonth => {
-                const item = list.find(i => i.rideMonth === rideMonth && i.citySlug === city.citySlug);
-                return measuredValue(item?.value);
-            });
-
-            const colorString = `rgba(${city.colorRed}, ${city.colorGreen}, ${city.colorBlue}, 1)`;
-
-            return {
+        return this.cities
+            .map(city => ({
                 label: city.cityName,
-                fill: false,
-                backgroundColor: colorString,
-                borderColor: colorString,
-                borderCapStyle: 'butt',
-                borderDash: [],
-                borderDashOffset: 0.0,
-                borderJoinStyle: 'miter',
-                pointBorderColor: colorString,
-                pointBackgroundColor: '#fff',
-                pointBorderWidth: 1,
-                pointHoverRadius: 5,
-                pointHoverBackgroundColor: colorString,
-                pointHoverBorderColor: colorString,
-                pointHoverBorderWidth: 2,
-                tension: 0.1,
-                spanGaps: true,
-                data: data
-            };
-        });
+                data: this.rideMonths.map(rideMonth => {
+                    const item = list.find(i => i.rideMonth === rideMonth && i.citySlug === city.citySlug);
+                    return measuredValue(item?.value);
+                })
+            }))
+            .filter(dataset => dataset.data.some(value => value !== null))
+            .sort((a, b) => Math.max(...b.data) - Math.max(...a.data))
+            .slice(0, MAX_CITIES)
+            .map((dataset, index) => {
+                const color = COLORS[index];
+
+                return {
+                    ...dataset,
+                    fill: false,
+                    backgroundColor: color,
+                    borderColor: color,
+                    pointBorderColor: color,
+                    pointBackgroundColor: '#fff',
+                    pointHoverBackgroundColor: color,
+                    pointHoverRadius: 5,
+                    tension: 0.1,
+                    spanGaps: true
+                };
+            });
     }
 }

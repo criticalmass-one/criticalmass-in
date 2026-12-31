@@ -45,7 +45,7 @@ class StatisticController extends AbstractController
             'monthGridMaxima' => CityMonthGridBuilder::maxima($monthGrid),
             'reviewYears' => array_values(array_filter(
                 $yearReviewBuilder->yearsWithRides($city),
-                static fn (int $year): bool => $year <= $currentYear,
+                static fn (int $year): bool => $year >= 1992 && $year <= $currentYear,
             )),
         ]);
     }

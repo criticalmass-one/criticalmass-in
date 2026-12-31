@@ -8,6 +8,10 @@
 
 .cm-pad {
   padding: 14px 16px;
+
+  > .cm-map:first-child {
+    margin-top: 0;
+  }
 }
 
 // Seitenkopf
@@ -260,5 +264,27 @@
   .btn-close {
     margin-left: auto;
     flex: none;
+  }
+}
+
+@media (min-width: 560px) {
+  .cm-list-cols {
+    columns: 2;
+    column-gap: 28px;
+
+    li {
+      break-inside: avoid;
+    }
+  }
+}
+
+@media (max-width: 480px) {
+  .cm-tabs {
+    gap: 9px;
+
+    a,
+    button {
+      font-size: .84rem;
+    }
   }
 }

@@ -75,6 +75,11 @@ class RegionController extends AbstractController
             }
         }
 
+        // Die Welt selbst steht in keiner Regionskette, sie umfasst alle Kontinente.
+        if ($region->isWorld()) {
+            $childrenCityCount = array_sum($cityCounter);
+        }
+
         return $this->render('Region/index.html.twig', [
             'region' => $region,
             'regions' => $regions,

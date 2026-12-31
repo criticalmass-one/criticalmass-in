@@ -32,6 +32,9 @@ export default class extends Controller {
             return;
         }
 
+        // Erst einblenden, sonst misst Chart.js eine Breite von null.
+        this.element.classList.remove('d-none');
+
         if (hasCriticalMaps) {
             const parts = [`${data.criticalMaps.devices} Geräte in Critical Maps`];
 
@@ -55,8 +58,6 @@ export default class extends Controller {
             this.summaryTarget.classList.remove('d-none');
             this.drawChart(data.profile.points);
         }
-
-        this.element.classList.remove('d-none');
     }
 
     disconnect() {
@@ -101,11 +102,12 @@ export default class extends Controller {
             data: { datasets },
             options: {
                 animation: false,
+                aspectRatio: window.matchMedia('(max-width: 560px)').matches ? 1.4 : 640 / 240,
                 parsing: false,
                 interaction: { mode: 'index', intersect: false },
                 plugins: { legend: { display: true, labels: { boxWidth: 12 } } },
                 scales: {
-                    x: { type: 'linear', title: { display: true, text: 'km' } },
+                    x: { type: 'linear', min: 0, max: points[points.length - 1][0], title: { display: true, text: 'km' } },
                     speed: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: !hasElevation } },
                     ...(hasElevation ? { elevation: { position: 'left' } } : {}),
                 },

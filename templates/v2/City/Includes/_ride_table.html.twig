@@ -8,13 +8,14 @@
             {% for ride in rides %}
                 {% set zone = ride.city.timezone %}
                 {% set ridePath = object_path(ride) %}
+                {% set title = ride.dateTime ? ride.title|replace({(' ' ~ ride.dateTime|date('d.m.Y', zone)): ''}) : ride.title %}
                 <tr class="{{ not ride.enabled ? 'cm-off' }}">
                     <td class="cm-d" data-order="{{ ride.dateTime ? ride.dateTime|date('U') : 0 }}">
                         {{ ride.dateTime ? ride.dateTime|date('d.m.Y', zone) : '–' }}
                         {% if ride.dateTime %}<span class="cm-sub">{{ ride.dateTime|date('H:i', zone) }} Uhr</span>{% endif %}
                     </td>
                     <td>
-                        {% if ridePath %}<a href="{{ ridePath }}">{{ ride.title }}</a>{% else %}{{ ride.title }}{% endif %}
+                        {% if ridePath %}<a href="{{ ridePath }}">{{ title }}</a>{% else %}{{ title }}{% endif %}
                         {% if ride.location %}<span class="cm-sub">{{ ride.location }}</span>{% endif %}
                     </td>
                     <td class="cm-r{{ not ride.estimatedParticipants ? ' cm-na' }}" data-order="{{ ride.estimatedParticipants|default(0) }}">{{ ride.estimatedParticipants ? ride.estimatedParticipants|number_format(0, ',', '.') : '–' }}</td>

@@ -29,7 +29,7 @@
             <div class="cm-tbl-wrap">
                 <table class="cm-tbl" id="ride-table" data-controller="datatable" data-datatable-order-value="[[0,&quot;asc&quot;]]">
                     <thead>
-                        <tr><th>Datum</th><th>Stadt</th><th>Tour</th><th class="cm-hide-s">Treffpunkt</th></tr>
+                        <tr><th>Datum</th><th class="cm-hide-s">Stadt</th><th>Tour</th><th class="cm-hide-s">Treffpunkt</th></tr>
                     </thead>
                     <tbody>
                         {% for ride in rideList %}
@@ -39,8 +39,8 @@
                                     {{ ride.dateTime|date('d.m.Y', zone) }}
                                     <span class="cm-sub">{{ ride.dateTime|date('H:i', zone) }} Uhr</span>
                                 </td>
-                                <td><a href="{{ object_path(ride.city) }}">{{ ride.city.city }}</a></td>
-                                <td><a href="{{ object_path(ride) }}">{{ ride.title }}</a></td>
+                                <td class="cm-hide-s"><a href="{{ object_path(ride.city) }}">{{ ride.city.city }}</a></td>
+                                <td><a href="{{ object_path(ride) }}">{{ ride.title }}</a><span class="cm-sub cm-show-s">{{ ride.city.city }}</span></td>
                                 <td class="cm-hide-s">{{ ride.location }}</td>
                             </tr>
                         {% endfor %}

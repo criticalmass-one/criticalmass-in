@@ -375,8 +375,10 @@
 }
 
 @media (max-width: 900px) {
-  .cm-masonry.cm-pp-masonry {
-    columns: 2;
+  .cm-masonry.cm-pp-masonry figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
   }
 
   .cm-pp-manage {
@@ -412,5 +414,11 @@
 
   .cm-pp-report-head {
     flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 560px) {
+  .cm-masonry.cm-pp-masonry {
+    columns: 2;
   }
 }

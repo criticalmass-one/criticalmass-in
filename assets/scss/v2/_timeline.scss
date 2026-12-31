@@ -198,3 +198,14 @@
 .cm-ride-off .cm-c {
   text-decoration: line-through;
 }
+
+.cm-post-compact .cm-when {
+  display: block;
+  margin-left: 0;
+}
+
+@media (max-width: 900px) {
+  .cm-narrow {
+    max-width: none;
+  }
+}

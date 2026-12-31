@@ -38,33 +38,28 @@
         {% endif %}
     </section>
 
-    <div class="cm-adm-cols">
-        {% if rides|length > 0 %}
-            <section class="cm-card cm-sect">
-                <h2>Touren von diesem Treffpunkt</h2>
-                <ul class="cm-list">
-                    {% for r in rides %}
-                        {% set ridePath = object_path(r) %}
-                        {% set date = r.dateTime ? r.dateTime|date('d.m.Y', r.city.timezone) : '–' %}
-                        <li>{% if ridePath %}<a href="{{ ridePath }}">{{ date }}</a>{% else %}{{ date }}{% endif %}</li>
-                    {% endfor %}
-                </ul>
-            </section>
-        {% endif %}
-
+    {% if rides|length > 0 %}
         <section class="cm-card cm-sect">
-            <h2>Andere Treffpunkte in {{ city.city }}</h2>
+            <h2>Touren von diesem Treffpunkt</h2>
             <ul class="cm-list">
-                {% for other in locations %}
-                    <li>
-                        {% if other.id == location.id %}
-                            <b>{{ other.title }}</b>
-                        {% else %}
-                            <a href="{{ object_path(other) }}">{{ other.title }}</a>
-                        {% endif %}
-                    </li>
+                {% for r in rides %}
+                    {% set ridePath = object_path(r) %}
+                    {% set date = r.dateTime ? r.dateTime|date('d.m.Y', r.city.timezone) : '–' %}
+                    <li>{% if ridePath %}<a href="{{ ridePath }}">{{ date }}</a>{% else %}{{ date }}{% endif %}</li>
                 {% endfor %}
             </ul>
         </section>
-    </div>
+    {% endif %}
+
+    {% set others = locations|filter(other => other.id != location.id) %}
+    {% if others|length > 0 %}
+        <section class="cm-card cm-sect">
+            <h2>Andere Treffpunkte in {{ city.city }}</h2>
+            <ul class="cm-list cm-list-cols">
+                {% for other in others %}
+                    <li><a href="{{ object_path(other) }}">{{ other.title }}</a></li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
 {% endblock %}

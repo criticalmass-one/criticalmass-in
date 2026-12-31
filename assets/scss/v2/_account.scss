@@ -417,12 +417,15 @@
 
   .d {
     width: 92px;
+    padding-right: 12px;
     color: var(--cm-dim);
     font-feature-settings: "tnum";
     white-space: nowrap;
   }
 
   .t {
+    overflow-wrap: anywhere;
+
     > a {
       font-weight: 600;
     }
