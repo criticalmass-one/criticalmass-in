@@ -247,10 +247,14 @@ services:
         class: App\Criticalmass\Imagine\DataLoader\AccessPolicy\RegisteredImageAccessPolicy
         arguments: { $entityClass: App\Entity\FrontpageTeaser }
 
+    App\Criticalmass\Imagine\DataLoader\PhotoOrientationLoader:
+        arguments:
+            $inner: '@liip_imagine.binary.loader.photo_flysystem_loader'
+
     app.imagine.loader.photo:
         class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
         arguments:
-            $inner: '@liip_imagine.binary.loader.photo_flysystem_loader'
+            $inner: '@App\Criticalmass\Imagine\DataLoader\PhotoOrientationLoader'
             $policy: '@App\Criticalmass\Imagine\DataLoader\AccessPolicy\PhotoImageAccessPolicy'
         tags:
             - { name: liip_imagine.binary.loader, loader: photo_guarded_loader }
@@ -337,6 +341,11 @@ services:
         class: App\Criticalmass\Image\Filter\BlurFilter
         tags:
             - { name: liip_imagine.filter.loader, loader: blur_filter }
+
+    caldera.criticalmass.image.filter.upright:
+        class: App\Criticalmass\Image\Filter\UprightFilter
+        tags:
+            - { name: liip_imagine.filter.loader, loader: upright }
 
     caldera.criticalmass.image.filter.fast_blur:
         class: App\Criticalmass\Image\Filter\FastBlurFilter

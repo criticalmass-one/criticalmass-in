@@ -7,7 +7,6 @@ use Imagine\Image\BoxInterface;
 use Imagine\Image\ImageInterface;
 use Imagine\Image\Point;
 use Imagine\Image\PointInterface;
-use Imagine\Imagick\Image as ImagickImage;
 
 class PhotoManipulator extends AbstractPhotoManipulator
 {
@@ -78,56 +77,11 @@ class PhotoManipulator extends AbstractPhotoManipulator
             $this->applyMosaicArea($topLeftPoint, $dimension, $tiles);
         }
 
-        $orientation = $this->orientation();
-
         // Eingebettetes Vorschaubild und Aufnahmeort (EXIF) zeigten sonst weiter
         // den Stand vor dem Zensieren. Die EXIF-Werte stehen in der Datenbank.
         $this->image->strip();
 
-        $this->restoreOrientation($orientation);
-
         return $this;
-    }
-
-    /**
-     * Die im Bild vermerkte Drehung (EXIF), 0 ohne Angabe. Nur Imagick kennt
-     * sie; GD schreibt nie Metadaten.
-     */
-    private function orientation(): int
-    {
-        if (!$this->image instanceof ImagickImage) {
-            return 0;
-        }
-
-        try {
-            return $this->image->getImagick()->getImageOrientation();
-        } catch (\ImagickException) {
-            return 0;
-        }
-    }
-
-    /**
-     * Kleine Originale liefert Liip unveraendert aus, samt Drehkennung: Der
-     * Browser zeigt sie aufrecht. Fiele die Kennung mit den uebrigen Metadaten
-     * weg, laege das Foto nach dem Zensieren auf der Seite. Sie kommt deshalb
-     * als einziger EXIF-Eintrag zurueck in die Datei.
-     */
-    private function restoreOrientation(int $orientation): void
-    {
-        if ($orientation < 2 || $orientation > 8 || !$this->image instanceof ImagickImage) {
-            return;
-        }
-
-        // TIFF-Kopf (Little Endian), ein Verzeichnis mit einem Eintrag: 0x0112 Orientation, SHORT.
-        $exif = "Exif\0\0II*\0" . pack('V', 8) . pack('v', 1) . pack('vvVvv', 0x0112, 3, 1, $orientation, 0) . pack('V', 0);
-
-        try {
-            $imagick = $this->image->getImagick();
-            $imagick->setImageProfile('exif', $exif);
-            $imagick->setImageOrientation($orientation);
-        } catch (\ImagickException) {
-            // Ohne Kennung ist das Bild zensiert und vollstaendig, nur womoeglich gedreht.
-        }
     }
 
     /**
