@@ -362,7 +362,7 @@ class PhotoManagementController extends AbstractController
                     // inzwischen gedreht oder zensiert, laegen sie an der falschen Stelle.
                     if (PhotoCensorType::imageKey($photo) === ($form->getData()['image'] ?? null)) {
                         $photoManipulator
-                            ->censor($censor['areas'], $censor['width'])
+                            ->censor($censor['areas'], $censor['width'], $censor['height'])
                             ->save();
 
                         $this->addFlash('success', 'Foto gespeichert.');

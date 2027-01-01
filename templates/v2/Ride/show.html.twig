@@ -218,8 +218,6 @@
                             <b>{{ item.ride.dateTime|format_datetime(pattern="d. MMMM yyyy", timezone=zone) }}</b>
                             {% if item.ride.location %}<span>{{ item.ride.location }}</span>{% endif %}
                         </a>
-                    {% else %}
-                        <span></span>
                     {% endif %}
                 {% endfor %}
             </nav>

@@ -54,15 +54,15 @@ class Day implements \Iterator
 
     public function sort(): Day
     {
-        usort($this->list, function(Ride $a, Ride $b): int
-        {
-            if ($a->getCity()->getCity() === $b->getCity()->getCity() ) {
-                return 0;
-            }
-
-            return $a->getCity()->getCity()  < $b->getCity()->getCity() ? -1 : 1;
-        });
+        usort($this->list, static fn (Ride $a, Ride $b): int => [self::localTime($a), $a->getCity()->getCity()] <=> [self::localTime($b), $b->getCity()->getCity()]);
 
         return $this;
+    }
+
+    private static function localTime(Ride $ride): string
+    {
+        $timezone = new \DateTimeZone($ride->getCity()->getTimezone() ?: 'Europe/Berlin');
+
+        return $ride->getDateTime() ? \DateTimeImmutable::createFromInterface($ride->getDateTime())->setTimezone($timezone)->format('H:i') : '';
     }
 }

@@ -9,7 +9,7 @@
         {% for tabName in networkTabs %}
             {% set network = getNetwork(tabName) %}
             {% set isActive = not hasStandardTab and loop.first %}
-            <button class="{{ isActive ? 'active' }}" id="timeline-tab-{{ tabName }}" data-bs-toggle="tab" data-bs-target="#timeline-pane-{{ tabName }}" type="button" role="tab" aria-controls="timeline-pane-{{ tabName }}" aria-selected="{{ isActive ? 'true' : 'false' }}">{{ network ? network.name : tabName }}</button>
+            <button class="{{ isActive ? 'active' }}" id="timeline-tab-{{ tabName }}" data-bs-toggle="tab" data-bs-target="#timeline-pane-{{ tabName }}" type="button" role="tab" aria-controls="timeline-pane-{{ tabName }}" aria-selected="{{ isActive ? 'true' : 'false' }}">{{ network ? network.name|replace({'-Profil': '', '-Seite': ''}) : tabName }}</button>
         {% endfor %}
     </div>
 

@@ -1,8 +1,10 @@
-{% extends 'v2/Layout/standard.html.twig' %}
+{% extends 'v2/Layout/wide.html.twig' %}
 
 {% block title %}Gemeldete Beiträge{% endblock %}
 
 {% block content %}
+    {% include 'v2/Moderation/_tabs.html.twig' %}
+
     <div class="cm-forum-head">
         <h1>Gemeldete Beiträge <span class="cm-pp-count">{{ pagination.totalItemCount }}</span></h1>
     </div>
@@ -59,8 +61,4 @@
     {% endfor %}
 
     {% include 'v2/City/Includes/_pagenav.html.twig' with { pagination: pagination } %}
-{% endblock %}
-
-{% block rail %}
-    {% include 'v2/Moderation/_rail.html.twig' %}
 {% endblock %}

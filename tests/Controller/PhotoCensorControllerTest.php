@@ -103,7 +103,7 @@ class PhotoCensorControllerTest extends AbstractControllerTestCase
     /** @return array<string, string> */
     private function valid(string $token): array
     {
-        return ['areas' => (string) json_encode(self::AREAS), 'width' => '1600', 'image' => $this->image, '_token' => $token];
+        return ['areas' => (string) json_encode(self::AREAS), 'width' => '1600', 'height' => '1200', 'image' => $this->image, '_token' => $token];
     }
 
     private function assertNothingHappened(): void
@@ -244,6 +244,8 @@ class PhotoCensorControllerTest extends AbstractControllerTestCase
         yield 'Breite negativ' => [['areas' => json_encode([$area]), 'width' => '-800']];
         yield 'Breite fehlt' => [['areas' => json_encode([$area])]];
         yield 'Breite als Liste' => [['areas' => json_encode([$area]), 'width' => ['1600']]];
+        yield 'Hoehe fehlt' => [['areas' => json_encode([$area]), 'width' => '1600', 'height' => null]];
+        yield 'Hoehe 0' => [['areas' => json_encode([$area]), 'width' => '1600', 'height' => '0']];
         yield 'zusaetzliches Feld' => [['areas' => json_encode([$area]), 'width' => '1600', 'mehr' => 'x']];
     }
 
@@ -274,6 +276,7 @@ class PhotoCensorControllerTest extends AbstractControllerTestCase
         self::assertSame(1, $this->manipulator->saved);
         self::assertCount(1, $this->manipulator->censorCalls);
         self::assertSame(1600, $this->manipulator->censorCalls[0]['width']);
+        self::assertSame(1200, $this->manipulator->censorCalls[0]['height']);
         self::assertEquals(self::AREAS, $this->manipulator->censorCalls[0]['areas']);
         self::assertSame([], $this->manipulator->rotateCalls);
 

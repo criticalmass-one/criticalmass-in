@@ -213,7 +213,8 @@ export default class extends Controller {
             this.map.zoomControl = null;
         }
 
-        if (this.map.attributionControl) {
+        // Nur kleine Vorschaukarten verzichten auf die Quellenangabe, sie steht dann in der Fusszeile.
+        if (this.map.attributionControl && this.mapElement.clientHeight < 200) {
             this.map.attributionControl.remove();
             this.map.attributionControl = null;
         }

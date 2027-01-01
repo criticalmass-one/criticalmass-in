@@ -121,7 +121,6 @@
 
 .cm-cal-day {
   padding: 16px 18px 14px;
-  min-height: 420px;
 
   h2 {
     font-size: 1.2rem;
@@ -311,7 +310,6 @@
   }
 
   .cm-cal-day {
-    min-height: 0;
     padding: 14px 16px 10px;
   }
 }
@@ -342,6 +340,7 @@
 
 .cm-cl-links {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 
   svg {
@@ -524,6 +523,10 @@
 
     .cm-cl-n {
       padding-right: 16px;
+    }
+
+    td:not(.cm-cl-n) {
+      hyphens: auto;
     }
   }
 
@@ -781,5 +784,17 @@
 @media (min-width: 560px) and (max-width: 900px) {
   .cm-rg-list {
     columns: 2;
+  }
+}
+
+@media (min-width: 768px) {
+  .cm-rg-map #region-map {
+    height: 480px;
+  }
+}
+
+@media (max-width: 360px) {
+  .cm-cl-tbl td:not(.cm-cl-n) {
+    overflow-wrap: anywhere;
   }
 }

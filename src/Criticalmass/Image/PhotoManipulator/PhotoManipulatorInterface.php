@@ -18,10 +18,14 @@ interface PhotoManipulatorInterface
      * Macht Flaechen unkenntlich. Die Koordinaten beziehen sich auf ein Bild
      * der Breite $displayWidth und werden auf das Original umgerechnet.
      *
+     * $displayHeight ist die Hoehe dieses Bildes: Passt sein Seitenverhaeltnis
+     * nicht zum Foto, wurde auf einer anderen (etwa noch liegenden) Fassung
+     * markiert, und die Flaechen saessen an der falschen Stelle.
+     *
      * @param array<mixed> $areaDataList Liste von {x, y, width, height}, siehe CensorAreaList
      *
-     * @throws CensorAreaOutsideImageException wenn keine Flaeche im Bild liegt
+     * @throws CensorAreaOutsideImageException wenn keine Flaeche im Bild liegt oder auf einem anderen Bild markiert wurde
      * @throws \InvalidArgumentException       bei unbrauchbarer Eingabe
      */
-    public function censor(array $areaDataList, int $displayWidth): PhotoManipulatorInterface;
+    public function censor(array $areaDataList, int $displayWidth, ?int $displayHeight = null): PhotoManipulatorInterface;
 }

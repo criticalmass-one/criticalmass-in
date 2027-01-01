@@ -51,13 +51,24 @@ class GpxServiceTest extends TestCase
         $this->assertCount(1, $gpxFile->tracks);
     }
 
-    public function testLoadFromFileHandlesInvalidFile(): void
+    public function testLoadFromFileRejectsMissingFile(): void
     {
-        // phpGPX triggers a warning for invalid files, suppress it for this test
-        $result = @$this->gpxService->loadFromFile('/nonexistent/path/file.gpx');
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('GPX file file.gpx missing');
 
-        // phpGPX returns a GpxFile with empty tracks for invalid files
-        $this->assertInstanceOf(GpxFile::class, $result);
+        $this->gpxService->loadFromFile('/nonexistent/path/file.gpx');
+    }
+
+    public function testMissingTrackFileHasNoPointAtAnyTime(): void
+    {
+        $track = $this->createStub(Track::class);
+        $track->method('getId')->willReturn(1);
+        $track->method('getTrackFilename')->willReturn('missing.gpx');
+        $track->method('getStartPoint')->willReturn(0);
+        $track->method('getEndPoint')->willReturn(10);
+
+        $this->assertNull($this->gpxService->findPointAtTime($track, new \DateTime()));
+        $this->assertSame('[]', $this->gpxService->generateSimpleLatLngList($track));
     }
 
     // ============================================

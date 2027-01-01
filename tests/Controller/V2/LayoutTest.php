@@ -123,8 +123,49 @@ final class LayoutTest extends AbstractV2TestCase
 
         $this->loginAs($this->client, self::ADMIN);
         $this->client->request('GET', '/calendar');
-        self::assertSelectorCount(3, '.cm-sidenav a[href^="/moderation"]');
-        self::assertSelectorCount(3, '.cm-menu a[href^="/moderation"]');
+        self::assertSelectorCount(1, '.cm-sidenav a[href^="/moderation"]');
+        self::assertSelectorCount(1, '.cm-menu a[href^="/moderation"]');
+    }
+
+    public function testTheAccountMenuHoldsNoSettings(): void
+    {
+        $this->loginAs($this->client, self::ADMIN);
+
+        $this->useDesign(DesignChoice::V2);
+        $crawler = $this->client->request('GET', '/calendar');
+        self::assertSame(
+            ['Dein Konto', 'Deine Touren', 'Deine Tracks', 'Deine Fotos', 'Moderation', 'Abmelden'],
+            $crawler->filter('.cm-me-wrap .dropdown-item')->each(static fn (Crawler $item): string => trim($item->text())),
+        );
+
+        $this->useDesign(DesignChoice::V1);
+        $crawler = $this->client->request('GET', '/calendar');
+        self::assertSame(
+            ['Dein Konto', 'Tracks & Fotos hochladen', 'Deine Touren', 'Deine Tracks', 'Deine Fotos', 'Moderation', 'Abmelden'],
+            $crawler->filter('#navigation .dropdown-menu:has(form[action="/logout"]) .dropdown-item')->each(static fn (Crawler $item): string => trim($item->text())),
+        );
+    }
+
+    /** Das Menue fuehrt nur auf die erste Seite, die anderen sind ueber die Reiter erreichbar. */
+    #[DataProvider('moderationPages')]
+    public function testModerationPagesShareTheirTabs(string $design, string $tabs, string $active, string $url): void
+    {
+        $this->loginAs($this->client, self::ADMIN);
+        $this->useDesign($design);
+        $crawler = $this->client->request('GET', $url);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['/moderation/reports', '/moderation/fotos', '/moderation/api-tokens'], $this->hrefs($crawler, $tabs . ' a'));
+        self::assertSame($url, $crawler->filter($tabs . ' a.' . $active . '[aria-current="page"]')->attr('href'));
+    }
+
+    /** @return iterable<string, array{string, string, string, string}> */
+    public static function moderationPages(): iterable
+    {
+        foreach (['/moderation/reports', '/moderation/fotos', '/moderation/api-tokens'] as $url) {
+            yield 'v1 ' . $url => [DesignChoice::V1, '#moderation-tabs', 'active', $url];
+            yield 'v2 ' . $url => [DesignChoice::V2, 'main .cm-tabs', 'is-active', $url];
+        }
     }
 
     public function testActivitiesAreOnlyLinkedForAccountsWithTheRole(): void

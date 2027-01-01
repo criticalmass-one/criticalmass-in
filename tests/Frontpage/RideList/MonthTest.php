@@ -96,7 +96,7 @@ class MonthTest extends TestCase
             $cities[] = $ride->getCity()->getCity();
         }
 
-        $this->assertEquals(['Berlin', 'Hamburg', 'München'], $cities);
+        $this->assertEquals(['Berlin', 'München', 'Hamburg'], $cities);
     }
 
     public function testIteratorInterface(): void

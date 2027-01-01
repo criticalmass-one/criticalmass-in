@@ -573,6 +573,15 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
         return $this->backupName;
     }
 
+    /**
+     * Auf der Seite gedreht oder zensiert: Das Bild weicht dann von der
+     * Sicherung des Originals ab und traegt einen eigenen Namen.
+     */
+    public function isEdited(): bool
+    {
+        return null !== $this->backupName && '' !== $this->backupName && $this->backupName !== $this->imageName;
+    }
+
     public function getBackupSize(): ?int
     {
         return $this->backupSize;

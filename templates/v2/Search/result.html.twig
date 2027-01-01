@@ -34,7 +34,6 @@
 
     {% if query is not empty %}
         <p class="cm-q-count">{{ cityResults|length }} {{ cityResults|length == 1 ? 'Stadt' : 'Städte' }} und {{ rideResults|length }} {{ rideResults|length == 1 ? 'Tour' : 'Touren' }} zu „{{ query }}“</p>
-    {% endif %}
 
     <div class="cm-grp"><h2>Städte</h2><span>{{ cityResults|length }}</span></div>
 
@@ -87,5 +86,6 @@
                 </table>
             {% endif %}
         </section>
+    {% endif %}
     {% endif %}
 {% endblock %}

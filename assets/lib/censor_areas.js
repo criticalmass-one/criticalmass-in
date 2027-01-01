@@ -157,15 +157,15 @@ export function canAdd(rects) {
  * angeschnittener Bildpunkt gehoert damit ganz zur Flaeche. Nichts ragt ueber
  * den Bildrand, und jede Flaeche ist mindestens einen Bildpunkt gross.
  *
- * @returns {{width: number, areas: Array<{x: number, y: number, width: number, height: number}>}}
- *          width ist die Bezugsbreite, auf die sich die Flaechen beziehen
+ * @returns {{width: number, height: number, areas: Array<{x: number, y: number, width: number, height: number}>}}
+ *          width und height sind die Masse, auf die sich die Flaechen beziehen
  */
 export function toImageSpace(rects, natural) {
     const naturalWidth = Math.floor(finite(natural?.width));
     const naturalHeight = Math.floor(finite(natural?.height));
 
     if (naturalWidth <= 0 || naturalHeight <= 0) {
-        return { width: 0, areas: [] };
+        return { width: 0, height: 0, areas: [] };
     }
 
     const areas = [];
@@ -185,5 +185,5 @@ export function toImageSpace(rects, natural) {
         areas.push({ x: left, y: top, width: right - left, height: bottom - top });
     }
 
-    return { width: naturalWidth, areas };
+    return { width: naturalWidth, height: naturalHeight, areas };
 }

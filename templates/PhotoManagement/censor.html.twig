@@ -37,8 +37,9 @@
                     </button>
                 </div>
                 <div class="photo-censor" data-photo-censor-target="frame">
+                    {# Eigene Adresse: Eine noch nicht gedrehte Fassung aus dem Browser-Cache verschoebe die Flaechen. #}
                     <img class="photo-censor__image" alt=""
-                         src="{{ photo_image_url(photo, 'gallery_photo_standard') }}"
+                         src="{{ photo_image_url(photo, 'gallery_photo_standard') }}?upright=1"
                          data-photo-censor-target="image">
                     <div class="photo-censor__overlay"
                          data-photo-censor-target="overlay"
@@ -49,6 +50,7 @@
 
         {{ form_widget(form.areas, {attr: {'data-photo-censor-target': 'areas'}}) }}
         {{ form_widget(form.width, {attr: {'data-photo-censor-target': 'width'}}) }}
+        {{ form_widget(form.height, {attr: {'data-photo-censor-target': 'height'}}) }}
         {{ form_widget(form.image, {value: imageKey}) }}
 
         <div class="row mb-4">

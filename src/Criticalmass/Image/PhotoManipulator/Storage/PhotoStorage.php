@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Image\PhotoManipulator\Storage;
 
+use App\Criticalmass\Image\Orientation\ImageOrientation;
 use App\Criticalmass\Image\PhotoManipulator\PhotoChangedException;
 use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
 use App\Entity\Photo;
@@ -20,7 +21,17 @@ class PhotoStorage extends AbstractPhotoStorage
         $photoContent = $this->filesystem->read($this->getImageFilename($photo));
 
         // Derselbe Treiber wie LiipImagine (liip_imagine.driver).
-        return $this->imagine->load($photoContent);
+        $image = $this->imagine->load($photoContent);
+
+        // Gedreht und zensiert wird, was die Seite zeigt: das aufrechte Bild.
+        // Bei schon bearbeiteten Fotos ist die Kennung veraltet.
+        if ($photo instanceof Photo && $photo->isEdited()) {
+            ImageOrientation::markUpright($image);
+        } else {
+            ImageOrientation::apply($image);
+        }
+
+        return $image;
     }
 
     /**

@@ -47,10 +47,10 @@
                                     {% endif %}
                                 </small>
                             </td>
-                            <td class="cm-n" data-order="{{ ride.estimatedParticipants|default(0) }}">{% if ride.estimatedParticipants %}<b>{{ ride.estimatedParticipants|number_format(0, ',', '.') }}</b>{% endif %}</td>
-                            <td class="cm-n" data-order="{{ ride.estimatedDistance|default(0) }}">{% if ride.estimatedDistance %}{{ ride.estimatedDistance|number_format(1, ',', '.') }}&nbsp;km{% endif %}</td>
-                            <td class="cm-n cm-hide-m" data-order="{{ ride.estimatedDuration|default(0) }}">{% if ride.estimatedDuration %}{{ human_duration(ride.getEstimatedDurationInSeconds()) }}{% endif %}</td>
-                            <td class="cm-n cm-hide-m" data-order="{{ ride.estimatedDuration and ride.estimatedDistance ? ride.averageVelocity : 0 }}">{% if ride.estimatedDuration and ride.estimatedDistance %}{{ ride.averageVelocity|number_format(1, ',', '.') }}&nbsp;km/h{% endif %}</td>
+                            <td class="cm-n" data-order="{{ ride.estimatedParticipants|default(0) }}">{% if ride.estimatedParticipants %}<b>{{ ride.estimatedParticipants|number_format(0, ',', '.') }}</b>{% else %}–{% endif %}</td>
+                            <td class="cm-n" data-order="{{ ride.estimatedDistance|default(0) }}">{% if ride.estimatedDistance %}{{ ride.estimatedDistance|number_format(1, ',', '.') }}&nbsp;km{% else %}–{% endif %}</td>
+                            <td class="cm-n cm-hide-m" data-order="{{ ride.estimatedDuration|default(0) }}">{% if ride.estimatedDuration %}{{ human_duration(ride.getEstimatedDurationInSeconds()) }}{% else %}–{% endif %}</td>
+                            <td class="cm-n cm-hide-m" data-order="{{ ride.estimatedDuration and ride.estimatedDistance ? ride.averageVelocity : 0 }}">{% if ride.estimatedDuration and ride.estimatedDistance %}{{ ride.averageVelocity|number_format(1, ',', '.') }}&nbsp;km/h{% else %}–{% endif %}</td>
                         </tr>
                     {% endfor %}
                 </tbody>

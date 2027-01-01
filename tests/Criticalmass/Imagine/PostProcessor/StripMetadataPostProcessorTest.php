@@ -50,11 +50,13 @@ final class StripMetadataPostProcessorTest extends KernelTestCase
                 $exif = exif_read_data('data://image/jpeg;base64,' . base64_encode($content), null, true);
                 $sections = array_diff_key(\is_array($exif) ? $exif : [], ['FILE' => true, 'COMPUTED' => true]);
 
-                self::assertContains($sections, [[], ['IFD0' => ['Orientation' => 6]]], sprintf('%s bei %d × %d', $filter, $width, $height));
+                self::assertContains($sections, [[], ['IFD0' => ['Orientation' => 1]], ['IFD0' => ['Orientation' => 6]]], sprintf('%s bei %d × %d', $filter, $width, $height));
                 self::assertStringNotContainsString(ImageWithMetadata::SECRET, $content, $filter);
                 self::assertStringNotContainsString('GPSLatitude', $content, $filter);
 
-                if (40 === $width) {
+                if (\array_key_exists('upright', $config['filters'] ?? [])) {
+                    self::assertNotSame(6, $sections['IFD0']['Orientation'] ?? null, sprintf('%s: Schon aufgerichtet, die Kennung drehte das Bild ein zweites Mal.', $filter));
+                } elseif (40 === $width) {
                     self::assertSame(['IFD0' => ['Orientation' => 6]], $sections, sprintf('%s: Unverkleinert braucht das Bild seine Drehkennung.', $filter));
                 }
             }

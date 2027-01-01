@@ -46,7 +46,7 @@ const KEY_STEPS = {
  */
 /* stimulusFetch: 'lazy' */
 export default class extends Controller {
-    static targets = ['form', 'frame', 'image', 'overlay', 'areas', 'width', 'save', 'clear', 'failed'];
+    static targets = ['form', 'frame', 'image', 'overlay', 'areas', 'width', 'height', 'save', 'clear', 'failed'];
 
     connect() {
         this.rects = [];
@@ -292,7 +292,7 @@ export default class extends Controller {
     submit(event) {
         const result = this.ready
             ? toImageSpace(this.rects, { width: this.imageTarget.naturalWidth, height: this.imageTarget.naturalHeight })
-            : { width: 0, areas: [] };
+            : { width: 0, height: 0, areas: [] };
 
         if (result.areas.length === 0) {
             event.preventDefault();
@@ -302,6 +302,7 @@ export default class extends Controller {
 
         this.areasTarget.value = JSON.stringify(result.areas);
         this.widthTarget.value = String(result.width);
+        this.heightTarget.value = String(result.height);
         this.saveTarget.disabled = true;
     }
 
