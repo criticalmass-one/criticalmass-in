@@ -15,10 +15,20 @@ final class ImageOrientation
     private const int UPRIGHT = 1;
 
     /**
+     * Drehen braucht das Bild zweimal. Ab rund 67 Megapixeln passen beide nicht
+     * mehr in die Grenzen von ImagickResourceLimits.
+     */
+    private const int MAX_PIXELS = 60_000_000;
+
+    /** Lange Seite, auf die groessere Bilder vorher schrumpfen; die groesste Fassung hat 2000. */
+    private const int SHRUNK_SIDE = 4000;
+
+    /**
      * Dreht die Bildpunkte so, wie die Kennung es vorgibt, und setzt sie auf
      * "aufrecht" zurueck — sonst drehte der Browser ein zweites Mal.
      *
-     * GD-Bilder bleiben unveraendert, sie kennen keine Kennung.
+     * Sehr grosse Bilder werden dabei verkleinert. GD-Bilder bleiben
+     * unveraendert, sie kennen keine Kennung.
      */
     public static function apply(ImageInterface $image): void
     {
@@ -27,7 +37,20 @@ final class ImageOrientation
         }
 
         $imagick = $image->getImagick();
-        $orientation = $imagick->getImageOrientation();
+        $orientation = self::orientationOf($imagick);
+
+        if ($orientation < 2 || $orientation > 8) {
+            return;
+        }
+
+        $width = $imagick->getImageWidth();
+        $height = $imagick->getImageHeight();
+
+        if ($width * $height > self::MAX_PIXELS) {
+            $factor = self::SHRUNK_SIDE / max($width, $height);
+            // scaleImage() rechnet zeilenweise; resizeImage() legt ein weiteres grosses Zwischenbild an.
+            $imagick->scaleImage(max(1, (int) round($width * $factor)), max(1, (int) round($height * $factor)));
+        }
 
         $turned = match ($orientation) {
             \Imagick::ORIENTATION_TOPRIGHT => $imagick->flopImage(),
@@ -36,8 +59,7 @@ final class ImageOrientation
             \Imagick::ORIENTATION_LEFTTOP => $imagick->transposeImage(),
             \Imagick::ORIENTATION_RIGHTTOP => $imagick->rotateImage('none', 90),
             \Imagick::ORIENTATION_RIGHTBOTTOM => $imagick->transverseImage(),
-            \Imagick::ORIENTATION_LEFTBOTTOM => $imagick->rotateImage('none', 270),
-            default => false,
+            default => $imagick->rotateImage('none', 270),
         };
 
         if (!$turned) {
@@ -46,6 +68,12 @@ final class ImageOrientation
 
         $imagick->setImagePage(0, 0, 0, 0);
         self::markUpright($image);
+    }
+
+    /** Aus der Datei gelesen, also nicht auf die Werte der Imagick-Konstanten beschraenkt. */
+    private static function orientationOf(\Imagick $imagick): int
+    {
+        return $imagick->getImageOrientation();
     }
 
     /** Setzt nur die Kennung zurueck, die Bildpunkte bleiben, wie sie sind. */

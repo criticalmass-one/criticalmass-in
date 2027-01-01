@@ -27,7 +27,7 @@ class PhotoManipulator extends AbstractPhotoManipulator
         return $this;
     }
 
-    public function censor(array $areaDataList, int $displayWidth): PhotoManipulatorInterface
+    public function censor(array $areaDataList, int $displayWidth, ?int $displayHeight = null): PhotoManipulatorInterface
     {
         $areas = CensorAreaList::parse($areaDataList, $displayWidth);
 
@@ -37,6 +37,11 @@ class PhotoManipulator extends AbstractPhotoManipulator
 
         $imageSize = $this->image->getSize();
         $factor = $imageSize->getWidth() / $displayWidth;
+
+        // Zwei Bildpunkte Spiel: Die Hoehe einer Fassung ist gerundet.
+        if (null !== $displayHeight && abs($displayHeight - $imageSize->getHeight() / $factor) > 2) {
+            throw new CensorAreaOutsideImageException('The areas were drawn on an image of a different shape.');
+        }
 
         $mosaics = [];
 

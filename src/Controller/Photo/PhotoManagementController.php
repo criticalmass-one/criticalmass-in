@@ -353,7 +353,7 @@ class PhotoManagementController extends AbstractController
                 try {
                     $photoManipulator
                         ->open($photo)
-                        ->censor($censor['areas'], $censor['width'])
+                        ->censor($censor['areas'], $censor['width'], $censor['height'])
                         ->save();
 
                     $this->addFlash('success', 'Foto gespeichert.');

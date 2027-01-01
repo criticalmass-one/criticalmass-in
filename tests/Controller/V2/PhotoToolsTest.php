@@ -346,6 +346,7 @@ class PhotoToolsTest extends AbstractControllerTestCase
         $form = $crawler->filter('form[name="photo_censor"]')->form();
         $form['photo_censor[areas]'] = (string) json_encode([['x' => 10, 'y' => 20, 'width' => 30, 'height' => 40]]);
         $form['photo_censor[width]'] = '1600';
+        $form['photo_censor[height]'] = '1200';
         $client->submit($form);
 
         self::assertResponseStatusCodeSame(303);

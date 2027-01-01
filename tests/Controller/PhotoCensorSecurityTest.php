@@ -70,7 +70,7 @@ class PhotoCensorSecurityTest extends AbstractControllerTestCase
      */
     private function post(KernelBrowser $client, Photo $photo, array $areas, ?string $token): void
     {
-        $fields = ['areas' => json_encode($areas), 'width' => '800'];
+        $fields = ['areas' => json_encode($areas), 'width' => '800', 'height' => '600'];
 
         if (null !== $token) {
             $fields['_token'] = $token;

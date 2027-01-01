@@ -31,6 +31,19 @@ final class ImageOrientationTest extends TestCase
         self::assertSame(self::UPRIGHT, OrientedJpeg::describe($image->get('jpeg')), 'Ein zweiter Aufruf aendert nichts.');
     }
 
+    public function testAVeryLargePhotoShrinksBeforeItIsTurned(): void
+    {
+        $source = new \Imagick();
+        $source->newImage(10_000, 7_500, 'white');
+        $source->setImageOrientation(6);
+        $image = new \Imagine\Imagick\Image($source, new \Imagine\Image\Palette\RGB(), new \Imagine\Image\Metadata\MetadataBag());
+
+        ImageOrientation::apply($image);
+
+        self::assertSame([3000, 4000], [$image->getSize()->getWidth(), $image->getSize()->getHeight()]);
+        self::assertSame(1, $source->getImageOrientation());
+    }
+
     #[DataProvider('orientations')]
     public function testMarkingAJpegUprightChangesNothingButTheOrientation(int $orientation): void
     {

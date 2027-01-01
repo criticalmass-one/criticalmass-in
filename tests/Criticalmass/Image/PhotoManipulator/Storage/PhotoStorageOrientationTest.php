@@ -3,6 +3,7 @@
 namespace Tests\Criticalmass\Image\PhotoManipulator\Storage;
 
 use App\Criticalmass\Image\PhotoManipulator\Cache\PhotoCacheInterface;
+use App\Criticalmass\Image\PhotoManipulator\CensorAreaOutsideImageException;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulator;
 use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorage;
 use App\Entity\Photo;
@@ -43,7 +44,7 @@ final class PhotoStorageOrientationTest extends TestCase
         $photo = $this->photo($source, $backupName);
 
         // Oben links im aufrechten Bild, ueber die Grenze von Rot zu Blau.
-        $name = $this->manipulator()->open($photo)->censor([['x' => 0, 'y' => 50, 'width' => 20, 'height' => 20]], OrientedJpeg::WIDTH)->save();
+        $name = $this->manipulator()->open($photo)->censor([['x' => 0, 'y' => 50, 'width' => 20, 'height' => 20]], OrientedJpeg::WIDTH, OrientedJpeg::HEIGHT)->save();
         $result = (string) file_get_contents($this->directory . '/' . $name);
 
         self::assertSame([OrientedJpeg::WIDTH, OrientedJpeg::HEIGHT, 'red', 'blue', 'lime'], OrientedJpeg::describe($result));
@@ -58,6 +59,25 @@ final class PhotoStorageOrientationTest extends TestCase
         self::assertLessThan(60, $untouched['b'], 'Ausserhalb der Flaeche bleibt das Bild, wie es ist.');
 
         self::assertSame($source, file_get_contents($this->directory . '/photo.jpg'), 'Das Original bleibt unveraendert.');
+    }
+
+    /** Die schiefe Fassung von frueher: Ihre Koordinaten traefen im aufrechten Bild die falsche Stelle. */
+    public function testAreasDrawnOnARenditionOfAnotherShapeAreRefused(): void
+    {
+        $manipulator = $this->manipulator()->open($this->photo(OrientedJpeg::create(6), null));
+
+        $this->expectException(CensorAreaOutsideImageException::class);
+        $manipulator->censor([['x' => 0, 'y' => 0, 'width' => 20, 'height' => 20]], OrientedJpeg::HEIGHT, OrientedJpeg::WIDTH);
+    }
+
+    public function testARoundedRenditionHeightIsAccepted(): void
+    {
+        $manipulator = $this->manipulator()->open($this->photo(OrientedJpeg::create(6), null));
+
+        $manipulator->censor([['x' => 0, 'y' => 0, 'width' => 10, 'height' => 10]], 53, 79);
+        $manipulator->censor([['x' => 0, 'y' => 0, 'width' => 10, 'height' => 10]], 53, 80);
+
+        $this->addToAssertionCount(2);
     }
 
     #[DataProvider('sources')]
