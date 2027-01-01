@@ -11,9 +11,10 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * Die Flaechen, die auf einem Foto unkenntlich gemacht werden: zwei versteckte
+ * Die Flaechen, die auf einem Foto unkenntlich gemacht werden: drei versteckte
  * Felder, die der Editor im Browser fuellt. `areas` ist eine JSON-Liste von
- * {x, y, width, height}, `width` die Breite des Bildes, auf dem markiert wurde.
+ * {x, y, width, height}, `width` und `height` die Masse des Bildes, auf dem markiert
+ * wurde.
  *
  * Ohne data_class. Ob die Felder zusammen brauchbare Flaechen ergeben, prueft
  * CensorAreaList — dieselbe Pruefung, die auch der PhotoManipulator anwendet.
@@ -42,6 +43,13 @@ class PhotoCensorType extends AbstractType
                     new Assert\NotBlank(message: self::MESSAGE_INVALID),
                     new Assert\Regex(pattern: '/^[1-9][0-9]{0,4}$/', message: self::MESSAGE_INVALID),
                 ],
+            ])
+            ->add('height', HiddenType::class, [
+                'empty_data' => '',
+                'constraints' => [
+                    new Assert\NotBlank(message: self::MESSAGE_INVALID),
+                    new Assert\Regex(pattern: '/^[1-9][0-9]{0,4}$/', message: self::MESSAGE_INVALID),
+                ],
             ]);
     }
 
@@ -55,16 +63,22 @@ class PhotoCensorType extends AbstractType
     /**
      * Die geprueften Flaechen aus den Formulardaten, oder null.
      *
-     * @return array{areas: list<array{x: float, y: float, width: float, height: float}>, width: int}|null
+     * @return array{areas: list<array{x: float, y: float, width: float, height: float}>, width: int, height: int}|null
      */
     public static function parse(mixed $data): ?array
     {
-        if (!\is_array($data) || !\is_string($data['areas'] ?? null) || !\is_string($data['width'] ?? null)) {
+        if (!\is_array($data) || !\is_string($data['areas'] ?? null) || !\is_string($data['width'] ?? null) || !\is_string($data['height'] ?? null)) {
             return null;
         }
 
-        if ('' === $data['areas'] || self::MAX_AREAS_LENGTH < \strlen($data['areas']) || 1 !== preg_match('/^[1-9][0-9]{0,4}$/', $data['width'])) {
+        if ('' === $data['areas'] || self::MAX_AREAS_LENGTH < \strlen($data['areas'])) {
             return null;
+        }
+
+        foreach (['width', 'height'] as $side) {
+            if (1 !== preg_match('/^[1-9][0-9]{0,4}$/', $data[$side])) {
+                return null;
+            }
         }
 
         try {
@@ -76,13 +90,13 @@ class PhotoCensorType extends AbstractType
         $width = (int) $data['width'];
         $areas = CensorAreaList::parse($decoded, $width);
 
-        return null === $areas ? null : ['areas' => $areas, 'width' => $width];
+        return null === $areas ? null : ['areas' => $areas, 'width' => $width, 'height' => (int) $data['height']];
     }
 
     public static function validateAreas(mixed $data, ExecutionContextInterface $context): void
     {
         // Leere oder ueberlange Felder melden schon die Feldregeln.
-        if (\is_array($data) && ('' === ($data['areas'] ?? '') || '' === ($data['width'] ?? ''))) {
+        if (\is_array($data) && ('' === ($data['areas'] ?? '') || '' === ($data['width'] ?? '') || '' === ($data['height'] ?? ''))) {
             return;
         }
 

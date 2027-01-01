@@ -29,11 +29,13 @@ liip_imagine:
             data_loader: photo_guarded_loader
             quality: 40
             filters:
+                upright: ~
                 thumbnail: { size: [400, 300], mode: inset }
         gallery_photo_standard:
             data_loader: photo_guarded_loader
             quality: 60
             filters:
+                upright: ~
                 thumbnail: { size: [1600, 1600], mode: inset }
                 watermark_image:
                     image: ./public/images/watermark/criticalmass.png
@@ -43,12 +45,14 @@ liip_imagine:
             data_loader: photo_guarded_loader
             quality: 30
             filters:
+                upright: ~
                 thumbnail: { size: [800, 800], mode: inset }
                 fast_blur_filter: ~
         gallery_photo_large:
             data_loader: photo_guarded_loader
             quality: 60
             filters:
+                upright: ~
                 thumbnail: { size: [2000, 2000], mode: inset }
                 watermark_image:
                     image: ./public/images/watermark/criticalmass.png

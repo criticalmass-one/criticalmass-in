@@ -5,6 +5,7 @@ namespace App\Criticalmass\Image\HiddenPhoto;
 use App\Criticalmass\Image\Guard\ImageBombGuard;
 use App\Criticalmass\Image\Guard\UnsafeImageException;
 use App\Criticalmass\Imagine\DataLoader\ImageRejectedException;
+use App\Criticalmass\Imagine\DataLoader\PhotoOrientationLoader;
 use App\Criticalmass\Imagine\Rendition\RenditionBusyException;
 use App\Criticalmass\Imagine\Rendition\RenditionGate;
 use App\Entity\Photo;
@@ -21,9 +22,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * Administratoren und — bei Touren mit eingeschraenktem Fotozugriff —
  * angemeldete Personen sie sehen koennen, ohne dass nginx sie jedem ausliefert.
  *
- * Gelesen wird ueber den rohen Flysystem-Loader: Der pruefende Loader der
- * Filter laesst nicht oeffentliche Fotos absichtlich nicht durch. Wer das Foto
- * sehen darf, entscheidet vorher PhotoViewAccess.
+ * Gelesen wird am pruefenden Loader der Filter vorbei: Er laesst nicht
+ * oeffentliche Fotos absichtlich nicht durch. Wer das Foto sehen darf,
+ * entscheidet vorher PhotoViewAccess.
  */
 class PrivatePhotoRenderer
 {
@@ -38,7 +39,7 @@ class PrivatePhotoRenderer
 
     public function __construct(
         private readonly HiddenPhotoCache $hiddenPhotoCache,
-        #[Autowire(service: 'liip_imagine.binary.loader.photo_flysystem_loader')]
+        #[Autowire(service: PhotoOrientationLoader::class)]
         private readonly LoaderInterface $photoLoader,
         #[Autowire(service: 'liip_imagine.filter.manager', lazy: true)]
         private readonly FilterManager $filterManager,

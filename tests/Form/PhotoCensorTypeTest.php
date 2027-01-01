@@ -27,7 +27,7 @@ class PhotoCensorTypeTest extends TypeTestCase
     private function submit(array $data): FormInterface
     {
         $form = $this->factory->create(PhotoCensorType::class);
-        $form->submit($data);
+        $form->submit($data + ['height' => '1200']);
 
         return $form;
     }
@@ -55,6 +55,7 @@ class PhotoCensorTypeTest extends TypeTestCase
 
         self::assertNotNull($parsed);
         self::assertSame(1600, $parsed['width']);
+        self::assertSame(1200, $parsed['height']);
         self::assertSame([
             ['x' => 10.0, 'y' => 20.0, 'width' => 300.0, 'height' => 150.0],
             ['x' => 0.5, 'y' => 0.0, 'width' => 1.25, 'height' => 2.0],
@@ -69,6 +70,17 @@ class PhotoCensorTypeTest extends TypeTestCase
         self::assertTrue($this->submit(['areas' => json_encode([self::AREA]), 'width' => '11'])->isValid());
         // x liegt nicht mehr im Bild.
         self::assertFalse($this->submit(['areas' => json_encode([self::AREA]), 'width' => '10'])->isValid());
+    }
+
+    public function testTheHeightIsRequired(): void
+    {
+        foreach ([null, '', '0', '-5', '1e3', '100000', '600.5'] as $height) {
+            $form = $this->submit(['areas' => json_encode([self::AREA]), 'width' => '1600', 'height' => $height]);
+
+            self::assertFalse($form->isValid());
+            self::assertSame([PhotoCensorType::MESSAGE_INVALID], array_values(array_unique($this->messages($form))));
+            self::assertNull(PhotoCensorType::parse($form->getData()));
+        }
     }
 
     public function testNoAreaAtAllHasItsOwnMessage(): void
@@ -122,7 +134,7 @@ class PhotoCensorTypeTest extends TypeTestCase
         self::assertNull(PhotoCensorType::parse(null));
         self::assertNull(PhotoCensorType::parse('x'));
         self::assertNull(PhotoCensorType::parse([]));
-        self::assertNull(PhotoCensorType::parse(['areas' => [self::AREA], 'width' => '1600']));
-        self::assertNull(PhotoCensorType::parse(['areas' => json_encode([self::AREA]), 'width' => 1600]));
+        self::assertNull(PhotoCensorType::parse(['areas' => [self::AREA], 'width' => '1600', 'height' => '1200']));
+        self::assertNull(PhotoCensorType::parse(['areas' => json_encode([self::AREA]), 'width' => 1600, 'height' => '1200']));
     }
 }

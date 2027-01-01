@@ -131,6 +131,7 @@ test('portrait images use the height for y', () => {
     const result = toImageSpace([{ x: 0.5, y: 0.5, width: 0.5, height: 0.5 }], { width: 1067, height: 1600 });
 
     assert.equal(result.width, 1067);
+    assert.equal(result.height, 1600);
     assert.deepEqual(result.areas, [{ x: 533, y: 800, width: 534, height: 800 }]);
 });
 
@@ -141,6 +142,7 @@ test('a rendition smaller than its display is still measured in its own pixels',
 
     assert.deepEqual(toImageSpace([rect], { width: 640, height: 480 }), {
         width: 640,
+        height: 480,
         areas: [{ x: 160, y: 120, width: 160, height: 120 }],
     });
 });
@@ -192,8 +194,8 @@ test('areas without size are left out', () => {
 });
 
 test('an image that has not loaded yields nothing to send', () => {
-    assert.deepEqual(toImageSpace([{ x: 0.1, y: 0.1, width: 0.1, height: 0.1 }], { width: 0, height: 0 }), { width: 0, areas: [] });
-    assert.deepEqual(toImageSpace([{ x: 0.1, y: 0.1, width: 0.1, height: 0.1 }], undefined), { width: 0, areas: [] });
+    assert.deepEqual(toImageSpace([{ x: 0.1, y: 0.1, width: 0.1, height: 0.1 }], { width: 0, height: 0 }), { width: 0, height: 0, areas: [] });
+    assert.deepEqual(toImageSpace([{ x: 0.1, y: 0.1, width: 0.1, height: 0.1 }], undefined), { width: 0, height: 0, areas: [] });
 });
 
 test('a short touch is a tap, a longer movement is a drag', () => {

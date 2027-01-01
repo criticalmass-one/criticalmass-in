@@ -11,7 +11,7 @@ use App\Criticalmass\Image\PhotoManipulator\PhotoManipulatorInterface;
  */
 final class RecordingPhotoManipulator implements PhotoManipulatorInterface
 {
-    /** @var list<array{areas: array<mixed>, width: int}> */
+    /** @var list<array{areas: array<mixed>, width: int, height: ?int}> */
     public array $censorCalls = [];
 
     /** @var list<int> */
@@ -40,13 +40,13 @@ final class RecordingPhotoManipulator implements PhotoManipulatorInterface
         return $this;
     }
 
-    public function censor(array $areaDataList, int $displayWidth): PhotoManipulatorInterface
+    public function censor(array $areaDataList, int $displayWidth, ?int $displayHeight = null): PhotoManipulatorInterface
     {
         if ($this->areasOutsideImage) {
             throw new CensorAreaOutsideImageException();
         }
 
-        $this->censorCalls[] = ['areas' => $areaDataList, 'width' => $displayWidth];
+        $this->censorCalls[] = ['areas' => $areaDataList, 'width' => $displayWidth, 'height' => $displayHeight];
 
         return $this;
     }
