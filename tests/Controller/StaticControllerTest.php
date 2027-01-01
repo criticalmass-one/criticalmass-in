@@ -15,7 +15,7 @@ class StaticControllerTest extends AbstractControllerTestCase
 
         $text = (string) $client->getResponse()->getContent();
 
-        foreach (['Stand: Dezember 2026', 'manitu GmbH', 'Passkey', 'Strava', 'maps.jetzt', 'Art. 21 DSGVO', 'Landesbeauftragte für den Datenschutz Niedersachsen'] as $expected) {
+        foreach (['Stand: Januar 2027', 'manitu GmbH', 'Passkey', 'Strava', 'maps.jetzt', 'Art. 21 DSGVO', 'Landesbeauftragte für den Datenschutz Niedersachsen'] as $expected) {
             $this->assertStringContainsString($expected, $text);
         }
 

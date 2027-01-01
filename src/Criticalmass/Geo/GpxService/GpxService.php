@@ -41,6 +41,11 @@ class GpxService implements GpxServiceInterface
 
     public function loadFromFile(string $path): GpxFile
     {
+        // phpGPX meldet eine fehlende Datei nur als PHP-Warnung und rechnet mit leerem Inhalt weiter.
+        if (!is_file($path)) {
+            throw new \RuntimeException(sprintf('GPX file %s missing', basename($path)));
+        }
+
         $phpGpx = new phpGPX();
 
         return $phpGpx->load($path);
@@ -64,6 +69,11 @@ class GpxService implements GpxServiceInterface
      */
     private function pointIndex(Track $track): string
     {
+        // Ohne Datei gibt es keine Punkte; ein Foto-Upload darf daran nicht scheitern.
+        if (!is_file($this->trackFilePath($track))) {
+            return '';
+        }
+
         $key = $this->pointIndexKey($track);
 
         if (null === $this->cache || null === $key) {
