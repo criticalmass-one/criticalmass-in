@@ -80,6 +80,18 @@ final class PhotoStorageOrientationTest extends TestCase
         $this->addToAssertionCount(2);
     }
 
+    public function testTheRoundedWidthOfANarrowPhotoIsAccepted(): void
+    {
+        $source = new \Imagick();
+        $source->newImage(700, 4990, 'white');
+        $source->setImageFormat('jpeg');
+        $manipulator = $this->manipulator()->open($this->photo($source->getImageBlob(), null));
+
+        $manipulator->censor([['x' => 0, 'y' => 0, 'width' => 20, 'height' => 20]], 224, 1600);
+
+        $this->addToAssertionCount(1);
+    }
+
     #[DataProvider('sources')]
     public function testRotatingStartsFromTheUprightImage(string $source, ?string $backupName): void
     {

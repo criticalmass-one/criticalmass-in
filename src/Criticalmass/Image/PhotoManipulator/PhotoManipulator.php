@@ -38,8 +38,11 @@ class PhotoManipulator extends AbstractPhotoManipulator
         $imageSize = $this->image->getSize();
         $factor = $imageSize->getWidth() / $displayWidth;
 
-        // Zwei Bildpunkte Spiel: Die Hoehe einer Fassung ist gerundet.
-        if (null !== $displayHeight && abs($displayHeight - $imageSize->getHeight() / $factor) > 2) {
+        // Breite und Hoehe einer Fassung sind gerundet. Bei schmalen, hohen Bildern
+        // wirkt ein halber Bildpunkt der Breite mehrfach auf die Hoehe.
+        $tolerance = max(2, 1 + $imageSize->getHeight() / $imageSize->getWidth());
+
+        if (null !== $displayHeight && abs($displayHeight - $imageSize->getHeight() / $factor) > $tolerance) {
             throw new CensorAreaOutsideImageException('The areas were drawn on an image of a different shape.');
         }
 
