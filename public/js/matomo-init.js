@@ -41,7 +41,7 @@ _paq.push(['enableHeartBeatTimer']);
 (function () {
     var clicks = [
         ['.search-result-item a', 'Suche', 'Vorschlag gewählt'],
-        ['.maplibregl-canvas', 'Karte', 'Benutzt'],
+        ['.leaflet-container, .maplibregl-map', 'Karte', 'Benutzt'],
         ['[data-action~="clipboard#copy"]', 'Einbinden', 'Code kopiert'],
     ];
     // Abgeschickte Formulare, erkannt am Pfad ihres Ziels.
