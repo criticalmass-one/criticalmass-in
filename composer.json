@@ -77,7 +77,7 @@
     "require-dev": {
         "symfony/browser-kit": "8.2.*",
         "symfony/phpunit-bridge": "8.2.*",
-        "phpunit/phpunit": "^11.5",
+        "phpunit/phpunit": "^12.5",
         "symfony/maker-bundle": "^1.68",
         "symfony/web-profiler-bundle": "8.2.*",
         "doctrine/doctrine-fixtures-bundle": "^4.3.1",

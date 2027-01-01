@@ -39,6 +39,14 @@ final class CityCoordinateCorrectionTest extends TestCase
     }
 
     /**
+     * @return array<string, array{0: float, 1: float}>
+     */
+    public static function korrigierteKoordinaten(): array
+    {
+        return array_map(static fn (array $stadt): array => [$stadt[0], $stadt[1]], self::korrigierteStaedte());
+    }
+
+    /**
      * @param array{0: float, 1: float, 2: float, 3: float} $kasten
      */
     #[DataProvider('korrigierteStaedte')]
@@ -82,7 +90,7 @@ final class CityCoordinateCorrectionTest extends TestCase
      * Eine Breite jenseits von 90 Grad gibt es nicht — genau das entsteht,
      * wenn jemand Breite und Laenge vertauscht.
      */
-    #[DataProvider('korrigierteStaedte')]
+    #[DataProvider('korrigierteKoordinaten')]
     public function testLatitudeAndLongitudeAreNotSwapped(float $breite, float $laenge): void
     {
         self::assertLessThanOrEqual(90.0, abs($breite), 'Eine Breite groesser als 90 Grad waere eine vertauschte Laenge.');

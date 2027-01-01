@@ -116,7 +116,7 @@ class TrackImporterIntegrationTest extends TestCase
             ->with(
                 $this->isInstanceOf(Track::class),
                 'trackFile',
-                $this->isType('string'),
+                $this->isString(),
                 'upload.gpx'
             );
 
