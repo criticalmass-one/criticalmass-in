@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use App\Criticalmass\TextParser\TextLength;
@@ -210,9 +211,21 @@ class Post
      * Nein, wenn er selbst zurueckgezogen ist, wenn sein Thema zurueckgezogen ist
      * (withdrawThread schaltet nur das Thema ab, nicht die Beitraege) oder wenn er
      * an einem Foto haengt, das nicht oeffentlich ist. Die Listen bilden dieselbe
-     * Regel in der Abfrage nach (VisiblePostQuery).
+     * Regel in der Abfrage nach (VisiblePostQuery, OpenPlaceQuery).
+     *
+     * Und nein, solange seine Stadt oder sein Forum abgeschaltet ist (ContentPlace).
      */
     public function isPubliclyVisible(): bool
+    {
+        return $this->isReleased() && ContentPlace::isOpen($this);
+    }
+
+    /**
+     * Der eigene Zustand des Beitrags, ohne den seiner Stadt oder seines Forums.
+     * Allein genuegt er nur, wo ContentVisibility den Ort schon geprueft hat.
+     */
+    #[Ignore]
+    public function isReleased(): bool
     {
         if (!$this->getEnabled()) {
             return false;
@@ -222,7 +235,7 @@ class Post
             return false;
         }
 
-        return null === $this->photo || $this->photo->isPubliclyVisible();
+        return null === $this->photo || $this->photo->isReleased();
     }
 
     public function setEnabled(bool $enabled): Post

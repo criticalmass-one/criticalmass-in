@@ -23,7 +23,7 @@ final class TrackAnalysisCacheTest extends KernelTestCase
 
         static::getContainer()->get(TrackAnalysisProvider::class)->analyze($track);
 
-        $key = 'track_analysis_1_987654321_0_0_0';
+        $key = 'track_analysis_2_987654321_0_0_0';
         self::assertTrue(static::getContainer()->get('cache.track_analysis')->hasItem($key));
         self::assertFalse(static::getContainer()->get('cache.app')->hasItem($key));
     }

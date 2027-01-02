@@ -45,6 +45,28 @@ interface GpxServiceInterface
 
     public function findPointAtTime(Track $track, \DateTimeInterface $dateTime, ?\DateTimeZone $timeZone = null): ?Point;
 
+    /**
+     * Sucht Stellen unter den Punkten der ganzen Datei, auch den abgeschnittenen.
+     *
+     * @param array<int, array{latitude: float, longitude: float}> $positions
+     *
+     * @return array<int, bool> je Schluessel, ob die Stelle im Bereich des Tracks liegt; ohne Eintrag ist sie kein Punkt des Tracks
+     *
+     * @throws \RuntimeException wenn die Datei fehlt
+     */
+    public function matchPositions(Track $track, array $positions): array;
+
+    /**
+     * Der naechste Punkt im Bereich des Tracks zu jeder Stelle, hoechstens $maxMeters entfernt.
+     *
+     * @param array<int, array{latitude: float, longitude: float}> $positions
+     *
+     * @return array<int, array{latitude: float, longitude: float}> je Schluessel; ohne Eintrag liegt kein Punkt so nah
+     *
+     * @throws \RuntimeException wenn die Datei fehlt
+     */
+    public function nearestPositions(Track $track, array $positions, float $maxMeters): array;
+
     public function generatePolylineAtResolution(Track $track, PolylineResolution $resolution): string;
 
     public function calculateDistance(Track $track): float;
@@ -60,16 +82,8 @@ interface GpxServiceInterface
     public function shiftTimeAndSave(Track $track, \DateInterval $interval): void;
 
     /**
-     * @param array<array{float, float}> $latLngData
-     * @param array<float> $altitudeData
-     * @param array<int> $timeData
+     * Wirft den gemerkten Punktindex des Tracks weg. Vor dem Loeschen der Datei aufrufen:
+     * Der Schluessel haengt an ihrer Aenderungszeit und Groesse.
      */
-    public function createGpxFromStravaStream(
-        array $latLngData,
-        array $altitudeData,
-        array $timeData,
-        \DateTime $startDateTime
-    ): GpxFile;
-
-    public function toXmlString(GpxFile $gpxFile): string;
+    public function forgetPointIndex(int $trackId, ?string $trackFilename): void;
 }

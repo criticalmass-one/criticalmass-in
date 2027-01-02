@@ -11,6 +11,8 @@ use App\Repository\SocialNetworkProfileRepository;
 use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 
@@ -21,7 +23,7 @@ class FeedItemProviderTest extends TestCase
 
     private FeedsApiClientInterface&MockObject $feedsApiClient;
     private CacheInterface&MockObject $cache;
-    private MockObject $profileRepository;
+    private SocialNetworkProfileRepository&MockObject $profileRepository;
     private FeedItemProvider $provider;
 
     /** @var list<string> */
@@ -295,5 +297,68 @@ class FeedItemProviderTest extends TestCase
         $this->provider->getTimelineItems(refresh: true);
 
         $this->assertSame([null, INF, INF], $this->cacheBetas);
+    }
+
+    private static function flaggedItem(int $id, bool $hidden, bool $deleted): FeedItem
+    {
+        return FeedItem::fromApiResponse([
+            'id' => $id,
+            'uniqueIdentifier' => 'item-' . $id,
+            'text' => 'Post ' . $id,
+            'dateTime' => '2026-12-01T12:00:00+00:00',
+            'createdAt' => '2026-12-01T12:00:00+00:00',
+            'profile' => ['id' => 1],
+            'hidden' => $hidden,
+            'deleted' => $deleted,
+        ]);
+    }
+
+    public function testHiddenAndDeletedItemsAreLeftOut(): void
+    {
+        $this->setupCachePassthrough();
+        $this->profileRepository->method('findByCity')->willReturn([$this->createProfile(1)]);
+        $items = [self::flaggedItem(1, true, false), self::flaggedItem(2, false, false), self::flaggedItem(3, false, true)];
+        $this->feedsApiClient->method('getItems')->willReturn($items);
+        $this->feedsApiClient->method('getTimelineItems')->willReturn($items);
+
+        self::assertSame([$items[1]], $this->provider->getFeedItemsForCity($this->createCity(1)));
+        self::assertSame([$items[1]], $this->provider->getTimelineItems());
+    }
+
+    public function testPagesBeyondTheLimitAskNeitherCacheNorFeeds(): void
+    {
+        $this->profileRepository->method('findByCity')->willReturn([$this->createProfile(1)]);
+        $this->cache->expects(self::never())->method('get');
+        $this->feedsApiClient->expects(self::never())->method('getItems');
+
+        self::assertSame([], $this->provider->getFeedItemsForCity($this->createCity(1), FeedItemProvider::MAX_PAGE + 1));
+    }
+
+    public function testAnOutageIsRememberedOnlyBriefly(): void
+    {
+        $clock = new MockClock('2026-12-01 12:00:00');
+        $this->profileRepository->method('findByCity')->willReturn([$this->createProfile(1)]);
+        $item = self::flaggedItem(1, false, false);
+        $calls = 0;
+        $answer = static function () use (&$calls, $item): array {
+            return ++$calls <= 2 ? throw new \RuntimeException('Feeds API returned status 500') : [$item];
+        };
+        $this->feedsApiClient->method('getItems')->willReturnCallback($answer);
+        $this->feedsApiClient->method('getTimelineItems')->willReturnCallback($answer);
+        $provider = new FeedItemProvider($this->feedsApiClient, $this->profileRepository, new ArrayAdapter(clock: $clock), self::CACHE_TTL);
+
+        for ($i = 0; $i < 2; ++$i) {
+            self::assertSame([], $provider->getFeedItemsForCity($this->createCity(1)));
+            self::assertSame([], $provider->getTimelineItems());
+        }
+
+        self::assertSame(2, $calls);
+        $clock->sleep(FeedItemProvider::FAILURE_TTL + 1);
+
+        self::assertCount(1, $provider->getFeedItemsForCity($this->createCity(1)));
+        self::assertCount(1, $provider->getTimelineItems());
+        $clock->sleep(FeedItemProvider::FAILURE_TTL + 1);
+        self::assertCount(1, $provider->getTimelineItems());
+        self::assertSame(4, $calls);
     }
 }

@@ -51,8 +51,8 @@ class TrackCandidateReviewType extends AbstractType
     private static function rideLabel(Ride $ride): string
     {
         $timezone = $ride->getCity()?->getTimezone() ?: 'Europe/Berlin';
-        $dateTime = \DateTimeImmutable::createFromInterface($ride->getDateTime())->setTimezone(new \DateTimeZone($timezone));
+        $dateTime = $ride->getDateTime() ? \DateTimeImmutable::createFromInterface($ride->getDateTime())->setTimezone(new \DateTimeZone($timezone)) : null;
 
-        return sprintf('%s — %s (%s Uhr)', $ride->getCity()?->getCity() ?? '?', $ride->getTitle(), $dateTime->format('d.m. H:i'));
+        return sprintf('%s — %s (%s Uhr)', $ride->getCity()?->getCity() ?? '?', $ride->getTitle(), $dateTime?->format('d.m. H:i') ?? '?');
     }
 }

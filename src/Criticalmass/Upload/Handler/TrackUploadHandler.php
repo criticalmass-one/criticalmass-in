@@ -7,6 +7,7 @@ use App\Criticalmass\MassTrackImport\Matching\MatchResult;
 use App\Criticalmass\MassTrackImport\Matching\RideMatch;
 use App\Criticalmass\MassTrackImport\Matching\TrackRideMatcher;
 use App\Criticalmass\MassTrackImport\UploadedTrackCandidate\UploadedTrackCandidateFactory;
+use App\Criticalmass\Upload\UploadCandidateStore;
 use App\Criticalmass\Upload\UploadResult;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
@@ -32,6 +33,7 @@ class TrackUploadHandler
         private readonly TrackRideMatcher $matcher,
         private readonly FilesystemOperator $trackFilesystem,
         private readonly ManagerRegistry $registry,
+        private readonly UploadCandidateStore $candidateStore,
         private readonly ExistingTrackFinder $existingTrackFinder,
     ) {
     }
@@ -74,7 +76,6 @@ class TrackUploadHandler
 
         $storagePath = sprintf('%s/%d/%s.gpx', self::CANDIDATE_DIRECTORY, $user->getId(), $fileHash);
         $gpxXml = $parsed->getGpxXml();
-        $this->trackFilesystem->write($storagePath, $gpxXml);
         $candidate->setTrackFilename($storagePath);
 
         $candidate->setRide($result->isMatched() ? $best?->ride : null);
@@ -89,9 +90,13 @@ class TrackUploadHandler
             'cityCenter' => $match->cityCenterFallback,
         ], $result->matches));
 
-        $manager = $this->registry->getManager();
-        $manager->persist($candidate);
-        $manager->flush();
+        $this->candidateStore->store(
+            $this->trackFilesystem,
+            $storagePath,
+            $gpxXml,
+            $candidate,
+            fn (): bool => null !== $this->registry->getRepository(TrackImportCandidate::class)->findOneBy(['trackFilename' => $storagePath]),
+        );
 
         if ($result->isMatched() && null !== $best) {
             return new UploadResult(UploadResult::KIND_TRACK, UploadResult::STATUS_MATCHED, sprintf(

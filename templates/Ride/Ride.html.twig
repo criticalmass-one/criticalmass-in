@@ -81,10 +81,14 @@
                             </div>
                             <div>
                                 <small class="text-muted d-block">Datum</small>
-                                <strong itemprop="startDate" content="{{ ride.dateTime|date('Y-m-dTH:i') }}">
-                                    {{ ride.dateTime|date('d.m.Y', ride.city.timezone) }}
-                                </strong>
-                                <meta itemprop="endDate" content="{{ date_time_add(ride.dateTime, 'PT2H')|date('Y-m-dTH:i') }}" />
+                                {% if ride.dateTime %}
+                                    <strong itemprop="startDate" content="{{ ride.dateTime|date('Y-m-dTH:i') }}">
+                                        {{ ride.dateTime|date('d.m.Y', ride.city.timezone) }}
+                                    </strong>
+                                    <meta itemprop="endDate" content="{{ date_time_add(ride.dateTime, 'PT2H')|date('Y-m-dTH:i') }}" />
+                                {% else %}
+                                    <span class="text-muted">unbekannt</span>
+                                {% endif %}
                             </div>
                         </div>
                     </div>

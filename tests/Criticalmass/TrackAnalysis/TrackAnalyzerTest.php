@@ -157,4 +157,23 @@ class TrackAnalyzerTest extends TestCase
 
         return $file;
     }
+
+    public function testValuesOutsideTheFrameAreNotMeasured(): void
+    {
+        $points = $this->line(count: 100, secondsApart: 5, kmh: 20.0);
+
+        foreach ($points as $i => $point) {
+            $point->elevation = 40.0 + $i % 2;
+        }
+
+        $points[10]->elevation = \INF;
+        $points[11]->elevation = \NAN;
+        $points[12]->elevation = 1e300;
+
+        $analysis = (new TrackAnalyzer())->analyze($points);
+
+        self::assertNotNull($analysis);
+        self::assertNotFalse(json_encode($analysis->series));
+        self::assertLessThanOrEqual(41.0, max(array_filter($analysis->series['elevation'], is_numeric(...))));
+    }
 }

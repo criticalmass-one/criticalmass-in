@@ -5,6 +5,8 @@ namespace App\Criticalmass\Participation\Calculator;
 use App\Entity\Participation;
 use App\Entity\Ride;
 use App\Repository\ParticipationRepository;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
 
 class RideParticipationCalculator extends AbstractRideParticipationCalculator
 {
@@ -15,14 +17,28 @@ class RideParticipationCalculator extends AbstractRideParticipationCalculator
         return $this;
     }
 
+    /**
+     * Zaehlt erst, wenn die Tour gesperrt ist: Sonst koennte von zwei gleichzeitigen Antworten
+     * die mit dem aelteren Stand zuletzt schreiben.
+     *
+     * Die Tour wird dabei frisch geladen, sonst liesse Doctrine eine inzwischen geaenderte
+     * Zeile stehen. Nur einmal schreiben: Beim zweiten UPDATE derselben Zeile prueft PostgreSQL
+     * die Fremdschluessel neu und sperrt das Konto der Tour nach der Tour, waehrend
+     * ParticipationManager in umgekehrter Reihenfolge sperrt (Deadlock).
+     */
     public function calculate(): RideParticipationCalculator
     {
-        $this->ride
-            ->setParticipationsNumberYes($this->countParticipationsForRide('yes'))
-            ->setParticipationsNumberMaybe($this->countParticipationsForRide('maybe'))
-            ->setParticipationsNumberNo($this->countParticipationsForRide('no'));
+        /** @var EntityManagerInterface $em */
+        $em = $this->registry->getManager();
 
-        $this->registry->getManager()->flush();
+        $em->wrapInTransaction(function (EntityManagerInterface $em): void {
+            $em->refresh($this->ride, LockMode::PESSIMISTIC_WRITE);
+
+            $this->ride
+                ->setParticipationsNumberYes($this->countParticipationsForRide('yes'))
+                ->setParticipationsNumberMaybe($this->countParticipationsForRide('maybe'))
+                ->setParticipationsNumberNo($this->countParticipationsForRide('no'));
+        });
 
         return $this;
     }

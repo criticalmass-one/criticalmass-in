@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Image\HiddenPhoto;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Entity\Photo;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AuthenticationCredentialsNotFoundException;
@@ -12,7 +13,7 @@ use Symfony\Component\Security\Core\Exception\AuthenticationCredentialsNotFoundE
  *
  * - Oeffentliche Fotos: jeder.
  * - Tour mit eingeschraenktem Fotozugriff: jede angemeldete Person.
- * - Deaktiviert: wer das Foto bearbeiten darf (Eigentuemer, Administratoren).
+ * - Deaktiviert oder aus einer abgeschalteten Stadt: wer das Foto bearbeiten darf (Eigentuemer, Administratoren).
  * - Geloescht: nur Administratoren.
  */
 class PhotoViewAccess
@@ -28,7 +29,7 @@ class PhotoViewAccess
             return $this->isGranted('ROLE_ADMIN');
         }
 
-        if (!$photo->isEnabled()) {
+        if (!$photo->isEnabled() || !ContentPlace::isOpen($photo)) {
             return $this->isGranted('edit', $photo);
         }
 

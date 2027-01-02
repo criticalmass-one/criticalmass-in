@@ -2,6 +2,7 @@
 
 namespace App\Command\Cycles;
 
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\City;
 use App\Entity\CityCycle;
 use App\Entity\Ride;
@@ -95,52 +96,25 @@ class GenerateRidesCommand extends Command
             $citySlug = $city->getMainSlug()?->getSlug();
 
             if (!$citySlug) {
-                $io->writeln(sprintf('<comment>%s: no main slug, skipping</comment>', $city->getCity()));
+                $io->writeln(sprintf('<comment>%s: no main slug, skipping</comment>', ConsoleText::escaped($city->getCity())));
 
                 continue;
             }
 
             try {
-                $rideList = $this->fetchRidePreview($citySlug, $fromDate, $untilDate);
+                [$created, $skipped] = $this->generateForCity($city, $citySlug, $fromDate, $untilDate, $dryRun);
             } catch (\Throwable $exception) {
                 $failedCities[] = $citySlug;
-                $io->writeln(sprintf('<error>%s: %s</error>', $citySlug, $exception->getMessage()));
+                $io->writeln(sprintf('<error>%s: %s</error>', $citySlug, ConsoleText::escaped($exception->getMessage())));
+
+                // Doctrine closes the entity manager when a flush fails; nothing more can be written then.
+                if (!$this->entityManager->isOpen()) {
+                    $io->error(sprintf('Stopped after %s, the remaining cities were not processed.', $citySlug));
+
+                    break;
+                }
 
                 continue;
-            }
-
-            $created = 0;
-            $skipped = 0;
-
-            foreach ($rideList as [$ride, $cycle]) {
-                // The generator walks whole months and, depending on the timezone offset of
-                // the request, may hand back a ride of the month after untilDate.
-                if ($ride->getDateTime() < $fromDate || $ride->getDateTime() > $untilDate) {
-                    continue;
-                }
-
-                $ride->setCity($city);
-                $ride->setCycle($cycle);
-                $ride->setCreatedAt(new \DateTime());
-
-                if (count($this->validator->validate($ride)) > 0) {
-                    ++$skipped;
-
-                    continue;
-                }
-
-                if (!$dryRun) {
-                    $this->entityManager->persist($ride);
-                }
-
-                ++$created;
-            }
-
-            // Flushing per city keeps the SingleRideForDay validator meaningful: it queries
-            // the database, so rides of the previous city have to be written before the next
-            // city is validated.
-            if (!$dryRun && $created > 0) {
-                $this->entityManager->flush();
             }
 
             $createdCount += $created;
@@ -158,12 +132,55 @@ class GenerateRidesCommand extends Command
         ));
 
         if (0 < count($failedCities)) {
-            $io->warning(sprintf('The ride generator failed for: %s', implode(', ', $failedCities)));
+            $io->warning(sprintf('No rides generated for: %s', implode(', ', $failedCities)));
 
             return Command::FAILURE;
         }
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * @return array{int, int} created and skipped rides
+     */
+    private function generateForCity(City $city, string $citySlug, \DateTime $fromDate, \DateTime $untilDate, bool $dryRun): array
+    {
+        /** @var list<Ride> $created */
+        $created = [];
+        $skipped = 0;
+
+        foreach ($this->fetchRidePreview($citySlug, $fromDate, $untilDate) as [$ride, $cycle]) {
+            // The generator walks whole months and, depending on the timezone offset of
+            // the request, may hand back a ride of the month after untilDate.
+            if (null !== $ride->getDateTime() && ($ride->getDateTime() < $fromDate || $ride->getDateTime() > $untilDate)) {
+                continue;
+            }
+
+            $ride->setCity($city);
+            $ride->setCycle($cycle);
+            $ride->setCreatedAt(new \DateTime());
+
+            if (count($this->validator->validate($ride)) > 0) {
+                ++$skipped;
+
+                continue;
+            }
+
+            $created[] = $ride;
+        }
+
+        // Persisting only after the whole city was validated leaves nothing behind for the
+        // next city if one ride fails. Flushing per city keeps the SingleRideForDay validator
+        // meaningful, because it queries the database.
+        if (!$dryRun && [] !== $created) {
+            foreach ($created as $ride) {
+                $this->entityManager->persist($ride);
+            }
+
+            $this->entityManager->flush();
+        }
+
+        return [count($created), $skipped];
     }
 
     private function parseMonth(?string $month, bool $endOfMonth): ?\DateTime

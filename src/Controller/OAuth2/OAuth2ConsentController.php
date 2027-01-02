@@ -4,6 +4,7 @@ namespace App\Controller\OAuth2;
 
 use App\Entity\User;
 use App\OAuth2\AuthorizationConsent;
+use App\OAuth2\AuthorizationErrorPage;
 use App\OAuth2\TokenSubject;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -24,7 +25,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class OAuth2ConsentController extends AbstractController
 {
     #[Route('/oauth2/consent', name: 'oauth2_consent', methods: ['POST'], priority: 500)]
-    public function consent(Request $request, AuthorizationConsent $consent, TokenSubject $tokenSubject): Response
+    public function consent(Request $request, AuthorizationConsent $consent, TokenSubject $tokenSubject, AuthorizationErrorPage $errorPage): Response
     {
         $requestId = $request->request->getString('request_id');
 
@@ -38,13 +39,7 @@ final class OAuth2ConsentController extends AbstractController
         if (null === $pending) {
             // Abgelaufen (30 Minuten), schon benutzt oder von neueren Anfragen
             // verdrängt: kein Weg zurück zum Client, also eine verständliche Seite.
-            $response = $this->render('OAuth2/error.html.twig', [
-                'message' => 'Diese Anfrage ist abgelaufen. Bitte starte die Verbindung in der App neu.',
-            ]);
-            $response->setStatusCode(Response::HTTP_BAD_REQUEST);
-            $response->headers->set('Cache-Control', 'no-store, private');
-
-            return $response;
+            return $errorPage->render('Diese Anfrage ist abgelaufen. Bitte starte die Verbindung in der App neu.');
         }
 
         $approved = 'approve' === $request->request->getString('consent');

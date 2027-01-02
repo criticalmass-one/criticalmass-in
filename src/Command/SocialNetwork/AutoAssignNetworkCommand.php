@@ -5,6 +5,7 @@ namespace App\Command\SocialNetwork;
 use App\Criticalmass\SocialNetwork\Network\NetworkInterface;
 use App\Criticalmass\SocialNetwork\NetworkDetector\NetworkDetectorInterface;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\SocialNetworkProfile;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -81,8 +82,8 @@ class AutoAssignNetworkCommand extends Command
 
             $table->addRow([
                 $profile->getId(),
-                $profile->getIdentifier(),
-                $profile->getNetwork(),
+                ConsoleText::escaped($profile->getIdentifier()),
+                ConsoleText::escaped($profile->getNetwork()),
                 $detectedNetwork ? $detectedNetwork->getIdentifier() : 'unkown',
             ]);
         }
@@ -107,8 +108,8 @@ class AutoAssignNetworkCommand extends Command
 
         $question = new ChoiceQuestion(
             sprintf('Current assigned network is <info>%s</info>, identifier is <comment>%s</comment>, it looks like <info>%s</info>',
-                $socialNetworkProfile->getNetwork(),
-                $socialNetworkProfile->getIdentifier(),
+                ConsoleText::escaped($socialNetworkProfile->getNetwork()),
+                ConsoleText::escaped($socialNetworkProfile->getIdentifier()),
                 $detectedNetwork->getIdentifier()
             ),
             $networkList,

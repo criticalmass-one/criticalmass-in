@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Entity\City;
 use App\Entity\Ride;
 use App\Entity\Track;
@@ -72,8 +73,13 @@ class TrackRepository extends ServiceEntityRepository
             ->getResult();
     }
 
-    public function findByUserAndRide(Ride $ride, User $user): ?Track
+    public function findByUserAndRide(Ride $ride, ?User $user): ?Track
     {
+        // Ohne Konto laesst sich ein Foto keinem Track mehr zuordnen.
+        if (null === $user) {
+            return null;
+        }
+
         $builder = $this->createQueryBuilder('t');
 
         $builder->select('t')
@@ -118,8 +124,7 @@ class TrackRepository extends ServiceEntityRepository
             ->andWhere($builder->expr()->eq('t.deleted', ':deleted'))
             ->setParameter('deleted', false)
             ->andWhere('SIZE(t.trackPolylines) > 0')
-            // Abgeschaltete Staedte sind verborgen.
-            ->andWhere('c.enabled IS NULL OR c.enabled = true');
+            ->andWhere(ContentPlace::openCondition(Track::class, 't'));
 
         if ($startDateTime) {
             $builder
@@ -326,36 +331,6 @@ class TrackRepository extends ServiceEntityRepository
         return (int)$builder->getQuery()->getSingleScalarResult();
     }
 
-    /**
-     * Tracks mit Konto, in denen noch die fruehere Kopie des Benutzernamens steht.
-     */
-    public function countStoredUsernames(): int
-    {
-        return (int) $this->getEntityManager()
-            ->createQuery('SELECT COUNT(t.id) FROM App\Entity\Track t WHERE t.username IS NOT NULL AND t.user IS NOT NULL')
-            ->getSingleScalarResult();
-    }
-
-    /**
-     * Tracks ohne Konto: Hier ist die Kopie die einzige Angabe zum Urheber.
-     */
-    public function countStoredUsernamesWithoutAccount(): int
-    {
-        return (int) $this->getEntityManager()
-            ->createQuery('SELECT COUNT(t.id) FROM App\Entity\Track t WHERE t.username IS NOT NULL AND t.user IS NULL')
-            ->getSingleScalarResult();
-    }
-
-    /**
-     * Laesst Tracks ohne Konto aus, siehe countStoredUsernamesWithoutAccount().
-     */
-    public function clearStoredUsernames(): int
-    {
-        return (int) $this->getEntityManager()
-            ->createQuery('UPDATE App\Entity\Track t SET t.username = NULL WHERE t.username IS NOT NULL AND t.user IS NOT NULL')
-            ->execute();
-    }
-
     public function findByCity(City $city, string $order = 'ASC'): array
     {
         $query = $this->findByCityQuery($city, $order);
@@ -363,7 +338,10 @@ class TrackRepository extends ServiceEntityRepository
         return $query->getResult();
     }
 
-    public function findByCityQuery(City $city, string $order = 'ASC'): Query
+    /**
+     * @param bool $withHiddenByModeration auch Tracks, die nur die Administration wieder einblenden kann
+     */
+    public function findByCityQuery(City $city, string $order = 'ASC', bool $withHiddenByModeration = false): Query
     {
         $builder = $this->createQueryBuilder('t');
 
@@ -376,12 +354,75 @@ class TrackRepository extends ServiceEntityRepository
             ->leftJoin('c.mainSlug', 'mainSlug')
             ->where($builder->expr()->eq('r.city', ':city'))
             ->setParameter('city', $city)
-            ->andWhere($builder->expr()->eq('t.enabled', ':enabled'))
+            ->andWhere($withHiddenByModeration ? 't.enabled = :enabled OR t.hiddenByModeration = true' : 't.enabled = :enabled')
             ->setParameter('enabled', true)
             ->andWhere($builder->expr()->eq('t.deleted', ':deleted'))
             ->setParameter('deleted', false)
             ->orderBy('r.dateTime', $order);
 
         return $builder->getQuery();
+    }
+
+    /**
+     * Tracks mit Datei, von denen ein Teil oder alles nicht oeffentlich ist.
+     *
+     * @return list<int>
+     */
+    public function findIdsWithWithdrawnPoints(): array
+    {
+        return array_map(intval(...), $this->createQueryBuilder('t')
+            ->select('t.id')
+            ->where('t.enabled = false OR t.deleted = true OR t.startPoint > 0 OR t.endPoint < t.points - 1')
+            ->andWhere('t.trackFilename IS NOT NULL')
+            ->andWhere('t.user IS NOT NULL')
+            ->andWhere('t.ride IS NOT NULL')
+            ->orderBy('t.id', 'ASC')
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
+    /** Ob ein anderer, nicht geloeschter Track dieselbe Datei benutzt. */
+    public function isTrackFileUsedByOtherTracks(Track $track): bool
+    {
+        return 0 < (int) $this->createQueryBuilder('t')
+            ->select('COUNT(t.id)')
+            ->where('t.trackFilename = :filename')
+            ->andWhere('t.id != :id')
+            ->andWhere('t.deleted = false OR t.deleted IS NULL')
+            ->setParameter('filename', $track->getTrackFilename())
+            ->setParameter('id', $track->getId())
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Tracks, deren Frist abgelaufen ist und deren Datei noch liegt (#1713). Der zweite
+     * Teil der Bedingung ist eine Sicherung: ein sichtbarer Track nie.
+     *
+     * @return list<int>
+     */
+    public function findIdsRemovedBefore(\DateTime $removedBefore): array
+    {
+        return array_map(intval(...), $this->createQueryBuilder('t')
+            ->select('t.id')
+            ->where('t.removedAt < :removedBefore')
+            ->andWhere('t.purgedAt IS NULL')
+            ->andWhere('t.deleted = true')
+            ->setParameter('removedBefore', $removedBefore)
+            ->orderBy('t.id', 'ASC')
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
+    /** Unsichtbare Tracks ohne Zeitpunkt, etwa ersetzte Strava-Tracks; sie behalten ihre Datei. */
+    public function countHiddenWithoutRemovalTime(): int
+    {
+        return (int) $this->createQueryBuilder('t')
+            ->select('COUNT(t.id)')
+            ->where('t.removedAt IS NULL')
+            ->andWhere('t.purgedAt IS NULL')
+            ->andWhere('t.deleted = true OR t.enabled = false')
+            ->getQuery()
+            ->getSingleScalarResult();
     }
 }

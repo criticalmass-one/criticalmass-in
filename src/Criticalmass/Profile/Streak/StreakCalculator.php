@@ -17,7 +17,14 @@ class StreakCalculator implements StreakCalculatorInterface
 
     public function addRide(Ride $ride): StreakCalculatorInterface
     {
-        $this->expandList($ride->getDateTime());
+        $dateTime = $ride->getDateTime();
+
+        // Die Monate dazwischen werden aufgefuellt, deshalb zaehlen nur Touren im erlaubten Rahmen.
+        if (null === $dateTime || $dateTime < new \DateTime(Ride::EARLIEST_DATE_TIME) || $dateTime > new \DateTime(Ride::LATEST_DATE_TIME)) {
+            return $this;
+        }
+
+        $this->expandList($dateTime);
 
         $key = $ride->getDateTime()->format('Y-m');
 
@@ -36,13 +43,16 @@ class StreakCalculator implements StreakCalculatorInterface
             $this->latestDateTime = $dateTime;
         }
 
-        $this->fillGaps();
-
         return $this;
     }
 
+    /** Einmal vor der Auswertung, nicht je Tour. */
     protected function fillGaps(): StreakCalculator
     {
+        if ([] === $this->list) {
+            return $this;
+        }
+
         $current = new \DateTime(sprintf('%s-01 00:00:00', $this->earliestDateTime->format('Y-m')));
         $month = new \DateInterval('P1M');
 
@@ -65,6 +75,7 @@ class StreakCalculator implements StreakCalculatorInterface
             $dateTime = new \DateTime();
         }
 
+        $this->fillGaps();
         krsort($this->list);
 
         if (!$this->checkCurrentStreakMonth($dateTime, $includeCurrentMonth)) {
@@ -122,6 +133,7 @@ class StreakCalculator implements StreakCalculatorInterface
         $endDateTime = null;
         $rideList = [];
 
+        $this->fillGaps();
         ksort($this->list);
 
         foreach ($this->list as $month => $rides) {
@@ -155,6 +167,8 @@ class StreakCalculator implements StreakCalculatorInterface
 
     public function getList(): array
     {
+        $this->fillGaps();
+
         return $this->list;
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Criticalmass\Imagine\Rendition;
 
 use App\Criticalmass\RateLimit\ClientNetwork;
+use App\Entity\Photo;
 use App\Repository\PhotoRepository;
 use Liip\ImagineBundle\Exception\Binary\Loader\NotLoadableException;
 use Symfony\Component\DependencyInjection\Attribute\Target;
@@ -32,8 +33,7 @@ class VisitorRenditionGuard
      */
     public const array UNLINKED_FILTERS = ['gallery_photo_large', 'user_profile_photo_timelapse', 'ride_image_wide'];
 
-    /** Zeigt Photo/show.html.twig Gaesten, wenn der Fotograf es so eingestellt hat. */
-    private const string BLURRED_FILTER = 'gallery_photo_blurred';
+    private const string GALLERY_FILTER_PREFIX = 'gallery_photo_';
 
     private const int MAX_CANDIDATES = 5;
 
@@ -85,16 +85,19 @@ class VisitorRenditionGuard
             return false;
         }
 
-        if (self::BLURRED_FILTER !== $filter) {
+        if (!str_starts_with($filter, self::GALLERY_FILTER_PREFIX)) {
             return true;
         }
 
-        foreach ($this->photoRepository->findBy(['imageName' => $name], null, self::MAX_CANDIDATES) as $photo) {
-            if (true === $photo->getUser()?->getBlurGalleries()) {
-                return true;
-            }
+        /** @var list<Photo> $photos */
+        $photos = $this->photoRepository->findBy(['imageName' => $name], null, self::MAX_CANDIDATES);
+
+        // Die verschwommene Fassung gibt es nur, wo Gaeste sie sehen; dort
+        // gibt es dafuer keine andere oeffentliche.
+        if (Photo::BLURRED_FILTER === $filter) {
+            return array_any($photos, static fn (Photo $photo): bool => $photo->isBlurredForGuests());
         }
 
-        return false;
+        return [] === $photos || array_any($photos, static fn (Photo $photo): bool => !$photo->isBlurredForGuests());
     }
 }

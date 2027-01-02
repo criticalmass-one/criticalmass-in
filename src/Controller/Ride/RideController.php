@@ -5,6 +5,7 @@ namespace App\Controller\Ride;
 use App\Controller\AbstractController;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\SeoPage\SeoPageInterface;
+use App\Criticalmass\Visibility\HandlesClosedPlace;
 use App\Design\DesignChoice;
 use App\Entity\Ride;
 use App\Entity\RideEstimate;
@@ -31,6 +32,7 @@ class RideController extends AbstractController
         options: ['expose' => true],
         priority: -100
     )]
+    #[HandlesClosedPlace(onlyBlocked: true)]
     public function showAction(
         BlockedCityRepository $blockedCityRepository,
         LocationRepository $locationRepository,

@@ -386,18 +386,25 @@ class TrackUploadControllerTest extends AbstractControllerTestCase
                 ->createQueryBuilder('re')
                 ->where('re.ride = :rideId')
                 ->setParameter('rideId', $rideId)
+                ->orderBy('re.id', 'ASC')
                 ->getQuery()
                 ->getResult();
 
             $this->assertGreaterThanOrEqual(2, count($estimates), 'At least 2 ride estimates should exist');
 
-            // Calculate expected averages from all estimates (same logic as RideEstimateCalculator)
+            // Je Konto zaehlt nur die juengste Schaetzung (wie in RideEstimateCalculator)
+            $newest = [];
+
+            foreach ($estimates as $estimate) {
+                $newest[$estimate->getUser()?->getId() ?? 'guest-' . $estimate->getId()] = $estimate;
+            }
+
             $totalDistance = 0.0;
             $distanceCount = 0;
             $totalDuration = 0.0;
             $durationCount = 0;
 
-            foreach ($estimates as $estimate) {
+            foreach ($newest as $estimate) {
                 if ($estimate->getEstimatedDistance()) {
                     $totalDistance += $estimate->getEstimatedDistance();
                     $distanceCount++;
@@ -416,9 +423,9 @@ class TrackUploadControllerTest extends AbstractControllerTestCase
             $this->assertNotNull($updatedRide);
 
             $this->assertEqualsWithDelta($expectedAvgDistance, $updatedRide->getEstimatedDistance(), 0.01,
-                'Ride estimated distance should be average of all track estimates');
+                'Ride estimated distance should be the average of one estimate per account');
             $this->assertEqualsWithDelta($expectedAvgDuration, $updatedRide->getEstimatedDuration(), 0.01,
-                'Ride estimated duration should be average of all track estimates');
+                'Ride estimated duration should be the average of one estimate per account');
 
             $this->assertGreaterThan(0, $updatedRide->getEstimatedDistance(), 'Estimated distance should be positive');
             $this->assertGreaterThan(0, $updatedRide->getEstimatedDuration(), 'Estimated duration should be positive');

@@ -7,6 +7,13 @@ use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 
+/**
+ * Ruft fuer das Recht „edit“ die Methode canEdit($subject, $user, $isAdmin) auf.
+ *
+ * Ob Administrationsrechte gelten, entscheidet die Anmeldung, nicht das Konto: Ein
+ * API-Token traegt nur ROLE_API_TOKEN, auch wenn es einem Admin gehoert. Voter
+ * fragen deshalb $isAdmin und nie User::hasRole().
+ */
 abstract class AbstractVoter extends Voter
 {
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
@@ -19,7 +26,7 @@ abstract class AbstractVoter extends Voter
 
         $canMethodName = $this->getCanMethodName($attribute);
 
-        return $this->$canMethodName($subject, $user);
+        return $this->$canMethodName($subject, $user, \in_array('ROLE_ADMIN', $token->getRoleNames(), true));
     }
 
     protected function supports(string $attribute, mixed $subject): bool

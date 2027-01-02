@@ -65,4 +65,22 @@ final class ClientNetworkTest extends TestCase
             );
         }
     }
+
+    /**
+     * @return iterable<string, array{?string, string}>
+     */
+    public static function wideNetworks(): iterable
+    {
+        yield 'IPv6 je /48' => ['2a02:8108:1:2:3:4:5:6', '2a02:8108:1::/48'];
+        yield 'anderes /64, dasselbe /48' => ['2a02:8108:1:ffff::1', '2a02:8108:1::/48'];
+        yield 'IPv4 je /24' => ['192.0.2.77', '192.0.2.0/24'];
+        yield 'IPv4 in IPv6' => ['::ffff:192.0.2.1', '192.0.2.0/24'];
+        yield 'ohne Adresse' => [null, ''];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('wideNetworks')]
+    public function testWideNetworkCoversWhatAProviderHandsOutAtOnce(?string $ip, string $expected): void
+    {
+        self::assertSame($expected, ClientNetwork::wideFromIp($ip));
+    }
 }

@@ -7,6 +7,7 @@ use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoFileLocator;
 use App\Criticalmass\Image\HiddenPhoto\PhotoViewAccess;
 use App\Criticalmass\Image\HiddenPhoto\PrivatePhotoRenderer;
 use App\Entity\Photo;
+use App\Security\Session\SessionPause;
 use App\Twig\Extension\PhotoImageTwigExtension;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -41,17 +42,19 @@ class HiddenPhotoController extends AbstractController
     }
 
     /**
-     * Galerie-Fassung eines nicht öffentlichen Fotos (deaktiviert, gelöscht oder
-     * Tour mit eingeschränktem Fotozugriff) für alle, die es sehen dürfen. Über
+     * Galerie-Fassung, die nicht öffentlich liegt (Foto deaktiviert, gelöscht, Tour
+     * mit eingeschränktem Fotozugriff oder vor Gästen verschwommen), für alle, die sie
+     * sehen dürfen. Über
      * Liip ginge das nicht: Jede Fassung dort landet in `public/media/cache`,
      * und nginx liefert sie jedem aus.
      */
     #[Route('/photo/{id}/image/{filter}', requirements: ['id' => '\d+', 'filter' => 'gallery_photo_(thumb|standard|large)'], name: 'caldera_criticalmass_photo_private_image', methods: ['GET'], priority: 180)]
-    public function privateImageAction(Request $request, Photo $photo, string $filter, PhotoViewAccess $viewAccess, PrivatePhotoRenderer $renderer, PhotoImageTwigExtension $photoImage): Response
+    public function privateImageAction(Request $request, Photo $photo, string $filter, PhotoViewAccess $viewAccess, PrivatePhotoRenderer $renderer, PhotoImageTwigExtension $photoImage, SessionPause $sessionPause): Response
     {
-        // Oeffentliche Fotos rendert die Route nicht privat: Sonst legte jeder
-        // anonyme Aufruf eine zweite Kopie unter var/photos-hidden an.
-        if ($photo->isPubliclyVisible()) {
+        // Was oeffentlich liegt, rendert die Route nicht privat: Sonst legte jeder
+        // anonyme Aufruf eine zweite Kopie unter var/photos-hidden an. Verschwimmt
+        // das Foto vor Gaesten, werden sie auf die verschwommene Fassung geleitet.
+        if ($photo->isRenditionPublic($filter) || ($photo->isPubliclyVisible() && null === $this->getUser())) {
             return new RedirectResponse($photoImage->photoImageUrl($photo, $filter));
         }
 
@@ -60,13 +63,8 @@ class HiddenPhotoController extends AbstractController
             throw $this->createNotFoundException();
         }
 
-        // Die Datei-Sitzung sperrt fuer die Dauer des Requests. Ohne diese Zeile
-        // luden die Vorschaubilder einer Galerie nacheinander statt parallel.
-        if ($request->hasSession() && $request->getSession()->isStarted()) {
-            $request->getSession()->save();
-        }
-
-        $filename = $renderer->render($photo, $filter);
+        // Mit gesperrter Sitzung luden die Vorschaubilder einer Galerie nacheinander.
+        $filename = $sessionPause->during($request, static fn (): ?string => $renderer->render($photo, $filter));
 
         if (null === $filename) {
             throw $this->createNotFoundException();

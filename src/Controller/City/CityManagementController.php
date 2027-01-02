@@ -3,9 +3,11 @@
 namespace App\Controller\City;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\City\CityCreator;
+use App\Criticalmass\City\CitySlugException;
 use App\Criticalmass\City\NewCityCheck;
-use App\Criticalmass\CitySlug\Handler\CitySlugHandler;
 use App\Criticalmass\OpenStreetMap\NominatimCityBridge\NominatimCityBridge;
+use App\Criticalmass\RateLimit\CreationLimit;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Upload\Quota\ImageFormThrottle;
 use App\Entity\City;
@@ -15,6 +17,7 @@ use App\Event\City\CityUpdatedEvent;
 use App\Factory\City\CityFactoryInterface;
 use App\Form\Type\CityType;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -38,6 +41,8 @@ class CityManagementController extends AbstractController
         ObjectRouterInterface $objectRouter,
         CityFactoryInterface $cityFactory,
         ImageFormThrottle $imageFormThrottle,
+        CityCreator $cityCreator,
+        CreationLimit $creationLimit,
         ?UserInterface $user = null,
         ?string $slug1 = null,
         ?string $slug2 = null,
@@ -45,37 +50,41 @@ class CityManagementController extends AbstractController
         ?string $citySlug = null
     ): Response {
         $city = null;
+        $region = null;
 
-        if ($citySlug) {
-            $city = $nominatimCityBridge->lookupCity($citySlug);
-            $region = $city?->getRegion();
-            $region = null !== $region && $newCityCheck->acceptsCities($region) ? $region : null;
+        if (null !== $citySlug) {
+            // Beim Absenden steht alles im Formular, Nominatim wird nicht noch einmal gefragt.
+            if (!$request->isMethod(Request::METHOD_POST)) {
+                $city = $nominatimCityBridge->lookupCity($citySlug)
+                    ?? throw $this->createNotFoundException('City not found');
+                $region = $city->getRegion();
+            }
         } else {
             $region = match (true) {
                 null !== $slug3 => $newCityCheck->findRegion($slug3, $slug2),
                 null !== $slug2 => $newCityCheck->findRegion($slug2, $slug1),
                 default => $newCityCheck->findRegion((string) $slug1),
-            };
-        }
-
-        if (null === $region) {
-            throw $this->createNotFoundException('Region not found');
+            } ?? throw $this->createNotFoundException('Region not found');
         }
 
         if (null === $city) {
-            $cityFactory
-                ->withUser($user)
-                ->withRegion($region);
+            $cityFactory->withUser($user);
+
+            if (null !== $region) {
+                $cityFactory->withRegion($region);
+            }
 
             $city = $cityFactory->build();
         }
 
         $form = $this->createForm(CityType::class, $city, [
-            'action' => $objectRouter->generate($region, 'caldera_criticalmass_city_add'),
+            'action' => null === $region
+                ? $this->generateUrl('caldera_criticalmass_city_add_slug', ['citySlug' => $citySlug])
+                : $objectRouter->generate($region, 'caldera_criticalmass_city_add'),
         ]);
 
         if (Request::METHOD_POST == $request->getMethod()) {
-            return $this->addPostAction($request, $eventDispatcher, $objectRouter, $city, $region, $form, $imageFormThrottle, $user);
+            return $this->addPostAction($request, $eventDispatcher, $objectRouter, $city, $region, $form, $imageFormThrottle, $cityCreator, $creationLimit, $user);
         }
 
         return $this->addGetAction($request, $eventDispatcher, $objectRouter, $city, $region, $form, $user);
@@ -86,15 +95,15 @@ class CityManagementController extends AbstractController
         EventDispatcherInterface $eventDispatcher,
         ObjectRouterInterface $objectRouter,
         City $city,
-        Region $region,
+        ?Region $region,
         FormInterface $form,
         ?UserInterface $user = null
     ): Response {
         return $this->render('CityManagement/edit.html.twig', [
             'city' => $city,
             'form' => $form->createView(),
-            'country' => $region->getParent()->getName(),
-            'state' => $region->getName(),
+            'country' => $region?->getParent()?->getName(),
+            'state' => $region?->getName(),
             'region' => $region,
         ]);
     }
@@ -104,42 +113,34 @@ class CityManagementController extends AbstractController
         EventDispatcherInterface $eventDispatcher,
         ObjectRouterInterface $objectRouter,
         City $city,
-        Region $region,
+        ?Region $region,
         FormInterface $form,
         ImageFormThrottle $imageFormThrottle,
+        CityCreator $cityCreator,
+        CreationLimit $creationLimit,
         ?UserInterface $user = null
     ): Response {
         $form->handleRequest($request);
         $accepted = $imageFormThrottle->accept($form, $user);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $eventDispatcher->dispatch(new CityCreatedEvent($city), CityCreatedEvent::NAME);
+        if ($form->isSubmitted() && $form->isValid() && $accepted = $creationLimit->accept($form, $city)) {
+            try {
+                $cityCreator->create($city);
+                $eventDispatcher->dispatch(new CityCreatedEvent($city), CityCreatedEvent::NAME);
 
-            $em = $this->managerRegistry->getManager();
+                $request->getSession()->getFlashBag()->add('success', 'Deine Änderungen wurden gespeichert.');
 
-            $citySlugs = CitySlugHandler::createSlugsForCity($city);
-
-            foreach ($citySlugs as $citySlug) {
-                $em->persist($citySlug);
+                return $this->redirect($objectRouter->generate($city));
+            } catch (CitySlugException $exception) {
+                $form->get('city')->addError(new FormError($exception->getMessage()));
             }
-
-            $em->persist($city);
-            $em->flush();
-
-            $form = $this->createForm(CityType::class, $city, [
-                'action' => $objectRouter->generate($city, 'caldera_criticalmass_city_edit'),
-            ]);
-
-            $request->getSession()->getFlashBag()->add('success', 'Deine Änderungen wurden gespeichert.');
-
-            return $this->redirect($objectRouter->generate($city));
         }
 
         $response = $this->render('CityManagement/edit.html.twig', [
             'city' => $city,
             'form' => $form->createView(),
-            'country' => $region->getParent()->getName(),
-            'state' => $region->getName(),
+            'country' => $region?->getParent()?->getName(),
+            'state' => $region?->getName(),
             'region' => $region,
         ]);
 

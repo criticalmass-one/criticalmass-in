@@ -5,6 +5,8 @@ namespace App\Criticalmass\SocialNetwork\FeedsApi;
 use App\Criticalmass\SocialNetwork\FeedsApi\Dto\FeedItem;
 use App\Criticalmass\SocialNetwork\FeedsApi\Dto\Network;
 use App\Criticalmass\SocialNetwork\FeedsApi\Dto\Profile;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class FeedsApiClient implements FeedsApiClientInterface
@@ -25,6 +27,7 @@ class FeedsApiClient implements FeedsApiClientInterface
         private readonly HttpClientInterface $httpClient,
         private readonly string $feedsApiUrl,
         private readonly string $feedsApiToken,
+        private readonly LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -147,10 +150,7 @@ class FeedsApiClient implements FeedsApiClientInterface
 
         $data = $this->request('GET', '/api/timeline', queryParams: $query);
 
-        return array_map(
-            fn(array $item) => FeedItem::fromApiResponse($item),
-            $data['member'] ?? $data
-        );
+        return $this->feedItems($data['member'] ?? $data);
     }
 
     /** @return FeedItem[] */
@@ -176,10 +176,36 @@ class FeedsApiClient implements FeedsApiClientInterface
 
         $data = $this->request('GET', '/api/items', queryParams: $query);
 
-        return array_map(
-            fn(array $item) => FeedItem::fromApiResponse($item),
-            $data['member'] ?? $data
-        );
+        return $this->feedItems($data['member'] ?? $data);
+    }
+
+    /**
+     * Ein unlesbarer Eintrag faellt allein weg.
+     *
+     * @return list<FeedItem>
+     */
+    private function feedItems(mixed $data): array
+    {
+        if (!is_array($data)) {
+            throw new \RuntimeException('Feeds API returned no list of items');
+        }
+
+        $items = [];
+        $skipped = 0;
+
+        foreach ($data as $item) {
+            try {
+                $items[] = FeedItem::fromApiResponse($item);
+            } catch (\Throwable) {
+                ++$skipped;
+            }
+        }
+
+        if ($skipped > 0) {
+            $this->logger->warning('Unreadable feed items skipped', ['count' => $skipped]);
+        }
+
+        return $items;
     }
 
     private function request(string $method, string $path, ?array $body = null, array $queryParams = []): ?array

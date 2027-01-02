@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Visibility\ContentVisibility;
 use App\Entity\Photo;
 use App\OAuth2\OAuthScope;
 use App\Repository\PhotoRepository;
@@ -15,6 +16,7 @@ final class GetPhotoTool implements McpToolInterface
     public function __construct(
         private readonly PhotoRepository $photoRepository,
         private readonly CriticalSerializerInterface $serializer,
+        private readonly ContentVisibility $contentVisibility,
     ) {
     }
 
@@ -53,7 +55,7 @@ final class GetPhotoTool implements McpToolInterface
         ]);
 
         // Wie GET /api/photo/{id}: nur oeffentliche Fotos (F27).
-        if (!$photo instanceof Photo || !$photo->isPubliclyVisible()) {
+        if (!$photo instanceof Photo || !$photo->isReleased() || !$this->contentVisibility->isAccessible($photo)) {
             throw new McpToolException('Foto nicht gefunden.');
         }
 

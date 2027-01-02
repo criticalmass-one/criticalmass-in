@@ -29,6 +29,9 @@ use Symfony\Component\HttpFoundation\Session\SessionInterface;
  */
 class AuthorizationConsent
 {
+    /** Request-Attribut: Der Nutzer hat ueber genau diese Anfrage entschieden. */
+    public const string DECIDED_ATTRIBUTE = '_oauth2_consent_decided';
+
     private const string PENDING_KEY = 'oauth2_consent_pending';
     private const string DECISIONS_KEY = 'oauth2_consent_decisions';
     private const int MAX_PENDING = 10;

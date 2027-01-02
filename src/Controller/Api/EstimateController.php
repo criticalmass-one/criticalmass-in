@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\Statistic\ParticipantEstimateWriter;
 use App\Criticalmass\Geo\CoordinatePayload;
 use App\Criticalmass\RideEstimate\RideEstimateListPresenter;
 use App\Entity\ApiToken;
@@ -119,10 +120,10 @@ class EstimateController extends BaseController
     #[OA\RequestBody(description: 'JSON representation of the estimate data', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[ApiAccess(ApiScope::EstimateWrite)]
-    public function createRideEstimateAction(Request $request, Ride $ride, RideEstimateRepository $repository): JsonResponse
+    public function createRideEstimateAction(Request $request, Ride $ride, ParticipantEstimateWriter $estimateWriter): JsonResponse
     {
         if (null !== $user = $this->apiTokenUser()) {
-            return $this->writeOwnEstimate($request, $ride, $user, $repository);
+            return $this->writeOwnEstimate($request, $ride, $user, $estimateWriter);
         }
 
         /** @var CreateEstimateModel $estimateModel */
@@ -289,7 +290,7 @@ class EstimateController extends BaseController
      * Wie auf der Webseite hat ein Konto je Tour hoechstens eine Schaetzung; eine
      * erneute Abgabe aktualisiert sie.
      */
-    private function writeOwnEstimate(Request $request, Ride $ride, User $user, RideEstimateRepository $repository): JsonResponse
+    private function writeOwnEstimate(Request $request, Ride $ride, User $user, ParticipantEstimateWriter $estimateWriter): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);
         $this->denyServiceFields(\is_array($payload) ? $payload : [], 'source');
@@ -305,23 +306,11 @@ class EstimateController extends BaseController
             return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $errors);
         }
 
-        $existing = $repository->findParticipantEstimateByUserAndRide($user, $ride);
-        $rideEstimate = $existing ?? (new RideEstimate())->setRide($ride)->setUser($user);
-        $rideEstimate
+        $rideEstimate = $estimateWriter->write($user, $ride, static fn (RideEstimate $estimate): RideEstimate => $estimate
             ->setEstimatedParticipants($model->getEstimation())
             ->setLatitude($model->getLatitude())
             ->setLongitude($model->getLongitude())
-            ->setDateTime($model->getDateTime() ?? new \DateTime());
-
-        $manager = $this->managerRegistry->getManager();
-        $manager->persist($rideEstimate);
-        $manager->flush();
-
-        if (null === $existing) {
-            $this->eventDispatcher->dispatch(new RideEstimateCreatedEvent($rideEstimate), RideEstimateCreatedEvent::NAME);
-        } else {
-            $this->eventDispatcher->dispatch(new RideEstimateUpdatedEvent($rideEstimate), RideEstimateUpdatedEvent::NAME);
-        }
+            ->setDateTime($model->getDateTime() ?? new \DateTime()));
 
         return $this->createStandardResponse($rideEstimate, ['groups' => ['estimate']]);
     }

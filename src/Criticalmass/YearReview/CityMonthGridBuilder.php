@@ -45,6 +45,7 @@ class CityMonthGridBuilder
             ->from(Ride::class, 'r')
             ->where('r.city = :city')
             ->andWhere('r.enabled = true')
+            ->andWhere('r.dateTime IS NOT NULL')
             ->setParameter('city', $city)
             ->getQuery()
             ->getResult();

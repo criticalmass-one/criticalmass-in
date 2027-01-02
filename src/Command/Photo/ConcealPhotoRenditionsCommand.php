@@ -3,9 +3,8 @@
 namespace App\Command\Photo;
 
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
-use App\Entity\Photo;
-use App\Repository\PhotoRepository;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Criticalmass\Image\HiddenPhoto\PublicPhotoImages;
+use App\Criticalmass\Imagine\Rendition\ClosedPlaceImages;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -17,8 +16,16 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * Raeumt public/media/cache/gallery_photo_* auf: Jede Fassung, deren Name nicht
  * das aktuelle Bild eines oeffentlichen Fotos ist, wandert ins private
  * Verzeichnis (photo.hidden_directory). Das trifft Fassungen geloeschter,
- * deaktivierter und eingeschraenkter Fotos, die Fassungen alter Namen nach dem
- * Drehen oder Zensieren (backupName) und verwaiste Dateien (F16, F17, F27).
+ * deaktivierter und eingeschraenkter Fotos und solcher aus abgeschalteten
+ * Staedten, die Fassungen alter Namen nach dem Drehen oder Zensieren (backupName) und verwaiste Dateien (F16, F17, F27),
+ * ausserdem die unverschwommenen Fassungen von Fotos, die vor Gaesten
+ * verschwimmen.
+ *
+ * Titelbilder von Staedten und Tourbilder folgen derselben Regel (ClosedPlaceImages).
+ *
+ * Die Namensliste je Filter ist nur eine Vorauswahl. Vor jedem Verschieben und,
+ * beim Zurueckholen, auch danach gilt der Stand der Datenbank: Waehrend des Laufs
+ * werden Fotos ein- und ausgeblendet.
  *
  * Es wird nichts geloescht: Fuer rund 1.000 Fotos ist die Liip-Fassung die
  * einzige erhaltene Kopie. Idempotent und mit --dry-run gefahrlos.
@@ -31,7 +38,8 @@ class ConcealPhotoRenditionsCommand extends Command
 {
     public function __construct(
         private readonly HiddenPhotoCache $hiddenPhotoCache,
-        private readonly EntityManagerInterface $entityManager,
+        private readonly PublicPhotoImages $publicPhotoImages,
+        private readonly ClosedPlaceImages $closedPlaceImages,
     ) {
         parent::__construct();
     }
@@ -45,11 +53,11 @@ class ConcealPhotoRenditionsCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
         $dryRun = (bool) $input->getOption('dry-run');
-        $publicNames = $this->publicImageNames();
         $failed = 0;
         $rows = [];
 
         foreach ($this->hiddenPhotoCache->publicGalleryFilterDirectories() as $filter => $directory) {
+            $publicNames = $this->publicPhotoImages->names($filter);
             $candidates = 0;
             $moved = 0;
 
@@ -63,6 +71,10 @@ class ConcealPhotoRenditionsCommand extends Command
                 if ($dryRun) {
                     $output->writeln(sprintf('%s/%s', $filter, $file->getFilename()), OutputInterface::VERBOSITY_VERBOSE);
 
+                    continue;
+                }
+
+                if ($this->publicPhotoImages->contains($file->getFilename(), $filter)) {
                     continue;
                 }
 
@@ -84,6 +96,7 @@ class ConcealPhotoRenditionsCommand extends Command
         $revealRows = [];
 
         foreach ($this->hiddenPhotoCache->privateGalleryFilterDirectories() as $filter => $directory) {
+            $publicNames = $this->publicPhotoImages->names($filter);
             $candidates = 0;
             $moved = 0;
 
@@ -94,7 +107,7 @@ class ConcealPhotoRenditionsCommand extends Command
 
                 ++$candidates;
 
-                if (!$dryRun && $this->hiddenPhotoCache->revealRendition($filter, $file->getFilename())) {
+                if (!$dryRun && $this->reveal($filter, $file->getFilename())) {
                     ++$moved;
                 }
             }
@@ -103,6 +116,8 @@ class ConcealPhotoRenditionsCommand extends Command
         }
 
         $io->table(['Filter', 'Private but public photo', 'Moved back'], $revealRows);
+
+        $io->writeln(sprintf($dryRun ? 'City and ride images to move: %d' : 'City and ride images moved: %d', $this->closedPlaceImages->syncAll(dryRun: $dryRun)));
 
         if ($failed > 0) {
             $io->error(sprintf('%d renditions could not be moved, see the log.', $failed));
@@ -115,27 +130,20 @@ class ConcealPhotoRenditionsCommand extends Command
         return Command::SUCCESS;
     }
 
-    /**
-     * @return array<string, true>
-     */
-    private function publicImageNames(): array
+    private function reveal(string $filter, string $name): bool
     {
-        $builder = $this->entityManager->createQueryBuilder()
-            ->select('p.imageName')
-            ->from(Photo::class, 'p')
-            ->leftJoin('p.ride', 'r')
-            ->where('p.enabled = true')
-            ->andWhere('p.deleted = false')
-            ->andWhere('p.imageName IS NOT NULL');
-
-        PhotoRepository::excludeRestrictedRides($builder, 'r');
-
-        $names = [];
-
-        foreach ($builder->getQuery()->toIterable([], \Doctrine\ORM\AbstractQuery::HYDRATE_SCALAR) as $row) {
-            $names[(string) $row['imageName']] = true;
+        if (!$this->publicPhotoImages->contains($name, $filter) || !$this->hiddenPhotoCache->revealRendition($filter, $name)) {
+            return false;
         }
 
-        return $names;
+        // Wird das Foto genau dazwischen ausgeblendet, findet der
+        // PhotoVisibilityListener die Datei womoeglich noch nicht unter public/.
+        if (!$this->publicPhotoImages->contains($name, $filter)) {
+            $this->hiddenPhotoCache->concealRendition($filter, $name);
+
+            return false;
+        }
+
+        return true;
     }
 }

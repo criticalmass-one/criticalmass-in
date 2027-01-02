@@ -7,19 +7,19 @@ use App\Entity\User;
 
 class PhotoVoter extends AbstractVoter
 {
-    protected function canView(Photo $photo, User $user): bool
+    protected function canView(Photo $photo, User $user, bool $isAdmin): bool
     {
         return true;
     }
 
-    protected function canUpload(Photo $photo, User $user): bool
+    protected function canUpload(Photo $photo, User $user, bool $isAdmin): bool
     {
         return true;
     }
 
-    protected function canEdit(Photo $photo, User $user): bool
+    protected function canEdit(Photo $photo, User $user, bool $isAdmin): bool
     {
-        if ($user->hasRole('ROLE_ADMIN')) {
+        if ($isAdmin) {
             return true;
         }
 

@@ -7,6 +7,7 @@ use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\Serializer\Exception\ExceptionInterface as SerializerException;
 
 /**
  * Write-Tool: spiegelt PUT /api/{citySlug}/{rideIdentifier}/weather.
@@ -76,8 +77,8 @@ final class SetWeatherTool implements McpToolInterface
                 'json',
                 ['groups' => ['weather']],
             );
-        } catch (\Throwable $exception) {
-            throw new McpToolException(sprintf('Wetterdaten konnten nicht gelesen werden: %s', $exception->getMessage()));
+        } catch (SerializerException $exception) {
+            throw McpToolException::unreadable($exception);
         }
 
         $weather

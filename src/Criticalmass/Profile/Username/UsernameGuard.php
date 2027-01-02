@@ -17,6 +17,9 @@ use App\Repository\UserRepository;
  */
 class UsernameGuard
 {
+    /** So viel fasst die Spalte; laengere Namen prueft niemand erst. */
+    public const int MAX_LENGTH = 255;
+
     /**
      * Woerter, die eine Funktion auf criticalmass.in vortaeuschen. Verglichen wird
      * jedes Wort des Namens fuer sich (nach normalize()).
@@ -33,8 +36,48 @@ class UsernameGuard
     /** USPOOF_RESTRICTION_LEVEL aus ICU; PHP bietet dafuer keine Konstante an. */
     private const int SPOOF_RESTRICTION_LEVEL = 16;
 
+    /**
+     * Zeichen, die man in einem Namen nicht sieht oder die seine Schreibrichtung
+     * aendern: Steuer- und Formatzeichen, alles „standardmaessig Ignorierbare“ (Hangul-
+     * Fuellzeichen, Variantenselektoren), Zeilen- und Absatztrenner, leeres Braille-Feld.
+     */
+    private const string INVISIBLE = '\p{Cc}\p{Cf}\p{DI}\x{2028}\x{2029}\x{2800}';
+
+    /**
+     * Davon noetig fuer die Darstellung: Verbinder und Selektor in Emoji („👩‍🚒“, „❤️“,
+     * „1️⃣“), dazu die Verbinder zwischen Buchstaben von Schriften, die sie zur
+     * Rechtschreibung brauchen (Persisch, indische Schriften).
+     */
+    private const string NEEDED_JOINERS = '/(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\x{FE0F}])\x{200D}(?=\p{Extended_Pictographic})'
+        . '|(?<=\p{Extended_Pictographic})\x{FE0F}|(?<=[0-9#*])\x{FE0F}(?=\x{20E3})'
+        . '|(?<=[\p{Arabic}\p{Devanagari}\p{Bengali}\p{Gurmukhi}\p{Gujarati}\p{Oriya}\p{Tamil}\p{Telugu}\p{Kannada}\p{Malayalam}\p{Sinhala}])[\x{200C}\x{200D}](?=[\p{L}\p{M}])/u';
+
+    private static ?\Transliterator $transliterator = null;
+
+    private ?\Spoofchecker $spoofchecker = null;
+
     public function __construct(private readonly UserRepository $userRepository)
     {
+    }
+
+    /**
+     * NFKC ohne Steuer- und unsichtbare Zeichen, noch in Originalschreibung: der Name,
+     * wie ihn andere sehen.
+     */
+    private static function displayed(string $username): string
+    {
+        $normalized = \Normalizer::normalize($username, \Normalizer::FORM_KC);
+
+        return (string) preg_replace('/[' . self::INVISIBLE . ']+/u', '', false === $normalized ? $username : $normalized);
+    }
+
+    /**
+     * Enthaelt der Name Zeichen, die man nicht sieht oder die ihn anders anordnen, als
+     * er gespeichert ist? Auch ein Name, der kein gueltiges UTF-8 ist, zaehlt dazu.
+     */
+    public static function hasInvisibleCharacters(string $username): bool
+    {
+        return 0 !== preg_match('/[' . self::INVISIBLE . ']/u', preg_replace(self::NEEDED_JOINERS, '', $username) ?? $username);
     }
 
     /**
@@ -44,18 +87,7 @@ class UsernameGuard
      */
     public static function normalize(string $username): string
     {
-        $normalized = \Normalizer::normalize($username, \Normalizer::FORM_KC);
-
-        if (false === $normalized) {
-            $normalized = $username;
-        }
-
-        $normalized = mb_convert_case($normalized, MB_CASE_FOLD, 'UTF-8');
-        // Steuer- und Formatzeichen sowie alles, was Unicode als „standardmaessig
-        // ignorierbar“ fuehrt: Hangul-Fuellzeichen (U+115F, U+1160, U+3164, U+FFA0),
-        // Variantenselektoren, mongolische Selektoren. Dazu das leere Braille-Feld
-        // (U+2800), das kein DI ist, aber ebenso unsichtbar bleibt.
-        $normalized = (string) preg_replace('/[\p{Cc}\p{Cf}\p{DI}\x{2800}]+/u', '', $normalized);
+        $normalized = mb_convert_case(self::displayed($username), MB_CASE_FOLD, 'UTF-8');
         $normalized = (string) preg_replace('/\s+/u', ' ', $normalized);
 
         return trim($normalized);
@@ -73,8 +105,8 @@ class UsernameGuard
         $ascii = $normalized;
 
         if (class_exists(\Transliterator::class)) {
-            $transliterator = \Transliterator::create('Latin-ASCII');
-            $ascii = null !== $transliterator ? (string) $transliterator->transliterate($normalized) : $normalized;
+            self::$transliterator ??= \Transliterator::create('Latin-ASCII');
+            $ascii = null !== self::$transliterator ? (string) self::$transliterator->transliterate($normalized) : $normalized;
         }
 
         $key = (string) preg_replace('/[^\p{L}\p{N}]+/u', '', $ascii);
@@ -107,7 +139,8 @@ class UsernameGuard
      * Woerter (auch aus CamelCase) im Skelett einem reservierten Wort oder der
      * Plattform entsprechen. So fallen „m0derator“, „Adrnin“, „AdminTeam“ und
      * „criticalmass-in-official“, „Badminton-Fan“ und „Critical Mass Innsbruck“
-     * dagegen nicht.
+     * dagegen nicht. Woerter aus anderen Schriften zaehlen mit, wenn sie wie ein
+     * reserviertes aussehen ({@see self::looksLike()}).
      */
     public function isReserved(string $username): bool
     {
@@ -117,21 +150,62 @@ class UsernameGuard
             return true;
         }
 
-        // Normalisiert, aber noch in Originalschreibung, damit CamelCase sichtbar bleibt.
-        $folded = \Normalizer::normalize($username, \Normalizer::FORM_KC);
-        $folded = (string) preg_replace('/[\p{Cc}\p{Cf}\p{DI}\x{2800}]+/u', '', false === $folded ? $username : $folded);
-        $folded = (string) preg_replace('/(?<=\p{Ll})(?=\p{Lu})/u', ' ', $folded);
+        // In Originalschreibung, damit CamelCase sichtbar bleibt.
+        $displayed = (string) preg_replace('/(?<=\p{Ll})(?=\p{Lu})/u', ' ', self::displayed($username));
 
-        $words = preg_split('/[^\p{L}\p{N}]+/u', $folded, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $words = preg_split('/[^\p{L}\p{N}]+/u', $displayed, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $count = \count($words);
 
         for ($start = 0; $start < $count; ++$start) {
             for ($length = 1; $length <= 3 && $start + $length <= $count; ++$length) {
                 $window = implode('', \array_slice($words, $start, $length));
 
-                if (\in_array(self::skeleton($window), $reserved, true)) {
+                if (\in_array(self::skeleton($window), $reserved, true) || $this->looksReserved($window)) {
                     return true;
                 }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Fuer Namen aus ASCII genuegt das Skelett.
+     */
+    private function looksReserved(string $window): bool
+    {
+        if (mb_check_encoding($window, 'ASCII')) {
+            return false;
+        }
+
+        return array_any(
+            [...self::RESERVED_WORDS, ...self::RESERVED_KEYS],
+            fn (string $reserved): bool => $this->looksLike($window, ucfirst($reserved)),
+        );
+    }
+
+    /**
+     * Haelt der ICU-Spoofchecker beide Namen fuer verwechselbar (UTS #39)? Verglichen
+     * wird, wie sie dastehen, dazu klein und gross geschrieben: Manche Buchstaben
+     * gleichen sich nur in einer der Formen (kyrillisch „ТОМ“ und lateinisch „TOM“).
+     */
+    private function looksLike(string $a, string $b): bool
+    {
+        if (!class_exists(\Spoofchecker::class)) {
+            return false;
+        }
+
+        $this->spoofchecker ??= new \Spoofchecker();
+        $a = self::displayed($a);
+        $b = self::displayed($b);
+
+        foreach ([
+            static fn (string $name): string => $name,
+            static fn (string $name): string => mb_convert_case($name, MB_CASE_FOLD, 'UTF-8'),
+            static fn (string $name): string => mb_strtoupper($name, 'UTF-8'),
+        ] as $form) {
+            if ($this->spoofchecker->areConfusable($form($a), $form($b))) {
+                return true;
             }
         }
 
@@ -160,13 +234,16 @@ class UsernameGuard
     }
 
     /**
-     * Traegt ein anderes Konto einen Namen mit demselben Skelett, oder haelt der
-     * ICU-Spoofchecker beide Namen fuer verwechselbar (UTS #39)?
+     * Traegt ein anderes Konto einen Namen mit demselben Skelett oder einen, der
+     * genauso aussieht ({@see self::looksLike()})?
      *
      * Der voreingestellte Name neuer Konten ist davon ausgenommen, den tragen
      * tausende. Geprueft wird in PHP gegen alle Namen: PostgreSQL kennt zwar
      * normalize(), die Transliteration aber nicht, und es sind nur einige tausend
-     * Zeilen, gelesen nur beim Aendern eines Namens.
+     * Zeilen, gelesen nur beim Aendern eines Namens. Damit zwei Konten denselben
+     * Namen nicht gleichzeitig bekommen, vorher UserRepository::lockUsernames() in der
+     * Transaktion aufrufen, die ihn speichert. Ein eindeutiger Index taugt dafuer
+     * nicht: Verwechselbar sind Paare, und der Bestand enthaelt Dubletten.
      */
     public function isTaken(string $username, ?User $except = null): bool
     {
@@ -175,8 +252,6 @@ class UsernameGuard
         }
 
         $skeleton = self::skeleton($username);
-        $normalized = self::normalize($username);
-        $checker = class_exists(\Spoofchecker::class) ? new \Spoofchecker() : null;
 
         $rows = $this->userRepository
             ->createQueryBuilder('u')
@@ -196,7 +271,7 @@ class UsernameGuard
                 return true;
             }
 
-            if (null !== $checker && $checker->areConfusable($normalized, self::normalize($other))) {
+            if ($this->looksLike($username, $other)) {
                 return true;
             }
         }

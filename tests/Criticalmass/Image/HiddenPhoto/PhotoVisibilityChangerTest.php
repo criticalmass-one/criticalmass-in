@@ -42,6 +42,32 @@ class PhotoVisibilityChangerTest extends TestCase
         $changer->setDeleted($photo, false, $owner, false);
     }
 
+    public function testTheModerationMayConfirmWhatTheOwnerHasHidden(): void
+    {
+        foreach (['setEnabled' => false, 'setDeleted' => true] as $method => $hidden) {
+            [$photo, $owner, $admin] = $this->scenario();
+            $changer = new PhotoVisibilityChanger();
+
+            $changer->$method($photo, $hidden, $owner, false);
+            self::assertFalse($photo->isHiddenByModeration());
+
+            $changer->$method($photo, $hidden, $admin, true);
+            self::assertTrue($photo->isHiddenByModeration(), $method);
+            self::assertFalse($changer->mayReveal($photo, false));
+        }
+    }
+
+    public function testConfirmingAVisiblePhotoIsNoModerationDecision(): void
+    {
+        [$photo, , $admin] = $this->scenario();
+        $changer = new PhotoVisibilityChanger();
+
+        $changer->setEnabled($photo, true, $admin, true);
+        $changer->setDeleted($photo, false, $admin, true);
+
+        self::assertFalse($photo->isHiddenByModeration());
+    }
+
     public function testModerationCanRevertItsOwnDecision(): void
     {
         [$photo, , $admin] = $this->scenario();
@@ -74,6 +100,35 @@ class PhotoVisibilityChangerTest extends TestCase
         $changer->setEnabled($photo, false, $owner, true);
 
         self::assertFalse($photo->isHiddenByModeration());
+    }
+
+    /** #1713: Nur Geloeschtes verliert nach vier Wochen seine Dateien, Ausgeblendetes nie. */
+    public function testOnlyDeletingStartsTheRetentionPeriod(): void
+    {
+        [$photo, $owner, $admin] = $this->scenario();
+        $changer = new PhotoVisibilityChanger();
+
+        $changer->setEnabled($photo, false, $admin, true);
+        self::assertNull($photo->getRemovedAt());
+
+        $changer->setEnabled($photo, true, $admin, true);
+        $changer->setEnabled($photo, false, $owner, false);
+        self::assertNull($photo->getRemovedAt());
+
+        $changer->setDeleted($photo, true, $owner, false);
+        self::assertNotNull($photo->getRemovedAt());
+
+        $changer->setDeleted($photo, false, $owner, false);
+        self::assertNull($photo->getRemovedAt());
+    }
+
+    public function testAPurgedPhotoStaysHidden(): void
+    {
+        [$photo, , $admin] = $this->scenario();
+        $photo->setEnabled(false)->clearCaptureData();
+
+        $this->expectException(AccessDeniedException::class);
+        (new PhotoVisibilityChanger())->setDeleted($photo, false, $admin, true);
     }
 
     /**

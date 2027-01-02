@@ -3,6 +3,7 @@
 namespace App\Criticalmass\Image\PhotoManipulator\Storage;
 
 use App\Criticalmass\Image\Orientation\ImageOrientation;
+use App\Criticalmass\Image\PhotoManipulator\PhotoChangedException;
 use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
 use App\Entity\Photo;
 use Imagine\Image\ImageInterface;
@@ -39,56 +40,84 @@ class PhotoStorage extends AbstractPhotoStorage
      * aus, unter dem alten Namen saehen Browser also weiter das Bild von
      * vorher.
      *
+     * Das bisherige Bild bleibt nie unter seinem Namen liegen: Er stand in
+     * oeffentlichen Adressen. Gibt es noch keine Sicherung des unbearbeiteten
+     * Originals, wird es unter einem zufaelligen Namen dazu.
+     *
      * Reihenfolge: erst kodieren und schreiben, dann die alten Fassungen
      * entfernen, dann den Namen speichern. Der
      * neue Name ist zufaellig und vor dem Flush fuer keine Zugriffspruefung
      * ladbar; scheitert das Schreiben, zeigt das Foto weiter auf die bisherige
      * Datei.
+     *
+     * Eingetragen wird der Name unter der Sperre des Fotos. Wurde es seit dem
+     * Oeffnen geloescht, bleibt vom neuen Bild nichts uebrig.
+     *
+     * @throws PhotoChangedException
      */
     public function save(ManipulateablePhotoInterface $photo, ImageInterface $image): string
     {
+        if (!$photo instanceof Photo) {
+            throw new \InvalidArgumentException('Only photos can be stored.');
+        }
+
         $formerName = (string) $photo->getImageName();
         $formerPath = (string) $this->uploaderHelper->asset($photo, 'imageFile');
         $formerBackupName = $photo->getBackupName();
-        $formerUpdatedAt = $photo instanceof Photo ? $photo->getUpdatedAt() : null;
+        $formerUpdatedAt = $photo->getUpdatedAt();
+        $formerDeleted = $photo->isDeleted();
 
         $content = $image->get('jpeg');
         $newName = sprintf('%s.jpg', bin2hex(random_bytes(16)));
 
         $this->filesystem->write($newName, $content);
 
-        // Ohne Sicherung — oder wenn ihre Datei fehlt — wird das bisherige Bild
-        // zur Sicherung des unbearbeiteten Originals.
-        $formerBecomesBackup = !$formerBackupName || !$this->fileExists($formerBackupName);
+        $newBackupName = null;
 
         try {
-            // Die Fassungen unter dem bisherigen Namen zeigen den Stand von
-            // vorher und liegen oeffentlich unter media/cache. Lassen sie sich
-            // nicht entfernen, wird nichts gespeichert: Nach dem Flush kennte
-            // kein Datensatz den alten Namen mehr, und ein neuer Versuch
-            // raeumte sie nicht mehr weg.
-            $this->photoCache->clearCachedPath($formerPath);
+            $this->photoUpdater->update($photo, function (Photo $photo) use ($formerName, $formerPath, $formerDeleted, $newName, &$newBackupName): void {
+                // Seit dem Oeffnen geloescht, endgueltig entfernt oder ersetzt: Das neue
+                // Bild bliebe sonst neben den geloeschten Dateien liegen.
+                if ($photo->isPurged() || $photo->getImageName() !== $formerName || ($photo->isDeleted() && !$formerDeleted)) {
+                    throw new PhotoChangedException();
+                }
 
-            if ($formerBecomesBackup) {
-                $photo->setBackupName($formerName);
-            }
+                // Ohne Sicherung — oder wenn ihre Datei fehlt — wird das bisherige Bild
+                // zur Sicherung des unbearbeiteten Originals. Im Altbestand traegt sie den
+                // Namen des Bildes und zieht dann ebenfalls um.
+                $backupName = $photo->getBackupName();
 
-            $photo->setImageName($newName);
+                if (!$backupName || $backupName === $formerName || !$this->fileExists($backupName)) {
+                    $newBackupName = self::backupNameFor($formerName);
+                    $this->filesystem->copy($formerName, $newBackupName);
+                }
 
-            if ($photo instanceof Photo) {
+                // Die Fassungen unter dem bisherigen Namen zeigen den Stand von
+                // vorher und liegen oeffentlich unter media/cache. Lassen sie sich
+                // nicht entfernen, wird nichts gespeichert: Nach dem Flush kennte
+                // kein Datensatz den alten Namen mehr, und ein neuer Versuch
+                // raeumte sie nicht mehr weg.
+                $this->photoCache->clearCachedPath($formerPath);
+
+                if (null !== $newBackupName) {
+                    $photo->setBackupName($newBackupName);
+                }
+
+                $photo->setImageName($newName);
                 $photo->setUpdatedAt(new \DateTime());
-            }
-
-            $this->registry->getManager()->flush();
+            });
         } catch (\Throwable $exception) {
-            $photo->setImageName($formerName);
-            $photo->setBackupName($formerBackupName);
-
-            if ($photo instanceof Photo) {
+            if (!$exception instanceof PhotoChangedException) {
+                $photo->setImageName($formerName);
+                $photo->setBackupName($formerBackupName);
                 $photo->setUpdatedAt($formerUpdatedAt);
             }
 
             $this->deleteQuietly($newName);
+
+            if (null !== $newBackupName) {
+                $this->deleteQuietly($newBackupName);
+            }
 
             throw $exception;
         }
@@ -106,9 +135,7 @@ class PhotoStorage extends AbstractPhotoStorage
         // ein weiteres Loeschen raeumt den Nachzuegler weg.
         $this->photoCache->removeStaleRenditions($formerPath);
 
-        if (!$formerBecomesBackup && $formerName !== $formerBackupName && '' !== $formerName) {
-            $this->removeSupersededImage($formerName, $formerPath);
-        }
+        $this->removeSupersededImage($formerName, $formerPath);
 
         return $newName;
     }
@@ -116,14 +143,17 @@ class PhotoStorage extends AbstractPhotoStorage
     /**
      * Das abgeloeste Bild ist weder das aktuelle noch die Sicherung: Kein
      * Datensatz kennt die Datei mehr, das endgueltige Loeschen eines Fotos
-     * faende sie also nicht. Die Sicherung des Originals liegt nachweislich vor
-     * (sonst waere der bisherige Name selbst zur Sicherung geworden).
+     * faende sie also nicht. Die Sicherung des Originals liegt nachweislich vor.
      *
      * Mehrere Zeilen koennen denselben Dateinamen tragen; solange eine andere
      * ihn nennt, bleibt die Datei liegen.
      */
     private function removeSupersededImage(string $name, string $path): void
     {
+        if ('' === $name) {
+            return;
+        }
+
         $repository = $this->registry->getManager()->getRepository(Photo::class);
 
         if (null !== $repository->findOneBy(['imageName' => $name]) || null !== $repository->findOneBy(['backupName' => $name])) {
@@ -132,6 +162,13 @@ class PhotoStorage extends AbstractPhotoStorage
 
         $this->photoCache->clearPrivateRenditions($path);
         $this->deleteQuietly($name);
+    }
+
+    private static function backupNameFor(string $name): string
+    {
+        $extension = strtolower(pathinfo($name, \PATHINFO_EXTENSION));
+
+        return sprintf('%s.%s', bin2hex(random_bytes(16)), 1 === preg_match('/^[a-z0-9]{1,5}$/', $extension) ? $extension : 'jpg');
     }
 
     private function fileExists(string $name): bool

@@ -101,6 +101,10 @@ class RouteOverlayCacheInvalidator
      */
     private function invalidate(array $cityIds): void
     {
+        foreach (array_keys($cityIds) as $cityId) {
+            $this->cache->delete(CityRouteOverlayProvider::versionKey($cityId));
+        }
+
         $this->cache->invalidateTags(array_map(static fn (int $id): string => CityRouteOverlayProvider::cacheTag($id), array_keys($cityIds)));
     }
 

@@ -57,9 +57,11 @@
                                 <i class="far fa-chevron-left me-1"></i>Zurück
                             </a>
                         {% endif %}
-                        <a href="{{ path('criticalmass_socialnetwork_city_list_items', { citySlug: city.slug, page: page + 1 }) }}" class="btn btn-outline-secondary">
-                            Weiter<i class="far fa-chevron-right ms-1"></i>
-                        </a>
+                        {% if hasNextPage %}
+                            <a href="{{ path('criticalmass_socialnetwork_city_list_items', { citySlug: city.slug, page: page + 1 }) }}" class="btn btn-outline-secondary">
+                                Weiter<i class="far fa-chevron-right ms-1"></i>
+                            </a>
+                        {% endif %}
                     </div>
                 {% else %}
                     <div class="text-center py-5">

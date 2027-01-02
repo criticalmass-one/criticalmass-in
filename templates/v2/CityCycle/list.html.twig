@@ -43,6 +43,8 @@
                                 <a class="cm-btn" href="{{ object_path(cycle, 'caldera_criticalmass_citycycle_ride_list') }}">Touren</a>
                                 {% if is_granted('edit', cycle) %}
                                     <a class="cm-btn" href="{{ object_path(cycle, 'caldera_criticalmass_citycycle_execute') }}">Auslösen</a>
+                                {% endif %}
+                                {% if is_granted('disable', cycle) %}
                                     <form method="post" action="{{ object_path(cycle, 'caldera_criticalmass_citycycle_disable') }}">
                                         <input type="hidden" name="_token" value="{{ csrf_token('citycycle_disable_' ~ cycle.id) }}">
                                         <button type="submit" class="cm-btn">Deaktivieren</button>

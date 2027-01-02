@@ -73,16 +73,17 @@ final class RideTest extends TestCase
 
         self::assertSame(53.55, $ride->getLatitude());
         self::assertSame(9.99, $ride->getLongitude());
+        self::assertSame('SRID=4326;POINT(9.99000000 53.55000000)', $ride->getCoordinates());
     }
 
     #[Test]
-    public function newRideIsEnabledAndDatedNow(): void
+    public function newRideIsEnabledAndHasNoDate(): void
     {
         $ride = new Ride();
 
         self::assertTrue($ride->isEnabled());
         self::assertNull($ride->getDisabledReason());
-        self::assertEqualsWithDelta(time(), $ride->getDateTime()->getTimestamp(), 5);
+        self::assertNull($ride->getDateTime());
         self::assertEqualsWithDelta(time(), $ride->getCreatedAt()->getTimestamp(), 5);
     }
 }

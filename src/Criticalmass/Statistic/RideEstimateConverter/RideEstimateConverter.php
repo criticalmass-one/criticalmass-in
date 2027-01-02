@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Statistic\RideEstimateConverter;
 
+use App\Entity\Ride;
 use App\Entity\RideEstimate;
 use App\Entity\Track;
 use Doctrine\Persistence\ManagerRegistry;
@@ -20,14 +21,15 @@ class RideEstimateConverter implements RideEstimateConverterInterface
     {
         if ($track->getRideEstimate()) {
             $re = $track->getRideEstimate();
-        } else {
+        } elseif ($track->getEnabled() && !$track->getDeleted()) {
+            // Nur sichtbare Tracks gehen in die Zahlen der Tour ein.
             $re = new RideEstimate();
             $re
                 ->setRide($track->getRide())
                 ->setUser($track->getUser())
                 ->setTrack($track)
-                ->setEstimatedDistance($track->getDistance())
-                ->setEstimatedDuration($this->calculateDurationInHours($track));
+                ->setEstimatedDistance($this->within($track->getDistance(), Ride::MAX_ESTIMATED_DISTANCE))
+                ->setEstimatedDuration($this->within($this->calculateDurationInHours($track), Ride::MAX_ESTIMATED_DURATION));
 
             $track->setRideEstimate($re);
 
@@ -57,5 +59,11 @@ class RideEstimateConverter implements RideEstimateConverterInterface
         }
 
         return 0;
+    }
+
+    /** Zeiten und Strecke stammen aus der Datei; Werte ausserhalb des Rahmens zaehlen als unbekannt. */
+    private function within(?float $value, float $maximum): ?float
+    {
+        return null !== $value && $value >= 0.0 && $value <= $maximum ? $value : null;
     }
 }

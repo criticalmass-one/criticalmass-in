@@ -4,6 +4,7 @@ namespace App\Command;
 
 use App\Entity\User;
 use App\Criticalmass\ProfilePhotoGenerator\ProfilePhotoGeneratorInterface;
+use App\Criticalmass\Util\ConsoleText;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -55,7 +56,7 @@ class GenerateProfilePhotosCommand extends Command
             $formerFilenames[] = $user->getImageName();
             $filename = $this->profilePhotoGenerator->setUser($user)->generate();
 
-            $table->addRow([$user->getUsername(), $filename]);
+            $table->addRow([ConsoleText::escaped($user->getUsername()), $filename]);
             $progress->advance();
 
             if ($limit && $progress->getProgress() >= $limit) {

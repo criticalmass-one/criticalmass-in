@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Criticalmass\SocialNetwork\FeedFetcher\FetchInfo;
 use App\Entity\City;
 use App\Entity\SocialNetworkProfile;
@@ -102,9 +103,7 @@ class SocialNetworkProfileRepository extends ServiceEntityRepository
                 ->setParameter('city', $city);
         } else {
             // Ohne genannte Stadt keine Profile abgeschalteter Staedte.
-            $builder
-                ->leftJoin('snp.city', 'c')
-                ->andWhere('c.enabled IS NULL OR c.enabled = true');
+            $builder->andWhere(ContentPlace::openCondition(SocialNetworkProfile::class, 'snp'));
         }
 
         $allowedEntityFields = ['city', 'ride', 'subride', 'user'];
@@ -195,6 +194,7 @@ class SocialNetworkProfileRepository extends ServiceEntityRepository
             ->select('c')
             ->from(City::class, 'c')
             ->where($builder->expr()->exists($subQuery))
+            ->andWhere(ContentPlace::openCondition(City::class, 'c'))
             ->setParameter('enabled', true)
             ->orderBy('c.city', 'ASC')
             ->getQuery()
@@ -222,10 +222,9 @@ class SocialNetworkProfileRepository extends ServiceEntityRepository
 
         $rows = $builder
             ->select('snp.feedsProfileId', 'snp.network')
-            ->leftJoin('snp.city', 'c')
             ->where($builder->expr()->in('snp.feedsProfileId', ':feedsProfileIds'))
             ->andWhere('snp.enabled = true')
-            ->andWhere('c.enabled IS NULL OR c.enabled = true')
+            ->andWhere(ContentPlace::openCondition(SocialNetworkProfile::class, 'snp'))
             ->setParameter('feedsProfileIds', $feedsProfileIds)
             ->getQuery()
             ->getArrayResult();

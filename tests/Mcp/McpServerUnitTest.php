@@ -9,6 +9,8 @@ use App\Mcp\Tool\McpToolInterface;
 use App\OAuth2\OAuthScope;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * Reine Unit-Tests des JSON-RPC-Dispatchers (kein Kernel, kein DB). Nutzt
@@ -18,7 +20,7 @@ final class McpServerUnitTest extends TestCase
 {
     private function server(McpToolInterface ...$tools): McpServer
     {
-        return new McpServer($tools, $this->createStub(McpWriteLogger::class));
+        return new McpServer($tools, $this->createStub(McpWriteLogger::class), new NullLogger());
     }
 
     private function tool(string $name, OAuthScope $scope, ?callable $call = null): McpToolInterface
@@ -209,12 +211,25 @@ final class McpServerUnitTest extends TestCase
         $logger = $this->createMock(McpWriteLogger::class);
         $logger->expects(self::once())->method('log')->with($tool, ['postId' => 7], $result);
 
-        $server = new McpServer([$tool], $logger);
+        $server = new McpServer([$tool], $logger, new NullLogger());
 
-        try {
-            $server->handle($this->request(3, 'tools/call', ['name' => 'writer', 'arguments' => ['postId' => 7]]), ['post:write']);
-        } catch (\RuntimeException) {
-        }
+        $server->handle($this->request(3, 'tools/call', ['name' => 'writer', 'arguments' => ['postId' => 7]]), ['post:write']);
+    }
+
+    public function testUnexpectedErrorsStayInternal(): void
+    {
+        $tool = $this->tool('reader', OAuthScope::RideRead, static fn (): string => throw new \LogicException('SQLSTATE interner Text'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error')->with(
+            self::anything(),
+            self::callback(static fn (array $context): bool => \LogicException::class === $context['type'] && !str_contains((string) json_encode($context), 'interner Text')),
+        );
+
+        $response = (new McpServer([$tool], $this->createStub(McpWriteLogger::class), $logger))
+            ->handle($this->request(3, 'tools/call', ['name' => 'reader']), ['ride:read']);
+
+        self::assertTrue($response['result']['isError']);
+        self::assertStringNotContainsString('SQLSTATE', (string) json_encode($response));
     }
 
     public function testReadCallsAreNotLogged(): void
@@ -222,7 +237,7 @@ final class McpServerUnitTest extends TestCase
         $logger = $this->createMock(McpWriteLogger::class);
         $logger->expects(self::never())->method('log');
 
-        (new McpServer([$this->tool('reader', OAuthScope::RideRead)], $logger))
+        (new McpServer([$this->tool('reader', OAuthScope::RideRead)], $logger, new NullLogger()))
             ->handle($this->request(3, 'tools/call', ['name' => 'reader']), ['ride:read']);
     }
 

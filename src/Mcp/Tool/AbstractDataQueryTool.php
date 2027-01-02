@@ -5,6 +5,11 @@ namespace App\Mcp\Tool;
 use App\Criticalmass\DataQuery\ListParameterConverter;
 use App\Serializer\CriticalSerializerInterface;
 use MalteHuebner\DataQueryBundle\DataQueryManager\DataQueryManagerInterface;
+use MalteHuebner\DataQueryBundle\Exception\EntityNotFoundException;
+use MalteHuebner\DataQueryBundle\Exception\InvalidParameterValueException;
+use MalteHuebner\DataQueryBundle\Exception\ParameterConverterException;
+use MalteHuebner\DataQueryBundle\Exception\TargetPropertyNotSortableException;
+use MalteHuebner\DataQueryBundle\Exception\ValidationException;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -53,8 +58,11 @@ abstract class AbstractDataQueryTool implements McpToolInterface
             $parameterList = ListParameterConverter::convert($request, $this->entityClass());
             $result = $this->dataQueryManager->query($parameterList, $this->entityClass());
             $this->afterQuery($result);
-        } catch (\Throwable $exception) {
-            throw new McpToolException(sprintf('Abfrage fehlgeschlagen: %s', $exception->getMessage()));
+        } catch (EntityNotFoundException | InvalidParameterValueException | ParameterConverterException | ValidationException $exception) {
+            // Fehler in den Argumenten; alles andere behandelt der McpServer.
+            throw new McpToolException(sprintf('Abfrage fehlgeschlagen: %s', $exception->getMessage()), 0, $exception);
+        } catch (TargetPropertyNotSortableException $exception) {
+            throw new McpToolException('Abfrage fehlgeschlagen: Nach diesem Feld lässt sich nicht sortieren.', 0, $exception);
         }
 
         return $this->serializer->serialize($result, 'json', ['groups' => $this->groups($arguments)]);

@@ -32,7 +32,7 @@
             {% else %}
                 <span></span>
             {% endif %}
-            {% if items|length > 0 %}
+            {% if hasNextPage %}
                 <a class="cm-btn" href="{{ path('criticalmass_socialnetwork_city_list_items', { citySlug: city.slug, page: page + 1 }) }}">Ältere</a>
             {% endif %}
         </nav>

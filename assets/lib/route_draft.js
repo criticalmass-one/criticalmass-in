@@ -17,6 +17,9 @@
 
 const PREFIX = 'criticalmass.route.draft.';
 
+// Nach removeAllDrafts() schreibt diese Seite keinen Entwurf mehr, auch nicht beim Verlassen.
+let closed = false;
+
 /** @returns {object|null} */
 export function readDraft(key) {
     try {
@@ -29,6 +32,10 @@ export function readDraft(key) {
 }
 
 export function writeDraft(key, draft) {
+    if (closed) {
+        return;
+    }
+
     try {
         window.sessionStorage.setItem(PREFIX + key, JSON.stringify(draft));
     } catch (error) {
@@ -55,12 +62,22 @@ export function removeForeignDrafts(key) {
         return;
     }
 
+    removeWhere((name) => !name.startsWith(PREFIX + owner));
+}
+
+/** Entfernt alle Entwuerfe: Mit dem Abmelden enden sie, anders als mit einer abgelaufenen Anmeldung. */
+export function removeAllDrafts() {
+    closed = true;
+    removeWhere(() => true);
+}
+
+function removeWhere(matches) {
     try {
         const storage = window.sessionStorage;
         const names = Array.from({ length: storage.length }, (unused, index) => storage.key(index));
 
         for (const name of names) {
-            if (name && name.startsWith(PREFIX) && !name.startsWith(PREFIX + owner)) {
+            if (name && name.startsWith(PREFIX) && matches(name)) {
                 storage.removeItem(name);
             }
         }
@@ -111,6 +128,8 @@ export class DraftKeeper {
 
     /** Nach einer Aenderung durch die Person: schreibt nach `delay`; wer weiterzeichnet, verwirft nicht. */
     schedule() {
+        // Wer nach „Abmelden“ doch auf der Seite geblieben ist und weiterzeichnet, hat wieder einen Entwurf.
+        closed = false;
         this.touched = true;
         this.keep();
         this.record();

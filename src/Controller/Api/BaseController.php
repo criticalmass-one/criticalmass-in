@@ -121,9 +121,13 @@ abstract class BaseController extends AbstractController
             return;
         }
 
-        foreach ($fields as $field) {
-            if (array_key_exists($field, $payload)) {
-                throw new AccessDeniedHttpException(sprintf('The field "%s" is not available for API tokens.', $field));
+        // Der Serializer nimmt einen Feldnamen in mehreren Schreibweisen an.
+        $plain = static fn (string $name): string => strtolower(str_replace(['_', '.'], '', $name));
+        $denied = array_map($plain, $fields);
+
+        foreach (array_keys($payload) as $name) {
+            if (\in_array($plain((string) $name), $denied, true)) {
+                throw new AccessDeniedHttpException(sprintf('The field "%s" is not available for API tokens.', $name));
             }
         }
     }

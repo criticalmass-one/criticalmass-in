@@ -345,4 +345,27 @@ class CityCycleExecuteControllerTest extends AbstractControllerTestCase
                 ->executeStatement("DELETE FROM ride WHERE title LIKE 'Zaehlprobe %'");
         }
     }
+
+    public function testGeneratedRidesNameTheAccount(): void
+    {
+        $client = $this->client();
+        $cycle = $this->cycle('hamburg');
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $em->getConnection()->beginTransaction();
+
+        try {
+            $title = 'Erzeugt ' . bin2hex(random_bytes(4));
+            $form = $this->preview($client, 'hamburg', $cycle)->filter('form[action*="execute-persist"]')->form();
+            $this->generatorResponse = (string) json_encode([['title' => $title, 'dateTime' => '2031-05-07 17:00:00'], ['title' => $title]]);
+            $client->submit($form);
+
+            $em->clear();
+            // Die zweite Tour der Antwort hat kein Datum und wird uebergangen.
+            $rides = $em->getRepository(Ride::class)->findBy(['title' => $title]);
+            self::assertCount(1, $rides);
+            self::assertSame(self::USER, $rides[0]->getUser()?->getEmail());
+        } finally {
+            $em->getConnection()->rollBack();
+        }
+    }
 }

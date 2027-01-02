@@ -131,4 +131,28 @@ class PhotoApiQueryTest extends AbstractApiControllerTestCase
             ['exifCreationDate', 'desc', 'exif_creation_date'],
         ];
     }
+
+    /** Wann ein Foto bearbeitet wurde, gibt die API nicht aus — auch nicht ueber die Reihenfolge. */
+    public function testTheTimeOfTheLastEditIsNoSortField(): void
+    {
+        $property = new \ReflectionProperty(\App\Entity\Photo::class, 'updatedAt');
+        self::assertSame([], $property->getAttributes(\MalteHuebner\DataQueryBundle\Attribute\EntityAttribute\Sortable::class));
+
+        $connection = $this->entityManager->getConnection();
+        $firstId = (int) $connection->fetchOne('SELECT id FROM photo WHERE enabled = true AND deleted = false ORDER BY id LIMIT 1');
+        $before = $connection->fetchOne('SELECT updatedat FROM photo WHERE id = ?', [$firstId]);
+        $lists = [];
+
+        try {
+            foreach (['2001-01-01 00:00:00', '2101-01-01 00:00:00'] as $updatedAt) {
+                $connection->executeStatement('UPDATE photo SET updatedat = ? WHERE id = ?', [$updatedAt, $firstId]);
+                $this->client->request('GET', '/api/photo?orderBy=updatedAt&orderDirection=desc&startValue=2050-01-01&size=50');
+                $lists[] = [$this->client->getResponse()->getStatusCode(), $this->client->getResponse()->getContent()];
+            }
+        } finally {
+            $connection->executeStatement('UPDATE photo SET updatedat = ? WHERE id = ?', [$before, $firstId]);
+        }
+
+        self::assertSame($lists[0], $lists[1]);
+    }
 }

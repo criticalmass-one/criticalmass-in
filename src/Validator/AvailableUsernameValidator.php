@@ -31,7 +31,20 @@ class AvailableUsernameValidator extends ConstraintValidator
 
         $username = $value->getUsername();
 
-        if (null === $username || '' === trim($username) || !$this->hasChanged($value, $username)) {
+        // Zu lange Namen lehnt schon das Formular ab.
+        if (null === $username || '' === trim($username) || mb_strlen($username) > UsernameGuard::MAX_LENGTH) {
+            return;
+        }
+
+        $former = $this->formerUsername($value);
+
+        if ($former === $username) {
+            return;
+        }
+
+        if (UsernameGuard::hasInvisibleCharacters($username)) {
+            $this->context->buildViolation($constraint->invisibleMessage)->atPath('username')->addViolation();
+
             return;
         }
 
@@ -43,6 +56,8 @@ class AvailableUsernameValidator extends ConstraintValidator
         $message = match (true) {
             $this->usernameGuard->isReserved($username) => $constraint->reservedMessage,
             $this->usernameGuard->isConfusable($username) => $constraint->confusableMessage,
+            // Andere Schreibung des eigenen Namens: Er war schon vergeben, an dieses Konto.
+            null !== $former && UsernameGuard::key($former) === UsernameGuard::key($username) => null,
             $this->usernameGuard->isTaken($username, $value) => $constraint->takenMessage,
             default => null,
         };
@@ -53,23 +68,19 @@ class AvailableUsernameValidator extends ConstraintValidator
     }
 
     /**
-     * Nur neue Konten und geaenderte Namen werden geprueft. Ein reiner Wechsel der
-     * Gross-/Kleinschreibung oder der Unicode-Form am eigenen Namen bleibt erlaubt.
+     * Der gespeicherte Name, null bei neuen Konten. Geprueft wird nur, was sich
+     * aendert: Ein Name aus der Zeit vor den heutigen Regeln steht dem uebrigen Profil
+     * nicht im Weg. Auch eine andere Schreibung des eigenen Namens wird geprueft, sie
+     * kann ein reserviertes Wort erst sichtbar machen („theadmin“, „The Admin“).
      */
-    private function hasChanged(User $user, string $username): bool
+    private function formerUsername(User $user): ?string
     {
         $manager = $this->registry->getManagerForClass(User::class);
 
         if (!$manager instanceof EntityManagerInterface || null === $user->getId()) {
-            return true;
+            return null;
         }
 
-        $original = $manager->getUnitOfWork()->getOriginalEntityData($user);
-
-        if (!\array_key_exists('username', $original)) {
-            return true;
-        }
-
-        return UsernameGuard::key((string) $original['username']) !== UsernameGuard::key($username);
+        return $manager->getUnitOfWork()->getOriginalEntityData($user)['username'] ?? null;
     }
 }

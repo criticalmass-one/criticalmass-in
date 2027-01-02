@@ -5,6 +5,7 @@ namespace App\EventListener;
 use App\Entity\User;
 use App\EventSubscriber\SecurityHeadersEventSubscriber;
 use App\OAuth2\AuthorizationConsent;
+use App\OAuth2\AuthorizationErrorPage;
 use App\OAuth2\OAuthScope;
 use App\OAuth2\RedirectUriPolicy;
 use League\Bundle\OAuth2ServerBundle\Event\AuthorizationRequestResolveEvent;
@@ -31,6 +32,7 @@ final class OAuth2AuthorizationListener
         private readonly RequestStack $requestStack,
         private readonly AuthorizationConsent $consent,
         private readonly Security $security,
+        private readonly AuthorizationErrorPage $errorPage,
     ) {
     }
 
@@ -46,7 +48,7 @@ final class OAuth2AuthorizationListener
         $user = $event->getUser();
 
         if ($user instanceof User && !$user->hasMailLogin()) {
-            $event->resolveAuthorization(false);
+            $event->setResponse($this->errorPage->render('Zum Verbinden einer App braucht dein Konto eine E-Mail-Adresse.'));
 
             return;
         }
@@ -60,7 +62,7 @@ final class OAuth2AuthorizationListener
         $redirectUri = $event->getRedirectUri() ?? (string) ($client->getRedirectUris()[0] ?? '');
 
         if (!RedirectUriPolicy::isAllowed($redirectUri)) {
-            $event->setResponse($this->errorPage(
+            $event->setResponse($this->errorPage->render(
                 'Diese App ist mit einer unzulässigen Rücksprungadresse registriert und kann nicht verbunden werden.',
             ));
 
@@ -82,6 +84,7 @@ final class OAuth2AuthorizationListener
         $decision = $this->consent->takeDecision($session, $fingerprint);
 
         if (null !== $decision) {
+            $request->attributes->set(AuthorizationConsent::DECIDED_ATTRIBUTE, true);
             $event->resolveAuthorization($decision);
 
             return;
@@ -108,7 +111,7 @@ final class OAuth2AuthorizationListener
         // Nichts, dem der Nutzer zustimmen koennte (nur Schreibrechte, aber kein
         // Administrator): gleich ablehnen statt einer leeren Consent-Seite.
         if ([] === $readScopes && !$offerWrite) {
-            $event->resolveAuthorization(false);
+            $event->setResponse($this->errorPage->render('Diese App verlangt nur Schreibrechte. Die kann allein ein Administrator freigeben.'));
 
             return;
         }
@@ -131,15 +134,5 @@ final class OAuth2AuthorizationListener
         $response->headers->set('Cache-Control', 'no-store, private');
 
         $event->setResponse($response);
-    }
-
-    private function errorPage(string $message): Response
-    {
-        $response = new Response($this->twig->render('OAuth2/error.html.twig', [
-            'message' => $message,
-        ]), Response::HTTP_BAD_REQUEST);
-        $response->headers->set('Cache-Control', 'no-store, private');
-
-        return $response;
     }
 }

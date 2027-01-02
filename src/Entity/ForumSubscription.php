@@ -128,12 +128,17 @@ class ForumSubscription
     }
 
     /**
-     * Woran hängt dieses Abonnement? Für die Anzeige in der Kontoverwaltung.
+     * Woran hängt dieses Abonnement? Für die Kontoverwaltung und den Datenexport.
+     * Den Titel eines Themas, das es für das Konto nicht mehr gibt, nennt es nicht.
      */
     public function getLabel(): string
     {
         if ($this->globalScope) {
             return 'Das gesamte Forum';
+        }
+
+        if (null !== $this->thread && !$this->thread->isOpenForPosts()) {
+            return 'Zurückgezogenes Thema';
         }
 
         return $this->thread?->getTitle()

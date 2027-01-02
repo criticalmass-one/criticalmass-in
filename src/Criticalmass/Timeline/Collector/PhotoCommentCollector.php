@@ -20,7 +20,7 @@ class PhotoCommentCollector extends AbstractTimelineCollector
                 continue;
             }
 
-            $userKey = $postEntity->getUser()->getId();
+            $userKey = $postEntity->getUser()?->getId() ?? 0;
             $rideKey = $postEntity->getPhoto()->getRide()->getId();
             $photoKey = $postEntity->getId();
 

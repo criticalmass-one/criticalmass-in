@@ -3,6 +3,9 @@
 namespace App\Controller\Ride;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\Moderation\LockedChange;
+use App\Criticalmass\RateLimit\CreationLimit;
+use App\Criticalmass\RateLimit\RideChangeLimit;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Criticalmass\Upload\Quota\ImageFormThrottle;
 use App\Entity\City;
@@ -25,12 +28,13 @@ class RideManagementController extends AbstractController
 {
     #[IsGranted('ROLE_USER')]
     #[Route('/{citySlug}/add-ride', name: 'caldera_criticalmass_ride_add', priority: 70)]
-    public function addAction(Request $request, EntityManagerInterface $entityManager, City $city, ObjectRouterInterface $objectRouter, ?UserInterface $user = null): Response
+    public function addAction(Request $request, EntityManagerInterface $entityManager, City $city, ObjectRouterInterface $objectRouter, CreationLimit $creationLimit, ?UserInterface $user = null): Response
     {
         $ride = new Ride();
         $ride
             ->setCity($city)
             ->setUser($user)
+            ->setDateTime(new \DateTime())
             ->setLatitude($city->getLatitude())
             ->setLongitude($city->getLongitude())
         ;
@@ -40,7 +44,7 @@ class RideManagementController extends AbstractController
         ]);
 
         if ($request->isMethod(Request::METHOD_POST)) {
-            return $this->addPostAction($request, $ride, $entityManager, $objectRouter, $city, $form, $user);
+            return $this->addPostAction($request, $ride, $entityManager, $objectRouter, $city, $form, $creationLimit, $user);
         } else {
             return $this->addGetAction($request, $ride, $entityManager, $objectRouter, $city, $form, $user);
         }
@@ -63,11 +67,14 @@ class RideManagementController extends AbstractController
         ObjectRouterInterface $objectRouter,
         City $city,
         FormInterface $form,
+        CreationLimit $creationLimit,
         ?UserInterface $user = null
     ): Response {
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
+        $accepted = true;
+
+        if ($form->isSubmitted() && $form->isValid() && $accepted = $creationLimit->accept($form, $ride)) {
             $ride = $form->getData();
 
             $entityManager->persist($ride);
@@ -89,22 +96,32 @@ class RideManagementController extends AbstractController
             'form' => $form->createView(),
             'city' => $city,
             'dateTime' => new \DateTime(),
-        ]);
+        ], new Response(status: $accepted ? Response::HTTP_OK : Response::HTTP_TOO_MANY_REQUESTS));
     }
 
     #[IsGranted('ROLE_USER')]
     #[Route('/{citySlug}/{rideIdentifier}/edit', name: 'caldera_criticalmass_ride_edit', priority: 70)]
-    public function editAction(Request $request, Ride $ride, ObjectRouterInterface $objectRouter, ?UserInterface $user = null): Response
-    {
-        $form = $this->createForm(RideType::class, $ride, [
+    public function editAction(
+        Request $request,
+        Ride $ride,
+        ObjectRouterInterface $objectRouter,
+        LockedChange $lockedChange,
+        RideChangeLimit $rideChangeLimit,
+        ?UserInterface $user = null
+    ): Response {
+        // Das Feld zum Einschalten haengt vom Stand der Tour ab, das Formular entsteht deshalb erst dort.
+        $createForm = fn (): FormInterface => $this->createForm(RideType::class, $ride, [
             'action' => $objectRouter->generate($ride, 'caldera_criticalmass_ride_edit'),
         ]);
 
-        if (Request::METHOD_POST == $request->getMethod()) {
-            return $this->editPostAction($request, $ride, $ride->getCity(), $form, $objectRouter, $user);
-        } else {
-            return $this->editGetAction($request, $ride, $ride->getCity(), $form, $objectRouter, $user);
+        if ($request->isMethod(Request::METHOD_POST)) {
+            return $lockedChange->apply(
+                $ride,
+                fn (): Response => $this->editPostAction($request, $ride, $ride->getCity(), $createForm(), $objectRouter, $rideChangeLimit, $user),
+            );
         }
+
+        return $this->editGetAction($request, $ride, $ride->getCity(), $createForm(), $objectRouter, $user);
     }
 
     protected function editGetAction(
@@ -129,11 +146,13 @@ class RideManagementController extends AbstractController
         City $city,
         FormInterface $form,
         ObjectRouterInterface $objectRouter,
+        RideChangeLimit $rideChangeLimit,
         ?UserInterface $user = null
     ): Response {
         $form->handleRequest($request);
+        $accepted = true;
 
-        if ($form->isSubmitted() && $form->isValid()) {
+        if ($form->isSubmitted() && $form->isValid() && $accepted = $rideChangeLimit->accept($form)) {
             $ride
                 ->setUpdatedAt(new \DateTime())
                 ->setUser($user);
@@ -154,7 +173,7 @@ class RideManagementController extends AbstractController
             'city' => $city,
             'form' => $form->createView(),
             'dateTime' => new \DateTime(),
-        ]);
+        ], new Response(status: $accepted ? Response::HTTP_OK : Response::HTTP_TOO_MANY_REQUESTS));
     }
 
     #[IsGranted('ROLE_USER')]
@@ -165,6 +184,7 @@ class RideManagementController extends AbstractController
         ObjectRouterInterface $objectRouter,
         Ride $ride,
         ImageFormThrottle $imageFormThrottle,
+        RideChangeLimit $rideChangeLimit,
         ?UserInterface $user = null
     ): Response {
         $form = $this->createForm(RideSocialPreviewType::class, $ride, [
@@ -172,7 +192,7 @@ class RideManagementController extends AbstractController
         ]);
 
         if ($request->isMethod(Request::METHOD_POST)) {
-            return $this->socialPreviewPostAction($entityManager, $request, $ride, $form, $imageFormThrottle, $user);
+            return $this->socialPreviewPostAction($entityManager, $request, $ride, $form, $imageFormThrottle, $rideChangeLimit, $user);
         } else {
             return $this->socialPreviewGetAction($entityManager, $request, $ride, $form, $user);
         }
@@ -197,12 +217,13 @@ class RideManagementController extends AbstractController
         Ride $ride,
         Form $form,
         ImageFormThrottle $imageFormThrottle,
+        RideChangeLimit $rideChangeLimit,
         ?UserInterface $user = null
     ): Response {
         $form->handleRequest($request);
         $accepted = $imageFormThrottle->accept($form, $user);
 
-        if ($form->isSubmitted() && $form->isValid()) {
+        if ($form->isSubmitted() && $form->isValid() && $accepted = $rideChangeLimit->accept($form)) {
             $ride
                 ->setUpdatedAt(new \DateTime())
                 ->setUser($user);
@@ -223,14 +244,28 @@ class RideManagementController extends AbstractController
 
     #[IsGranted('ROLE_USER')]
     #[Route('/{citySlug}/{rideIdentifier}/disable', name: 'caldera_criticalmass_ride_disable', priority: 70)]
-    public function disableAction(Request $request, ManagerRegistry $registry, Ride $ride, ObjectRouterInterface $objectRouter, ?UserInterface $user = null): RedirectResponse
+    public function disableAction(Request $request, ManagerRegistry $registry, Ride $ride, ObjectRouterInterface $objectRouter, LockedChange $lockedChange, RideChangeLimit $rideChangeLimit, ?UserInterface $user = null): RedirectResponse
     {
-        // Was die Administration abgesagt hat, behaelt auch ihren Grund.
-        if (Request::METHOD_POST === $request->getMethod() && $this->isGranted('enable', $ride)) {
-            $disableForm = $this->createForm(RideDisableType::class, $ride);
-            $disableForm->handleRequest($request);
+        if ($request->isMethod(Request::METHOD_POST)) {
+            $lockedChange->apply($ride, function () use ($request, $registry, $ride, $rideChangeLimit): void {
+                // Was die Administration abgesagt hat, behaelt auch ihren Grund.
+                if (!$this->isGranted('enable', $ride)) {
+                    return;
+                }
 
-            if ($disableForm->isSubmitted() && $disableForm->isValid()) {
+                $disableForm = $this->createForm(RideDisableType::class, $ride);
+                $disableForm->handleRequest($request);
+
+                if (!$disableForm->isSubmitted() || !$disableForm->isValid()) {
+                    return;
+                }
+
+                if (!$rideChangeLimit->isAccepted()) {
+                    $this->addFlash('danger', RideChangeLimit::MESSAGE);
+
+                    return;
+                }
+
                 $ride->setEnabled(false);
 
                 if ($this->isGranted('ROLE_ADMIN')) {
@@ -238,7 +273,7 @@ class RideManagementController extends AbstractController
                 }
 
                 $registry->getManager()->flush();
-            }
+            });
         }
 
         return $this->redirect($objectRouter->generate($ride));
@@ -247,18 +282,28 @@ class RideManagementController extends AbstractController
     #[IsGranted('ROLE_USER')]
     #[IsGranted('enable', 'ride')]
     #[Route('/{citySlug}/{rideIdentifier}/enable', name: 'caldera_criticalmass_ride_enable', methods: ['POST'], priority: 70)]
-    public function enableAction(Request $request, ManagerRegistry $registry, Ride $ride, ObjectRouterInterface $objectRouter, ?UserInterface $user = null): RedirectResponse
+    public function enableAction(Request $request, ManagerRegistry $registry, Ride $ride, ObjectRouterInterface $objectRouter, LockedChange $lockedChange, RideChangeLimit $rideChangeLimit, ?UserInterface $user = null): RedirectResponse
     {
         if (!$this->isCsrfTokenValid('ride_enable_' . $ride->getId(), $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
 
-        $ride->setEnabled(true)
-            ->setDisabledByModeration(false)
-            ->setDisabledReason(null)
-            ->setDisabledReasonMessage(null);
+        $lockedChange->apply($ride, function () use ($registry, $ride, $rideChangeLimit): void {
+            $this->denyAccessUnlessGranted('enable', $ride);
 
-        $registry->getManager()->flush();
+            if (!$rideChangeLimit->isAccepted()) {
+                $this->addFlash('danger', RideChangeLimit::MESSAGE);
+
+                return;
+            }
+
+            $ride->setEnabled(true)
+                ->setDisabledByModeration(false)
+                ->setDisabledReason(null)
+                ->setDisabledReasonMessage(null);
+
+            $registry->getManager()->flush();
+        });
 
         return $this->redirect($objectRouter->generate($ride));
     }

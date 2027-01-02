@@ -4,6 +4,7 @@ namespace Tests\Security\ApiToken;
 
 use App\Entity\ApiToken;
 use App\Security\ApiToken\ApiScope;
+use App\Security\ApiToken\ApiTokenVariant;
 
 final class ApiTokenAccessTest extends AbstractApiTokenTestCase
 {
@@ -104,6 +105,34 @@ final class ApiTokenAccessTest extends AbstractApiTokenTestCase
         $this->api('GET', '/api/city', $plainToken);
 
         self::assertSame(401, (int) $this->connection()->fetchOne('SELECT status FROM api_access_log WHERE api_token_id = ?', [$apiToken->getId()]));
+    }
+
+    public function testThrottledCallsAreOnlyCounted(): void
+    {
+        [$apiToken, $plainToken] = $this->createApiToken([ApiScope::PhotoRead], [ApiScope::PhotoRead], variant: ApiTokenVariant::ReadOnly);
+        $limiter = $this->dailyLimiter($apiToken);
+        $limiter->consume($limiter->consume(0)->getRemainingTokens());
+
+        self::assertSame([429, 429], array_map(fn (string $path): int => $this->api('GET', $path, $plainToken), ['/api/ride', '/api/ride']));
+
+        self::assertSame(0, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM api_access_log WHERE api_token_id = ?', [$apiToken->getId()]));
+        self::assertSame(2, (int) $this->connection()->fetchOne('SELECT SUM(hits) FROM api_access_daily WHERE api_token_id = ?', [$apiToken->getId()]));
+    }
+
+    public function testAttemptsAboveTheLimitGetNoLogEntry(): void
+    {
+        [$apiToken, $plainToken] = $this->createApiToken([ApiScope::TrackRead]);
+        $apiToken->revoke();
+        $this->em()->flush();
+
+        for ($i = 0; $i < 30; ++$i) {
+            self::assertSame(401, $this->api('GET', '/api/city', $plainToken));
+        }
+
+        self::assertSame(429, $this->api('GET', '/api/city', $plainToken));
+        self::assertSame(30, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM api_access_log WHERE api_token_id = ?', [$apiToken->getId()]));
+
+        static::getContainer()->get('limiter.api_token_failure')->create('127.0.0.1')->reset();
     }
 
     public function testAnonymousAccessIsOnlyCounted(): void

@@ -173,6 +173,8 @@ class UserYearReviewBuilder
     private function limitToYear(\Doctrine\ORM\QueryBuilder $builder, ?int $year): void
     {
         if (null === $year) {
+            $builder->andWhere('r.dateTime IS NOT NULL');
+
             return;
         }
 

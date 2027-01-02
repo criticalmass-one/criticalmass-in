@@ -9,6 +9,8 @@ use App\Criticalmass\Profile\Streak\StreakGeneratorInterface;
 use App\Entity\Participation;
 use App\Event\Participation\ParticipationDeletedEvent;
 use App\Event\Participation\ParticipationUpdatedEvent;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -88,12 +90,18 @@ class ParticipationController extends AbstractController
             return $this->redirectToRoute('criticalmass_user_participation_list');
         }
 
-        $participation
-            ->setGoingYes($status === 'yes')
-            ->setGoingMaybe($status === 'maybe')
-            ->setGoingNo($status === 'no');
+        /** @var EntityManagerInterface $em */
+        $em = $registry->getManager();
+        $em->wrapInTransaction(static function (EntityManagerInterface $em) use ($participation, $status): void {
+            // Mit dem aktuellen Stand der Zeile, sonst blieben nach zwei gleichzeitigen
+            // Aenderungen zwei Antworten gesetzt.
+            $em->refresh($participation, LockMode::PESSIMISTIC_WRITE);
 
-        $registry->getManager()->flush();
+            $participation
+                ->setGoingYes($status === 'yes')
+                ->setGoingMaybe($status === 'maybe')
+                ->setGoingNo($status === 'no');
+        });
 
         $eventDispatcher->dispatch(new ParticipationUpdatedEvent($participation), ParticipationUpdatedEvent::NAME);
 

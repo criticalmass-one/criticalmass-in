@@ -2,6 +2,7 @@
 
 namespace App\Command\Photo;
 
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\PhotoImportCandidate;
 use App\Repository\PhotoImportCandidateRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -100,7 +101,7 @@ class PurgePhotoImportCandidatesCommand extends Command
             $io->writeln(sprintf(
                 ' - #%d "%s" (%s, created %s)%s',
                 (int) $candidate->getId(),
-                (string) $candidate->getOriginalName(),
+                ConsoleText::escaped($candidate->getOriginalName()),
                 $reason,
                 $candidate->getCreatedAt()?->format('Y-m-d') ?? '?',
                 $fileShared ? ', file kept for another candidate' : '',

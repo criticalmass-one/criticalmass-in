@@ -2,13 +2,16 @@
 
 namespace Tests\Mcp;
 
-use App\Criticalmass\City\CityVisibility;
+use App\Criticalmass\City\CityCreator;
+use App\Criticalmass\Visibility\ContentVisibility;
 use App\Criticalmass\City\NewCityCheck;
 use App\Criticalmass\Forum\ContentWithdrawal;
 use App\Criticalmass\SocialNetwork\FeedsApi\Dto\Profile;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
 use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileRegistrar;
+use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileReleaser;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
+use App\Criticalmass\SocialNetwork\ProfileWriter;
 use App\Entity\City;
 use App\Entity\CitySlug;
 use App\Entity\Post;
@@ -22,6 +25,7 @@ use App\Mcp\Tool\CreateSocialProfileTool;
 use App\Mcp\Tool\DeletePostTool;
 use App\Mcp\Tool\McpToolException;
 use App\Repository\RideRepository;
+use App\Repository\SocialNetworkProfileRepository;
 use App\Serializer\CriticalSerializer;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
@@ -30,6 +34,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 use Symfony\Component\Validator\Validation;
 
 /**
@@ -58,10 +66,10 @@ final class WriteToolRulesTest extends TestCase
 
     private function resolver(ManagerRegistry $registry): EntityResolver
     {
-        $cityVisibility = $this->createStub(CityVisibility::class);
-        $cityVisibility->method('isVisible')->willReturn(true);
+        $contentVisibility = $this->createStub(ContentVisibility::class);
+        $contentVisibility->method('isAccessible')->willReturn(true);
 
-        return new EntityResolver($registry, $this->createStub(RideRepository::class), $cityVisibility);
+        return new EntityResolver($registry, $this->createStub(RideRepository::class), $contentVisibility);
     }
 
     private function actor(User $user): McpActor
@@ -136,6 +144,20 @@ final class WriteToolRulesTest extends TestCase
         ]);
     }
 
+    public function testAnUnreadableFieldIsNamedWithoutInternals(): void
+    {
+        try {
+            $this->createCityTool([], true, $this->untouchedManager())->call([
+                'citySlug' => 'neue-stadt',
+                'region' => 'hamburg',
+                'city' => ['city' => 'Hamburg', 'timezone' => 'Europe/Berlin', 'latitude' => ['nord']],
+            ]);
+            self::fail('Der Wert ist unbrauchbar.');
+        } catch (McpToolException $exception) {
+            self::assertSame('Daten konnten nicht gelesen werden: Das Feld "latitude" hat einen ungültigen Wert.', $exception->getMessage());
+        }
+    }
+
     public function testNewCityWithoutNameIsRejected(): void
     {
         $this->expectException(McpToolException::class);
@@ -175,12 +197,15 @@ final class WriteToolRulesTest extends TestCase
             static fn (string ...$slugs): ?string => array_values(array_intersect($slugs, $taken))[0] ?? null,
         );
 
+        $registry = $this->registry([], $manager);
+
         return new CreateCityTool(
-            $this->registry([], $manager),
+            $registry,
             new CriticalSerializer(),
             Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator(),
             $this->actor($user),
             $check,
+            new CityCreator($registry, $check),
         );
     }
 
@@ -190,6 +215,7 @@ final class WriteToolRulesTest extends TestCase
     public static function rejectedProfiles(): iterable
     {
         yield 'unbekanntes Netzwerk' => [['network' => 'erfunden', 'identifier' => 'cm_hamburg'], 'Netzwerk'];
+        yield 'interne Adresse' => [['network' => 'homepage', 'identifier' => 'http://intern.local/'], 'vollständige Adresse'];
         yield 'ohne Kennung' => [['network' => 'homepage'], 'Validierung fehlgeschlagen'];
     }
 
@@ -248,6 +274,27 @@ final class WriteToolRulesTest extends TestCase
         self::assertSame('https://example.org', $response['identifier']);
     }
 
+    private function limiter(int $limit): RateLimiterFactory
+    {
+        return new RateLimiterFactory(['id' => 'test', 'policy' => 'sliding_window', 'limit' => $limit, 'interval' => '1 day'], new InMemoryStorage());
+    }
+
+    public function testNewSocialProfilesAreLimitedPerAccount(): void
+    {
+        $feeds = $this->createStub(FeedsApiClientInterface::class);
+        $feeds->method('createProfile')->willReturn(Profile::fromApiResponse(['id' => 9001, 'identifier' => 'x']));
+        $tool = $this->createProfileTool($feeds, $this->createStub(ObjectManager::class));
+        $arguments = ['citySlug' => 'hamburg', 'profile' => ['network' => 'homepage', 'identifier' => 'https://example.org']];
+
+        for ($i = 0; $i < 10; ++$i) {
+            $tool->call($arguments);
+        }
+
+        $this->expectException(McpToolException::class);
+        $this->expectExceptionMessage('Morgen');
+        $tool->call($arguments);
+    }
+
     private function createProfileTool(FeedsApiClientInterface $feeds, ObjectManager $manager, User $user = new User()): CreateSocialProfileTool
     {
         $slug = new CitySlug('hamburg');
@@ -264,7 +311,14 @@ final class WriteToolRulesTest extends TestCase
             $this->actor($user),
             $this->resolver($registry),
             $networkManager,
-            new FeedsProfileRegistrar($feeds, new NullLogger()),
+            new ProfileWriter(
+                $registry,
+                new FeedsProfileRegistrar($feeds, new NullLogger()),
+                new FeedsProfileReleaser($feeds, $this->createStub(SocialNetworkProfileRepository::class), new NullLogger()),
+                new LockFactory(new InMemoryStore()),
+                $this->limiter(10),
+                $this->limiter(30),
+            ),
         );
     }
 }

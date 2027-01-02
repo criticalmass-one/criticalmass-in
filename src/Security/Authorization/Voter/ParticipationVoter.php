@@ -7,9 +7,9 @@ use App\Entity\User;
 
 class ParticipationVoter extends AbstractVoter
 {
-    protected function canCancel(Participation $participation, User $user): bool
+    protected function canCancel(Participation $participation, User $user, bool $isAdmin): bool
     {
-        if ($user->hasRole('ROLE_ADMIN')) {
+        if ($isAdmin) {
             return true;
         }
 
@@ -20,9 +20,9 @@ class ParticipationVoter extends AbstractVoter
         return false;
     }
 
-    protected function canDelete(Participation $participation, User $user): bool
+    protected function canDelete(Participation $participation, User $user, bool $isAdmin): bool
     {
-        if ($user->hasRole('ROLE_ADMIN')) {
+        if ($isAdmin) {
             return true;
         }
 

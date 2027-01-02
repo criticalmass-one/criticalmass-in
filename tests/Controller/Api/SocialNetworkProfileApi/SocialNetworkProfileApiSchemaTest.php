@@ -165,7 +165,7 @@ class SocialNetworkProfileApiSchemaTest extends AbstractApiControllerTestCase
     public function testCreateSocialNetworkProfile(): void
     {
         $newProfileData = [
-            'identifier' => 'test_profile_' . uniqid(),
+            'identifier' => 'https://twitter.com/test_profile_' . uniqid(),
             'network' => 'twitter',
             'auto_fetch' => false,
             'auto_publish' => false,

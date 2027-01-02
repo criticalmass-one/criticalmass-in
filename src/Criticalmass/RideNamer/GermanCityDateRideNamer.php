@@ -9,8 +9,8 @@ class GermanCityDateRideNamer implements RideNamerInterface
     public function generateTitle(Ride $ride): string
     {
         $cityTitle = $ride->getCity()->getTitle();
-        $date = $ride->getDateTime()->format('d.m.Y');
+        $date = $ride->getDateTime()?->format('d.m.Y');
 
-        return sprintf('%s %s', $cityTitle, $date);
+        return trim(sprintf('%s %s', $cityTitle, $date));
     }
 }

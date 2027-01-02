@@ -9,6 +9,7 @@ use App\Criticalmass\MassTrackImport\Matching\MatchResult;
 use App\Criticalmass\MassTrackImport\Matching\TrackPolylineReferenceRouteProvider;
 use App\Criticalmass\MassTrackImport\Matching\TrackRideMatcher;
 use App\Criticalmass\MassTrackImport\TrackDecider\TrackDeciderInterface;
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\Track;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
@@ -123,7 +124,7 @@ class EvaluateTrackMatchingCommand extends Command
                     $io->writeln(sprintf(
                         '  Tour %d %s: Wert %.2f, Treffpunkt %s m um %s, danach %.1f km/%d min, gemeinsam %.1f km%s',
                         $match->ride->getId(),
-                        $match->ride->getTitle(),
+                        ConsoleText::escaped($match->ride->getTitle()),
                         $match->score,
                         null !== $match->meetingPointDistance ? (string) (int) $match->meetingPointDistance : '-',
                         null !== $match->meetingPointTimestamp ? gmdate('H:i', $match->meetingPointTimestamp) . ' UTC' : '-',

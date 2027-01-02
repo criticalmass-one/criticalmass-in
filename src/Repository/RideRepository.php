@@ -2,7 +2,9 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Criticalmass\Util\DateTimeUtil;
+use App\Criticalmass\Util\LikePattern;
 use App\Entity\BlockedCity;
 use App\Entity\City;
 use App\Entity\CityCycle;
@@ -124,7 +126,9 @@ class RideRepository extends ServiceEntityRepository
         }
 
         if ($maxResults) {
+            // Ein Ausschnitt zeigt die juengsten Touren; NULL sortiert PostgreSQL bei DESC nach vorn.
             $builder
+                ->andWhere('ride.dateTime IS NOT NULL')
                 ->setMaxResults($maxResults);
         }
 
@@ -173,6 +177,8 @@ class RideRepository extends ServiceEntityRepository
         if ($minParticipants) {
             $builder->where($builder->expr()->gte('ride.estimatedParticipants', $minParticipants));
         }
+
+        $builder->andWhere(ContentPlace::openCondition(Ride::class, 'ride'));
 
         if ($month && $year) {
             $builder->andWhere($builder->expr()->eq('MONTH(ride.dateTime)', $month));
@@ -255,6 +261,7 @@ class RideRepository extends ServiceEntityRepository
         $builder->select('r')
             ->where($builder->expr()->gte('r.dateTime', ':startDateTime'))
             ->andWhere($builder->expr()->lte('r.dateTime', ':endDateTime'))
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'r'))
             ->addOrderBy('r.dateTime', 'ASC')
             ->setParameter('startDateTime', $startDateTime)
             ->setParameter('endDateTime', $endDateTime);
@@ -273,11 +280,34 @@ class RideRepository extends ServiceEntityRepository
             ->andWhere($builder->expr()->eq('r.slug', ':slug'))
             ->setParameter('city', $city)
             ->setParameter('slug', $slug)
+            // Teilen sich zwei Touren einen Slug, gehoert die Adresse der aelteren.
+            ->orderBy('r.id', 'ASC')
             ->setMaxResults(1);
 
         $query = $builder->getQuery();
 
         return $query->getOneOrNullResult();
+    }
+
+    /**
+     * Ob eine andere Tour der Stadt den Slug schon hat, auch eine abgesagte.
+     */
+    public function isSlugTaken(City $city, string $slug, ?int $exceptRideId = null): bool
+    {
+        $builder = $this->createQueryBuilder('r')
+            ->select('COUNT(r.id)')
+            ->where('r.city = :city')
+            ->andWhere('r.slug = :slug')
+            ->setParameter('city', $city)
+            ->setParameter('slug', $slug);
+
+        if (null !== $exceptRideId) {
+            $builder
+                ->andWhere('r.id != :id')
+                ->setParameter('id', $exceptRideId);
+        }
+
+        return (int) $builder->getQuery()->getSingleScalarResult() > 0;
     }
 
     public function findOneByCitySlugAndSlug(string $citySlug, string $rideSlug): ?Ride
@@ -294,6 +324,7 @@ class RideRepository extends ServiceEntityRepository
             ->andWhere($builder->expr()->eq('r.slug', ':rideSlug'))
             ->setParameter('citySlug', $citySlug)
             ->setParameter('rideSlug', $rideSlug)
+            ->orderBy('r.id', 'ASC')
             ->setMaxResults(1);
 
         $query = $builder->getQuery();
@@ -404,6 +435,8 @@ class RideRepository extends ServiceEntityRepository
             ->addSelect('city')
             ->join('ride.estimates', 'estimates')
             ->join('ride.city', 'city')
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'ride'))
+            ->andWhere('ride.dateTime IS NOT NULL')
             ->orderBy('ride.dateTime', 'ASC')
             ->addOrderBy('city.city', 'ASC');
 
@@ -441,6 +474,7 @@ class RideRepository extends ServiceEntityRepository
             ->leftJoin('city.mainSlug', 'mainSlug')
             ->where($builder->expr()->gt('ride.dateTime', ':startDateTime'))
             ->andWhere($builder->expr()->lt('ride.dateTime', ':endDateTime'))
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'ride'))
             ->addOrderBy('ride.dateTime', 'ASC')
             ->setParameter('startDateTime', $startDateTime)
             ->setParameter('endDateTime', $endDateTime);
@@ -887,7 +921,8 @@ class RideRepository extends ServiceEntityRepository
         $builder->join('ride.city', 'city');
         $builder->join('city.region', 'region1');
 
-        $builder->where($builder->expr()->eq('region1.parent', $region->getId()));
+        $builder->where($builder->expr()->eq('region1.parent', $region->getId()))
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'ride'));
 
         if ($startDateTime) {
             $builder->andWhere($builder->expr()->gt('ride.dateTime', ':startDateTime'))
@@ -979,6 +1014,8 @@ class RideRepository extends ServiceEntityRepository
         $qb
             ->addOrderBy('r.estimatedParticipants', 'DESC')
             ->where($qb->expr()->isNotNull('r.estimatedParticipants'))
+            ->andWhere('r.dateTime IS NOT NULL')
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'r'))
             ->setMaxResults($limit);
 
         $query = $qb->getQuery();
@@ -993,6 +1030,8 @@ class RideRepository extends ServiceEntityRepository
         $qb
             ->addOrderBy('r.estimatedDistance', 'DESC')
             ->where($qb->expr()->isNotNull('r.estimatedDistance'))
+            ->andWhere('r.dateTime IS NOT NULL')
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'r'))
             ->setMaxResults($limit);
 
         $query = $qb->getQuery();
@@ -1007,6 +1046,8 @@ class RideRepository extends ServiceEntityRepository
         $qb
             ->addOrderBy('r.estimatedDuration', 'DESC')
             ->where($qb->expr()->isNotNull('r.estimatedDuration'))
+            ->andWhere('r.dateTime IS NOT NULL')
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'r'))
             ->setMaxResults($limit);
 
         $query = $qb->getQuery();
@@ -1021,6 +1062,7 @@ class RideRepository extends ServiceEntityRepository
         $builder
             ->select('r')
             ->where($builder->expr()->eq('r.cycle', ':cycle'))
+            ->andWhere('r.dateTime IS NOT NULL')
             ->addOrderBy('r.dateTime', $orderDireciton)
             ->setParameter('cycle', $cityCycle);
 
@@ -1071,6 +1113,7 @@ WHERE r.coordinates IS NOT NULL
         ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326)::geography,
         :radius
       )
+  AND (c.enabled IS NULL OR c.enabled = true OR c.id = :city)
 ORDER BY r.dateTime DESC
 LIMIT :limit
 SQL;
@@ -1079,6 +1122,8 @@ SQL;
         $query->setParameter('latitude', $latitude);
         $query->setParameter('longitude', $longitude);
         $query->setParameter('radius', $radiusInMeters);
+        // Die Stadt des Ortes selbst: Wer ihn aufrufen darf, sieht auch ihre Touren.
+        $query->setParameter('city', $location->getCity()?->getId(), \Doctrine\DBAL\ParameterType::INTEGER);
         $query->setParameter('limit', $limit, \Doctrine\DBAL\ParameterType::INTEGER);
 
         $ids = array_column($query->getScalarResult(), 'id');
@@ -1118,7 +1163,7 @@ SQL;
                     $expr->like('LOWER(r.description)', ':q'),
                     $expr->like('LOWER(r.location)', ':q')
                 )
-            )->setParameter('q', sprintf('%%%s%%', mb_strtolower($query)));
+            )->setParameter('q', LikePattern::contains($query));
         }
 
         // Kommende Touren aufsteigend zuerst, danach vergangene absteigend: Fuer

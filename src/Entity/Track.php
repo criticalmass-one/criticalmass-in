@@ -10,6 +10,7 @@ use App\Criticalmass\UploadFaker\FakeUploadable;
 use App\EntityInterface\RouteableInterface;
 use MalteHuebner\OrderedEntitiesBundle\OrderedEntityInterface;
 use MalteHuebner\OrderedEntitiesBundle\Attribute as OE;
+use App\Entity\Trait\RemovableContentTrait;
 use App\Enum\PolylineResolution;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -32,6 +33,8 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
 #[ORM\Index(fields: ['creationDateTime'], name: 'track_creation_date_time_index')]
 class Track extends GeoTrack implements RouteableInterface, TrackInterface, UploadableEntity, FakeUploadable, OrderedEntityInterface
 {
+    use RemovableContentTrait;
+
     /** Prüft beim Hochladen zusätzlich den Inhalt der Datei (ValidTrackFile). */
     public const string VALIDATION_GROUP_UPLOAD = 'track_upload';
 
@@ -50,16 +53,6 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
     #[ORM\GeneratedValue(strategy: 'AUTO')]
     #[Groups(['timelapse', 'api-public'])]
     protected ?int $id = null;
-
-    /**
-     * Frueher eine Kopie des Benutzernamens beim Hochladen. Wird nicht mehr
-     * geschrieben und nicht mehr gelesen, der Name kommt vom Konto. Den Bestand
-     * leert `criticalmass:track:clear-usernames`; danach kann die Spalte fallen.
-     *
-     * @deprecated
-     */
-    #[ORM\Column(type: 'string', length: 255, nullable: true)]
-    protected ?string $username = null;
 
     #[OE\Identical]
     #[ORM\ManyToOne(targetEntity: 'Ride', inversedBy: 'tracks')]
@@ -122,6 +115,11 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
     #[ORM\Column(type: 'boolean', nullable: true)]
     #[Ignore]
     protected ?bool $deleted = false;
+
+    /** Von der Administration ausgeblendet; nur sie blendet den Track wieder ein (TrackVoter). */
+    #[ORM\Column(name: 'hidden_by_moderation', type: 'boolean', options: ['default' => false])]
+    #[Ignore]
+    protected bool $hiddenByModeration = false;
 
     /**
      * @deprecated
@@ -251,6 +249,19 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
         return $this;
     }
 
+    #[Ignore]
+    public function isHiddenByModeration(): bool
+    {
+        return $this->hiddenByModeration;
+    }
+
+    public function setHiddenByModeration(bool $hiddenByModeration): Track
+    {
+        $this->hiddenByModeration = $hiddenByModeration;
+
+        return $this;
+    }
+
     public function getDeleted(): bool
     {
         return $this->deleted ?? false;
@@ -258,6 +269,7 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
 
     public function setDeleted(bool $deleted): Track
     {
+        $this->noteDeletion($deleted);
         $this->deleted = $deleted;
 
         return $this;
@@ -324,6 +336,26 @@ class Track extends GeoTrack implements RouteableInterface, TrackInterface, Uplo
     public function getPolylineString(PolylineResolution $resolution): ?string
     {
         return $this->getPolylineByResolution($resolution)?->getPolyline();
+    }
+
+    /**
+     * Vergisst Datei und Streckenverlauf, nachdem die Datei geloescht wurde. Die Zeile
+     * bleibt als geloescht stehen.
+     */
+    public function clearRecording(): Track
+    {
+        $this->setDeleted(true);
+        $this->trackFilename = null;
+        $this->trackSize = null;
+        $this->trackMimeType = null;
+        $this->latLngList = null;
+        $this->lineString = null;
+        $this->startPoint = null;
+        $this->endPoint = null;
+        $this->trackPolylines->clear();
+        $this->purgedAt = self::now();
+
+        return $this;
     }
 
     #[Groups(['track-color'])]

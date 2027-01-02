@@ -21,6 +21,8 @@ final class OAuth2DiscoveryTest extends WebTestCase
     private function resetLimiters(): void
     {
         static::getContainer()->get('limiter.oauth2_register')->create('ip-127.0.0.1')->reset();
+        static::getContainer()->get('limiter.oauth2_register_daily')->create('127.0.0.1')->reset();
+        static::getContainer()->get('limiter.oauth2_register_daily_wide')->create('127.0.0.0/24')->reset();
         static::getContainer()->get('limiter.oauth2_register_global')->create('global')->reset();
     }
 
@@ -200,6 +202,53 @@ final class OAuth2DiscoveryTest extends WebTestCase
         $response = $this->register($client, $metadata);
         self::assertSame(429, $response->getStatusCode());
         self::assertTrue($response->headers->has('Retry-After'));
+
+        $this->resetLimiters();
+    }
+
+    private function sharedRegistrationsLeft(): int
+    {
+        return static::getContainer()->get('limiter.oauth2_register_global')->create('global')->consume(0)->getRemainingTokens();
+    }
+
+    public function testRejectedRegistrationsDoNotUseUpTheSharedLimit(): void
+    {
+        $client = static::createClient();
+        $this->resetLimiters();
+        $before = $this->sharedRegistrationsLeft();
+
+        self::assertSame(400, $this->register($client, ['client_name' => 'X'])->getStatusCode());
+        self::assertSame(400, $this->register($client, ['redirect_uris' => ['http://evil.example/cb']])->getStatusCode());
+        self::assertSame($before, $this->sharedRegistrationsLeft());
+
+        self::assertSame(201, $this->register($client, ['redirect_uris' => ['https://claude.ai/cb']])->getStatusCode());
+        self::assertSame($before - 1, $this->sharedRegistrationsLeft());
+
+        $this->resetLimiters();
+    }
+
+    /**
+     * @return iterable<string, array{string, string, int}>
+     */
+    public static function dailyNetworkLimits(): iterable
+    {
+        yield 'je Netz' => ['oauth2_register_daily', '127.0.0.1', 100];
+        yield 'je groesserem Netz' => ['oauth2_register_daily_wide', '127.0.0.0/24', 200];
+    }
+
+    #[DataProvider('dailyNetworkLimits')]
+    public function testOneNetworkCannotFillTheSharedLimit(string $name, string $key, int $limit): void
+    {
+        $client = static::createClient();
+        $this->resetLimiters();
+        self::assertTrue(static::getContainer()->get('limiter.' . $name)->create($key)->consume($limit)->isAccepted());
+        $before = $this->sharedRegistrationsLeft();
+
+        $response = $this->register($client, ['redirect_uris' => ['https://claude.ai/cb']]);
+
+        self::assertSame(429, $response->getStatusCode());
+        self::assertTrue($response->headers->has('Retry-After'));
+        self::assertSame($before, $this->sharedRegistrationsLeft());
 
         $this->resetLimiters();
     }

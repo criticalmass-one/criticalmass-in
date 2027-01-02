@@ -2,8 +2,9 @@
 
 namespace App\Mcp\Tool;
 
-use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileRegistrar;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
+use App\Criticalmass\SocialNetwork\ProfileWriteException;
+use App\Criticalmass\SocialNetwork\ProfileWriter;
 use App\Entity\SocialNetworkProfile;
 use App\Mcp\Support\EntityResolver;
 use App\Mcp\Support\McpActor;
@@ -24,7 +25,7 @@ final class CreateSocialProfileTool extends AbstractWriteTool
         McpActor $actor,
         private readonly EntityResolver $resolver,
         private readonly NetworkManagerInterface $networkManager,
-        private readonly FeedsProfileRegistrar $feedsProfileRegistrar,
+        private readonly ProfileWriter $profileWriter,
     ) {
         parent::__construct($registry, $serializer, $validator, $actor);
     }
@@ -76,13 +77,10 @@ final class CreateSocialProfileTool extends AbstractWriteTool
 
         $this->validateEntity($profile);
 
-        $this->persist($profile);
-        $this->flush();
-
-        $feedsSynced = $this->feedsProfileRegistrar->register($profile);
-
-        if ($feedsSynced) {
-            $this->flush();
+        try {
+            $feedsSynced = $this->profileWriter->create($profile, $this->actor->user());
+        } catch (ProfileWriteException $exception) {
+            throw new McpToolException($exception->getMessage(), previous: $exception);
         }
 
         $data = json_decode($this->serializer->serialize($profile, 'json', ['groups' => ['socialnetwork-profile', SocialNetworkProfile::INTERNAL_GROUP]]), true, flags: JSON_THROW_ON_ERROR);

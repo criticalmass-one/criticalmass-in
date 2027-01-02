@@ -17,7 +17,8 @@ class CityTrackListController extends AbstractController
     #[Route('/{citySlug}/tracks', name: 'caldera_criticalmass_city_listtracks', priority: 100)]
     public function listTracksAction(Request $request, City $city, ManagerRegistry $registry, PaginatorInterface $paginator): Response
     {
-        $query = $registry->getRepository(Track::class)->findByCityQuery($city, 'DESC');
+        // Was die Administration ausgeblendet hat, blendet sie von hier wieder ein.
+        $query = $registry->getRepository(Track::class)->findByCityQuery($city, 'DESC', $this->isGranted('ROLE_ADMIN'));
 
         $pagination = $paginator->paginate(
             $query,

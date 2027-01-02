@@ -6,6 +6,7 @@ use App\Criticalmass\Image\PhotoManipulator\Cache\PhotoCacheInterface;
 use App\Criticalmass\Image\PhotoManipulator\CensorAreaOutsideImageException;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulator;
 use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorage;
+use App\Criticalmass\Image\PhotoUpdate\LockedPhotoUpdater;
 use App\Entity\Photo;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
@@ -58,7 +59,7 @@ final class PhotoStorageOrientationTest extends TestCase
         $untouched = $image->getImagePixelColor(70, 50)->getColor();
         self::assertLessThan(60, $untouched['b'], 'Ausserhalb der Flaeche bleibt das Bild, wie es ist.');
 
-        self::assertSame($source, file_get_contents($this->directory . '/photo.jpg'), 'Das Original bleibt unveraendert.');
+        self::assertSame($source, file_get_contents($this->directory . '/' . $photo->getBackupName()), 'Die Sicherung behaelt das unveraenderte Bild.');
     }
 
     /** Die schiefe Fassung von frueher: Ihre Koordinaten traefen im aufrechten Bild die falsche Stelle. */
@@ -139,12 +140,16 @@ final class PhotoStorageOrientationTest extends TestCase
         $registry = $this->createStub(ManagerRegistry::class);
         $registry->method('getManager')->willReturn($this->createStub(ObjectManager::class));
 
+        $photoUpdater = $this->createStub(LockedPhotoUpdater::class);
+        $photoUpdater->method('update')->willReturnCallback(static fn (Photo $photo, callable $change): mixed => $change($photo));
+
         return new PhotoManipulator($registry, new PhotoStorage(
             new UploaderHelper($storage),
             $this->createStub(PhotoCacheInterface::class),
             $registry,
             new Filesystem(new LocalFilesystemAdapter($this->directory)),
             new Imagine(),
+            $photoUpdater,
         ));
     }
 }

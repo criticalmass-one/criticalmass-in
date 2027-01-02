@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\Moderation;
 
+use App\Criticalmass\Mail\EmailNormalizer;
 use App\Criticalmass\Mail\MailText;
 use App\Criticalmass\Router\PostUrlGenerator;
 use App\Entity\Post;
@@ -11,8 +12,10 @@ use App\Notifier\ModerationNotification;
 use App\Repository\UserRepository;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Notifier\NotifierInterface;
 use Symfony\Component\Notifier\Recipient\Recipient;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
@@ -32,7 +35,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * Den Beitrag benennen sie ueber seine Nummer und den Grund der Meldung
  * (Art. 16 Abs. 5 DSA). Wer mit Konto meldet, hat eine bestaetigte Adresse und
  * bekommt zusaetzlich Auszug und Link.
- * Wie oft eine Adresse ueberhaupt Post bekommt, begrenzt der PostReportController.
+ * Wie viele Eingangsbestaetigungen eine solche Adresse bekommt, begrenzt der
+ * PostReportController, die Zahl der Entscheidungen reportDecided().
  */
 class ModerationMailer
 {
@@ -42,7 +46,8 @@ class ModerationMailer
         private readonly UrlGeneratorInterface $urlGenerator,
         private readonly LoggerInterface $logger,
         private readonly PostUrlGenerator $postUrlGenerator,
-        #[Autowire('%notification.mail.sender_address%')] private readonly string $senderAddress
+        #[Autowire('%notification.mail.sender_address%')] private readonly string $senderAddress,
+        #[Target] private readonly RateLimiterFactoryInterface $reportDecisionLimiter,
     ) {
     }
 
@@ -123,6 +128,14 @@ class ModerationMailer
 
     public function reportDecided(PostReport $report): void
     {
+        $guestEmail = null === $report->getReporter() ? $report->getReporterEmail() : null;
+
+        if (null !== $guestEmail && !$this->reportDecisionLimiter->create(EmailNormalizer::limiterKey($guestEmail))->consume()->isAccepted()) {
+            $this->logger->error('Entscheidungsmail an einen Gast gedrosselt', ['report' => $report->getId()]);
+
+            return;
+        }
+
         $removed = PostReportStatusEnum::REMOVED === $report->getStatus();
         $withLink = !$removed && null !== $report->getReporter();
 

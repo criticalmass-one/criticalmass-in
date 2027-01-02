@@ -7,7 +7,10 @@ use App\Entity\CityCycle;
 use App\Entity\Ride;
 use App\Enum\RideDisabledReasonEnum;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\BrowserKit\Cookie;
+use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
  * Absagen und Beenden durch die Administration nimmt nur sie selbst zurueck.
@@ -235,6 +238,28 @@ class ModeratedCancellationTest extends AbstractControllerTestCase
         self::assertFalse($this->cycle()->isDisabledByModeration());
     }
 
+    #[TestWith(['v1'])]
+    #[TestWith(['v2'])]
+    public function testOnlyAdministratorsEndACycleWithAnAdministratorsEndDate(string $design): void
+    {
+        $end = (new \DateTime('+30 days'))->format('Y-m-d');
+        $this->loginAs($this->client, self::ADMIN);
+        $this->saveValidUntil($end);
+        $disable = sprintf('form[action$="/cycles/%d/disable"]', $this->cycleId);
+
+        $this->loginAs($this->client, self::USER);
+        $this->client->getCookieJar()->set(new Cookie('cm_design', $design));
+        $crawler = $this->client->request('GET', '/hamburg/cycles/list');
+        self::assertCount(1, $crawler->filter(sprintf('a[href$="/cycles/%d/edit"]', $this->cycleId)));
+        self::assertCount(0, $crawler->filter($disable));
+        $this->client->request('POST', sprintf('/hamburg/cycles/%d/disable', $this->cycleId));
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame($end, $this->cycle()->getValidUntil()?->format('Y-m-d'));
+
+        $this->loginAs($this->client, self::ADMIN);
+        self::assertCount(1, $this->client->request('GET', '/hamburg/cycles/list')->filter($disable));
+    }
+
     public function testEndDateSetByAnAccountStaysOpenForOthers(): void
     {
         $this->loginAs($this->client, self::USER);
@@ -261,5 +286,104 @@ class ModeratedCancellationTest extends AbstractControllerTestCase
         $crawler = $this->client->request('GET', '/hamburg/cycles/list');
         $this->client->submit($crawler->filter(sprintf('form[action$="/cycles/%d/disable"]', $this->cycleId))->form());
         self::assertResponseRedirects();
+    }
+
+    /**
+     * Fuehrt $sql aus, nachdem die naechste Anfrage Tour oder Zyklus geladen und die Rechte
+     * geprueft hat: der Stand, den eine gleichzeitige Aenderung hinterlaesst.
+     *
+     * @param list<mixed> $parameters
+     */
+    private function changeMeanwhile(string $sql, array $parameters): void
+    {
+        $done = false;
+        static::getContainer()->get('event_dispatcher')->addListener(
+            KernelEvents::CONTROLLER_ARGUMENTS,
+            function () use (&$done, $sql, $parameters): void {
+                if (!$done) {
+                    $done = true;
+                    $this->em()->getConnection()->executeStatement($sql, $parameters);
+                }
+            },
+            -1000,
+        );
+    }
+
+    private function cancelMeanwhileAsAdministration(): void
+    {
+        $this->changeMeanwhile(
+            'UPDATE ride SET enabled = false, disabledbymoderation = true, disabledreasonmessage = ? WHERE id = ?',
+            ['Grund der Administration', $this->rideId],
+        );
+    }
+
+    public function testEnablingRespectsACancellationMadeInTheMeantime(): void
+    {
+        $this->cancelRideAs(self::USER);
+        $this->enableForms();
+        $token = $this->token('ride_enable_' . $this->rideId);
+        $this->cancelMeanwhileAsAdministration();
+
+        $this->client->request('POST', self::RIDE . '/enable', ['_token' => $token]);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertFalse($this->ride()->isEnabled());
+        self::assertTrue($this->ride()->isDisabledByModeration());
+    }
+
+    public function testEditingRespectsACancellationMadeInTheMeantime(): void
+    {
+        $this->cancelRideAs(self::USER);
+        $form = $this->client->request('GET', self::RIDE . '/edit')->filter('form[name="ride"]')->form();
+        $values = $form->getPhpValues();
+        $values['ride']['enabled'] = '1';
+        $this->cancelMeanwhileAsAdministration();
+
+        $this->client->request('POST', $form->getUri(), $values);
+
+        self::assertFalse($this->ride()->isEnabled());
+        self::assertTrue($this->ride()->isDisabledByModeration());
+    }
+
+    public function testCancellingRespectsACancellationMadeInTheMeantime(): void
+    {
+        $this->loginAs($this->client, self::USER);
+        $form = $this->client->request('GET', self::RIDE)->filter('#disable-modal form')->form([
+            'ride_disable[disabledReason]' => RideDisabledReasonEnum::cases()[0]->value,
+            'ride_disable[disabledReasonMessage]' => 'Anderer Grund',
+        ]);
+        $this->cancelMeanwhileAsAdministration();
+
+        $this->client->submit($form);
+
+        self::assertResponseRedirects();
+        self::assertSame('Grund der Administration', $this->ride()->getDisabledReasonMessage());
+    }
+
+    public function testEditingACycleRespectsAnEndDateSetInTheMeantime(): void
+    {
+        $end = (new \DateTime('+30 days'))->format('Y-m-d');
+        $this->loginAs($this->client, self::USER);
+        $form = $this->client->request('GET', sprintf('/hamburg/cycles/%d/edit', $this->cycleId))->filter('form[name="city_cycle"]')->form([
+            'city_cycle[validUntil]' => (new \DateTime('+300 days'))->format('Y-m-d'),
+        ]);
+        $this->changeMeanwhile('UPDATE city_cycle SET validuntil = ?, disabledbymoderation = true WHERE id = ?', [$end, $this->cycleId]);
+
+        $this->client->submit($form);
+
+        self::assertSame($end, $this->cycle()->getValidUntil()?->format('Y-m-d'));
+        self::assertTrue($this->cycle()->isDisabledByModeration());
+    }
+
+    public function testEndingACycleRespectsAnEndDateSetInTheMeantime(): void
+    {
+        $this->loginAs($this->client, self::USER);
+        $form = $this->client->request('GET', '/hamburg/cycles/list')->filter(sprintf('form[action$="/cycles/%d/disable"]', $this->cycleId))->form();
+        $this->changeMeanwhile('UPDATE city_cycle SET validuntil = ?, disabledbymoderation = true WHERE id = ?', [(new \DateTime('+30 days'))->format('Y-m-d'), $this->cycleId]);
+
+        $this->client->submit($form);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertNull($this->cycle()->getDisabledAt());
     }
 }

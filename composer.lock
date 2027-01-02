@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e9b1055b7721bd1fdf3190a6e47ca023",
+    "content-hash": "a09ffd391596036e0876bf9c4e26329b",
     "packages": [
         {
             "name": "beberlei/doctrineextensions",
@@ -2035,49 +2035,6 @@
                 }
             ],
             "time": "2026-10-27T18:16:34+00:00"
-        },
-        {
-            "name": "iamstuartwilson/strava",
-            "version": "1.4.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/iamstuartwilson/strava.git",
-                "reference": "2196338ee4961f81ef9ac23f6214549525e3a89f"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/iamstuartwilson/strava/zipball/2196338ee4961f81ef9ac23f6214549525e3a89f",
-                "reference": "2196338ee4961f81ef9ac23f6214549525e3a89f",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=5.5"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "~4.8"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-0": {
-                    "Iamstuartwilson\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Stuart Wilson",
-                    "email": "bonjour@iamstuartwilson.com"
-                }
-            ],
-            "description": "PHP implementation of the Strava V3 API",
-            "support": {
-                "issues": "https://github.com/iamstuartwilson/strava/issues",
-                "source": "https://github.com/iamstuartwilson/strava/tree/1.4.0"
-            },
-            "time": "2019-09-23T08:46:48+00:00"
         },
         {
             "name": "imagine/imagine",
@@ -5859,16 +5816,16 @@
         },
         {
             "name": "spomky-labs/cbor-php",
-            "version": "3.5.1",
+            "version": "3.5.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Spomky-Labs/cbor-php.git",
-                "reference": "0fe47ba58ebba10c7748cdcca0ec69650dc669db"
+                "reference": "803cc0592deae69340e0f1834fc60a5b1252ddc0"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Spomky-Labs/cbor-php/zipball/0fe47ba58ebba10c7748cdcca0ec69650dc669db",
-                "reference": "0fe47ba58ebba10c7748cdcca0ec69650dc669db",
+                "url": "https://api.github.com/repos/Spomky-Labs/cbor-php/zipball/803cc0592deae69340e0f1834fc60a5b1252ddc0",
+                "reference": "803cc0592deae69340e0f1834fc60a5b1252ddc0",
                 "shasum": ""
             },
             "require": {
@@ -5914,7 +5871,7 @@
             ],
             "support": {
                 "issues": "https://github.com/Spomky-Labs/cbor-php/issues",
-                "source": "https://github.com/Spomky-Labs/cbor-php/tree/3.5.1"
+                "source": "https://github.com/Spomky-Labs/cbor-php/tree/3.5.2"
             },
             "funding": [
                 {
@@ -5926,7 +5883,7 @@
                     "type": "patreon"
                 }
             ],
-            "time": "2026-12-23T15:14:15+00:00"
+            "time": "2026-12-31T16:23:27+00:00"
         },
         {
             "name": "spomky-labs/pki-framework",

@@ -75,6 +75,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
 
     #[DataQuery\Sortable]
     #[Assert\NotBlank]
+    #[Assert\Length(max: 50)]
     #[ORM\Column(type: 'string', length: 50, nullable: true)]
     #[SerializedName('name')]
     #[Groups(['ride-list', 'ride-details', 'api-write', Ride::PUBLIC_EXTENDED_LIST_GROUP])]
@@ -82,6 +83,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
 
     #[DataQuery\Sortable]
     #[Assert\NotBlank]
+    #[Assert\Length(max: 100)]
     #[ORM\Column(type: 'string', length: 100, nullable: true)]
     #[Groups(['ride-list', 'ride-details', 'api-write'])]
     protected ?string $title = null;
@@ -284,7 +286,7 @@ class City implements BoardInterface, PhotoInterface, RouteableInterface, Audita
         return $this->mainSlug;
     }
 
-    public function setMainSlug(CitySlug $citySlug): City
+    public function setMainSlug(?CitySlug $citySlug): City
     {
         $this->mainSlug = $citySlug;
 

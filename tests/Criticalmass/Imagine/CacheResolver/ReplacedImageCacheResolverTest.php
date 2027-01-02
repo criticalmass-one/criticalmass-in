@@ -3,6 +3,7 @@
 namespace Tests\Criticalmass\Imagine\CacheResolver;
 
 use App\Criticalmass\Imagine\CacheResolver\ReplacedImageCacheResolver;
+use App\Criticalmass\Imagine\Rendition\ClosedPlaceImages;
 use Doctrine\DBAL\Connection;
 use Liip\ImagineBundle\Imagine\Cache\Resolver\ResolverInterface;
 use Liip\ImagineBundle\Imagine\Filter\FilterConfiguration;
@@ -36,7 +37,7 @@ final class ReplacedImageCacheResolverTest extends TestCase
         });
 
         $config = Yaml::parseFile(dirname(__DIR__, 4) . '/config/packages/liip_imagine.yaml');
-        $resolver = new ReplacedImageCacheResolver($inner, $connection, new FilterConfiguration($config['liip_imagine']['filter_sets']), new NullLogger());
+        $resolver = new ReplacedImageCacheResolver($inner, $connection, new FilterConfiguration($config['liip_imagine']['filter_sets']), new NullLogger(), $this->createStub(ClosedPlaceImages::class));
 
         $resolver->store(new Binary('', 'image/jpeg', 'jpeg'), $name, $filter);
     }

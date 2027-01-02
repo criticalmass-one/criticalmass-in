@@ -2,6 +2,7 @@
 
 namespace Tests\Criticalmass\Imagine\Rendition;
 
+use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
 use App\Criticalmass\Imagine\Rendition\ReplacedImageRenditions;
 use App\Entity\City;
 use App\Entity\Photo;
@@ -19,6 +20,9 @@ final class ReplacedImageRenditionsTest extends TestCase
 {
     /** @var list<array{list<string>, list<string>}> */
     private array $removed = [];
+
+    /** @var list<string> private Fassungen */
+    private array $discarded = [];
 
     /**
      * @param array<class-string, list<string>> $namesInUse
@@ -38,10 +42,17 @@ final class ReplacedImageRenditionsTest extends TestCase
             $this->removed[] = [$paths, $filters];
         });
 
+        $hiddenPhotoCache = $this->createStub(HiddenPhotoCache::class);
+        $hiddenPhotoCache->method('discardPrivateRenditionsOfName')->willReturnCallback(function (string $name): int {
+            $this->discarded[] = $name;
+
+            return 1;
+        });
+
         // Die echte Konfiguration: Ein neuer Filter soll ohne Zutun mitgeraeumt werden.
         $config = Yaml::parseFile(dirname(__DIR__, 4) . '/config/packages/liip_imagine.yaml');
 
-        return new ReplacedImageRenditions($entityManager, $cacheManager, new FilterConfiguration($config['liip_imagine']['filter_sets']));
+        return new ReplacedImageRenditions($entityManager, $cacheManager, new FilterConfiguration($config['liip_imagine']['filter_sets']), $hiddenPhotoCache);
     }
 
     /** @return iterable<string, array{class-string, list<string>}> */
@@ -61,6 +72,7 @@ final class ReplacedImageRenditionsTest extends TestCase
     {
         self::assertTrue($this->renditions()->remove($class, 'old.jpg'));
         self::assertSame([[['old.jpg'], $filters]], $this->removed);
+        self::assertSame(['old.jpg'], $this->discarded);
     }
 
     public function testRenditionsOfPhotosAreNeverRemoved(): void
@@ -99,5 +111,6 @@ final class ReplacedImageRenditionsTest extends TestCase
     {
         self::assertFalse($this->renditions([Ride::class => ['shared.jpg']])->remove(Ride::class, 'shared.jpg'));
         self::assertSame([], $this->removed);
+        self::assertSame([], $this->discarded);
     }
 }

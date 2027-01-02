@@ -5,7 +5,9 @@ namespace App\Criticalmass\Upload\Handler;
 use App\Criticalmass\Image\Guard\ImageBombGuard;
 use App\Criticalmass\Image\Guard\UnsafeImageException;
 use App\Criticalmass\PhotoImport\PhotoCandidate\PhotoCandidateFactory;
+use App\Criticalmass\Upload\UploadCandidateStore;
 use App\Criticalmass\Upload\UploadResult;
+use App\Entity\PhotoImportCandidate;
 use App\Entity\User;
 use App\Repository\PhotoImportCandidateRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -25,6 +27,7 @@ class PhotoUploadHandler
         private readonly FilesystemOperator $photoCandidateFilesystem,
         private readonly PhotoImportCandidateRepository $candidateRepository,
         private readonly ManagerRegistry $registry,
+        private readonly UploadCandidateStore $candidateStore,
         private readonly ImageBombGuard $imageGuard = new ImageBombGuard(),
     ) {
     }
@@ -52,11 +55,16 @@ class PhotoUploadHandler
             return new UploadResult(UploadResult::KIND_PHOTO, UploadResult::STATUS_DUPLICATE, 'Dieses Bild hast du bereits hochgeladen.');
         }
 
-        $this->photoCandidateFilesystem->write((string) $candidate->getStagedFilename(), $parsed->getImageBytes());
+        $path = (string) $candidate->getStagedFilename();
 
-        $manager = $this->registry->getManager();
-        $manager->persist($candidate);
-        $manager->flush();
+        $this->candidateStore->store(
+            $this->photoCandidateFilesystem,
+            $path,
+            $parsed->getImageBytes(),
+            $candidate,
+            // Nicht das eigene Repository: Nach einem Fehlschlag gibt es einen neuen EntityManager.
+            fn (): bool => null !== $this->registry->getRepository(PhotoImportCandidate::class)->findOneBy(['stagedFilename' => $path]),
+        );
 
         return new UploadResult(UploadResult::KIND_PHOTO, UploadResult::STATUS_STAGED, 'Bild gespeichert — du kannst es gleich einer Tour zuordnen.', strlen($parsed->getImageBytes()));
     }

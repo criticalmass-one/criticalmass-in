@@ -6,7 +6,8 @@ parameters:
     env(TRUSTED_HOSTS): 'criticalmass.in,www.criticalmass.in,criticalmass.one,www.criticalmass.one'
 
 framework:
-    secret: '%env(APP_SECRET)%'
+    # Leer oder der Platzhalter aus .env.dist gilt nur in dev und test (AppSecretEnvVarProcessor).
+    secret: '%env(app_secret:APP_SECRET)%'
     #default_locale: en
     #csrf_protection: true
     #http_method_override: true
@@ -54,9 +55,14 @@ framework:
                 adapter: cache.adapter.filesystem
                 default_lifetime: 2592000
 
+            # Terminbilder und Jahresbilder der Staedte (RenderedImageCache).
+            cache.city_image:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 3600
+
             # Linien des Routen-Overlays je Stadt, Jahr und Quelle. Die Seite
             # ist anonym und lud bei jedem Aufruf alle Tracks einer Stadt samt
-            # Polylinien (Fund G11). Eine Stunde, wie der Browser-Cache.
+            # Polylinien (Fund G11). Browser fragen jedes Mal nach (ETag).
             # Mit Tags: RouteOverlayCacheInvalidator leert eine Stadt, sobald
             # sich einer ihrer Tracks aendert (geloescht, deaktiviert, neu).
             cache.route_overlay:
@@ -140,6 +146,8 @@ when@test:
                 cache.route_overlay:
                     adapter: cache.adapter.array
                     tags: true
+                cache.city_image:
+                    adapter: cache.adapter.array
                 cache.image_failures:
                     adapter: cache.adapter.array
                 cache.candidate_preview:

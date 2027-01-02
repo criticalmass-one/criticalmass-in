@@ -2,7 +2,10 @@
 
 namespace Tests\Security;
 
+use App\Design\DesignChoice;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\BrowserKit\Cookie;
 use Tests\Controller\AbstractControllerTestCase;
 
 /**
@@ -69,6 +72,25 @@ final class LogoutTest extends AbstractControllerTestCase
         $crawler = $this->client->request('GET', '/profile/');
 
         self::assertCount(0, $crawler->filter('a[href$="/logout"]'));
+    }
+
+    /** Mit dem Abmelden enden die Entwuerfe des Routeneditors (assets/lib/route_draft.js). */
+    #[TestWith(['v1'])]
+    #[TestWith(['v2'])]
+    public function testEveryLogoutFormForgetsTheDrafts(string $design): void
+    {
+        $_ENV['FEATURE_DESIGN_V2'] = 'true';
+        $this->client->getCookieJar()->set(new Cookie(DesignChoice::COOKIE, $design));
+
+        try {
+            foreach (['/profile/', '/logout'] as $path) {
+                $forms = $this->client->request('GET', $path)->filter('form[action$="/logout"]');
+                self::assertGreaterThan(0, $forms->count(), $path);
+                self::assertCount($forms->count(), $forms->filter('[data-controller="forget-drafts"][data-action="submit->forget-drafts#forget"]'), $path);
+            }
+        } finally {
+            unset($_ENV['FEATURE_DESIGN_V2']);
+        }
     }
 
     private function logoutForm(): \Symfony\Component\DomCrawler\Form

@@ -32,6 +32,21 @@ class UploadDirectoryRulesTest extends TestCase
         yield 'front controller' => ['/index.php', false];
     }
 
+    public function testOriginalsAreNotServedFromAnyUploadDirectory(): void
+    {
+        $rules = (string) file_get_contents(__DIR__ . '/../../public/.htaccess');
+
+        self::assertSame(1, preg_match('/RewriteCond %\{REQUEST_FILENAME\} -f\s+RewriteRule (\S+) - \[R=404,L\]/', $rules, $matches));
+
+        foreach (['tracks', 'photos', 'users', 'cities', 'rides', 'teaser'] as $directory) {
+            self::assertSame(1, preg_match('#' . $matches[1] . '#', $directory . '/65a1.jpg'), $directory);
+        }
+
+        foreach (['media/cache/city_image_wide/65a1.jpg', 'build/app.js', 'images/rides/logo.png'] as $served) {
+            self::assertSame(0, preg_match('#' . $matches[1] . '#', $served), $served);
+        }
+    }
+
     #[DataProvider('addresses')]
     public function testScriptsAreDeniedAndImagesAreNot(string $address, bool $denied): void
     {

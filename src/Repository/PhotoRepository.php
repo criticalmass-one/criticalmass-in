@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Entity\City;
 use App\Entity\Photo;
 use App\Entity\Post;
@@ -182,6 +183,8 @@ class PhotoRepository extends ServiceEntityRepository
             $builder
                 ->andWhere($builder->expr()->eq('photo.city', ':city'))
                 ->setParameter('city', $city);
+        } else {
+            $builder->andWhere(ContentPlace::openCondition(Photo::class, 'photo'));
         }
 
         $builder
@@ -193,7 +196,7 @@ class PhotoRepository extends ServiceEntityRepository
         $counter = [];
 
         foreach ($this->ridesForCountedRows($builder->getQuery()->getResult()) as [$ride, $anzahl]) {
-            $key = $ride->getDateTime()->format('Y-m-d') . '_' . $ride->getId();
+            $key = ($ride->getDateTime()?->format('Y-m-d') ?? '0000-00-00') . '_' . $ride->getId();
 
             $rides[$key] = $ride;
             $counter[$key] = $anzahl;
@@ -249,7 +252,9 @@ class PhotoRepository extends ServiceEntityRepository
     {
         $builder = $this->createQueryBuilder('p');
 
-        $builder->select('p')
+        $builder->select('p', 'u')
+            // Ob das Foto vor Gaesten verschwimmt, haengt an der Person.
+            ->leftJoin('p.user', 'u')
             ->where($builder->expr()->eq('p.ride', ':ride'))
             ->setParameter('ride', $ride)
             ->andWhere($builder->expr()->eq('p.enabled', ':enabled'))
@@ -330,11 +335,48 @@ class PhotoRepository extends ServiceEntityRepository
         return $this->nurAnzeigbareBilder($builder)->getQuery();
     }
 
+    /**
+     * Alle Fotos eines Kontos zu einer Tour, die eine Position tragen, auch ausgeblendete.
+     *
+     * @return list<Photo>
+     */
+    public function findPositionedByUserAndRide(User $user, Ride $ride): array
+    {
+        return $this->createQueryBuilder('p')
+            ->where('p.ride = :ride')
+            ->andWhere('p.user = :user')
+            ->andWhere('p.latitude IS NOT NULL')
+            ->andWhere('p.longitude IS NOT NULL')
+            ->setParameter('ride', $ride)
+            ->setParameter('user', $user)
+            ->orderBy('p.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function findPhotosByUserAndRide(User $user, Ride $ride): array
     {
         $query = $this->buildQueryPhotosByUserAndRide($user, $ride);
 
         return $query->getResult();
+    }
+
+    /**
+     * Alle weder deaktivierten noch geloeschten Fotos einer Stadt, zugeordnet wie in ContentPlace.
+     *
+     * @return iterable<Photo>
+     */
+    public function iterateReleasedByCity(City $city): iterable
+    {
+        return $this->createQueryBuilder('p')
+            ->addSelect('r')
+            ->leftJoin('p.ride', 'r')
+            ->where('p.enabled = true')
+            ->andWhere('p.deleted = false')
+            ->andWhere('r.city = :city OR (p.ride IS NULL AND p.city = :city)')
+            ->setParameter('city', $city)
+            ->getQuery()
+            ->toIterable();
     }
 
     public function findSomePhotos(int $limit = 16, ?City $city = null): array
@@ -343,7 +385,8 @@ class PhotoRepository extends ServiceEntityRepository
         // Fotos samt Tour, Stadt und Hauptslug. Ein ORDER BY RANDOM() ueber die
         // gejointe Menge muesste alle Fotos mit Tour und Stadt verbinden, bevor
         // es die wenigen herausgreift — das war doppelt so langsam wie vorher.
-        // Ohne die Joins laedt dagegen jede Foto-URL Tour und Stadt einzeln.
+        // Ohne die Joins laedt dagegen jede Foto-URL Tour und Stadt einzeln, und jede
+        // Bildadresse die Person (Photo::isBlurredForGuests()).
         $builder = $this->createQueryBuilder('p');
 
         $builder
@@ -362,6 +405,8 @@ class PhotoRepository extends ServiceEntityRepository
             $builder
                 ->andWhere($builder->expr()->eq('r.city', ':city'))
                 ->setParameter('city', $city);
+        } else {
+            $builder->andWhere(ContentPlace::openCondition(Photo::class, 'p'));
         }
 
         $builder
@@ -375,7 +420,8 @@ class PhotoRepository extends ServiceEntityRepository
         }
 
         $photos = $this->createQueryBuilder('p')
-            ->select('p', 'r', 'rc', 'rcs', 'pc', 'pcs')
+            ->select('p', 'r', 'rc', 'rcs', 'pc', 'pcs', 'u')
+            ->leftJoin('p.user', 'u')
             ->leftJoin('p.ride', 'r')
             ->leftJoin('r.city', 'rc')
             ->leftJoin('rc.mainSlug', 'rcs')
@@ -574,5 +620,62 @@ class PhotoRepository extends ServiceEntityRepository
 
         return $query->getResult();
     }
-}
 
+    /**
+     * Welche der Dateinamen dieses Fotos auch ein anderes Foto traegt, das nicht
+     * geloescht ist. Diese Dateien darf niemand wegraeumen.
+     *
+     * @return list<string>
+     */
+    public function findFileNamesUsedByOtherPhotos(Photo $photo): array
+    {
+        $names = array_values(array_filter([$photo->getImageName(), $photo->getBackupName()]));
+
+        if ([] === $names) {
+            return [];
+        }
+
+        $rows = $this->createQueryBuilder('p')
+            ->select('p.imageName', 'p.backupName')
+            ->where('p.id != :id')
+            ->andWhere('p.deleted = false')
+            ->andWhere('p.imageName IN (:names) OR p.backupName IN (:names)')
+            ->setParameter('id', $photo->getId())
+            ->setParameter('names', $names)
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_values(array_intersect($names, [...array_column($rows, 'imageName'), ...array_column($rows, 'backupName')]));
+    }
+
+    /**
+     * Fotos, deren Frist abgelaufen ist und deren Dateien noch liegen (#1713). Der
+     * zweite Teil der Bedingung ist eine Sicherung: ein sichtbares Foto nie.
+     *
+     * @return list<int>
+     */
+    public function findIdsRemovedBefore(\DateTime $removedBefore): array
+    {
+        return array_map(intval(...), $this->createQueryBuilder('p')
+            ->select('p.id')
+            ->where('p.removedAt < :removedBefore')
+            ->andWhere('p.purgedAt IS NULL')
+            ->andWhere('p.deleted = true')
+            ->setParameter('removedBefore', $removedBefore)
+            ->orderBy('p.id', 'ASC')
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
+    /** Unsichtbare Fotos ohne Zeitpunkt; sie behalten ihre Dateien. */
+    public function countHiddenWithoutRemovalTime(): int
+    {
+        return (int) $this->createQueryBuilder('p')
+            ->select('COUNT(p.id)')
+            ->where('p.removedAt IS NULL')
+            ->andWhere('p.purgedAt IS NULL')
+            ->andWhere('p.deleted = true OR p.enabled = false')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+}

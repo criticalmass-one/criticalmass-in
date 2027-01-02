@@ -83,11 +83,13 @@ class PhotoController extends AbstractController
             return;
         }
 
+        $day = $ride->getDateTime() ? ' am ' . $ride->getDateTime()->format('d.m.Y') : '';
+
         if ($photo->getLocation()) {
             $title = sprintf(
-                'Fotos von der Critical Mass in %s am %s, %s',
+                'Fotos von der Critical Mass in %s%s, %s',
                 $ride->getCity()->getCity(),
-                $ride->getDateTime()->format('d.m.Y'),
+                $day,
                 $photo->getLocation()
             );
             $description = sprintf(
@@ -97,9 +99,9 @@ class PhotoController extends AbstractController
             );
         } else {
             $title = sprintf(
-                'Fotos von der Critical Mass in %s am %s',
+                'Fotos von der Critical Mass in %s%s',
                 $ride->getCity()->getCity(),
-                $ride->getDateTime()->format('d.m.Y')
+                $day
             );
             $description = sprintf(
                 'Schau dir Fotos von der %s an',

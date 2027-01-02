@@ -2,7 +2,6 @@
 
 namespace App\Controller;
 
-use App\Criticalmass\City\CityVisibility;
 use App\Entity\Location;
 use App\Entity\Ride;
 use App\Repository\LocationRepository;
@@ -23,10 +22,7 @@ class LocationController extends AbstractController
         LocationRepository $locationRepository,
         RideRepository $rideRepository,
         #[MapEntity(mapping: ['slug' => 'slug'])] Location $location,
-        CityVisibility $cityVisibility,
     ): Response {
-        $cityVisibility->denyUnlessVisible($location->getCity());
-
         $rides = $rideRepository->findRidesForLocation($location);
 
         $locations = $locationRepository->findLocationsByCity($location->getCity());
@@ -48,10 +44,7 @@ class LocationController extends AbstractController
         LocationRepository $locationRepository,
         RideRepository $rideRepository,
         Ride $ride,
-        CityVisibility $cityVisibility,
     ): Response {
-        $cityVisibility->denyUnlessVisible($ride->getCity());
-
         $location = $locationRepository->findLocationForRide($ride);
 
         if (!$location) {

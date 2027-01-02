@@ -7,24 +7,36 @@ use App\Entity\User;
 
 class TrackVoter extends AbstractVoter
 {
-    protected function canView(Track $track, User $user): bool
+    protected function canView(Track $track, User $user, bool $isAdmin): bool
     {
-        return $this->canEdit($track, $user);
+        return $this->isOwnerOrAdmin($track, $user, $isAdmin);
     }
 
-    protected function canDownload(Track $track, User $user): bool
+    protected function canDownload(Track $track, User $user, bool $isAdmin): bool
     {
-        return $this->canEdit($track, $user);
+        return $this->isOwnerOrAdmin($track, $user, $isAdmin);
     }
 
-    protected function canApprove(Track $track, User $user): bool
+    protected function canApprove(Track $track, User $user, bool $isAdmin): bool
     {
-        return $this->canEdit($track, $user);
+        return $this->canEdit($track, $user, $isAdmin);
     }
 
-    protected function canEdit(Track $track, User $user): bool
+    /** Einen geloeschten Track kann das Konto noch ansehen und herunterladen, aber nicht mehr aendern. */
+    protected function canEdit(Track $track, User $user, bool $isAdmin): bool
     {
-        if ($user->hasRole('ROLE_ADMIN')) {
+        return $this->isOwnerOrAdmin($track, $user, $isAdmin) && (!$track->getDeleted() || $isAdmin);
+    }
+
+    /** Was die Administration ausgeblendet hat, blendet nur sie wieder ein. */
+    protected function canToggle(Track $track, User $user, bool $isAdmin): bool
+    {
+        return $this->canEdit($track, $user, $isAdmin) && ($isAdmin || $track->getEnabled() || !$track->isHiddenByModeration());
+    }
+
+    private function isOwnerOrAdmin(Track $track, User $user, bool $isAdmin): bool
+    {
+        if ($isAdmin) {
             return true;
         }
 

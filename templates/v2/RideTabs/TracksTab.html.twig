@@ -6,9 +6,6 @@
                 <span class="dropdown">
                     <button type="button" class="cm-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Track hinzufügen</button>
                     <ul class="dropdown-menu dropdown-menu-end cm-menu">
-                        {% if feature('strava_track_upload') %}
-                            <li><a class="dropdown-item" href="{{ object_path(ride, 'caldera_criticalmass_strava_auth') }}">Von Strava importieren</a></li>
-                        {% endif %}
                         <li><a class="dropdown-item" href="{{ object_path(ride, 'caldera_criticalmass_track_upload') }}">GPX-Datei hochladen</a></li>
                         <li><a class="dropdown-item" href="{{ path('caldera_criticalmass_unified_upload') }}">Tracks und Fotos hochladen</a></li>
                     </ul>
@@ -33,7 +30,7 @@
                 {% for track in tracks %}
                     {% set velocity = average_velocity(track) %}
                     <tr>
-                        <td><span class="cm-who"><i class="cm-track-color" style="background: rgb({{ track.colorRed|default(0) }}, {{ track.colorGreen|default(0) }}, {{ track.colorBlue|default(0) }})" aria-hidden="true"></i>{% include 'v2/Layout/_avatar.html.twig' with { user: track.user, small: true } %}{{ track.user.username }}</span></td>
+                        <td><span class="cm-who"><i class="cm-track-color" style="background: rgb({{ track.colorRed|default(0) }}, {{ track.colorGreen|default(0) }}, {{ track.colorBlue|default(0) }})" aria-hidden="true"></i>{% include 'v2/Layout/_avatar.html.twig' with { user: track.user, small: true } %}{{ track.user.username|default('Anonym') }}</span></td>
                         <td class="cm-r cm-hide-s" data-order="{{ track.startDateTime ? track.startDateTime|date('U') : 0 }}">{{ track.startDateTime ? track.startDateTime|date('H:i', zone) : '–' }}</td>
                         <td class="cm-r" data-order="{{ track.durationInSeconds|default(0) }}">{{ track.durationInSeconds ? human_duration(track.durationInSeconds) : '–' }}</td>
                         <td class="cm-r" data-order="{{ track.distance|default(0) }}">{{ track.distance ? track.distance|number_format(1, ',', '.') ~ ' km' : '–' }}</td>

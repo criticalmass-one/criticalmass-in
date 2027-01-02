@@ -682,4 +682,20 @@ class PostReportControllerTest extends AbstractControllerTestCase
         self::assertResponseStatusCodeSame(422);
         self::assertCount(0, $this->reportsFor($post));
     }
+
+    public function testSpellingsOfOneMailboxCountAsTheSameGuest(): void
+    {
+        $client = static::createClient();
+        $this->stubCaptcha($client, true);
+        $this->resetLimiter('ip-127.0.0.1');
+        $guest = 'postfach.' . uniqid() . '@example.org';
+        $this->resetReceiptLimiter($guest);
+        $post = $this->createPost();
+
+        $this->submitReport($client, $post, 'SPAM', '', $guest);
+        $this->submitReport($client, $post, 'SPAM', '', str_replace('@', '+zusatz@', $guest));
+
+        self::assertResponseRedirects();
+        self::assertCount(1, $this->reportsFor($post));
+    }
 }

@@ -2,13 +2,13 @@
 
 namespace App\Criticalmass\MassTrackImport\Review;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Criticalmass\MassTrackImport\ExistingTracks\ExistingTrackFinder;
 use App\Criticalmass\MassTrackImport\Matching\CandidateRideFinderInterface;
 use App\Criticalmass\MassTrackImport\Matching\TrackRideMatcher;
 use App\Entity\Ride;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
-use App\Repository\TrackImportCandidateRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -35,24 +35,6 @@ class TrackReviewAssembler
     }
 
     /**
-     * @return list<TrackReviewItem> neueste Aufzeichnung zuerst
-     */
-    public function items(User $user): array
-    {
-        /** @var TrackImportCandidateRepository $repository */
-        $repository = $this->entityManager->getRepository(TrackImportCandidate::class);
-
-        $candidates = [
-            ...$repository->findMatchedUploadCandidatesForUser($user),
-            ...$repository->findParkedUploadCandidatesForUser($user),
-        ];
-
-        usort($candidates, static fn (TrackImportCandidate $a, TrackImportCandidate $b): int => $b->getStartDateTime() <=> $a->getStartDateTime());
-
-        return array_map(fn (TrackImportCandidate $candidate): TrackReviewItem => $this->item($candidate, $user), $candidates);
-    }
-
-    /**
      * @param list<TrackReviewItem> $items
      *
      * @return array<string, list<TrackReviewItem>> je Monat (`Y-m`), Reihenfolge wie übergeben
@@ -70,23 +52,24 @@ class TrackReviewAssembler
 
     public function item(TrackImportCandidate $candidate, User $user): TrackReviewItem
     {
+        $matchedRide = TrackReviewItem::matchedRide($candidate);
         $suggestions = $this->suggestions($candidate);
         $choices = [];
 
-        foreach ([$candidate->getRide(), ...array_map(static fn (TrackSuggestion $s): Ride => $s->ride, $suggestions), ...$this->ridesInWindow($candidate)] as $ride) {
+        foreach ([$matchedRide, ...array_map(static fn (TrackSuggestion $s): Ride => $s->ride, $suggestions), ...$this->ridesInWindow($candidate)] as $ride) {
             if (null !== $ride && null !== $ride->getId()) {
                 $choices[$ride->getId()] ??= $ride;
             }
         }
 
-        $shownRide = $candidate->getRide() ?? ($suggestions[0] ?? null)?->ride;
+        $shownRide = $matchedRide ?? ($suggestions[0] ?? null)?->ride;
 
         return new TrackReviewItem(
             candidate: $candidate,
             suggestions: $suggestions,
             rideChoices: array_values($choices),
             meetingPoint: $this->meetingPoint($shownRide),
-            replacesStrava: null !== $candidate->getRide() && $this->existingTrackFinder->find($user, $candidate->getRide())->hasStravaTrack(),
+            replacesStrava: null !== $matchedRide && $this->existingTrackFinder->find($user, $matchedRide)->hasStravaTrack(),
         );
     }
 
@@ -114,7 +97,7 @@ class TrackReviewAssembler
         foreach ($candidate->getMatchInfo() as $info) {
             $ride = $this->entityManager->find(Ride::class, $info['ride']);
 
-            if (!$ride instanceof Ride || !$ride->isEnabled()) {
+            if (!$ride instanceof Ride || !$ride->isEnabled() || !ContentPlace::isOpen($ride)) {
                 continue;
             }
 

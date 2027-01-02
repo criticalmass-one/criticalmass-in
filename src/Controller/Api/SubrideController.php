@@ -2,6 +2,8 @@
 
 namespace App\Controller\Api;
 
+use App\Criticalmass\RateLimit\CreationLimit;
+use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiAccess;
 use App\Entity\Ride;
@@ -44,8 +46,12 @@ class SubrideController extends BaseController
     #[OA\Parameter(name: 'rideIdentifier', in: 'path', description: 'Identifier of the ride (date or slug)', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\Parameter(name: 'id', in: 'path', description: 'Id of the subride', required: true, schema: new OA\Schema(type: 'integer'))]
     #[OA\Response(response: 200, description: 'Returned when successful')]
-    public function showSubrideAction(Subride $subride): JsonResponse
+    public function showSubrideAction(#[MapEntity(disabled: true)] Ride $ride, Subride $subride): JsonResponse
     {
+        if ($subride->getRide() !== $ride) {
+            throw $this->createNotFoundException('Subride not found');
+        }
+
         return $this->createStandardResponse($subride, ['groups' => ['subride-list']]);
     }
 
@@ -60,7 +66,7 @@ class SubrideController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successful')]
     #[OA\Response(response: 400, description: 'Returned when the submitted subride is invalid')]
     #[ApiAccess(ApiScope::SubrideWrite)]
-    public function createSubrideAction(Request $request, Ride $ride, ValidatorInterface $validator): JsonResponse
+    public function createSubrideAction(Request $request, Ride $ride, ValidatorInterface $validator, CreationLimit $creationLimit): JsonResponse
     {
         $payload = json_decode($request->getContent(), true);
 
@@ -102,6 +108,8 @@ class SubrideController extends BaseController
         if (null !== $user = $this->apiTokenUser()) {
             $subride->setUser($user);
         }
+
+        $creationLimit->denyIfExhausted($subride);
 
         $manager = $this->managerRegistry->getManager();
         $manager->persist($subride);

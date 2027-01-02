@@ -37,7 +37,7 @@
 
         <div class="row margin-top-medium">
             <div class="col-md-6">
-                {% if ride.imageName %}
+                {% if ride.imageName and ride.city.enabled %}
                 <div class="row margin-bottom-medium">
                     <div class="col-md-12">
                         <img id="photo" class="img-thumbnail img-responsive" src="{{ vich_uploader_asset(ride, 'imageFile')|imagine_filter('ride_photo_preview') }}"/>

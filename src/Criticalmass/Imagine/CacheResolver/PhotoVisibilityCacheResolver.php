@@ -3,8 +3,7 @@
 namespace App\Criticalmass\Imagine\CacheResolver;
 
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
-use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\ParameterType;
+use App\Criticalmass\Image\HiddenPhoto\PublicPhotoImages;
 use Liip\ImagineBundle\Binary\BinaryInterface;
 use Liip\ImagineBundle\Imagine\Cache\Resolver\ResolverInterface;
 use Psr\Log\LoggerInterface;
@@ -12,8 +11,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
 use Symfony\Component\DependencyInjection\Attribute\AutowireDecorated;
 
 /**
- * Prueft nach dem Ablegen einer Galerie-Fassung noch einmal, ob das Foto
- * oeffentlich ist, und verschiebt sie sonst sofort ins private Verzeichnis.
+ * Prueft nach dem Ablegen einer Galerie-Fassung noch einmal, ob sie
+ * oeffentlich liegen darf, und verschiebt sie sonst sofort ins private
+ * Verzeichnis. Das trifft auch jede unverschwommene Fassung eines Fotos, das vor
+ * Gaesten verschwimmt, gleich auf welchem Weg sie berechnet wurde.
  *
  * Der Liip-Loader prueft die Sichtbarkeit vor dem Rendern. Mit Imagick und
  * Wasserzeichen dauert das Rendern aber bis zu einigen Sekunden; wird das Foto
@@ -35,7 +36,7 @@ final class PhotoVisibilityCacheResolver implements ResolverInterface
     public function __construct(
         #[AutowireDecorated]
         private readonly ResolverInterface $inner,
-        private readonly Connection $connection,
+        private readonly PublicPhotoImages $publicPhotoImages,
         private readonly HiddenPhotoCache $hiddenPhotoCache,
         private readonly LoggerInterface $logger,
     ) {
@@ -66,7 +67,7 @@ final class PhotoVisibilityCacheResolver implements ResolverInterface
         }
 
         try {
-            if (!$this->isCurrentImageOfAPublicPhoto($name)) {
+            if (!$this->publicPhotoImages->contains($name, (string) $filter)) {
                 $this->hiddenPhotoCache->concealRendition((string) $filter, $name);
                 $this->logger->notice('Rendition of a non-public photo moved out of the public cache right after rendering', ['filter' => $filter, 'name' => $name]);
             }
@@ -78,18 +79,5 @@ final class PhotoVisibilityCacheResolver implements ResolverInterface
     public function remove(array $paths, array $filters): void
     {
         $this->inner->remove($paths, $filters);
-    }
-
-    private function isCurrentImageOfAPublicPhoto(string $name): bool
-    {
-        $found = $this->connection->fetchOne(
-            'SELECT 1 FROM photo p LEFT JOIN ride r ON r.id = p.ride_id
-             WHERE p.imagename = :name AND p.enabled = :yes AND p.deleted = :no
-               AND (r.id IS NULL OR r.restrictedphotoaccess IS NULL OR r.restrictedphotoaccess = :no)',
-            ['name' => $name, 'yes' => true, 'no' => false],
-            ['yes' => ParameterType::BOOLEAN, 'no' => ParameterType::BOOLEAN],
-        );
-
-        return false !== $found;
     }
 }

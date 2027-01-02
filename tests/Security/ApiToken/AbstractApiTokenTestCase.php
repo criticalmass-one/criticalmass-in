@@ -55,9 +55,14 @@ abstract class AbstractApiTokenTestCase extends WebTestCase
         // Transaktion rollt sie nicht mit zurueck.
         $container = static::getContainer();
         $container->get('limiter.api_token_request_mail')->create('all')->reset();
+        $container->get('limiter.api_token_failure')->create('127.0.0.1')->reset();
 
         foreach ([self::USER, self::OTHER_USER, self::ADMIN] as $email) {
             $container->get('limiter.api_token_request')->create((string) $this->user($email)->getId())->reset();
+
+            foreach (['create_city', 'create_cycle', 'create_ride', 'create_subride', 'ride_change'] as $limiter) {
+                $container->get('limiter.' . $limiter)->create('user-' . $this->user($email)->getId())->reset();
+            }
         }
     }
 

@@ -143,6 +143,41 @@ final class OAuthStateTest extends AbstractControllerTestCase
         self::assertSame(0, $this->accounts());
     }
 
+    /**
+     * Strava stellt die Basis seiner API zum 01.06.2027 um; dafuer genuegt eine Variable.
+     */
+    public function testTheApiBaseUrlComesFromTheEnvironment(): void
+    {
+        $base = $_ENV['STRAVA_API_BASE_URL'] ?? null;
+        $_ENV['STRAVA_API_BASE_URL'] = 'https://www.api-v3.strava.com';
+
+        try {
+            $client = $this->client();
+            $state = $this->startLogin($client, 'strava');
+
+            $client->request('GET', '/login/check-strava', ['code' => 'eigener-code', 'state' => $state]);
+
+            self::assertTrue($this->isSignedIn($client));
+            self::assertSame('https://www.api-v3.strava.com/athlete', $this->profileUrl());
+        } finally {
+            if (null === $base) {
+                unset($_ENV['STRAVA_API_BASE_URL']);
+            } else {
+                $_ENV['STRAVA_API_BASE_URL'] = $base;
+            }
+        }
+    }
+
+    public function testTheApiBaseUrlDefaultsToTheCurrentOne(): void
+    {
+        $client = $this->client();
+        $state = $this->startLogin($client, 'strava');
+
+        $client->request('GET', '/login/check-strava', ['code' => 'eigener-code', 'state' => $state]);
+
+        self::assertSame('https://www.strava.com/api/v3/athlete', $this->profileUrl());
+    }
+
     public function testFacebookLoginSendsState(): void
     {
         $client = $this->client();
@@ -216,6 +251,17 @@ final class OAuthStateTest extends AbstractControllerTestCase
     private function tokenExchanges(): int
     {
         return count(array_filter($this->requestedUrls, static fn (string $url): bool => str_contains($url, '/oauth/token')));
+    }
+
+    private function profileUrl(): ?string
+    {
+        foreach ($this->requestedUrls as $url) {
+            if (str_contains($url, '/athlete')) {
+                return strtok($url, '?') ?: null;
+            }
+        }
+
+        return null;
     }
 
     private function isSignedIn(KernelBrowser $client): bool

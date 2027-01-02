@@ -24,14 +24,15 @@ parameters:
     # API_AUTH_TOKEN dort. Leer heisst: Der Kopf wird nicht mitgeschickt.
     env(CRITICALMASS_RIDE_GENERATOR_TOKEN): ''
     locale: de
-    secret: '%env(APP_SECRET)%'
-    kernel.secret: '%env(APP_SECRET)%'
     # Die frueheren database_*-Parameter sind entfallen: Sie wurden nirgends
     # gelesen, verlangten aber Umgebungsvariablen, die es nicht gibt, und
     # nannten mit pdo_mysql eine Plattform, die so nicht mehr feststeht.
     # Die Verbindung kommt allein aus DATABASE_URL.
     strava.client_id: '%env(STRAVA_CLIENT_ID)%'
     strava.secret: '%env(STRAVA_SECRET)%'
+    # Basis der Strava-API fuer die Anmeldung. Strava stellt sie zum 01.06.2027 auf
+    # https://www.api-v3.strava.com um; dann reicht der Eintrag in der .env.local.
+    env(STRAVA_API_BASE_URL): 'https://www.strava.com/api/v3'
     facebook.app_id: '%env(FACEBOOK_APP_ID)%'
     facebook.app_secret: '%env(FACEBOOK_APP_SECRET)%'
 
@@ -88,8 +89,6 @@ services:
             $trackFilesystem: '@oneup_flysystem.flysystem_track_track_filesystem'
             $photoCandidateFilesystem: '@oneup_flysystem.flysystem_photo_candidate_filesystem'
             $activityFilesystem: '@oneup_flysystem.flysystem_activity_filesystem'
-            $stravaClientId: '%strava.client_id%'
-            $stravaSecret: '%strava.secret%'
             $projectDirectory: '%kernel.project_dir%'
             $criticalmassRideGeneratorUrl: '%env(CRITICALMASS_RIDE_GENERATOR_URL)%'
             $criticalmassRideGeneratorToken: '%env(trim:CRITICALMASS_RIDE_GENERATOR_TOKEN)%'
@@ -105,6 +104,7 @@ services:
             - '../src/{DQL,Entity,Menu,Model}'
             # Je Speicher eine eigene Instanz, definiert weiter unten.
             - '../src/Criticalmass/Imagine/DataLoader/GuardedImageLoader.php'
+            - '../src/Criticalmass/Imagine/DataLoader/PhotoRenditionFallbackLoader.php'
             # Adapter eines Cache-Pools, definiert weiter unten.
             - '../src/Criticalmass/Activity/PrivateFilesystemAdapter.php'
             # Legt HWIOAuthBundle selbst an, siehe config/packages/hwi_oauth.yaml.
@@ -258,6 +258,17 @@ services:
             $policy: '@App\Criticalmass\Imagine\DataLoader\AccessPolicy\PhotoImageAccessPolicy'
         tags:
             - { name: liip_imagine.binary.loader, loader: photo_guarded_loader }
+    app.imagine.loader.photo_blurred:
+        class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
+        arguments:
+            $inner: !service
+                class: App\Criticalmass\Imagine\DataLoader\PhotoRenditionFallbackLoader
+                arguments:
+                    $inner: '@App\Criticalmass\Imagine\DataLoader\PhotoOrientationLoader'
+                    $hiddenPhotoCache: '@App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache'
+            $policy: '@App\Criticalmass\Imagine\DataLoader\AccessPolicy\PhotoImageAccessPolicy'
+        tags:
+            - { name: liip_imagine.binary.loader, loader: photo_blurred_guarded_loader }
     app.imagine.loader.user_photo:
         class: App\Criticalmass\Imagine\DataLoader\GuardedImageLoader
         arguments:

@@ -29,6 +29,8 @@ class PhotoVisibilityChanger
     public function setEnabled(Photo $photo, bool $enabled, ?User $actor, bool $moderator): void
     {
         if ($enabled === $photo->isEnabled()) {
+            $this->confirmHiding($photo, !$enabled, $actor, $moderator);
+
             return;
         }
 
@@ -50,6 +52,8 @@ class PhotoVisibilityChanger
     public function setDeleted(Photo $photo, bool $deleted, ?User $actor, bool $moderator): void
     {
         if ($deleted === $photo->isDeleted()) {
+            $this->confirmHiding($photo, $deleted, $actor, $moderator);
+
             return;
         }
 
@@ -67,23 +71,35 @@ class PhotoVisibilityChanger
 
     public function mayReveal(Photo $photo, bool $moderator): bool
     {
-        return $moderator || !$photo->isHiddenByModeration();
+        // Ohne Dateien gibt es nichts mehr einzublenden.
+        return !$photo->isPurged() && ($moderator || !$photo->isHiddenByModeration());
     }
 
     private function denyUnlessMayRevert(Photo $photo, bool $moderator): void
     {
         if (!$this->mayReveal($photo, $moderator)) {
-            throw new AccessDeniedException('This photo was hidden by the moderation.');
+            throw new AccessDeniedException($photo->isPurged() ? 'The files of this photo have been deleted.' : 'This photo was hidden by the moderation.');
+        }
+    }
+
+    /** Blendet die Moderation aus, was schon ausgeblendet ist, gilt ab da ihre Entscheidung. */
+    private function confirmHiding(Photo $photo, bool $hiding, ?User $actor, bool $moderator): void
+    {
+        if ($hiding) {
+            $this->markModeration($photo, $actor, $moderator);
         }
     }
 
     private function markModeration(Photo $photo, ?User $actor, bool $moderator): void
     {
-        $isOwner = null !== $actor && null !== $photo->getUser() && $actor->getId() === $photo->getUser()->getId();
-
-        if ($moderator && !$isOwner) {
+        if ($moderator && !self::isOwner($photo, $actor)) {
             $photo->setHiddenByModeration(true);
         }
+    }
+
+    private static function isOwner(Photo $photo, ?User $actor): bool
+    {
+        return null !== $actor && null !== $photo->getUser() && $actor->getId() === $photo->getUser()->getId();
     }
 
     private function clearModerationIfVisible(Photo $photo, bool $moderator): void

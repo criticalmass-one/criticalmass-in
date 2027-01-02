@@ -7,8 +7,8 @@ use App\Entity\City;
 use App\Entity\Region;
 use App\Factory\City\CityFactory;
 use App\Factory\City\CityFactoryInterface;
+use App\Repository\RegionRepository;
 use Doctrine\Persistence\ManagerRegistry;
-use Doctrine\Persistence\ObjectRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -36,50 +36,20 @@ use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
  */
 class NominatimCityBridgeTest extends TestCase
 {
+    /** @var array{list<string>, list<string>}|null womit nach der Region gesucht wurde */
+    private ?array $askedAddress = null;
+
     private function bruecke(MockHttpClient $client, int $kontingent = 60, ?ArrayAdapter $cache = null, ?RateLimiterFactory $limiter = null, ?RateLimiterFactory $clientLimiter = null, ?RequestStack $requestStack = null, ?CityFactoryInterface $cityFactory = null): NominatimCityBridge
     {
         $region = new Region();
         $region->setName('Hamburg');
 
-        // findOneByName() ist eine magische Methode von Doctrines
-        // EntityRepository -- PHPUnit kann sie nicht einrichten, weil es sie
-        // gar nicht gibt. Also von Hand, und dabei gleich die ganze
-        // Schnittstelle, weil getRepository() sie als Rueckgabetyp fordert.
-        $repository = new class($region) implements ObjectRepository {
-            public function __construct(private readonly Region $region)
-            {
-            }
+        $repository = $this->createMock(RegionRepository::class);
+        $repository->method('findForAddress')->willReturnCallback(function (array $stateNames, array $countryNames) use ($region): ?Region {
+            $this->askedAddress = [$stateNames, $countryNames];
 
-            public function findOneByName(string $name): ?Region
-            {
-                return 'Hamburg' === $name ? $this->region : null;
-            }
-
-            public function find($id): ?object
-            {
-                return null;
-            }
-
-            public function findAll(): array
-            {
-                return [];
-            }
-
-            public function findBy(array $criteria, ?array $orderBy = null, ?int $limit = null, ?int $offset = null): array
-            {
-                return [];
-            }
-
-            public function findOneBy(array $criteria): ?object
-            {
-                return null;
-            }
-
-            public function getClassName(): string
-            {
-                return Region::class;
-            }
-        };
+            return in_array('Hamburg', $stateNames, true) ? $region : null;
+        });
 
         $doctrine = $this->createMock(ManagerRegistry::class);
         $doctrine->method('getRepository')->willReturn($repository);
@@ -409,6 +379,41 @@ class NominatimCityBridgeTest extends TestCase
             'address' => ['city' => 'Hamburg', 'ISO3166-2-lvl6' => 'PT-11'],
         ]]))]);
 
-        self::assertNull($this->bruecke($client)->lookupCity('irgendwo'));
+        $city = $this->bruecke($client, cityFactory: new CityFactory())->lookupCity('irgendwo');
+
+        self::assertSame('Hamburg', $city?->getCity());
+        self::assertNull($city->getRegion());
+    }
+
+    /**
+     * Antworten von Nominatim vom 30.12.2026 (#923): Wo die Region fehlt oder anders heisst,
+     * bleibt die Stadt trotzdem erhalten.
+     *
+     * @param array<string, string> $address
+     * @param list<string> $stateNames
+     * @param list<string> $countryNames
+     */
+    #[DataProvider('addressesOutsideGermany')]
+    public function testTheRegionIsLookedUpWithinTheCountry(array $address, array $stateNames, array $countryNames): void
+    {
+        $client = new MockHttpClient([new MockResponse(json_encode([['lat' => '40.6', 'lon' => '-8.6', 'addresstype' => 'city', 'address' => $address]]))]);
+
+        $city = $this->bruecke($client, cityFactory: new CityFactory())->lookupCity('irgendwo');
+
+        self::assertSame($address['city'], $city?->getCity());
+        self::assertSame(40.6, $city->getLatitude());
+        self::assertNull($city->getRegion());
+        self::assertSame([$stateNames, $countryNames], $this->askedAddress);
+    }
+
+    /** @return iterable<string, array{array<string, string>, list<string>, list<string>}> */
+    public static function addressesOutsideGermany(): iterable
+    {
+        yield 'Distrikt statt Region' => [['city' => 'Aveiro', 'county' => 'Aveiro', 'ISO3166-2-lvl6' => 'PT-01', 'country' => 'Portugal', 'country_code' => 'pt'], [], ['Portugal']];
+        yield 'nur das Land' => [['city' => 'Singapore', 'country' => 'Singapore', 'country_code' => 'sg'], [], ['Singapore']];
+        yield 'Territorium' => [['city' => 'Canberra', 'territory' => 'Australian Capital Territory', 'ISO3166-2-lvl4' => 'AU-ACT', 'country_code' => 'au'], ['Canberra', 'Australian Capital Territory'], ['Australia']];
+        yield 'Region' => [['city' => 'Dublin', 'region' => 'Leinster', 'ISO3166-2-lvl5' => 'IE-L', 'country_code' => 'ie'], ['Leinster'], ['Ireland']];
+        yield 'anderer Landesname im Verzeichnis' => [['city' => 'Kraków', 'state' => 'województwo małopolskie', 'country_code' => 'pl'], ['województwo małopolskie'], ['Polska']];
+        yield 'ohne Land' => [['city' => 'Aveiro'], [], []];
     }
 }

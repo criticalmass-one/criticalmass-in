@@ -30,11 +30,27 @@
     --bs-btn-hover-border-color: #324b7d;
 }
 
-.btn-strava {
-    --bs-btn-color: #fff;
-    --bs-btn-bg: #f94d1f;
-    --bs-btn-border-color: #f94d1f;
-    --bs-btn-hover-color: #fff;
-    --bs-btn-hover-bg: #d9411a;
-    --bs-btn-hover-border-color: #d9411a;
+.login-oauth {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .5rem;
+
+    .btn-facebook {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 260px;
+        max-width: 100%;
+        height: 48px;
+    }
+}
+
+// Offizielle Schaltfläche in der von Strava verlangten Höhe. Nicht umfärben oder verzerren.
+.strava-connect {
+    display: block;
+    width: 260px;
+    max-width: 100%;
+    height: 48px;
+    background: url("../../images/strava/connect@2x.png") no-repeat center / contain;
 }

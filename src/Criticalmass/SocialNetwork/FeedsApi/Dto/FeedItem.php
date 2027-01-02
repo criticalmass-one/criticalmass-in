@@ -72,6 +72,13 @@ class FeedItem
 
     public static function fromApiResponse(array $data): self
     {
+        // Ohne Zeitangabe entstuende sonst ein Beitrag von jetzt.
+        foreach (['id', 'uniqueIdentifier', 'text', 'dateTime', 'createdAt'] as $key) {
+            if (!isset($data[$key]) || ('' === $data[$key] && 'text' !== $key)) {
+                throw new \InvalidArgumentException(sprintf('Feed item without "%s".', $key));
+            }
+        }
+
         return new self(
             id: $data['id'],
             uniqueIdentifier: $data['uniqueIdentifier'],

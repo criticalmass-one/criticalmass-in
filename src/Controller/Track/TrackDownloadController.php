@@ -12,7 +12,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 class TrackDownloadController extends AbstractController
 {
-    #[IsGranted('edit', 'track')]
+    #[IsGranted('download', 'track')]
     #[Route('/track/download/{id}', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_track_download', priority: 270)]
     public function downloadAction(
         Track $track,
@@ -36,7 +36,8 @@ class TrackDownloadController extends AbstractController
     {
         $ride = $track->getRide();
         $city = $ride->getCity();
-        $date = (clone $ride->getDateTime())->setTimezone(new \DateTimeZone($city->getTimezone()))->format('Y-m-d');
+        $dateTime = $ride->getDateTime();
+        $date = $dateTime ? (clone $dateTime)->setTimezone(new \DateTimeZone($city->getTimezone()))->format('Y-m-d') : $track->getId();
 
         // Schrägstriche und Prozentzeichen lehnt HeaderUtils ab.
         $filename = str_replace(['/', '\\', '%'], '-', sprintf('Critical Mass %s %s.gpx', $city->getCity(), $date));

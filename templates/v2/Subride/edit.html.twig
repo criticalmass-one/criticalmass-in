@@ -23,7 +23,7 @@
             <div class="cm-form-row">
                 <div class="mb-3">
                     <label class="form-label">Datum</label>
-                    <div class="form-control cm-tt-static">{{ ride.dateTime|format_datetime(pattern="d. MMMM yyyy", timezone=city.timezone) }}</div>
+                    <div class="form-control cm-tt-static">{{ ride.dateTime ? ride.dateTime|format_datetime(pattern="d. MMMM yyyy", timezone=city.timezone) : '–' }}</div>
                 </div>
                 {{ form_row(form.time, { label: 'Uhrzeit' }) }}
             </div>

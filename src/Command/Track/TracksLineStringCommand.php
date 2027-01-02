@@ -3,6 +3,7 @@
 namespace App\Command\Track;
 
 use App\Criticalmass\Geo\GpxService\GpxServiceInterface;
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\Track;
 use App\Repository\TrackRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -99,7 +100,7 @@ class TracksLineStringCommand extends Command
             } catch (\Throwable $fehler) {
                 ++$gescheitert;
                 $io->writeln('');
-                $io->warning(sprintf('Track %d: %s', (int) $track->getId(), $fehler->getMessage()));
+                $io->warning(sprintf('Track %d: %s', (int) $track->getId(), ConsoleText::plain($fehler->getMessage())));
 
                 continue;
             }

@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Util\RideIdentifier;
 use App\Entity\Ride;
 use App\Mcp\Support\EntityResolver;
 use App\Mcp\Support\McpActor;
@@ -69,19 +70,15 @@ final class CreateRideTool extends AbstractWriteTool
         $ride = $this->deserialize(\is_array($arguments['ride'] ?? null) ? $arguments['ride'] : [], Ride::class);
         $ride->setCity($city)->setUser($this->actor->user());
 
-        try {
-            $dateTime = new \DateTime($rideIdentifier);
-
+        if (null !== $dateTime = RideIdentifier::date($rideIdentifier)) {
             if (!$ride->getDateTime()) {
                 $ride->setDateTime($dateTime);
             }
-        } catch (\Exception) {
-            if (!$ride->hasSlug()) {
-                $ride->setSlug($rideIdentifier);
-            }
+        } elseif (!$ride->hasSlug()) {
+            $ride->setSlug($rideIdentifier);
         }
 
-        $this->validateEntity($ride);
+        $this->validateEntity($ride, ['Default', Ride::ESTIMATE_VALIDATION_GROUP]);
         $this->persist($ride);
         $this->flush();
 

@@ -5,32 +5,66 @@ namespace App\Criticalmass\SocialNetwork;
 use App\Criticalmass\Util\SafeUrl;
 
 /**
- * Welche Kennung eines Social-Media-Profils das Webformular und der Sammellauf
- * migrate-to-feeds an feeds weitergeben (F10).
+ * Welche Kennung eines Social-Media-Profils hier gespeichert und an feeds
+ * weitergegeben wird, egal ob sie von der Webseite, aus der API, vom MCP oder aus
+ * dem Sammellauf migrate-to-feeds kommt.
  *
  * Zulaessig sind
- * - eine vollstaendige http(s)-Adresse, deren Host ein Name mit Punkt ist
- *   (keine IP-Adresse, kein "localhost", kein Name ohne Punkt),
+ * - eine vollstaendige http(s)-Adresse, deren Host ein oeffentlicher Name ist
+ *   (keine IP-Adresse, kein Name ohne Punkt, keine interne Endung, kein Dienst,
+ *   der IP-Adressen in Namen abbildet),
  * - ein Mastodon-Handle "@nutzer@instanz.tld" (die Form, die feeds fuer mastodon
  *   ausdruecklich vorsieht),
  * - fuer das Netzwerk bluesky_profile ein blosses Handle "name.bsky.social".
  *
- * Das ist eine Plausibilitaetspruefung des Textes, KEIN Schutz gegen SSRF: Der
- * Hostname wird nicht aufgeloest. Namen wie "127.0.0.1.nip.io" oder
- * "localtest.me", die auf eine interne Adresse zeigen, gehen durch. Den Abruf
- * interner Adressen muss feeds selbst verhindern (Ziel-IP nach der Aufloesung
- * pruefen, auch nach Weiterleitungen).
+ * Geprueft wird nur der Text, der Hostname wird nicht aufgeloest. Die Zieladresse
+ * nach der Aufloesung und nach Weiterleitungen prueft feeds beim Abruf.
  */
 final class IdentifierPolicy
 {
     public const string BLUESKY_NETWORK = 'bluesky_profile';
 
+    public const int MAX_LENGTH = 255;
+
+    /** Endungen, die im oeffentlichen DNS nicht vergeben sind oder ins eigene Netz zeigen. */
+    private const array INTERNAL_SUFFIXES = [
+        'localhost', 'localdomain', 'local', 'internal', 'intranet', 'private', 'corp', 'home', 'home.arpa', 'lan',
+        'test', 'example', 'invalid', 'onion', 'arpa', 'fritz.box',
+    ];
+
+    /** Dienste, deren Namen auf eine im Namen genannte oder auf die eigene Adresse zeigen. */
+    private const array ADDRESS_SUFFIXES = [
+        'nip.io', 'sslip.io', 'xip.io', 'traefik.me', 'localtest.me', 'lvh.me', 'vcap.me', 'lacolhost.com',
+    ];
+
     private function __construct()
     {
     }
 
+    /**
+     * Entfernt Leerzeichen am Rand und ergaenzt bei "instagram.com/xyz" das Schema.
+     */
+    public static function normalize(string $identifier, ?string $network): string
+    {
+        $identifier = trim($identifier);
+
+        if (self::BLUESKY_NETWORK === $network && self::isBlueskyHandle($identifier)) {
+            return $identifier;
+        }
+
+        if (1 === preg_match('#^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(/\S*)?$#i', $identifier)) {
+            return 'https://' . $identifier;
+        }
+
+        return $identifier;
+    }
+
     public static function isAcceptable(string $identifier, ?string $network): bool
     {
+        if (mb_strlen($identifier) > self::MAX_LENGTH) {
+            return false;
+        }
+
         if (self::isMastodonHandle($identifier)) {
             return true;
         }
@@ -83,14 +117,34 @@ final class IdentifierPolicy
 
     public static function isPublicHostname(string $host): bool
     {
+        // Umlautdomains und Schreibweisen mit Sonderziffern in die Form bringen, die
+        // auch aufgeloest wird. idn_to_ascii kennt keine Unterstriche, reine
+        // ASCII-Namen bleiben deshalb, wie sie sind.
+        if (1 === preg_match('/[^\x00-\x7F]/', $host)) {
+            $ascii = idn_to_ascii($host, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46);
+
+            if (false === $ascii) {
+                return false;
+            }
+
+            $host = $ascii;
+        }
+
         $host = rtrim(strtolower($host), '.');
 
         if ('' === $host || str_starts_with($host, '[') || false !== filter_var($host, FILTER_VALIDATE_IP)) {
             return false;
         }
 
-        if (!str_contains($host, '.') || 'localhost' === $host || str_ends_with($host, '.localhost')) {
+        // Alles andere, etwa Prozentzeichen, liest der abrufende Client womoeglich anders.
+        if (1 !== preg_match('/^[a-z0-9._-]+$/D', $host) || !str_contains($host, '.')) {
             return false;
+        }
+
+        foreach ([...self::INTERNAL_SUFFIXES, ...self::ADDRESS_SUFFIXES] as $suffix) {
+            if ($host === $suffix || str_ends_with($host, '.' . $suffix)) {
+                return false;
+            }
         }
 
         // Nur Zahlen (dezimal, oktal, hex) zwischen den Punkten waeren eine

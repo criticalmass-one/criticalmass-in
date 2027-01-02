@@ -4,7 +4,9 @@ namespace App\Command\User;
 
 use App\Criticalmass\Profile\AccountFinder;
 use App\Criticalmass\Profile\AccountLookupException;
+use App\Criticalmass\Util\ConsoleText;
 use Doctrine\ORM\EntityManagerInterface;
+use League\Bundle\OAuth2ServerBundle\Service\CredentialsRevokerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -14,8 +16,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Sperrt ein Konto oder hebt die Sperre auf. Beitraege, Tracks und Fotos bleiben
- * unveraendert.
+ * Sperrt ein Konto oder hebt die Sperre auf. Verbundene Apps (OAuth2) verlieren mit der
+ * Sperre den Zugriff und muessen spaeter neu verbunden werden. Beitraege, Tracks und
+ * Fotos bleiben unveraendert.
  */
 #[AsCommand(
     name: 'criticalmass:user:block',
@@ -26,6 +29,7 @@ class UserBlockCommand extends Command
     public function __construct(
         private readonly AccountFinder $accountFinder,
         private readonly EntityManagerInterface $entityManager,
+        private readonly CredentialsRevokerInterface $credentialsRevoker,
     ) {
         parent::__construct();
     }
@@ -44,7 +48,7 @@ class UserBlockCommand extends Command
         try {
             $user = $this->accountFinder->byIdOrEmail((string) $input->getArgument('user'));
         } catch (AccountLookupException $exception) {
-            $io->error($exception->getMessage());
+            $io->error(ConsoleText::plain($exception->getMessage()));
 
             return Command::FAILURE;
         }
@@ -55,7 +59,11 @@ class UserBlockCommand extends Command
         $user->setBlockedAt($unblock ? null : ($user->getBlockedAt() ?? new \DateTimeImmutable()));
         $this->entityManager->flush();
 
-        $io->success(sprintf('%s (#%d) ist %s.', $user->getUsername(), $user->getId(), $unblock ? 'nicht mehr gesperrt' : 'gesperrt'));
+        if (!$unblock) {
+            $this->credentialsRevoker->revokeCredentialsForUser($user);
+        }
+
+        $io->success(sprintf('%s (#%d) ist %s.', ConsoleText::plain($user->getUsername()), $user->getId(), $unblock ? 'nicht mehr gesperrt' : 'gesperrt'));
 
         return Command::SUCCESS;
     }

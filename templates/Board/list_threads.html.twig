@@ -62,7 +62,7 @@
                                             <strong>{{ thread.title }}</strong>
                                         </a>
                                         <br/>
-                                        <small class="text-muted">von {{ thread.firstPost.user.username }}</small>
+                                        <small class="text-muted">von {{ thread.firstPost.user.username|default('unbekannt') }}</small>
                                     </div>
                                 </div>
                             </div>
@@ -78,7 +78,7 @@
                                         </div>
                                         <div class="flex-grow-1">
                                             <small class="text-muted">
-                                                Letzter Beitrag von <strong>{{ thread.lastPost.user.username }}</strong>
+                                                Letzter Beitrag von <strong>{{ thread.lastPost.user.username|default('unbekannt') }}</strong>
                                             </small>
                                             <br/>
                                             <small class="text-muted">

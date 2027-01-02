@@ -3,6 +3,7 @@
 namespace App\Controller\City;
 
 use App\Controller\AbstractController;
+use App\Criticalmass\Visibility\HandlesClosedPlace;
 use App\Entity\City;
 use App\Criticalmass\SeoPage\SeoPageInterface;
 use App\Design\DesignChoice;
@@ -64,6 +65,7 @@ class CityController extends AbstractController
         options: ['expose' => true],
         priority: 100
     )]
+    #[HandlesClosedPlace(onlyBlocked: true)]
     public function showAction(
         Request $request,
         RideRepository $rideRepository,

@@ -32,13 +32,16 @@ class ContentWithdrawal
         }
 
         $thread = $post->getThread();
-        $board = $thread?->getCity() ?? $thread?->getBoard();
+
+        // Mit dem Thema sind seine Beitraege schon aus den Zaehlern von Forum und Verfasser gefallen.
+        $counted = null === $thread || $thread->getEnabled();
+        $board = $counted ? $thread?->getCity() ?? $thread?->getBoard() : null;
 
         $this->forumStatistics->disablePost($post, $board instanceof BoardInterface ? $board : null);
 
         $post->setEnabled(false);
 
-        if (null !== $thread) {
+        if (null !== $thread && $counted) {
             $post->getUser()?->decForumPostCount();
         }
 

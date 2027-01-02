@@ -1,0 +1,48 @@
+{% extends 'Template/StandardTemplate.html.twig' %}
+{% import 'Template/Macros/breadcrumb.html.twig' as breadcrumb %}
+
+{% form_theme deleteForm 'Form/theme.html.twig' %}
+
+{% block analytics %}{% endblock %}
+
+{% block title %}Konto löschen{% endblock %}
+
+{% block breadcrumb %}
+    {{ breadcrumb.item('Dein Benutzerkonto', path('criticalmass_user_usermanagement')) }}
+    {{ breadcrumb.active('Konto löschen') }}
+{% endblock %}
+
+{% block content %}
+    <div class="container">
+        <div class="row">
+            <div class="col-md-6 offset-md-3">
+                <h2>
+                    Konto löschen
+                </h2>
+
+                {{ form_start(deleteForm, {attr: {'data-controller': 'forget-drafts', 'data-action': 'submit->forget-drafts#forget'}}) }}
+                    <div class="card border-0 shadow-sm mb-4">
+                        <div class="card-body">
+                            {{ form_errors(deleteForm) }}
+                            {{ form_errors(deleteForm.confirmed) }}
+                            <div class="form-check">
+                                {{ form_widget(deleteForm.confirmed, {attr: {class: 'form-check-input'}}) }}
+                                <label class="form-check-label" for="{{ deleteForm.confirmed.vars.id }}">{{ deleteForm.confirmed.vars.label }}</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="text-center">
+                        <a href="{{ path('criticalmass_user_usermanagement') }}" class="btn btn-light">
+                            <i class="far fa-times me-1"></i>Abbrechen
+                        </a>
+
+                        <button type="submit" class="btn btn-danger">
+                            <i class="far fa-trash-alt me-1"></i>Konto löschen
+                        </button>
+                    </div>
+                {{ form_end(deleteForm) }}
+            </div>
+        </div>
+    </div>
+{% endblock %}

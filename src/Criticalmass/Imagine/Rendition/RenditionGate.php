@@ -35,7 +35,9 @@ use Symfony\Component\Lock\SharedLockInterface;
  *   FPM-Prozess unbegrenzt zu blockieren. Warten schon MAX_WAITING
  *   Anfragen, kommt die 503 sofort. Rechnende und wartende Anfragen zusammen
  *   bleiben damit bei hoechstens der Haelfte des FPM-Pools, und
- *   ein einzelnes Client-Netz belegt davon hoechstens MAX_PER_CLIENT.
+ *   ein einzelnes Client-Netz belegt davon hoechstens MAX_PER_CLIENT und
+ *   rechnet mit hoechstens MAX_RENDERS_PER_CLIENT: Ein Rechenplatz bleibt
+ *   immer fuer andere.
  *
  * Damit eine frisch hochgeladene Galerie trotzdem vollstaendig erscheint,
  * berechnet der UploadedPhotoThumbnailListener ihre Vorschaubilder vorab.
@@ -62,6 +64,9 @@ class RenditionGate
     /** So viele Anfragen eines Client-Netzes rechnen oder warten gleichzeitig. */
     public const int MAX_PER_CLIENT = 6;
 
+    /** So viele Fassungen rechnen gleichzeitig fuer ein Client-Netz; weniger als MAX_PARALLEL_RENDERS. */
+    public const int MAX_RENDERS_PER_CLIENT = 3;
+
     private const int POLL_MICROSECONDS = 100_000;
 
     public function __construct(
@@ -73,6 +78,7 @@ class RenditionGate
         private readonly float $waitSeconds = self::WAIT_SECONDS,
         private readonly int $maxWaiting = self::MAX_WAITING,
         private readonly int $maxPerClient = self::MAX_PER_CLIENT,
+        private readonly int $maxRendersPerClient = self::MAX_RENDERS_PER_CLIENT,
     ) {
     }
 
@@ -91,33 +97,30 @@ class RenditionGate
      *
      * @param callable(): T           $render
      * @param (callable(): bool)|null $isStored liegt die Fassung inzwischen vor? Dann braucht $render keinen Rechenplatz.
-     * @param string|null             $client   Client-Netz des Besuchers; null fuer Konsole und Hintergrundarbeit
+     * @param string|list<string>|null $client  wem die Anfrage angerechnet wird: Client-Netz des Besuchers, dazu gegebenenfalls sein Konto; null fuer Konsole und Hintergrundarbeit
      *
      * @return T
      *
      * @throws NotLoadableException   wenn die Fassung schon einmal gescheitert ist
      * @throws RenditionBusyException wenn binnen WAIT_SECONDS kein Platz frei wird oder schon zu viele warten
      */
-    public function render(string $filter, string $path, callable $render, bool $retryFailed = false, ?callable $isStored = null, ?string $client = null): mixed
+    public function render(string $filter, string $path, callable $render, bool $retryFailed = false, ?callable $isStored = null, string|array|null $client = null): mixed
     {
         if (!$retryFailed && $this->hasFailed($filter, $path)) {
             throw new NotLoadableException(sprintf('Rendering "%s" with filter "%s" failed before.', $path, $filter));
         }
 
-        if (null === $client) {
-            return $this->renderInTurn($filter, $path, $render, $retryFailed, $isStored);
-        }
+        $clients = (array) $client;
+        $clientPlaces = $this->takeClientPlaces('rendition-client-', $clients, $this->maxPerClient);
 
-        $clientPlace = $this->takePlace('rendition-client-' . hash('xxh128', $client) . '-', $this->maxPerClient);
-
-        if (null === $clientPlace) {
+        if (null === $clientPlaces) {
             throw new RenditionBusyException('Zu viele gleichzeitige Anfragen nach neuen Bildfassungen.');
         }
 
         try {
-            return $this->renderInTurn($filter, $path, $render, $retryFailed, $isStored);
+            return $this->renderInTurn($filter, $path, $render, $retryFailed, $isStored, $clients);
         } finally {
-            $clientPlace->release();
+            self::release($clientPlaces);
         }
     }
 
@@ -126,10 +129,11 @@ class RenditionGate
      *
      * @param callable(): T           $render
      * @param (callable(): bool)|null $isStored
+     * @param list<string>            $clients
      *
      * @return T
      */
-    private function renderInTurn(string $filter, string $path, callable $render, bool $retryFailed, ?callable $isStored): mixed
+    private function renderInTurn(string $filter, string $path, callable $render, bool $retryFailed, ?callable $isStored, array $clients): mixed
     {
         $deadline = microtime(true) + $this->waitSeconds;
 
@@ -146,17 +150,17 @@ class RenditionGate
                 return $render();
             }
 
-            $slot = null;
-            $this->waitFor(function () use (&$slot): bool {
-                $slot = $this->takePlace('rendition-slot-', $this->slots);
+            $slots = [];
+            $this->waitFor(function () use (&$slots, $clients): bool {
+                $slots = $this->takeRenderSlots($clients);
 
-                return null !== $slot;
+                return [] !== $slots;
             }, $deadline, 'Alle Plaetze fuer Bildfassungen sind belegt.');
 
             try {
                 $result = $render();
             } finally {
-                $slot?->release();
+                self::release($slots);
             }
 
             if ($retryFailed) {
@@ -171,6 +175,66 @@ class RenditionGate
 
             throw $exception;
         } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Ein Rechenplatz und, fuer Besucher, dazu je einer aus dem Anteil ihres Netzes und Kontos.
+     *
+     * @param list<string> $clients
+     *
+     * @return list<SharedLockInterface> leer, wenn einer davon fehlt
+     */
+    private function takeRenderSlots(array $clients): array
+    {
+        $shares = $this->takeClientPlaces('rendition-client-slot-', $clients, $this->maxRendersPerClient);
+
+        if (null === $shares) {
+            return [];
+        }
+
+        $slot = $this->takePlace('rendition-slot-', $this->slots);
+
+        if (null === $slot) {
+            self::release($shares);
+
+            return [];
+        }
+
+        return [$slot, ...$shares];
+    }
+
+    /**
+     * @param list<string> $clients
+     *
+     * @return list<SharedLockInterface>|null je Client ein Platz, null, wenn einer keinen mehr hat
+     */
+    private function takeClientPlaces(string $prefix, array $clients, int $places): ?array
+    {
+        $taken = [];
+
+        foreach ($clients as $client) {
+            $place = $this->takePlace($prefix . hash('xxh128', $client) . '-', $places);
+
+            if (null === $place) {
+                self::release($taken);
+
+                return null;
+            }
+
+            $taken[] = $place;
+        }
+
+        return $taken;
+    }
+
+    /**
+     * @param list<SharedLockInterface> $locks
+     */
+    private static function release(array $locks): void
+    {
+        foreach ($locks as $lock) {
             $lock->release();
         }
     }

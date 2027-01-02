@@ -4,6 +4,8 @@ namespace Tests\Criticalmass\Profile\Username;
 
 use App\Criticalmass\Profile\Username\UsernameGuard;
 use App\Repository\UserRepository;
+use Doctrine\ORM\Query;
+use Doctrine\ORM\QueryBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -109,6 +111,11 @@ final class UsernameGuardTest extends TestCase
         yield 'Plattform in CamelCase' => ['CriticalMassInOfficial', true];
         yield 'Rollenwort in CamelCase' => ['AdminTeam', true];
         yield 'Fuellzeichen im Rollenwort' => ["Ad\u{3164}min", true];
+        yield 'kyrillische Grossbuchstaben' => ["\u{422}\u{415}\u{410}\u{41C}", true];
+        yield 'armenisches o' => ["supp\u{0585}rt", true];
+        yield 'kyrillischer Name' => ['Дмитрий', false];
+        yield 'griechischer Name' => ['Ποδήλατο', false];
+        yield 'Umlaute' => ['Jörg Müller', false];
     }
 
     #[DataProvider('reserved')]
@@ -132,5 +139,64 @@ final class UsernameGuardTest extends TestCase
     private function guard(): UsernameGuard
     {
         return new UsernameGuard($this->createStub(UserRepository::class));
+    }
+
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function existingNames(): iterable
+    {
+        yield 'kyrillische Grossbuchstaben' => ["\u{422}\u{41E}\u{41C}", 'TOM', true];
+        yield 'kyrillisch, anderer Name klein' => ["\u{422}\u{41E}\u{41C}", 'Tom', true];
+        yield 'griechische Grossbuchstaben' => ["\u{39A}\u{391}\u{3A4}\u{39F}", 'KATO', true];
+        yield 'aehnlich, aber verschieden' => ['Tim', 'Tom', false];
+        yield 'andere Schrift, andere Form' => ['Иван', 'Ivan', false];
+    }
+
+    #[DataProvider('existingNames')]
+    public function testNamesAreComparedAsTheyAreShown(string $username, string $existing, bool $expected): void
+    {
+        $query = $this->createStub(Query::class);
+        $query->method('getArrayResult')->willReturn([['id' => 1, 'username' => $existing]]);
+        $builder = $this->createStub(QueryBuilder::class);
+        $builder->method('select')->willReturnSelf();
+        $builder->method('where')->willReturnSelf();
+        $builder->method('getQuery')->willReturn($query);
+        $repository = $this->createStub(UserRepository::class);
+        $repository->method('createQueryBuilder')->willReturn($builder);
+
+        self::assertSame($expected, (new UsernameGuard($repository))->isTaken($username));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function invisibleCharacters(): iterable
+    {
+        yield 'Schreibrichtung U+202E' => ["Rad\u{202E}nimda", true];
+        yield 'Isolierung U+2067' => ["Rad\u{2067}nimda", true];
+        yield 'Richtungsmarke U+200F' => ["Rad\u{200F}", true];
+        yield 'Leerraum ohne Breite U+200B' => ["Mal\u{200B}te", true];
+        yield 'Verbinder in lateinischer Schrift' => ["Mal\u{200D}te", true];
+        yield 'Hangul-Fuellzeichen' => ["\u{3164}Malte", true];
+        yield 'Leeres Braille-Feld' => ["\u{2800}", true];
+        yield 'Selektor hinter einem Buchstaben' => ["Malte\u{FE0F}", true];
+        yield 'Zeilentrenner' => ["Mal\u{2028}te", true];
+        yield 'Steuerzeichen' => ["Mal\nte", true];
+        yield 'kein UTF-8' => ["Mal\xFFte", true];
+        yield 'Umlaute und Leerzeichen' => ['Malte Hübner', false];
+        yield 'Emoji' => ["Rad \u{2764}\u{FE0F}", false];
+        yield 'zusammengesetztes Emoji' => ["\u{1F469}\u{1F3FD}\u{200D}\u{1F692}", false];
+        yield 'Emoji mit Selektor und Verbinder' => ["\u{1F3F3}\u{FE0F}\u{200D}\u{1F308}", false];
+        yield 'Tastenziffer' => ["1\u{FE0F}\u{20E3}", false];
+        yield 'Persisch' => ["\u{0645}\u{06CC}\u{200C}\u{0631}\u{0648}\u{0645}", false];
+        yield 'Hebraeisch' => ['רוכב', false];
+        yield 'Kyrillisch' => ['Велосипед', false];
+    }
+
+    #[DataProvider('invisibleCharacters')]
+    public function testInvisibleAndDirectionalCharactersAreFound(string $username, bool $expected): void
+    {
+        self::assertSame($expected, UsernameGuard::hasInvisibleCharacters($username));
     }
 }

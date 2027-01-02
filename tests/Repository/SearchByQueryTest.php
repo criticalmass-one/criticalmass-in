@@ -3,8 +3,10 @@
 namespace Tests\Repository;
 
 use App\Entity\City;
+use App\Entity\Location;
 use App\Entity\Ride;
 use App\Repository\CityRepository;
+use App\Repository\LocationRepository;
 use App\Repository\RideRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -149,5 +151,42 @@ class SearchByQueryTest extends KernelTestCase
         $this->stadt('Zwiebelkuchen', 'Fahrrad-Demo');
 
         self::assertSame(['Suchprobe Zwiebelkuchen', 'Suchprobe Grosszwiebelkuchenbach', 'Suchprobe A'], $this->staedte(self::SUCHWORT));
+    }
+
+    public function testPlaceholdersStandForThemselvesAndTheLengthIsLimited(): void
+    {
+        $stadt = $this->stadt('Platzhalter', self::SUCHWORT . ' 100%');
+        $this->tour($stadt, self::SUCHWORT . ' 100%', '+5 days');
+        $staedte = static::getContainer()->get(CityRepository::class);
+        $touren = static::getContainer()->get(RideRepository::class);
+
+        foreach ([$staedte, $touren] as $repository) {
+            self::assertCount(1, $repository->searchByQuery('zwiebelkuchen 100%'));
+            self::assertCount(0, $repository->searchByQuery('zwiebel%100'));
+            self::assertCount(0, $repository->searchByQuery('zwiebel_uchen'));
+            self::assertCount(0, $repository->searchByQuery("zwiebelkuchen\0\xff" . str_repeat('x', 5000)));
+        }
+    }
+
+    public function testTheMeetingPointOfARideIsNoPattern(): void
+    {
+        $stadt = $this->stadt('Treffpunkt', self::SUCHWORT);
+        $tour = $this->tour($stadt, self::SUCHWORT, '+5 days');
+        $tour->setLatitude(53.5);
+        $tour->setLongitude(9.9);
+        $orte = static::getContainer()->get(LocationRepository::class);
+
+        self::assertNull($orte->findLocationForRide($tour->setLocation('Marktplatz \\')));
+        $ort = (new Location())->setCity($stadt)->setTitle('Marktplatz')->setSlug('suchprobe-marktplatz');
+        $this->entityManager->persist($ort);
+        $this->entityManager->flush();
+
+        try {
+            self::assertNull($orte->findLocationForRide($tour->setLocation('Markt%')));
+            self::assertSame($ort, $orte->findLocationForRide($tour->setLocation('MARKTPLATZ')));
+        } finally {
+            $this->entityManager->remove($ort);
+            $this->entityManager->flush();
+        }
     }
 }

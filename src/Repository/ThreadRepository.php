@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Entity\Board;
 use App\Entity\City;
 use App\Entity\Thread;
@@ -144,8 +145,7 @@ class ThreadRepository extends ServiceEntityRepository
             ->addSelect('tb')
             ->where($builder->expr()->eq('t.enabled', ':enabled'))
             ->setParameter('enabled', true)
-            // Abgeschaltete Staedte sind verborgen.
-            ->andWhere('tc.enabled IS NULL OR tc.enabled = true')
+            ->andWhere(ContentPlace::openCondition(Thread::class, 't'))
             ->addOrderBy('firstPost.dateTime', 'DESC');
 
         if ($startDateTime) {

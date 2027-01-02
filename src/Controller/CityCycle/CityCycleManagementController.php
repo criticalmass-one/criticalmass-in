@@ -3,7 +3,8 @@
 namespace App\Controller\CityCycle;
 
 use App\Controller\AbstractController;
-use App\Criticalmass\City\CityVisibility;
+use App\Criticalmass\Moderation\LockedChange;
+use App\Criticalmass\RateLimit\CreationLimit;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Entity\City;
 use App\Entity\CityCycle;
@@ -20,7 +21,7 @@ class CityCycleManagementController extends AbstractController
 {
     #[IsGranted('ROLE_USER')]
     #[Route('/{citySlug}/cycles/add', name: 'caldera_criticalmass_citycycle_add', priority: 80)]
-    public function addAction(Request $request, City $city, ObjectRouterInterface $objectRouter, ?UserInterface $user = null): Response
+    public function addAction(Request $request, City $city, ObjectRouterInterface $objectRouter, CreationLimit $creationLimit, ?UserInterface $user = null): Response
     {
         $cityCycle = new CityCycle();
         $cityCycle
@@ -32,7 +33,7 @@ class CityCycleManagementController extends AbstractController
         ]);
 
         if (Request::METHOD_POST === $request->getMethod()) {
-            return $this->addPostAction($request, $cityCycle, $form, $objectRouter);
+            return $this->addPostAction($request, $cityCycle, $form, $objectRouter, $creationLimit);
         } else {
             return $this->addGetAction($request, $cityCycle, $form, $objectRouter);
         }
@@ -47,13 +48,15 @@ class CityCycleManagementController extends AbstractController
         ]);
     }
 
-    protected function addPostAction(Request $request, CityCycle $cityCycle, FormInterface $form, ObjectRouterInterface $objectRouter): Response
+    protected function addPostAction(Request $request, CityCycle $cityCycle, FormInterface $form, ObjectRouterInterface $objectRouter, CreationLimit $creationLimit): Response
     {
         $city = $cityCycle->getCity();
 
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
+        $accepted = true;
+
+        if ($form->isSubmitted() && $form->isValid() && $accepted = $creationLimit->accept($form, $cityCycle)) {
             $em = $this->managerRegistry->getManager();
             $em->persist($cityCycle);
             $em->flush();
@@ -67,7 +70,7 @@ class CityCycleManagementController extends AbstractController
             'city' => $city,
             'cityCycle' => $cityCycle,
             'form' => $form->createView(),
-        ]);
+        ], new Response(status: $accepted ? Response::HTTP_OK : Response::HTTP_TOO_MANY_REQUESTS));
     }
 
     #[IsGranted('ROLE_USER')]
@@ -77,22 +80,25 @@ class CityCycleManagementController extends AbstractController
         Request $request,
         CityCycle $cityCycle,
         ObjectRouterInterface $objectRouter,
-        CityVisibility $cityVisibility,
+        LockedChange $lockedChange,
         ?UserInterface $user = null
     ): Response {
-        $cityVisibility->denyUnlessVisible($cityCycle->getCity());
+        $edit = function (bool $submitted) use ($request, $cityCycle, $objectRouter, $user): Response {
+            $this->denyAccessUnlessGranted('edit', $cityCycle);
+            $cityCycle->setUser($user);
 
-        $cityCycle->setUser($user);
+            $form = $this->createForm(CityCycleType::class, $cityCycle, [
+                'action' => $objectRouter->generate($cityCycle, 'caldera_criticalmass_citycycle_edit'),
+            ]);
 
-        $form = $this->createForm(CityCycleType::class, $cityCycle, [
-            'action' => $objectRouter->generate($cityCycle, 'caldera_criticalmass_citycycle_edit'),
-        ]);
+            return $submitted
+                ? $this->editPostAction($request, $cityCycle, $form, $objectRouter, $user)
+                : $this->editGetAction($request, $cityCycle, $form, $objectRouter, $user);
+        };
 
-        if (Request::METHOD_POST == $request->getMethod()) {
-            return $this->editPostAction($request, $cityCycle, $form, $objectRouter, $user);
-        } else {
-            return $this->editGetAction($request, $cityCycle, $form, $objectRouter, $user);
-        }
+        return $request->isMethod(Request::METHOD_POST)
+            ? $lockedChange->apply($cityCycle, static fn (): Response => $edit(true))
+            : $edit(false);
     }
 
     protected function editGetAction(Request $request, CityCycle $cityCycle, FormInterface $form, ObjectRouterInterface $objectRouter, ?UserInterface $user = null): Response
@@ -136,28 +142,29 @@ class CityCycleManagementController extends AbstractController
     }
 
     #[IsGranted('ROLE_USER')]
-    #[IsGranted('edit', 'cityCycle')]
+    #[IsGranted('disable', 'cityCycle')]
     #[Route('/{citySlug}/cycles/{id}/disable', requirements: ['id' => '\d+'], name: 'caldera_criticalmass_citycycle_disable', methods: ['POST'], priority: 80)]
     public function disableAction(
         Request $request,
         CityCycle $cityCycle,
         ManagerRegistry $managerRegistry,
         ObjectRouterInterface $objectRouter,
-        CityVisibility $cityVisibility,
+        LockedChange $lockedChange,
     ): Response {
-        $cityVisibility->denyUnlessVisible($cityCycle->getCity());
-
         if (!$this->isCsrfTokenValid('citycycle_disable_' . $cityCycle->getId(), $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
 
-        $cityCycle->retire();
+        $lockedChange->apply($cityCycle, function () use ($cityCycle, $managerRegistry): void {
+            $this->denyAccessUnlessGranted('disable', $cityCycle);
+            $cityCycle->retire();
 
-        if ($this->isGranted('ROLE_ADMIN')) {
-            $cityCycle->setDisabledByModeration(true);
-        }
+            if ($this->isGranted('ROLE_ADMIN')) {
+                $cityCycle->setDisabledByModeration(true);
+            }
 
-        $managerRegistry->getManager()->flush();
+            $managerRegistry->getManager()->flush();
+        });
 
         return $this->redirect($objectRouter->generate($cityCycle->getCity(), 'caldera_criticalmass_citycycle_list'));
     }

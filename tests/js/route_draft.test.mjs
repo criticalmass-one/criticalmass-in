@@ -2,7 +2,7 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { readDraft, writeDraft, removeDraft, removeForeignDrafts } from '../../assets/lib/route_draft.js';
+import { readDraft, writeDraft, removeDraft, removeForeignDrafts, removeAllDrafts, DraftKeeper } from '../../assets/lib/route_draft.js';
 
 const PREFIX = 'criticalmass.route.draft.';
 
@@ -138,4 +138,26 @@ test('removeForeignDrafts removes nothing for a key without an account', () => {
     removeForeignDrafts('neu');
 
     assert.equal(storage.length, 2);
+});
+
+test('removeAllDrafts removes every draft and keeps the page from writing another', () => {
+    const storage = use(new Storage({
+        [PREFIX + '7-neu']: '{}',
+        [PREFIX + '8-3-1700000000']: '{}',
+        other: 'x',
+    }));
+    const keeper = new DraftKeeper({ key: '7-neu', state: () => ({ polyline: 'abc' }), timer: { set: () => 1, clear: () => {} } });
+    keeper.schedule();
+
+    removeAllDrafts();
+    keeper.asking();
+    keeper.leave();
+
+    assert.deepEqual(storage.names(), ['other']);
+
+    // Doch geblieben und weitergezeichnet.
+    keeper.schedule();
+    keeper.leave();
+
+    assert.deepEqual(storage.names(), [PREFIX + '7-neu', 'other']);
 });

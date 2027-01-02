@@ -5,6 +5,7 @@ namespace Tests\Controller;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulatorInterface;
 use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorageInterface;
 use App\Entity\Photo;
+use App\Form\Type\PhotoCensorType;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -70,7 +71,7 @@ class PhotoCensorSecurityTest extends AbstractControllerTestCase
      */
     private function post(KernelBrowser $client, Photo $photo, array $areas, ?string $token): void
     {
-        $fields = ['areas' => json_encode($areas), 'width' => '800', 'height' => '600'];
+        $fields = ['areas' => json_encode($areas), 'width' => '800', 'height' => '600', 'image' => PhotoCensorType::imageKey($photo)];
 
         if (null !== $token) {
             $fields['_token'] = $token;
@@ -206,5 +207,26 @@ class PhotoCensorSecurityTest extends AbstractControllerTestCase
         self::assertResponseStatusCodeSame(429);
         self::assertSame([-90], $this->manipulator->rotateCalls);
         $limiter->reset();
+    }
+
+    /** Wie beim Zensieren: Ein geloeschtes Foto bearbeitet nur noch die Administration. */
+    public function testTheOwnerCannotRotateADeletedPhoto(): void
+    {
+        $client = $this->client();
+        $photo = $this->photo();
+        $this->token($client, $photo);
+        $token = $this->csrfToken($client, 'photo_rotate_' . $photo->getId());
+        $connection = static::getContainer()->get('doctrine')->getConnection();
+        $connection->executeStatement('UPDATE photo SET deleted = true WHERE id = ?', [$photo->getId()]);
+        static::getContainer()->get('doctrine')->getManager()->clear();
+
+        try {
+            $client->request('POST', sprintf('/photo/%d/rotate', $photo->getId()), ['_token' => $token]);
+
+            self::assertResponseStatusCodeSame(404);
+            self::assertSame([], $this->manipulator->rotateCalls);
+        } finally {
+            $connection->executeStatement('UPDATE photo SET deleted = false WHERE id = ?', [$photo->getId()]);
+        }
     }
 }

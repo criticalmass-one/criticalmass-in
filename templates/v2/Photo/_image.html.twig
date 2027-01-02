@@ -1,3 +1,2 @@
-{# Parameter: photo, large, guest. Hat die Person Verpixelung fuer Gaeste eingestellt, bekommen sie hier nur die verpixelte Fassung. #}
-{% set blurred = guest and photo.user and photo.user.blurGalleries %}
-<img src="{{ photo_image_url(photo, blurred ? 'gallery_photo_blurred' : (large ? 'gallery_photo_standard' : 'gallery_photo_thumb')) }}" alt="Foto{% if photo.user %} von {{ photo.user.username }}{% endif %}" loading="lazy">
+{# Parameter: photo, large, guest. guest: immer die Fassung fuer Gaeste, sonst entscheidet photo_image_url() nach der angemeldeten Person. #}
+<img src="{{ photo_image_url(photo, large ? 'gallery_photo_standard' : 'gallery_photo_thumb', guest) }}" alt="Foto{% if photo.user %} von {{ photo.user.username }}{% endif %}" loading="lazy">

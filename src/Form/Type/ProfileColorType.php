@@ -5,6 +5,7 @@ namespace App\Form\Type;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ColorType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Validator\Constraints\NotBlank;
 
 class ProfileColorType extends AbstractType
 {
@@ -12,6 +13,9 @@ class ProfileColorType extends AbstractType
     {
         $builder->add('color', ColorType::class, [
             'label' => 'Profilfarbe wählen',
+            // Prueft auf dem Server die Form #rrggbb.
+            'html5' => true,
+            'constraints' => [new NotBlank()],
         ]);
     }
 

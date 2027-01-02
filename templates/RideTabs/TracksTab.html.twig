@@ -10,13 +10,6 @@
                     <i class="far fa-plus me-1"></i>Track hinzufügen
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end">
-                    {% if feature('strava_track_upload') %}
-                        <li>
-                            <a class="dropdown-item" href="{{ object_path(ride, 'caldera_criticalmass_strava_auth') }}">
-                                <i class="fab fa-strava text-orange me-2"></i>Von Strava importieren
-                            </a>
-                        </li>
-                    {% endif %}
                     <li>
                         <a class="dropdown-item" href="{{ object_path(ride, 'caldera_criticalmass_track_upload') }}" title="Track hochladen">
                             <i class="far fa-upload me-2"></i>GPX-Datei hochladen
@@ -57,9 +50,9 @@
                         <tbody>
                             {% for track in tracks %}
                                 <tr>
-                                    <td style="background-color: rgba({{ track.getColorRed() }}, {{ track.getColorGreen() }}, {{ track.getColorBlue() }}, 0.3);"></td>
+                                    <td style="background-color: rgba({{ track.getColorRed()|default(0) }}, {{ track.getColorGreen()|default(0) }}, {{ track.getColorBlue()|default(0) }}, 0.3);"></td>
                                     <td>
-                                        <i class="far fa-user text-muted me-1"></i>{{ track.user.username }}
+                                        <i class="far fa-user text-muted me-1"></i>{{ track.user.username|default('Anonym') }}
                                     </td>
                                     <td class="text-end" data-order="{{ track.getDurationInSeconds()|default(0) }}">
                                         {% if track.getDurationInterval() %}

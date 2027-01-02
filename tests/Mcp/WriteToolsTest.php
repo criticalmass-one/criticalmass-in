@@ -2,6 +2,9 @@
 
 namespace Tests\Mcp;
 
+use App\Criticalmass\SocialNetwork\FeedsApi\Dto\Profile;
+use App\Criticalmass\SocialNetwork\FeedsApi\FeedsApiClientInterface;
+use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Criticalmass\TextParser\TextLength;
 use App\Entity\CityActivity;
 use App\Entity\CityCycle;
@@ -891,6 +894,41 @@ final class WriteToolsTest extends AbstractMcpTestCase
         self::assertFalse($this->em()->getRepository(SocialNetworkProfile::class)->find($profileId)?->isEnabled());
     }
 
+    public function testUpdateSocialProfileRegistersTheNewAddressAtFeeds(): void
+    {
+        $profile = $this->createSocialProfile($this->createCity());
+        $profile->setFeedsProfileId(888001);
+        $this->em()->flush();
+        $profileId = $profile->getId();
+        $token = $this->obtainAccessToken('socialnetwork:write');
+
+        $networks = $this->createStub(NetworkManagerInterface::class);
+        $networks->method('hasNetwork')->willReturn(true);
+        static::getContainer()->set(NetworkManagerInterface::class, $networks);
+        $feeds = $this->createMock(FeedsApiClientInterface::class);
+        $feeds->expects(self::once())->method('createProfile')->with('https://example.org/neu', 'homepage')
+            ->willReturn(Profile::fromApiResponse(['id' => 888002, 'identifier' => 'x']));
+        $feeds->expects(self::once())->method('deleteProfile')->with(888001);
+        static::getContainer()->set(FeedsApiClientInterface::class, $feeds);
+
+        $result = $this->callTool($token, 'update_social_profile', [
+            'profileId' => $profileId,
+            'profile' => ['network' => 'homepage', 'identifier' => 'https://example.org/neu'],
+        ]);
+        self::assertFalse($result['isError'], $result['text']);
+
+        $result = $this->callTool($token, 'update_social_profile', [
+            'profileId' => $profileId,
+            'profile' => ['identifier' => 'http://intern.local/'],
+        ]);
+        self::assertTrue($result['isError']);
+
+        $this->em()->clear();
+        $updated = $this->em()->getRepository(SocialNetworkProfile::class)->find($profileId);
+        self::assertSame('https://example.org/neu', $updated?->getIdentifier());
+        self::assertSame(888002, $updated->getFeedsProfileId());
+    }
+
     public function testCreateSocialProfileRejectsAnUnknownNetwork(): void
     {
         $city = $this->createCity();
@@ -992,5 +1030,24 @@ final class WriteToolsTest extends AbstractMcpTestCase
             self::assertTrue($result['isError'], $tool);
             self::assertStringContainsString('timezone', $result['text'], $tool);
         }
+    }
+
+    public function testCreateRideNeedsADateAndAFreeSlug(): void
+    {
+        $city = $this->createCity();
+        $token = $this->obtainAccessToken('ride:write');
+        $create = fn (array $ride): array => $this->callTool($token, 'create_ride', ['citySlug' => $city->getMainSlugString(), 'rideIdentifier' => 'sommertour', 'ride' => $ride]);
+
+        $result = $create(['title' => 'Ohne Datum']);
+        self::assertTrue($result['isError']);
+        self::assertStringContainsString('dateTime', $result['text']);
+
+        self::assertFalse($create(['title' => 'Mit Datum', 'dateTime' => '2031-05-07 17:00:00'])['isError']);
+
+        $result = $create(['title' => 'Gleicher Slug', 'dateTime' => '2031-05-08 17:00:00']);
+        self::assertTrue($result['isError']);
+        self::assertStringContainsString('slug', $result['text']);
+
+        self::assertSame(['Mit Datum'], array_map(static fn (Ride $ride): ?string => $ride->getTitle(), $this->em()->getRepository(Ride::class)->findBy(['city' => $city])));
     }
 }

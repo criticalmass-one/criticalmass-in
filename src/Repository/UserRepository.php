@@ -120,6 +120,19 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
         );
     }
 
+    /**
+     * Laesst alle, die gerade einen Benutzernamen vergeben, nacheinander laufen: vor
+     * UsernameGuard::isTaken() innerhalb der Transaktion aufrufen, die danach schreibt.
+     * Eine Sperre fuer alle Namen, weil auch aehnliche als vergeben gelten.
+     */
+    public function lockUsernames(): void
+    {
+        $this->getEntityManager()->getConnection()->executeStatement(
+            'SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))',
+            ['key' => 'app_user.username'],
+        );
+    }
+
     public function isEmailTaken(string $email, ?User $except = null): bool
     {
         $builder = $this->createQueryBuilder('u')
@@ -150,7 +163,8 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
     }
 
     /**
-     * Alle Konten mit der Rolle ROLE_ADMIN.
+     * Alle nicht gesperrten Konten mit der Rolle ROLE_ADMIN; sie bekommen die Mails an
+     * die Admins.
      *
      * Die Rollen liegen als JSON in einer Spalte, die DQL nicht durchsuchen kann;
      * deshalb rohes SQL. `roles::text` ist PostgreSQL.
@@ -160,7 +174,7 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
     public function findAdmins(): array
     {
         $ids = $this->getEntityManager()->getConnection()->fetchFirstColumn(
-            "SELECT id FROM app_user WHERE roles::text LIKE '%\"ROLE_ADMIN\"%'"
+            "SELECT id FROM app_user WHERE roles::text LIKE '%\"ROLE_ADMIN\"%' AND blocked_at IS NULL"
         );
 
         if ([] === $ids) {

@@ -5,10 +5,7 @@ namespace App\Criticalmass\Geo\GpxService;
 use App\Entity\Track;
 use App\Enum\PolylineResolution;
 use phpGPX\Models\GpxFile;
-use phpGPX\Models\Metadata;
 use phpGPX\Models\Point;
-use phpGPX\Models\Segment;
-use phpGPX\Models\Track as GpxTrack;
 use phpGPX\phpGPX;
 use App\Criticalmass\Geo\PointReduction\PointCap;
 use App\Criticalmass\Geo\PointReduction\RadialDistance;
@@ -58,7 +55,21 @@ class GpxService implements GpxServiceInterface
 
     private function trackFilePath(Track $track): string
     {
-        return sprintf('%s/%s', $this->parameterBag->get('upload_destination.track'), $track->getTrackFilename());
+        return $this->filePath((string) $track->getTrackFilename());
+    }
+
+    private function filePath(string $trackFilename): string
+    {
+        return sprintf('%s/%s', $this->parameterBag->get('upload_destination.track'), $trackFilename);
+    }
+
+    public function forgetPointIndex(int $trackId, ?string $trackFilename): void
+    {
+        $key = $this->pointIndexKey($trackId, $trackFilename);
+
+        if (null !== $key) {
+            $this->cache?->delete($key);
+        }
     }
 
     /**
@@ -74,7 +85,7 @@ class GpxService implements GpxServiceInterface
             return '';
         }
 
-        $key = $this->pointIndexKey($track);
+        $key = $this->pointIndexKey($track->getId(), $track->getTrackFilename());
 
         if (null === $this->cache || null === $key) {
             return $this->buildPointIndex($track);
@@ -102,16 +113,13 @@ class GpxService implements GpxServiceInterface
      * Track-ID, Dateiname, Änderungszeit und Größe: Ein neuer Upload bekommt einen neuen
      * Namen, das Verschieben der Zeit schreibt die Datei neu.
      */
-    private function pointIndexKey(Track $track): ?string
+    private function pointIndexKey(?int $id, ?string $filename): ?string
     {
-        $id = $track->getId();
-        $filename = $track->getTrackFilename();
-
-        if (null === $id || null === $filename) {
+        if (null === $id || null === $filename || '' === $filename) {
             return null;
         }
 
-        $path = $this->trackFilePath($track);
+        $path = $this->filePath($filename);
         clearstatcache(true, $path);
         $modified = @filemtime($path);
         $size = @filesize($path);
@@ -265,6 +273,82 @@ class GpxService implements GpxServiceInterface
         }
 
         return abs($leftTimestamp - $targetTimestamp) < abs($rightTimestamp - $targetTimestamp) ? self::indexPoint($index, $left) : self::indexPoint($index, $right);
+    }
+
+    public function matchPositions(Track $track, array $positions): array
+    {
+        if (!is_file($this->trackFilePath($track))) {
+            throw new \RuntimeException('Track file is missing.');
+        }
+
+        $wanted = [];
+
+        foreach ($positions as $key => $position) {
+            $wanted[self::positionKey($position['latitude'], $position['longitude'])][] = $key;
+        }
+
+        $index = $this->pointIndex($track);
+        $count = intdiv(strlen($index), self::POINT_INDEX_BYTES);
+        [$first, $stop] = self::sliceBounds($count, $track->getStartPoint(), $track->getEndPoint());
+        $matches = [];
+
+        for ($position = 0; $position < $count; ++$position) {
+            [, $latitude, $longitude] = self::indexEntry($index, $position);
+
+            foreach ($wanted[self::positionKey($latitude, $longitude)] ?? [] as $key) {
+                $matches[$key] = ($matches[$key] ?? false) || ($position >= $first && $position < $stop);
+            }
+        }
+
+        return $matches;
+    }
+
+    public function nearestPositions(Track $track, array $positions, float $maxMeters): array
+    {
+        if (!is_file($this->trackFilePath($track))) {
+            throw new \RuntimeException('Track file is missing.');
+        }
+
+        // Nach Breite in Baender so hoch wie der Abstand sortiert: Je Punkt bleiben nur
+        // die Stellen im eigenen und in den beiden benachbarten Baendern zu vergleichen.
+        $metersPerDegree = 111_320.0;
+        $band = $maxMeters / $metersPerDegree;
+        $bands = [];
+
+        foreach ($positions as $key => $position) {
+            $middle = (int) floor($position['latitude'] / $band);
+            $scale = cos(deg2rad($position['latitude']));
+
+            foreach ([$middle - 1, $middle, $middle + 1] as $row) {
+                $bands[$row][$key] = [$position['latitude'], $position['longitude'], $scale];
+            }
+        }
+
+        $index = $this->pointIndex($track);
+        [$first, $stop] = self::sliceBounds(intdiv(strlen($index), self::POINT_INDEX_BYTES), $track->getStartPoint(), $track->getEndPoint());
+        $distances = [];
+        $nearest = [];
+
+        for ($position = $first; $position < $stop; ++$position) {
+            [, $latitude, $longitude] = self::indexEntry($index, $position);
+
+            foreach ($bands[(int) floor($latitude / $band)] ?? [] as $key => [$wantedLatitude, $wantedLongitude, $scale]) {
+                $distance = $metersPerDegree * hypot($latitude - $wantedLatitude, ($longitude - $wantedLongitude) * $scale);
+
+                if ($distance <= $maxMeters && $distance < ($distances[$key] ?? INF)) {
+                    $distances[$key] = $distance;
+                    $nearest[$key] = ['latitude' => $latitude, 'longitude' => $longitude];
+                }
+            }
+        }
+
+        return $nearest;
+    }
+
+    /** Sechs Nachkommastellen, etwa zehn Zentimeter: So weit geben auch Formulare eine Stelle unveraendert zurueck. */
+    private static function positionKey(float $latitude, float $longitude): string
+    {
+        return sprintf('%.6F,%.6F', $latitude, $longitude);
     }
 
     public function generatePolylineAtResolution(Track $track, PolylineResolution $resolution): string
@@ -422,7 +506,7 @@ class GpxService implements GpxServiceInterface
             }
         }
 
-        $staleIndexKey = $this->pointIndexKey($track);
+        $staleIndexKey = $this->pointIndexKey($track->getId(), $track->getTrackFilename());
 
         $gpxFile->save($this->trackFilePath($track), phpGPX::XML_FORMAT);
 
@@ -431,56 +515,6 @@ class GpxService implements GpxServiceInterface
         if (null !== $this->cache && null !== $staleIndexKey) {
             $this->cache->delete($staleIndexKey);
         }
-    }
-
-    /**
-     * Creates a GpxFile from Strava stream data.
-     *
-     * @param array<array{float, float}> $latLngData Array of [lat, lng] pairs
-     * @param array<float> $altitudeData Array of altitude values
-     * @param array<int> $timeData Array of time offsets in seconds
-     * @param \DateTime $startDateTime Start datetime of the activity
-     */
-    public function createGpxFromStravaStream(
-        array $latLngData,
-        array $altitudeData,
-        array $timeData,
-        \DateTime $startDateTime
-    ): GpxFile {
-        $gpxFile = new GpxFile();
-        $gpxFile->metadata = new Metadata();
-        $gpxFile->metadata->time = $startDateTime;
-
-        $gpxTrack = new GpxTrack();
-        $segment = new Segment();
-
-        $startTimestamp = $startDateTime->getTimestamp();
-        $length = count($latLngData);
-
-        for ($i = 0; $i < $length; $i++) {
-            $point = new Point(Point::TRACKPOINT);
-            $point->latitude = $latLngData[$i][0];
-            $point->longitude = $latLngData[$i][1];
-            $point->elevation = $altitudeData[$i] ?? null;
-
-            $timestamp = $startTimestamp + ($timeData[$i] ?? 0);
-            $point->time = new \DateTime(sprintf('@%d', $timestamp));
-
-            $segment->points[] = $point;
-        }
-
-        $gpxTrack->segments[] = $segment;
-        $gpxFile->tracks[] = $gpxTrack;
-
-        return $gpxFile;
-    }
-
-    /**
-     * Converts a GpxFile to XML string content.
-     */
-    public function toXmlString(GpxFile $gpxFile): string
-    {
-        return $gpxFile->toXML()->saveXML();
     }
 
     /**

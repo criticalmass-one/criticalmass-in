@@ -3,6 +3,7 @@
 namespace App\Command\DuplicateRides;
 
 use App\Criticalmass\RideDuplicates\DuplicateFinder\DuplicateFinderInterface;
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\City;
 use App\Entity\CitySlug;
 use App\Entity\Ride;
@@ -69,7 +70,7 @@ class ListDuplicateRidesCommand extends Command
         /** @var \DateTime $dateTime */
         $dateTime = $duplicateRides[$firstKey]->getDateTime();
 
-        $output->writeln(sprintf('Duplicates found for <info>%s</info> in <comment>%s</comment>', $city->getCity(), $dateTime->format('Y-m-d')));
+        $output->writeln(sprintf('Duplicates found for <info>%s</info> in <comment>%s</comment>', ConsoleText::escaped($city->getCity()), $dateTime->format('Y-m-d')));
 
         $table = new Table($output);
         $this->printTableHeader($table);
@@ -102,10 +103,10 @@ class ListDuplicateRidesCommand extends Command
     {
         $table->addRow([
             $ride->getId(),
-            $ride->getSlug(),
-            $ride->getDateTime()->format('Y-m-d H:i:s'),
-            sprintf('%s (%f, %f)', $ride->getLocation(), $ride->getLatitude(), $ride->getLongitude()),
-            substr($ride->getDescription() ?? '', 0, 32),
+            ConsoleText::escaped($ride->getSlug()),
+            $ride->getDateTime()?->format('Y-m-d H:i:s'),
+            sprintf('%s (%f, %f)', ConsoleText::escaped($ride->getLocation()), $ride->getLatitude(), $ride->getLongitude()),
+            ConsoleText::escaped(mb_substr($ride->getDescription() ?? '', 0, 32)),
             $ride->getParticipations()->count(),
             $ride->getEstimates()->count(),
             $ride->getTracks()->count(),

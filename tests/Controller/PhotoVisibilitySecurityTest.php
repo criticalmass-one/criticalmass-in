@@ -3,6 +3,7 @@
 namespace Tests\Controller;
 
 use App\Criticalmass\Image\HiddenPhoto\PhotoVisibilityChanger;
+use App\Criticalmass\Image\HiddenPhoto\PublicPhotoImages;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Entity\Photo;
 use App\Entity\Post;
@@ -144,6 +145,35 @@ class PhotoVisibilitySecurityTest extends AbstractControllerTestCase
         $this->entityManager()->flush();
 
         self::assertFileDoesNotExist($thumb);
+    }
+
+    public function testSwitchingACityMovesTheRenditionsOfItsPhotos(): void
+    {
+        $client = static::createClient();
+        $this->keepKernel($client);
+        $photo = $this->photo(self::PUBLIC_PHOTO);
+        $cityId = (int) $photo->getRide()->getCity()->getId();
+        $thumb = $this->publicRendition('gallery_photo_thumb', self::PUBLIC_PHOTO, 'thumb');
+        $hiddenThumb = $this->hiddenRendition('gallery_photo_thumb', self::PUBLIC_PHOTO);
+        $images = static::getContainer()->get(PublicPhotoImages::class);
+        $service = ['HTTP_X_CRITICALMASS_TOKEN' => 'test-service-token', 'CONTENT_TYPE' => 'application/json'];
+
+        try {
+            self::assertTrue($images->contains(self::PUBLIC_PHOTO, 'gallery_photo_thumb'));
+
+            $client->request('POST', '/api/hamburg/enabled', [], [], $service, '{"enabled":false}');
+            self::assertResponseIsSuccessful();
+            self::assertFileDoesNotExist($thumb);
+            self::assertStringEqualsFile($hiddenThumb, 'thumb');
+            self::assertFalse($images->contains(self::PUBLIC_PHOTO, 'gallery_photo_thumb'));
+
+            $client->request('POST', '/api/hamburg/enabled', [], [], $service, '{"enabled":true}');
+            self::assertResponseIsSuccessful();
+            self::assertStringEqualsFile($thumb, 'thumb');
+            self::assertFileDoesNotExist($hiddenThumb);
+        } finally {
+            $this->setCityEnabled($cityId, true);
+        }
     }
 
     public function testDisabledPhotoIsNotLoadableForLiipEvenForItsOwner(): void

@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\Moderation\LockedChange;
 use App\Mcp\Support\EntityResolver;
 use App\OAuth2\OAuthScope;
 use App\Repository\CityCycleRepository;
@@ -18,6 +19,7 @@ final class DeleteCycleTool implements McpToolInterface
         private readonly EntityResolver $resolver,
         private readonly CityCycleRepository $cityCycleRepository,
         private readonly ManagerRegistry $registry,
+        private readonly LockedChange $lockedChange,
     ) {
     }
 
@@ -57,8 +59,10 @@ final class DeleteCycleTool implements McpToolInterface
             throw new McpToolException('Cycle nicht gefunden oder gehört nicht zu dieser Stadt.');
         }
 
-        $cycle->retire()->setDisabledByModeration(true);
-        $this->registry->getManager()->flush();
+        $this->lockedChange->apply($cycle, function () use ($cycle): void {
+            $cycle->retire()->setDisabledByModeration(true);
+            $this->registry->getManager()->flush();
+        });
 
         return json_encode(['status' => 'ok', 'disabledCycleId' => $cycle->getId()], JSON_THROW_ON_ERROR);
     }

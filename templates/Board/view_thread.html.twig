@@ -126,7 +126,7 @@
                     Du kannst es weiterhin lesen, aber nicht mehr darauf antworten.
                 </div>
             </div>
-        {% elseif app.getUser() %}
+        {% elseif app.getUser() and thread.openForPosts %}
             {{ render(controller('App\\Controller\\PostController::writeThreadAction', { 'threadSlug': thread.slug, 'noButton': true })) }}
         {% endif %}
     </div>

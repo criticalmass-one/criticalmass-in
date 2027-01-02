@@ -27,4 +27,25 @@ class ApiAccessLogRepository extends ServiceEntityRepository
             ->addOrderBy('l.id', 'DESC')
             ->getQuery();
     }
+
+    public function countBefore(\DateTimeImmutable $before): int
+    {
+        return (int) $this->createQueryBuilder('l')
+            ->select('COUNT(l.id)')
+            ->where('l.createdAt < :before')
+            ->setParameter('before', $before)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * @return int Zahl der geloeschten Eintraege
+     */
+    public function deleteBefore(\DateTimeImmutable $before): int
+    {
+        return (int) $this->getEntityManager()
+            ->createQuery('DELETE FROM ' . ApiAccessLog::class . ' l WHERE l.createdAt < :before')
+            ->setParameter('before', $before)
+            ->execute();
+    }
 }

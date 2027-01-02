@@ -2,6 +2,7 @@
 
 namespace App\EventListener;
 
+use App\Criticalmass\Image\HiddenPhoto\PrivatePhotoRenderer;
 use App\Entity\Photo;
 use App\Event\Photo\PhotoUploadedEvent;
 use Liip\ImagineBundle\Service\FilterService;
@@ -32,11 +33,16 @@ class UploadedPhotoThumbnailListener
     private array $uploaded = [];
 
     /**
-     * @param \Closure(): FilterService $filterService erst bei Bedarf: kernel.terminate laeuft bei jeder Anfrage
+     * Beides erst bei Bedarf: kernel.terminate laeuft bei jeder Anfrage.
+     *
+     * @param \Closure(): FilterService        $filterService
+     * @param \Closure(): PrivatePhotoRenderer $privateRenderer
      */
     public function __construct(
         #[AutowireServiceClosure('liip_imagine.service.filter')]
         private readonly \Closure $filterService,
+        #[AutowireServiceClosure(PrivatePhotoRenderer::class)]
+        private readonly \Closure $privateRenderer,
         private readonly LoggerInterface $logger,
         private readonly float $budgetSeconds = self::BUDGET_SECONDS,
     ) {
@@ -70,12 +76,17 @@ class UploadedPhotoThumbnailListener
 
             $name = (string) $photo->getImageName();
 
-            if ('' === $name || !$photo->isPubliclyVisible()) {
+            if ('' === $name || !$photo->isEnabled() || $photo->isDeleted()) {
                 continue;
             }
 
             try {
-                ($this->filterService)()->warmUpCache($name, self::FILTER);
+                if ($photo->isPubliclyVisible()) {
+                    ($this->filterService)()->warmUpCache($name, self::FILTER);
+                } else {
+                    // Tour mit eingeschraenktem Fotozugriff: ueber die private Bildroute.
+                    ($this->privateRenderer)()->render($photo, self::FILTER);
+                }
             } catch (\Throwable $exception) {
                 // Der Upload ist gespeichert; das Vorschaubild entsteht sonst beim ersten Aufruf.
                 $this->logger->notice('Thumbnail of an uploaded photo could not be rendered ahead', ['photo' => $photo->getId(), 'exception' => $exception]);

@@ -2,6 +2,7 @@
 
 namespace App\Controller\Upload;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Controller\AbstractController;
 use App\Criticalmass\MassTrackImport\FileTrackImporter\FileTrackImporterInterface;
 use App\Criticalmass\MassTrackImport\FileTrackImporter\TrackCandidateConsumedException;
@@ -11,6 +12,7 @@ use App\Criticalmass\MassTrackImport\Review\TrackReviewItem;
 use App\Criticalmass\PhotoImport\PhotoCandidateImporter\PhotoCandidateImporterInterface;
 use App\Criticalmass\PhotoImport\Review\CandidatePreviewThumbnailer;
 use App\Criticalmass\PhotoImport\Review\UploadReviewAssembler;
+use App\Criticalmass\Util\PageNumber;
 use App\Entity\PhotoImportCandidate;
 use App\Entity\Ride;
 use App\Entity\TrackImportCandidate;
@@ -19,6 +21,7 @@ use App\Form\Type\TrackCandidateReviewType;
 use App\Form\Type\TrackReviewBulkType;
 use App\Repository\PhotoImportCandidateRepository;
 use App\Repository\TrackImportCandidateRepository;
+use Knp\Component\Pager\PaginatorInterface;
 use League\Flysystem\FilesystemOperator;
 use Psr\Log\LoggerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
@@ -42,19 +45,37 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  */
 class UnifiedReviewController extends AbstractController
 {
+    private const int TRACKS_PER_PAGE = 50;
+
     #[IsGranted('ROLE_USER')]
     #[Route('/upload/review', name: 'caldera_criticalmass_unified_review', methods: ['GET'], priority: 310)]
     public function listAction(
+        Request $request,
+        PaginatorInterface $paginator,
         UploadReviewAssembler $assembler,
         TrackReviewAssembler $trackReviewAssembler,
         FormFactoryInterface $formFactory,
         #[CurrentUser] User $user,
     ): Response {
-        $items = $trackReviewAssembler->items($user);
+        /** @var TrackImportCandidateRepository $repository */
+        $repository = $this->managerRegistry->getRepository(TrackImportCandidate::class);
+        $counts = $repository->countReviewableUploads($user);
+
+        // Nach dem Übernehmen oder Verwerfen kann die letzte Seite leer sein.
+        $lastPage = max(1, (int) ceil(array_sum($counts) / self::TRACKS_PER_PAGE));
+        $pagination = $paginator->paginate($repository->findReviewableUploadsQuery($user), min($lastPage, PageNumber::fromRequest($request)), self::TRACKS_PER_PAGE, [
+            // Die Reihenfolge steht fest, kein Sortieren über die Adresse.
+            PaginatorInterface::SORT_FIELD_ALLOW_LIST => [],
+        ]);
+
+        $items = [];
+        foreach ($pagination as $candidate) {
+            $items[] = $trackReviewAssembler->item($candidate, $user);
+        }
 
         $trackForms = [];
         foreach ($items as $item) {
-            $trackForms[$item->candidate->getId()] = $this->trackForm($formFactory, $item)->createView();
+            $trackForms[$item->candidate->getId()] = $this->trackForm($formFactory, $item, $pagination->getCurrentPageNumber())->createView();
         }
 
         $matched = array_values(array_filter($items, static fn (TrackReviewItem $item): bool => $item->isMatched()));
@@ -63,8 +84,9 @@ class UnifiedReviewController extends AbstractController
         return $this->render('Upload/unified-review.html.twig', [
             'matchedTracks' => $trackReviewAssembler->byMonth($matched),
             'unresolvedTracks' => $trackReviewAssembler->byMonth($unresolved),
-            'matchedTrackCount' => count($matched),
-            'unresolvedTrackCount' => count($unresolved),
+            'matchedTrackCount' => $counts['matched'],
+            'unresolvedTrackCount' => $counts['unresolved'],
+            'pagination' => $pagination,
             'trackForms' => $trackForms,
             'bulkForm' => [] !== $items ? $this->bulkForm($formFactory)->createView() : null,
             'photoGalleries' => $assembler->photoGalleries($user),
@@ -85,7 +107,7 @@ class UnifiedReviewController extends AbstractController
     ): Response {
         // Doppelklick: Die erste Anfrage hat den Kandidaten schon verarbeitet.
         if (null === $candidate) {
-            return $this->redirectConsumed();
+            return $this->redirectConsumed($request);
         }
 
         $this->assertTrackOwnership($candidate, $user);
@@ -96,20 +118,20 @@ class UnifiedReviewController extends AbstractController
         if (!$form->isSubmitted() || !$form->isValid()) {
             $this->addFlash('danger', 'Bitte wähle eine Tour aus der Liste.');
 
-            return $this->redirectToRoute('caldera_criticalmass_unified_review');
+            return $this->redirectToPage($request);
         }
 
         if ($this->clicked($form, 'reject')) {
             $remover->remove($candidate);
             $this->addFlash('info', sprintf('„%s“ wurde verworfen.', $candidate->getOriginalName()));
 
-            return $this->redirectToRoute('caldera_criticalmass_unified_review');
+            return $this->redirectToPage($request);
         }
 
         $ride = $form->get('ride')->getData();
 
         if (!$ride instanceof Ride) {
-            return $this->redirectToRoute('caldera_criticalmass_unified_review');
+            return $this->redirectToPage($request);
         }
 
         $candidate->setRide($ride);
@@ -122,13 +144,13 @@ class UnifiedReviewController extends AbstractController
             $this->addFlash('success', sprintf('Track für „%s“ übernommen.', $ride->getTitle()));
             $this->addTrackPrivacyFlash($track);
         } catch (TrackCandidateConsumedException) {
-            return $this->redirectConsumed();
+            return $this->redirectConsumed($request);
         } catch (\RuntimeException $exception) {
             $logger->error('Track review confirm failed', ['candidate' => $candidateId, 'exception' => $exception]);
             $this->addFlash('danger', sprintf('Track für „%s“ konnte nicht übernommen werden.', $ride->getTitle()));
         }
 
-        return $this->redirectToRoute('caldera_criticalmass_unified_review');
+        return $this->redirectToPage($request);
     }
 
     #[IsGranted('ROLE_USER')]
@@ -326,7 +348,9 @@ class UnifiedReviewController extends AbstractController
             return null;
         }
 
-        return $this->managerRegistry->getRepository(Ride::class)->find((int) $rideId);
+        $ride = $this->managerRegistry->getRepository(Ride::class)->find((int) $rideId);
+
+        return $ride instanceof Ride && ContentPlace::isOpen($ride) ? $ride : null;
     }
 
     /**
@@ -350,13 +374,13 @@ class UnifiedReviewController extends AbstractController
         }
     }
 
-    private function trackForm(FormFactoryInterface $formFactory, TrackReviewItem $item): FormInterface
+    private function trackForm(FormFactoryInterface $formFactory, TrackReviewItem $item, int $page = 1): FormInterface
     {
         $id = (int) $item->candidate->getId();
 
         return $formFactory->createNamed('track_' . $id, TrackCandidateReviewType::class, ['ride' => $item->preselectedRide()], [
             'rides' => $item->rideChoices,
-            'action' => $this->generateUrl('caldera_criticalmass_unified_review_track', ['id' => $id]),
+            'action' => $this->generateUrl('caldera_criticalmass_unified_review_track', ['id' => $id] + ($page > 1 ? ['page' => $page] : [])),
         ]);
     }
 
@@ -378,11 +402,18 @@ class UnifiedReviewController extends AbstractController
         return $child instanceof ClickableInterface && $child->isClicked();
     }
 
-    private function redirectConsumed(): Response
+    private function redirectConsumed(Request $request): Response
     {
         $this->addFlash('info', 'Diese Datei wurde bereits übernommen oder verworfen.');
 
-        return $this->redirectToRoute('caldera_criticalmass_unified_review');
+        return $this->redirectToPage($request);
+    }
+
+    private function redirectToPage(Request $request): Response
+    {
+        $page = PageNumber::fromRequest($request);
+
+        return $this->redirectToRoute('caldera_criticalmass_unified_review', $page > 1 ? ['page' => $page] : []);
     }
 
     private function assertTrackOwnership(TrackImportCandidate $candidate, User $user): void

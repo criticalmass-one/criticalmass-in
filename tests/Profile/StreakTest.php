@@ -84,4 +84,19 @@ class StreakTest extends TestCase
         $this->assertEquals(new \DateTime('2012-07-01 00:00:00'), $streak->getEndDateTime());
         $this->assertEquals(4, count($streak->getRideList()));
     }
+
+    public function testRidesOutsideTheFrameAreLeftOut(): void
+    {
+        $streakCalculator = new StreakCalculator();
+        $streakCalculator
+            ->addRide($this->createRide(new \DateTime('0001-05-25')))
+            ->addRide($this->createRide(new \DateTime('2012-05-25')))
+            ->addRide($this->createRide(new \DateTime('2012-07-27')))
+            ->addRide($this->createRide(new \DateTime('9999-05-25')));
+
+        $list = $streakCalculator->getList();
+        ksort($list);
+        $this->assertSame(['2012-05', '2012-06', '2012-07'], array_keys($list));
+        $this->assertCount(1, $streakCalculator->calculateLongestStreak()?->getRideList() ?? []);
+    }
 }

@@ -8,7 +8,7 @@
         {% for post in item.postList %}
             <li>
                 <a href="{{ object_path(post.photo) }}#post-{{ post.id }}">
-                    <img src="{{ photo_image_url(post.photo, 'gallery_photo_thumb') }}" alt="Foto{% if post.photo.user %} von {{ post.photo.user.username }}{% endif %}" loading="lazy">
+                    <img src="{{ photo_image_url(post.photo, 'gallery_photo_thumb', true) }}" alt="Foto{% if post.photo.user %} von {{ post.photo.user.username }}{% endif %}" loading="lazy">
                 </a>
                 <div>{{ post.text|markdown }}</div>
             </li>

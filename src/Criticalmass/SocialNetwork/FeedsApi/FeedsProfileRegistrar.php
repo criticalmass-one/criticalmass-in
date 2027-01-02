@@ -2,6 +2,7 @@
 
 namespace App\Criticalmass\SocialNetwork\FeedsApi;
 
+use App\Criticalmass\SocialNetwork\IdentifierPolicy;
 use App\Entity\SocialNetworkProfile;
 use Psr\Log\LoggerInterface;
 
@@ -34,6 +35,12 @@ class FeedsProfileRegistrar
 
         if (!$identifier || !$network) {
             $this->logger->error('Social network profile {profileId} (city {city}) is not registered at feeds: identifier or network is missing.', $context);
+
+            return false;
+        }
+
+        if (!IdentifierPolicy::isAcceptable($identifier, $network)) {
+            $this->logger->warning('Social network profile {profileId} ({network}, city {city}) is not registered at feeds: no acceptable public address.', $context);
 
             return false;
         }

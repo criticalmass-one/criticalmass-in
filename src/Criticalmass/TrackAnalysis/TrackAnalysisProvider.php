@@ -16,7 +16,7 @@ use Symfony\Contracts\Cache\ItemInterface;
  */
 class TrackAnalysisProvider
 {
-    private const int VERSION = 1;
+    private const int VERSION = 2;
 
     public function __construct(
         private readonly GpxServiceInterface $gpxService,
@@ -40,14 +40,7 @@ class TrackAnalysisProvider
             $range = null;
         }
 
-        $key = sprintf(
-            'track_analysis_%d_%d_%d_%d_%d',
-            self::VERSION,
-            $track->getId(),
-            $track->getUpdatedAt()?->getTimestamp() ?? 0,
-            $range[0] ?? 0,
-            $range[1] ?? 0,
-        );
+        $key = self::key($track->getId(), $track->getUpdatedAt(), $range[0] ?? null, $range[1] ?? null);
 
         return $this->cache->get($key, function (ItemInterface $item) use ($track, $range): ?TrackAnalysis {
             $item->expiresAfter(60 * 60 * 24 * 30);
@@ -62,5 +55,20 @@ class TrackAnalysisProvider
 
             return $this->analyzer->analyze($points);
         });
+    }
+
+    /**
+     * Wirft die gemerkte Auswertung (Tempo, Puls, Leistung) und den Punktindex weg, bevor
+     * die Datei des Tracks geloescht wird. Die Angaben stehen so in der Zeile des Tracks.
+     */
+    public function forget(int $trackId, ?\DateTimeInterface $updatedAt, ?int $startPoint, ?int $endPoint, ?string $trackFilename): void
+    {
+        $this->gpxService->forgetPointIndex($trackId, $trackFilename);
+        $this->cache->delete(self::key($trackId, $updatedAt, $startPoint, $endPoint));
+    }
+
+    private static function key(int $trackId, ?\DateTimeInterface $updatedAt, ?int $startPoint, ?int $endPoint): string
+    {
+        return sprintf('track_analysis_%d_%d_%d_%d_%d', self::VERSION, $trackId, $updatedAt?->getTimestamp() ?? 0, $startPoint ?? 0, $endPoint ?? 0);
     }
 }

@@ -1,4 +1,4 @@
-{% set cityRoutes = ['caldera_criticalmass_city', 'caldera_criticalmass_region', 'caldera_criticalmass_ride', 'caldera_criticalmass_subride', 'caldera_criticalmass_location', 'caldera_criticalmass_statistic_city', 'caldera_criticalmass_track_upload', 'caldera_criticalmass_strava', 'criticalmass_socialnetwork'] %}
+{% set cityRoutes = ['caldera_criticalmass_city', 'caldera_criticalmass_region', 'caldera_criticalmass_ride', 'caldera_criticalmass_subride', 'caldera_criticalmass_location', 'caldera_criticalmass_statistic_city', 'caldera_criticalmass_track_upload', 'criticalmass_socialnetwork'] %}
 {% set items = [
     { route: 'caldera_criticalmass_frontpage', label: 'Timeline', icon: 'i-home', active: route == 'caldera_criticalmass_frontpage' or (route starts with 'caldera_criticalmass_timeline' and not (route starts with 'caldera_criticalmass_timeline_post')) },
     { route: 'caldera_criticalmass_explore', label: 'Karte', icon: 'i-map', active: route starts with 'caldera_criticalmass_explore' or route starts with 'caldera_criticalmass_ride_map' },

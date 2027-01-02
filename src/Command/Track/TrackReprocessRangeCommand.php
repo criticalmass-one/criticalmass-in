@@ -3,6 +3,7 @@
 namespace App\Command\Track;
 
 use App\Criticalmass\Geo\GpxService\GpxServiceInterface;
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\Track;
 use App\Event\Track\TrackTrimmedEvent;
 use Doctrine\ORM\EntityManagerInterface;
@@ -153,7 +154,7 @@ class TrackReprocessRangeCommand extends Command
             try {
                 $calculated = $this->gpxService->calculateDistance($track);
             } catch (\Throwable $exception) {
-                $io->warning(sprintf('Track %d skipped: %s', $track->getId(), $exception->getMessage()));
+                $io->warning(sprintf('Track %d skipped: %s', $track->getId(), ConsoleText::plain($exception->getMessage())));
 
                 continue;
             }

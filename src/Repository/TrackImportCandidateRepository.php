@@ -2,10 +2,14 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Visibility\ContentPlace;
+use App\Entity\Ride;
 use App\Entity\TrackImportCandidate;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\Query;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
 class TrackImportCandidateRepository extends ServiceEntityRepository
@@ -49,13 +53,15 @@ class TrackImportCandidateRepository extends ServiceEntityRepository
             ->andWhere($builder->expr()->eq('tic.source', ':source'))
             ->setParameter('source', TrackImportCandidate::CANDIDATE_SOURCE_UPLOAD)
             ->join('tic.ride', 'r')
+            ->andWhere(ContentPlace::openCondition(Ride::class, 'r'))
             ->orderBy('r.dateTime', 'ASC');
 
         return $builder->getQuery()->getResult();
     }
 
     /**
-     * Upload candidates of the user that could not be matched to a ride (parked for review).
+     * Upload candidates of the user that could not be matched to a ride (parked for review), or whose
+     * ride belongs to a closed city.
      *
      * @return TrackImportCandidate[]
      */
@@ -70,10 +76,57 @@ class TrackImportCandidateRepository extends ServiceEntityRepository
             ->setParameter('user', $user)
             ->andWhere($builder->expr()->eq('tic.source', ':source'))
             ->setParameter('source', TrackImportCandidate::CANDIDATE_SOURCE_UPLOAD)
-            ->andWhere($builder->expr()->isNull('tic.ride'))
+            ->leftJoin('tic.ride', 'r')
+            ->andWhere(sprintf('NOT (%s)', self::matchedCondition()))
             ->orderBy('tic.createdAt', 'DESC');
 
         return $builder->getQuery()->getResult();
+    }
+
+    /**
+     * Offene Uploads für die Prüfseite: erst die zugeordneten, dann die ungeklärten, je die
+     * neueste Aufzeichnung zuerst.
+     */
+    public function findReviewableUploadsQuery(User $user): Query
+    {
+        return $this->reviewableUploads($user)
+            ->addSelect(sprintf('CASE WHEN %s THEN 0 ELSE 1 END AS HIDDEN unresolved', self::matchedCondition()))
+            ->leftJoin('tic.ride', 'r')
+            ->orderBy('unresolved', 'ASC')
+            ->addOrderBy('tic.startDateTime', 'DESC')
+            ->addOrderBy('tic.id', 'DESC')
+            ->getQuery();
+    }
+
+    /**
+     * @return array{matched: int, unresolved: int}
+     */
+    public function countReviewableUploads(User $user): array
+    {
+        /** @var array{matched: int|string|null, total: int|string} $counts */
+        $counts = $this->reviewableUploads($user)
+            ->select(sprintf('SUM(CASE WHEN %s THEN 1 ELSE 0 END) AS matched', self::matchedCondition()), 'COUNT(tic.id) AS total')
+            ->leftJoin('tic.ride', 'r')
+            ->getQuery()
+            ->getSingleResult();
+
+        return ['matched' => (int) $counts['matched'], 'unresolved' => (int) $counts['total'] - (int) $counts['matched']];
+    }
+
+    /** Wie TrackReviewItem::isMatched(): zugeordnet, solange die Stadt der Tour (r) offen ist. */
+    private static function matchedCondition(): string
+    {
+        return sprintf('r.id IS NOT NULL AND %s', ContentPlace::openCondition(Ride::class, 'r'));
+    }
+
+    private function reviewableUploads(User $user): QueryBuilder
+    {
+        return $this->createQueryBuilder('tic')
+            ->where('tic.user = :user')
+            ->andWhere('tic.rejected = false')
+            ->andWhere('tic.source = :source')
+            ->setParameter('user', $user)
+            ->setParameter('source', TrackImportCandidate::CANDIDATE_SOURCE_UPLOAD);
     }
 
     /**

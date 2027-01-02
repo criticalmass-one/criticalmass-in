@@ -4,6 +4,8 @@ namespace App\Controller\City;
 
 use App\Controller\AbstractController;
 use App\Criticalmass\Embed\AnnouncementFormat;
+use App\Criticalmass\Embed\MarkdownText;
+use App\Criticalmass\Embed\RenderedImageCache;
 use App\Criticalmass\Embed\RideAnnouncementImageRenderer;
 use App\Criticalmass\Router\ObjectRouterInterface;
 use App\Entity\City;
@@ -28,6 +30,7 @@ class CityEmbedController extends AbstractController
         City $city,
         RideRepository $rideRepository,
         RideAnnouncementImageRenderer $renderer,
+        RenderedImageCache $imageCache,
     ): Response {
         $format = AnnouncementFormat::tryFrom($request->query->getString('format', AnnouncementFormat::Banner->value));
 
@@ -40,13 +43,14 @@ class CityEmbedController extends AbstractController
         $response = new Response();
         $response->setPublic();
         $response->setMaxAge(self::IMAGE_MAX_AGE);
-        $response->setEtag($this->imageEtag($city, $ride, $format));
+        $etag = $this->imageEtag($city, $ride, $format);
+        $response->setEtag($etag);
 
         if ($response->isNotModified($request)) {
             return $response;
         }
 
-        $response->setContent($renderer->render($city, $ride, $format));
+        $response->setContent($imageCache->get($request, 'termin-' . $etag, static fn (): string => $renderer->render($city, $ride, $format)));
         $response->headers->set('Content-Type', 'image/png');
 
         return $response;
@@ -73,6 +77,7 @@ class CityEmbedController extends AbstractController
 
         return $this->render('City/Embed/embed.html.twig', [
             'city' => $city,
+            'cityTitleMarkdown' => MarkdownText::escape($city->getTitle() ?: 'Critical Mass ' . $city->getCity()),
             'cityUrl' => $objectRouter->generate($city, null, [], $absolute),
             'bannerUrl' => $objectRouter->generate($city, 'caldera_criticalmass_city_embed_image', ['format' => AnnouncementFormat::Banner->value], $absolute),
             'squareUrl' => $objectRouter->generate($city, 'caldera_criticalmass_city_embed_image', ['format' => AnnouncementFormat::Square->value], $absolute),

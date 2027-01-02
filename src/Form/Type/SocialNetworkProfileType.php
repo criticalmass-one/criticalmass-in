@@ -5,6 +5,7 @@ namespace App\Form\Type;
 use App\Criticalmass\SocialNetwork\Network\NetworkInterface;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Criticalmass\SocialNetwork\IdentifierPolicy;
+use App\Criticalmass\SocialNetwork\ProfileWriteRefusal;
 use App\Entity\SocialNetworkProfile;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -39,7 +40,6 @@ class SocialNetworkProfileType extends AbstractType
      * was IdentifierPolicy erlaubt: eine http(s)-Adresse mit Hostnamen, ein
      * Mastodon-Handle oder (bei bluesky_profile) ein Bluesky-Handle. Eine Adresse
      * ohne Schema ("instagram.com/xyz") bekommt vorher https:// vorangestellt.
-     * Das ist eine Plausibilitaetspruefung, kein SSRF-Schutz (siehe IdentifierPolicy).
      *
      * Im Bearbeiten-Formular bleibt eine unveraenderte Kennung, wie sie ist, auch
      * wenn sie aelter als diese Regel ist: Sie ist bei feeds schon angemeldet, und
@@ -66,7 +66,7 @@ class SocialNetworkProfileType extends AbstractType
                 $network = $root instanceof FormInterface && $root->has('network') ? $root->get('network')->getData() : null;
 
                 if (!IdentifierPolicy::isAcceptable($value, is_string($network) ? $network : null)) {
-                    $context->addViolation('Bitte gib eine vollständige Adresse an, zum Beispiel https://www.instagram.com/criticalmass.');
+                    $context->addViolation(ProfileWriteRefusal::Identifier->message());
                 }
             }),
         ];
@@ -102,13 +102,8 @@ class SocialNetworkProfileType extends AbstractType
             }
 
             $network = isset($data['network']) && is_string($data['network']) ? $data['network'] : null;
-            $isBlueskyHandle = IdentifierPolicy::BLUESKY_NETWORK === $network && IdentifierPolicy::isBlueskyHandle($identifier);
 
-            if (!$isBlueskyHandle && 1 === preg_match('#^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(/\S*)?$#i', $identifier)) {
-                $identifier = 'https://' . $identifier;
-            }
-
-            $data['identifier'] = $identifier;
+            $data['identifier'] = IdentifierPolicy::normalize($identifier, $network);
             $event->setData($data);
         });
     }

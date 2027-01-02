@@ -209,4 +209,39 @@ class RideEstimateCalculatorTest extends TestCase
             (new RideEstimate())->setUser(new User())->setEstimatedParticipants(100),
         ));
     }
+
+    public function testAnAccountCountsOncePerValue(): void
+    {
+        $ride = new Ride();
+        $user = new User();
+        $estimates = [
+            (new RideEstimate())->setRide($ride)->setUser($user)->setEstimatedParticipants(900)->setCreatedAt(new \DateTime('2026-01-01')),
+            (new RideEstimate())->setRide($ride)->setUser($user)->setEstimatedParticipants(100)->setCreatedAt(new \DateTime('2026-01-03')),
+            (new RideEstimate())->setRide($ride)->setUser($user)->setEstimatedParticipants(800)->setCreatedAt(new \DateTime('2026-01-02')),
+            (new RideEstimate())->setRide($ride)->setUser($user)->setEstimatedDistance(10.0)->setEstimatedDuration(1.0)->setCreatedAt(new \DateTime('2026-01-04')),
+            (new RideEstimate())->setRide($ride)->setUser($user)->setEstimatedDistance(20.0)->setEstimatedDuration(2.0)->setCreatedAt(new \DateTime('2026-01-05')),
+            (new RideEstimate())->setRide($ride)->setUser(new User())->setEstimatedParticipants(200)->setEstimatedDistance(30.0),
+        ];
+
+        (new RideEstimateCalculator())->setRide($ride)->setEstimates($estimates)->calculate();
+
+        $this->assertSame(150, $ride->getEstimatedParticipants());
+        $this->assertSame(25.0, $ride->getEstimatedDistance());
+        $this->assertSame(2.0, $ride->getEstimatedDuration());
+    }
+
+    public function testValuesOutsideTheFrameDoNotCount(): void
+    {
+        $ride = new Ride();
+        $estimates = [
+            (new RideEstimate())->setRide($ride)->setEstimatedDistance(20.0)->setEstimatedDuration(2.0),
+            (new RideEstimate())->setRide($ride)->setEstimatedDistance(\INF)->setEstimatedDuration(-6.5),
+            (new RideEstimate())->setRide($ride)->setEstimatedDistance(1e9)->setEstimatedDuration(1e9),
+        ];
+
+        (new RideEstimateCalculator())->setRide($ride)->setEstimates($estimates)->calculate();
+
+        $this->assertSame(20.0, $ride->getEstimatedDistance());
+        $this->assertSame(2.0, $ride->getEstimatedDuration());
+    }
 }

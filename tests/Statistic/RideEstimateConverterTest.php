@@ -2,6 +2,7 @@
 
 namespace Tests\Statistic;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use App\Criticalmass\Statistic\RideEstimateConverter\RideEstimateConverter;
 use App\Entity\RideEstimate;
 use App\Entity\Track;
@@ -60,5 +61,48 @@ class RideEstimateConverterTest extends TestCase
         $converter = new RideEstimateConverter($registry);
 
         $converter->addEstimateFromTrack($track);
+    }
+
+    #[DataProvider('times')]
+    public function testDurationAndDistanceStayWithinTheFrame(string $start, string $end, float $distance, ?float $expectedDuration, ?float $expectedDistance): void
+    {
+        $track = new Track();
+        $track->setDistance($distance);
+        $track->setStartDateTime(new \DateTime($start));
+        $track->setEndDateTime(new \DateTime($end));
+
+        $this->converter()->addEstimateFromTrack($track, false);
+
+        $this->assertSame($expectedDuration, $track->getRideEstimate()?->getEstimatedDuration());
+        $this->assertSame($expectedDistance, $track->getRideEstimate()->getEstimatedDistance());
+    }
+
+    /** @return iterable<string, array{string, string, float, ?float, ?float}> */
+    public static function times(): iterable
+    {
+        yield 'usual' => ['2026-05-29 19:00', '2026-05-29 21:30', 25.0, 2.5, 25.0];
+        yield 'end before start' => ['2026-05-29 19:00', '2026-05-29 12:30', 25.0, null, 25.0];
+        yield 'years apart' => ['1970-01-01 00:00', '2026-05-29 12:30', 25000.0, null, null];
+    }
+
+    public function testOnlyVisibleTracksGiveAnEstimate(): void
+    {
+        $hidden = (new Track())->setEnabled(false);
+        $hidden->setDistance(10.0);
+        $deleted = (new Track())->setDeleted(true);
+        $deleted->setDistance(10.0);
+
+        $this->converter()->addEstimateFromTrack($hidden)->addEstimateFromTrack($deleted);
+
+        $this->assertNull($hidden->getRideEstimate());
+        $this->assertNull($deleted->getRideEstimate());
+    }
+
+    private function converter(): RideEstimateConverter
+    {
+        $registry = $this->createStub(ManagerRegistry::class);
+        $registry->method('getManager')->willReturn($this->createStub(ObjectManager::class));
+
+        return new RideEstimateConverter($registry);
     }
 }

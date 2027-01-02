@@ -16,6 +16,7 @@ use App\Entity\Track;
 use App\Security\ApiToken\ApiScope;
 use App\Security\ServiceToken\ServiceToken;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
  * Schreiben mit einem API-Token: nur mit freigegebenem Recht, nur an Eigenem und
@@ -163,6 +164,8 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         $this->em()->clear();
 
         self::assertSame(403, $this->api('POST', $path, $this->token(ApiScope::CycleWrite), ['validUntil' => null]));
+        $this->em()->clear();
+        self::assertSame(403, $this->api('DELETE', $path, $this->token(ApiScope::CycleWrite)));
     }
 
     /** @return iterable<string, array{class-string, string, ApiScope}> */
@@ -311,6 +314,8 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         $this->em()->clear();
 
         self::assertSame(403, $this->api('POST', $path, $this->token(ApiScope::CycleWrite), ['validUntil' => null]));
+        $this->em()->clear();
+        self::assertSame(403, $this->api('DELETE', $path, $this->token(ApiScope::CycleWrite)));
         self::assertSame($end, substr((string) $this->column('SELECT validuntil FROM city_cycle WHERE id = ?', $cycle->getId()), 0, 10));
 
         $this->em()->clear();
@@ -353,5 +358,180 @@ final class ApiTokenWriteTest extends AbstractApiTokenTestCase
         self::assertSame(400, $this->api('PUT', '/api/neustadt-test', $token, $city + ['region' => 'germany']), 'ein Land ist keine Region');
         self::assertSame(200, $this->api('PUT', '/api/neustadt-test', $token, $city + ['region' => 'bayern']), (string) $this->client->getResponse()->getContent());
         self::assertSame(1, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM city WHERE city = ? AND region_id IS NOT NULL AND user_id = ?', ['Neustadt Test', $this->user(self::USER)->getId()]));
+    }
+
+    public function testNewCityNeedsAFreeAndUsableSlug(): void
+    {
+        $token = $this->token(ApiScope::CityWrite);
+        $city = ['latitude' => 48.1, 'longitude' => 11.5, 'timezone' => 'Europe/Berlin', 'region' => 'bayern'];
+        $cities = 'SELECT COUNT(*) FROM city';
+        $before = $this->connection()->fetchOne($cities);
+
+        self::assertSame(409, $this->api('PUT', '/api/noch-frei', $token, $city + ['city' => 'Hamburg']));
+        self::assertSame(400, $this->api('PUT', '/api/noch-frei', $token, $city + ['city' => '***']));
+        self::assertSame(400, $this->api('PUT', '/api/noch-frei', $token, $city + ['city' => 'Langer Name' . str_repeat('!', 50)]));
+        self::assertSame($before, $this->connection()->fetchOne($cities));
+    }
+
+    /** @return iterable<string, array{string, ApiScope, string, array<string, mixed>}> */
+    public static function newEntries(): iterable
+    {
+        yield 'Zyklus' => ['create_cycle', ApiScope::CycleWrite, '/api/hamburg/cycles', ['dayOfWeek' => 5, 'weekOfMonth' => 0, 'location' => 'Rathaus', 'latitude' => 53.5, 'longitude' => 9.9]];
+        yield 'Tour' => ['create_ride', ApiScope::RideWrite, '/api/hamburg/2031-05-07', ['title' => 'Grenztour', 'dateTime' => 1935939600]];
+        yield 'Mini-Mass' => ['create_subride', ApiScope::SubrideWrite, '{ride}/subride', ['title' => 'Grenzmasse', 'location' => 'Altona', 'dateTime' => '2031-03-28 17:30:00']];
+    }
+
+    /** @param array<string, mixed> $payload */
+    #[DataProvider('newEntries')]
+    public function testCyclesRidesAndMiniMassesAreLimitedPerAccount(string $limiter, ApiScope $scope, string $path, array $payload): void
+    {
+        [, $ridePath] = $this->ride();
+        $path = str_replace('{ride}', $ridePath, $path);
+        $this->em()->clear();
+        $token = $this->token($scope);
+
+        self::assertSame(200, $this->api('PUT', $path, $token, $payload), (string) $this->client->getResponse()->getContent());
+        $this->em()->clear();
+
+        $bucket = static::getContainer()->get('limiter.' . $limiter)->create('user-' . $this->user(self::USER)->getId());
+        $bucket->consume($bucket->consume(0)->getRemainingTokens());
+
+        if ('create_ride' === $limiter) {
+            $path = '/api/hamburg/2031-05-08';
+            $payload['dateTime'] += 86400;
+        }
+
+        self::assertSame(429, $this->api('PUT', $path, $token, $payload));
+    }
+
+    public function testNewEntriesAreLimitedPerAccountExceptForAdministrators(): void
+    {
+        $city = ['latitude' => 48.1, 'longitude' => 11.5, 'timezone' => 'Europe/Berlin', 'region' => 'bayern'];
+
+        foreach ([[self::USER, 429], [self::ADMIN, 200]] as [$email, $status]) {
+            static::getContainer()->get('limiter.create_city')->create('user-' . $this->user($email)->getId())->consume(50);
+            $name = 'Grenzstadt ' . $status;
+
+            self::assertSame($status, $this->api('PUT', '/api/grenzstadt-' . $status, $this->token(ApiScope::CityWrite, $email), $city + ['city' => $name]));
+            self::assertSame(200 === $status ? 1 : 0, (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM city WHERE city = ?', [$name]));
+            $this->em()->clear();
+        }
+    }
+
+    /** Das Recht am Token zaehlt, nicht die Rolle des Kontos. */
+    public function testATokenOfAnAdministratorCannotEditAWithdrawnPost(): void
+    {
+        [$ride] = $this->ride();
+        $token = $this->token(ApiScope::PostWrite, self::ADMIN);
+        $post = (new Post())->setUser($this->user(self::ADMIN))->setRide($ride)->setText('Eigener Beitrag');
+        $this->em()->persist($post);
+        $this->em()->flush();
+        $path = sprintf('/api/post/%d', $post->getId());
+
+        self::assertSame(200, $this->api('POST', $path, $token, ['message' => 'Offen']));
+
+        $this->connection()->executeStatement('UPDATE post SET enabled = false WHERE id = ?', [$post->getId()]);
+        $this->em()->clear();
+
+        self::assertSame(403, $this->api('POST', $path, $token, ['message' => 'Zurueckgezogen']));
+        self::assertSame('Offen', $this->column('SELECT message FROM post WHERE id = ?', $post->getId()));
+    }
+
+    /** @return iterable<string, array{string, mixed}> */
+    public static function serviceFieldsOfARide(): iterable
+    {
+        foreach (['estimated_participants', 'estimatedParticipants', 'estimated_distance', 'estimatedDistance', 'estimated_duration', 'estimatedDuration', 'Estimated_participants', 'estimated__distance'] as $field) {
+            yield $field => [$field, 12];
+        }
+
+        yield 'slug' => ['slug', 'anderer-slug'];
+        yield 'Slug' => ['Slug', 'anderer-slug'];
+    }
+
+    #[DataProvider('serviceFieldsOfARide')]
+    public function testCalculatedFieldsAndTheSlugOfARideAreForServices(string $field, mixed $value): void
+    {
+        [$ride, $path] = $this->ride();
+        $token = $this->token(ApiScope::RideWrite, self::ADMIN);
+        $stored = fn (): array => (array) $this->connection()->fetchAssociative('SELECT slug, estimatedparticipants, estimateddistance, estimatedduration FROM ride WHERE id = ?', [$ride->getId()]);
+        $before = $stored();
+
+        self::assertSame(403, $this->api('POST', $path, $token, [$field => $value]));
+        self::assertSame(403, $this->api('PUT', '/api/hamburg/2031-05-07', $token, ['title' => 'Mit Dienstfeld', $field => $value]));
+        self::assertSame($before, $stored());
+        self::assertSame(0, (int) $this->connection()->fetchOne("SELECT COUNT(*) FROM ride WHERE title = 'Mit Dienstfeld'"));
+
+        $this->client->request('POST', $path, [], [], ['HTTP_' . strtoupper(str_replace('-', '_', ServiceToken::HEADER)) => 'test-service-token'], (string) json_encode([$field => $value]));
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertNotSame($before, $stored());
+    }
+
+    public function testATokenCreatesRidesByDateOnly(): void
+    {
+        $token = $this->token(ApiScope::RideWrite);
+
+        self::assertSame(403, $this->api('PUT', '/api/hamburg/eigener-slug', $token, ['title' => 'Mit Slug', 'dateTime' => '2031-05-07 17:00:00']));
+        self::assertSame(200, $this->api('PUT', '/api/hamburg/2031-05-07', $token, ['title' => 'Nur mit Datum']), (string) $this->client->getResponse()->getContent());
+        self::assertSame('2031-05-07', substr((string) $this->connection()->fetchOne("SELECT datetime FROM ride WHERE title = 'Nur mit Datum'"), 0, 10));
+    }
+
+    public function testARideKeepsItsDate(): void
+    {
+        [$ride, $path] = $this->ride();
+
+        self::assertSame(400, $this->api('POST', $path, $this->token(ApiScope::RideWrite), ['dateTime' => null]));
+        self::assertSame('2031-03-28', substr((string) $this->column('SELECT datetime FROM ride WHERE id = ?', $ride->getId()), 0, 10));
+    }
+
+    public function testRideChangesAreLimitedPerAccount(): void
+    {
+        [$ride, $path] = $this->ride();
+        $token = $this->token(ApiScope::RideWrite);
+        $bucket = static::getContainer()->get('limiter.ride_change')->create('user-' . $this->user(self::USER)->getId());
+        $bucket->consume($bucket->consume(0)->getLimit() - 1);
+
+        self::assertSame(200, $this->api('POST', $path, $token, ['title' => 'Letzte Änderung']));
+        self::assertSame(429, $this->api('POST', $path, $token, ['title' => 'Eine zu viel']));
+        self::assertSame(429, $this->api('POST', $path . '/enabled', $token, ['enabled' => false]));
+        self::assertSame('Letzte Änderung', $this->column('SELECT title FROM ride WHERE id = ?', $ride->getId()));
+        self::assertTrue((bool) $this->column('SELECT enabled FROM ride WHERE id = ?', $ride->getId()));
+    }
+
+    public function testAUserTokenRespectsAModerationMadeInTheMeantime(): void
+    {
+        [$ride, $path] = $this->ride();
+        $cycle = $this->em()->getRepository(CityCycle::class)->findOneBy([], ['id' => 'ASC']);
+        self::assertInstanceOf(CityCycle::class, $cycle);
+        $cyclePath = sprintf('/api/%s/cycles/%d', $cycle->getCity()->getMainSlugString(), $cycle->getId());
+        $rideId = $ride->getId();
+        $cycleId = $cycle->getId();
+        $rideToken = $this->token(ApiScope::RideWrite);
+        $cycleToken = $this->token(ApiScope::CycleWrite);
+        $this->connection()->executeStatement('UPDATE ride SET enabled = false WHERE id = ?', [$rideId]);
+
+        // Die Entscheidung faellt, nachdem die Anfrage ihre Tour geladen hat. Ein Zyklus wird
+        // erst im Controller geladen, deshalb liegt er hier schon mit dem alten Stand bereit.
+        $done = false;
+        static::getContainer()->get('event_dispatcher')->addListener(KernelEvents::CONTROLLER_ARGUMENTS, function () use (&$done, $rideId, $cycleId): void {
+            if (!$done) {
+                $done = true;
+                $this->em()->find(CityCycle::class, $cycleId);
+                $this->connection()->executeStatement('UPDATE ride SET disabledbymoderation = true WHERE id = ?', [$rideId]);
+                $this->connection()->executeStatement("UPDATE city_cycle SET disabledbymoderation = true, validuntil = '2026-01-31' WHERE id = ?", [$cycleId]);
+            }
+        }, -1000);
+
+        self::assertSame(403, $this->api('POST', $path . '/enabled', $rideToken, ['enabled' => true]));
+        self::assertFalse((bool) $this->column('SELECT enabled FROM ride WHERE id = ?', $rideId));
+
+        $this->connection()->executeStatement('UPDATE city_cycle SET disabledbymoderation = false, validuntil = NULL WHERE id = ?', [$cycleId]);
+        $done = false;
+        self::assertSame(403, $this->api('POST', $cyclePath, $cycleToken, ['location' => 'Neuer Treffpunkt', 'validUntil' => null]));
+        self::assertSame('2026-01-31', substr((string) $this->column('SELECT validuntil FROM city_cycle WHERE id = ?', $cycleId), 0, 10));
+
+        $this->connection()->executeStatement('UPDATE city_cycle SET disabledbymoderation = false, validuntil = NULL WHERE id = ?', [$cycleId]);
+        $done = false;
+        self::assertSame(403, $this->api('DELETE', $cyclePath, $cycleToken));
+        self::assertNull($this->column('SELECT disabledat FROM city_cycle WHERE id = ?', $cycleId));
     }
 }

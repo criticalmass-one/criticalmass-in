@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Criticalmass\Mail\EmailNormalizer;
 use App\Entity\Post;
 use App\Entity\PostReport;
 use App\Entity\User;
@@ -22,40 +23,67 @@ class PostReportRepository extends ServiceEntityRepository
     }
 
     /**
-     * Offene Meldungen, nach Beitrag gebuendelt, aelteste Meldung zuerst.
+     * Beitraege mit offenen Meldungen, aelteste Meldung zuerst. Nur Kennungen, damit
+     * die Liste auch bei vielen Meldungen seitenweise geladen werden kann.
      *
-     * @return array<int, array{post: Post, reports: list<PostReport>}>
+     * @return list<array{postId: int, reportCount: int, lastReportId: int}>
      */
-    public function findOpenGroupedByPost(): array
+    public function findOpenPostSummaries(): array
     {
-        /** @var list<PostReport> $reports */
-        $reports = $this->createQueryBuilder('r')
-            ->join('r.post', 'p')
-            ->addSelect('p')
+        $rows = $this->createQueryBuilder('r')
+            ->select('IDENTITY(r.post) AS postId', 'COUNT(r.id) AS reportCount', 'MAX(r.id) AS lastReportId', 'MIN(r.id) AS HIDDEN firstReportId')
             ->where('r.status = :open')
             ->setParameter('open', PostReportStatusEnum::OPEN)
-            ->orderBy('r.createdAt', 'ASC')
-            ->addOrderBy('r.id', 'ASC')
+            ->groupBy('r.post')
+            ->orderBy('firstReportId', 'ASC')
             ->getQuery()
-            ->getResult();
+            ->getArrayResult();
 
-        $grouped = [];
-
-        foreach ($reports as $report) {
-            $postId = (int) $report->getPost()->getId();
-            $grouped[$postId] ??= ['post' => $report->getPost(), 'reports' => []];
-            $grouped[$postId]['reports'][] = $report;
-        }
-
-        return $grouped;
+        return array_map(static fn (array $row): array => array_map(intval(...), $row), $rows);
     }
 
     /**
+     * Die Meldungen einer Seite dieser Liste, je Beitrag hoechstens $reportsPerPost.
+     *
+     * @param iterable<array{postId: int, reportCount: int, lastReportId: int}> $summaries
+     *
+     * @return array<int, array{post: Post, reports: list<PostReport>, reportCount: int, lastReportId: int}>
+     */
+    public function findOpenGroups(iterable $summaries, int $reportsPerPost): array
+    {
+        $groups = [];
+
+        foreach ($summaries as $summary) {
+            $reports = $this->findBy(['post' => $summary['postId'], 'status' => PostReportStatusEnum::OPEN], ['id' => 'ASC'], $reportsPerPost);
+
+            if ([] !== $reports) {
+                $groups[$summary['postId']] = ['post' => $reports[0]->getPost(), 'reports' => $reports] + $summary;
+            }
+        }
+
+        return $groups;
+    }
+
+    /**
+     * @param int|null $lastReportId nur Meldungen bis zu dieser
+     *
      * @return list<PostReport>
      */
-    public function findOpenForPost(Post $post): array
+    public function findOpenForPost(Post $post, ?int $lastReportId = null): array
     {
-        return $this->findBy(['post' => $post, 'status' => PostReportStatusEnum::OPEN], ['createdAt' => 'ASC']);
+        $builder = $this->createQueryBuilder('r')
+            ->where('r.post = :post')
+            ->andWhere('r.status = :open')
+            ->setParameter('post', $post)
+            ->setParameter('open', PostReportStatusEnum::OPEN)
+            ->orderBy('r.createdAt', 'ASC')
+            ->addOrderBy('r.id', 'ASC');
+
+        if (null !== $lastReportId) {
+            $builder->andWhere('r.id <= :last')->setParameter('last', $lastReportId);
+        }
+
+        return $builder->getQuery()->getResult();
     }
 
     public function hasOpenReportBy(Post $post, User $reporter): bool
@@ -73,24 +101,26 @@ class PostReportRepository extends ServiceEntityRepository
     }
 
     /**
-     * Offene Meldung eines Gastes zu diesem Beitrag aus diesem Grund, die Adresse ohne Ruecksicht
-     * auf Gross- und Kleinschreibung verglichen.
+     * Offene Meldung eines Gastes zu diesem Beitrag aus diesem Grund. Verglichen wird das
+     * Postfach (EmailNormalizer::limiterKey()), nicht die Schreibweise der Adresse.
      */
     public function hasOpenGuestReportByEmail(Post $post, string $email, PostReportReasonEnum $reason): bool
     {
-        return 0 < (int) $this->createQueryBuilder('r')
-            ->select('COUNT(r.id)')
+        /** @var list<string> $emails */
+        $emails = $this->createQueryBuilder('r')
+            ->select('r.reporterEmail')
             ->where('r.post = :post')
             ->andWhere('r.reporter IS NULL')
-            ->andWhere('LOWER(r.reporterEmail) = :email')
+            ->andWhere('r.reporterEmail IS NOT NULL')
             ->andWhere('r.reason = :reason')
             ->andWhere('r.status = :status')
             ->setParameter('post', $post)
-            ->setParameter('email', mb_strtolower(trim($email)))
             ->setParameter('reason', $reason)
             ->setParameter('status', PostReportStatusEnum::OPEN)
             ->getQuery()
-            ->getSingleScalarResult();
+            ->getSingleColumnResult();
+
+        return \in_array(EmailNormalizer::limiterKey($email), array_map(EmailNormalizer::limiterKey(...), $emails), true);
     }
 
     /**

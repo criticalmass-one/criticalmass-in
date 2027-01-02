@@ -7,7 +7,8 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Ein einzelner Zugriff mit einem API-Token. Geschrieben wird per SQL im
- * ApiAccessLogger. Die Eintraege bleiben unbegrenzt stehen.
+ * ApiAccessLogger. Alte Eintraege entfernt nur criticalmass:api:purge-access-log,
+ * ohne festgelegte Frist bleiben sie stehen (siehe Datenschutzerklaerung).
  */
 #[ORM\Table(name: 'api_access_log')]
 #[ORM\Entity(repositoryClass: ApiAccessLogRepository::class, readOnly: true)]

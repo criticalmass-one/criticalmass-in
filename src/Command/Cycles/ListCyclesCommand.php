@@ -2,6 +2,7 @@
 
 namespace App\Command\Cycles;
 
+use App\Criticalmass\Util\ConsoleText;
 use App\Entity\CityCycle;
 use App\Entity\CitySlug;
 use Doctrine\Persistence\ManagerRegistry;
@@ -56,7 +57,7 @@ class ListCyclesCommand extends Command
         foreach ($cycleList as $cityCycle) {
             $table->addRow([
                 $cityCycle->getId(),
-                sprintf('%s (%f, %f)', $cityCycle->getLocation(), $cityCycle->getLatitude(), $cityCycle->getLongitude()),
+                sprintf('%s (%f, %f)', ConsoleText::escaped($cityCycle->getLocation()), $cityCycle->getLatitude(), $cityCycle->getLongitude()),
                 $this->translator->trans(sprintf('cycle.event_date.day.%d', $cityCycle->getDayOfWeek())),
                 $this->translator->trans(sprintf('cycle.event_date.month_week.%d', $cityCycle->getWeekOfMonth())),
                 $cityCycle->getTime() ? $cityCycle->getTime()->format('H:i') : '',

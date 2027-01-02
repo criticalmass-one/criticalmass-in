@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Criticalmass\TextParser\TextLength;
 use App\Validator\Constraint\SafeImage;
 use App\Criticalmass\Geo\Coord\Coord;
@@ -9,6 +10,7 @@ use App\Criticalmass\Geo\Coord\CoordInterface;
 use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
 use App\Criticalmass\Router\Attribute as Routing;
 use App\Criticalmass\UploadFaker\FakeUploadable;
+use App\Entity\Trait\RemovableContentTrait;
 use App\EntityInterface\CoordinateInterface;
 use App\EntityInterface\PhotoInterface;
 use App\EntityInterface\PostableInterface;
@@ -35,6 +37,16 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
 #[ORM\Index(fields: ['imageName'], name: 'photo_image_name_index')]
 class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableInterface, PostableInterface, OrderedEntityInterface, CoordinateInterface
 {
+    use RemovableContentTrait;
+
+    /** Die einzige Fassung, die Gaeste sehen, wenn {@see isBlurredForGuests()} gilt. */
+    public const string BLURRED_FILTER = 'gallery_photo_blurred';
+
+    /** Uebernommen von {@see User::getBlurGalleries()}, wenn das Konto geloescht wird. */
+    #[ORM\Column(name: 'blurred_without_owner', type: 'boolean', options: ['default' => false])]
+    #[Ignore]
+    protected bool $blurredWithoutOwner = false;
+
     #[Routing\RouteParameter(name: 'id')]
     #[ORM\Id]
     #[ORM\Column(type: 'integer')]
@@ -164,8 +176,7 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
     #[Ignore]
     protected ?string $backupMimeType = null;
 
-    /** Verraet, wann ein Foto zuletzt bearbeitet (z. B. zensiert) wurde. */
-    #[DataQuery\Sortable]
+    /** Verraet, wann ein Foto zuletzt bearbeitet (z. B. zensiert) wurde: weder ausgegeben noch sortierbar. */
     #[ORM\Column(type: 'datetime')]
     #[Ignore]
     protected ?\DateTime $updatedAt = null;
@@ -267,13 +278,12 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
     #[Ignore]
     public function isOpenForPosts(): bool
     {
-        $city = $this->ride?->getCity() ?? $this->city;
-
-        return $this->isEnabled() && !$this->isDeleted() && (null === $city || $city->isEnabled());
+        return $this->isEnabled() && !$this->isDeleted() && ContentPlace::isOpen($this);
     }
 
     public function setDeleted(bool $deleted): Photo
     {
+        $this->noteDeletion($deleted);
         $this->deleted = $deleted;
 
         return $this;
@@ -297,15 +307,36 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
      *
      * Nein, sobald es deaktiviert oder geloescht ist oder seine Tour die Fotos
      * nur angemeldeten Personen zeigt: Was einmal unter media/cache liegt,
-     * liefert nginx ohne Rueckfrage an jeden aus.
+     * liefert nginx ohne Rueckfrage an jeden aus. Und nein, solange seine Stadt
+     * abgeschaltet ist (ContentPlace).
      */
     public function isPubliclyVisible(): bool
+    {
+        return $this->isReleased() && ContentPlace::isOpen($this);
+    }
+
+    /**
+     * Der eigene Zustand des Fotos, ohne den seiner Stadt. Allein genuegt er nur,
+     * wo ContentVisibility die Stadt schon geprueft hat.
+     */
+    #[Ignore]
+    public function isReleased(): bool
     {
         if (!$this->enabled || $this->deleted) {
             return false;
         }
 
         return !($this->ride?->getRestrictedPhotoAccess() ?? false);
+    }
+
+    /**
+     * Darf diese Bildfassung oeffentlich liegen (public/media/cache)? Verschwimmen die
+     * Fotos vor Gaesten, gilt das nur fuer die verschwommene; alle anderen bekommt, wer
+     * angemeldet ist, ueber die private Bildroute.
+     */
+    public function isRenditionPublic(string $filter): bool
+    {
+        return $this->isPubliclyVisible() && (!$this->isBlurredForGuests() || self::BLURRED_FILTER === $filter);
     }
 
     public function getLatitude(): ?float
@@ -329,6 +360,44 @@ class Photo implements FakeUploadable, ManipulateablePhotoInterface, RouteableIn
     public function getCoordinates(): ?string
     {
         return $this->coordinates;
+    }
+
+    /**
+     * Ob Gaeste nur die verschwommene Fassung sehen: nach der Einstellung des Kontos,
+     * ohne Konto nach der, die beim Loeschen des Kontos galt.
+     */
+    #[Ignore]
+    public function isBlurredForGuests(): bool
+    {
+        return null !== $this->user ? $this->user->getBlurGalleries() : $this->blurredWithoutOwner;
+    }
+
+    /**
+     * Vergisst Aufnahmeort, EXIF-Angaben und Sicherungskopie, nachdem die Dateien geloescht
+     * wurden. Die Zeile bleibt als geloescht stehen. `exifCreationDate` ist Pflicht und
+     * bekommt den Zeitpunkt des Hochladens; `imageName` ist ebenfalls Pflicht und zeigt
+     * danach auf keine Datei mehr.
+     */
+    public function clearCaptureData(): Photo
+    {
+        $this->setDeleted(true);
+        $this->latitude = null;
+        $this->longitude = null;
+        $this->coordinates = null;
+        $this->location = null;
+        $this->exifExposure = null;
+        $this->exifAperture = null;
+        $this->exifIso = null;
+        $this->exifFocalLength = null;
+        $this->exifCamera = null;
+        $this->exifCreationDate = null !== $this->creationDateTime ? clone $this->creationDateTime : $this->exifCreationDate;
+        $this->imageSize = null;
+        $this->backupName = null;
+        $this->backupSize = null;
+        $this->backupMimeType = null;
+        $this->purgedAt = self::now();
+
+        return $this;
     }
 
     /**

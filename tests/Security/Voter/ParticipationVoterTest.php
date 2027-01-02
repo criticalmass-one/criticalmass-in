@@ -17,6 +17,7 @@ final class ParticipationVoterTest extends TestCase
     {
         $token = $this->createMock(TokenInterface::class);
         $token->method('getUser')->willReturn($user);
+        $token->method('getRoleNames')->willReturn($user instanceof User ? $user->getRoles() : []);
 
         return $token;
     }

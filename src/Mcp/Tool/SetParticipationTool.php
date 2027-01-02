@@ -2,9 +2,9 @@
 
 namespace App\Mcp\Tool;
 
+use App\Mcp\Support\EntityResolver;
 use App\Criticalmass\Participation\Manager\ParticipationManagerInterface;
 use App\OAuth2\OAuthScope;
-use App\Repository\RideRepository;
 
 /**
  * Write-Tool: meldet die Teilnahme des authentifizierten Users an einem Ride.
@@ -16,7 +16,7 @@ final class SetParticipationTool implements McpToolInterface
     private const STATUSES = ['yes', 'maybe', 'no'];
 
     public function __construct(
-        private readonly RideRepository $rideRepository,
+        private readonly EntityResolver $resolver,
         private readonly ParticipationManagerInterface $participationManager,
     ) {
     }
@@ -61,23 +61,13 @@ final class SetParticipationTool implements McpToolInterface
 
     public function call(array $arguments): string
     {
-        $citySlug = trim((string) ($arguments['citySlug'] ?? ''));
-        $rideIdentifier = trim((string) ($arguments['rideIdentifier'] ?? ''));
         $status = (string) ($arguments['status'] ?? '');
-
-        if ('' === $citySlug || '' === $rideIdentifier) {
-            throw new McpToolException('citySlug und rideIdentifier sind erforderlich.');
-        }
 
         if (!in_array($status, self::STATUSES, true)) {
             throw new McpToolException('status muss "yes", "maybe" oder "no" sein.');
         }
 
-        $ride = $this->resolveRide($citySlug, $rideIdentifier);
-
-        if (null === $ride) {
-            throw new McpToolException(sprintf('Kein Ride gefunden für "%s/%s".', $citySlug, $rideIdentifier));
-        }
+        $ride = $this->resolver->ride((string) ($arguments['citySlug'] ?? ''), (string) ($arguments['rideIdentifier'] ?? ''));
 
         if (!$ride->acceptsParticipation() && 'no' !== $status) {
             throw new McpToolException('Für diese Tour kannst du nicht zusagen.');
@@ -90,17 +80,5 @@ final class SetParticipationTool implements McpToolInterface
             'ride' => $ride->getTitle() ?? $ride->getDateTime()?->format('Y-m-d'),
             'participation' => $status,
         ], JSON_THROW_ON_ERROR);
-    }
-
-    private function resolveRide(string $citySlug, string $rideIdentifier): ?\App\Entity\Ride
-    {
-        try {
-            $ride = $this->rideRepository->findByCitySlugAndRideDate($citySlug, $rideIdentifier);
-        } catch (\Exception) {
-            // rideIdentifier ist kein gültiges Datum → als Slug behandeln.
-            $ride = null;
-        }
-
-        return $ride ?? $this->rideRepository->findOneByCitySlugAndSlug($citySlug, $rideIdentifier);
     }
 }

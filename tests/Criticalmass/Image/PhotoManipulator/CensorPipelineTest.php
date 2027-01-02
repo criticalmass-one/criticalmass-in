@@ -3,11 +3,13 @@
 namespace Tests\Criticalmass\Image\PhotoManipulator;
 
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoCache;
+use App\Criticalmass\Image\HiddenPhoto\PublicPhotoImages;
 use App\Criticalmass\Image\HiddenPhoto\HiddenPhotoFileLocator;
 use App\Criticalmass\Image\PhotoManipulator\Cache\PhotoCache;
 use App\Criticalmass\Image\PhotoManipulator\PhotoInterface\ManipulateablePhotoInterface;
 use App\Criticalmass\Image\PhotoManipulator\PhotoManipulator;
 use App\Criticalmass\Image\PhotoManipulator\Storage\PhotoStorage;
+use App\Criticalmass\Image\PhotoUpdate\LockedPhotoUpdater;
 use App\Entity\Photo;
 use App\Repository\PhotoRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -109,8 +111,8 @@ final class CensorPipelineTest extends TestCase
     }
 
     /**
-     * Erstes Bearbeiten: Das bisherige Bild wird zur Sicherung, seine
-     * oeffentlichen Fassungen muessen weg.
+     * Erstes Bearbeiten: Das bisherige Bild wird unter einem neuen Namen zur
+     * Sicherung, unter seinem alten liegt nichts mehr.
      */
     #[DataProvider('drivers')]
     public function testFirstEditTurnsTheFormerImageIntoAPrivateBackup(string $driver): void
@@ -124,9 +126,12 @@ final class CensorPipelineTest extends TestCase
 
         $newName = $this->censor($photo);
 
-        self::assertSame('first.jpg', $photo->getBackupName());
-        self::assertSame($original, file_get_contents($this->root . '/public/photos/first.jpg'));
-        self::assertSame(['public/photos/first.jpg'], $this->filesNamed('first.jpg'), 'Keine Fassung des Originals liegt mehr oeffentlich.');
+        $backupName = (string) $photo->getBackupName();
+        self::assertMatchesRegularExpression('/^[0-9a-f]{32}\.jpg$/', $backupName);
+        self::assertNotSame($newName, $backupName);
+        self::assertSame($original, file_get_contents($this->root . '/public/photos/' . $backupName));
+        self::assertSame(['public/photos/' . $backupName], $this->filesNamed($backupName), 'Von der Sicherung gibt es keine Fassung.');
+        self::assertSame([], $this->filesNamed('first.jpg'), 'Unter dem frueher oeffentlichen Namen liegt nichts mehr.');
         self::assertCount(4, $this->filesNamed($newName));
         $this->assertCensored($this->root . '/public/photos/' . $newName);
     }
@@ -217,7 +222,7 @@ final class CensorPipelineTest extends TestCase
             return true;
         });
 
-        $hiddenPhotoCache = new HiddenPhotoCache($this->root . '/hidden', $this->root, $photoRepository, new NullLogger());
+        $hiddenPhotoCache = new HiddenPhotoCache($this->root . '/hidden', $this->root, $photoRepository, new NullLogger(), $this->createStub(PublicPhotoImages::class));
         $photoCache = new PhotoCache($uploaderHelper, $cacheManager, $filterService, $hiddenPhotoCache);
 
         $manager = $this->createMock(ObjectManager::class);
@@ -225,12 +230,16 @@ final class CensorPipelineTest extends TestCase
         $registry = $this->createMock(ManagerRegistry::class);
         $registry->method('getManager')->willReturn($manager);
 
+        $photoUpdater = $this->createStub(LockedPhotoUpdater::class);
+        $photoUpdater->method('update')->willReturnCallback(static fn (Photo $photo, callable $change): mixed => $change($photo));
+
         $storage = new PhotoStorage(
             $uploaderHelper,
             $photoCache,
             $registry,
             new Filesystem(new LocalFilesystemAdapter($this->root . '/public/photos')),
             $this->imagine,
+            $photoUpdater,
         );
 
         self::assertTrue($storage->exists($photo));

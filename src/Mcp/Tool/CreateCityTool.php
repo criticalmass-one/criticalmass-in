@@ -2,10 +2,10 @@
 
 namespace App\Mcp\Tool;
 
+use App\Criticalmass\City\CityCreator;
+use App\Criticalmass\City\CitySlugException;
 use App\Criticalmass\City\NewCityCheck;
-use App\Criticalmass\CitySlug\Handler\CitySlugHandler;
 use App\Entity\City;
-use App\Entity\CitySlug;
 use App\Mcp\Support\McpActor;
 use App\OAuth2\OAuthScope;
 use App\Serializer\CriticalSerializerInterface;
@@ -23,6 +23,7 @@ final class CreateCityTool extends AbstractWriteTool
         ValidatorInterface $validator,
         McpActor $actor,
         private readonly NewCityCheck $newCityCheck,
+        private readonly CityCreator $cityCreator,
     ) {
         parent::__construct($registry, $serializer, $validator, $actor);
     }
@@ -66,7 +67,9 @@ final class CreateCityTool extends AbstractWriteTool
             throw new McpToolException('citySlug ist erforderlich.');
         }
 
-        $this->denyTakenSlug($citySlug);
+        if (null !== $this->newCityCheck->findTakenSlug($citySlug)) {
+            throw $this->takenSlug($citySlug);
+        }
 
         $region = $this->newCityCheck->findRegion(trim((string) ($arguments['region'] ?? '')));
 
@@ -93,26 +96,17 @@ final class CreateCityTool extends AbstractWriteTool
 
         $this->validateEntity($city);
 
-        $citySlugs = CitySlugHandler::createSlugsForCity($city);
-        $this->denyTakenSlug(...array_map(static fn (CitySlug $slug): string => $slug->getSlug(), array_values($citySlugs)));
-
-        $manager = $this->registry->getManager();
-
-        foreach ($citySlugs as $slug) {
-            $slug->setCity($city);
-            $manager->persist($slug);
+        try {
+            $this->cityCreator->create($city);
+        } catch (CitySlugException $exception) {
+            throw null === $exception->takenSlug ? new McpToolException($exception->getMessage()) : $this->takenSlug($exception->takenSlug);
         }
-
-        $manager->persist($city);
-        $manager->flush();
 
         return $this->serializer->serialize($city, 'json', ['groups' => ['ride-list']]);
     }
 
-    private function denyTakenSlug(string ...$slugs): void
+    private function takenSlug(string $slug): McpToolException
     {
-        if (null !== $taken = $this->newCityCheck->findTakenSlug(...$slugs)) {
-            throw new McpToolException(sprintf('Eine Stadt mit dem Slug "%s" existiert bereits.', $taken));
-        }
+        return new McpToolException(sprintf('Eine Stadt mit dem Slug "%s" existiert bereits.', $slug));
     }
 }

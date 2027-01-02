@@ -2,6 +2,8 @@
 
 namespace App\Controller\Api;
 
+use Symfony\Bridge\Doctrine\Attribute\MapEntity;
+use App\Criticalmass\Visibility\ContentPlace;
 use App\Criticalmass\SocialNetwork\NetworkManager\NetworkManagerInterface;
 use App\Criticalmass\Util\PageNumber;
 use App\Criticalmass\DataQuery\ListParameterConverter;
@@ -11,8 +13,9 @@ use App\Security\ApiToken\ApiScope;
 use App\Security\ApiToken\ApiTokenAuthenticator;
 use App\Security\ServiceToken\ServiceToken;
 use App\Entity\ApiToken;
-use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileRegistrar;
-use App\Criticalmass\SocialNetwork\FeedsApi\FeedsProfileReleaser;
+use App\Criticalmass\SocialNetwork\ProfileWriteException;
+use App\Criticalmass\SocialNetwork\ProfileWriteRefusal;
+use App\Criticalmass\SocialNetwork\ProfileWriter;
 use App\Entity\City;
 use App\Entity\SocialNetworkProfile;
 use OpenApi\Attributes as OA;
@@ -88,22 +91,36 @@ class SocialNetworkProfileController extends BaseController
     #[ApiAccess(ApiScope::SocialNetworkWrite)]
     public function updateSocialNetworkProfileAction(
         Request $request,
+        #[MapEntity(disabled: true)] City $city,
         SocialNetworkProfile $socialNetworkProfile,
         NetworkManagerInterface $networkManager,
         ValidatorInterface $validator,
+        ProfileWriter $profileWriter,
     ): Response {
+        $this->denyProfileOfOtherCity($socialNetworkProfile, $city);
         $this->denyForeignProfile($socialNetworkProfile);
-        $this->deserializeRequestInto($request, $socialNetworkProfile);
 
-        if (null !== $this->apiTokenUser() && !$networkManager->hasNetwork((string) $socialNetworkProfile->getNetwork())) {
-            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, ['network' => 'Unknown network.']);
+        $error = null;
+
+        try {
+            $profileWriter->update($socialNetworkProfile, $this->apiTokenUser(), function () use ($request, $socialNetworkProfile, $networkManager, $validator, &$error): bool {
+                $this->deserializeRequestInto($request, $socialNetworkProfile);
+
+                if (null !== $this->apiTokenUser() && !$networkManager->hasNetwork((string) $socialNetworkProfile->getNetwork())) {
+                    $error = ['network' => 'Unknown network.'];
+                } elseif (0 < count($violations = $validator->validate($socialNetworkProfile))) {
+                    $error = [$violations[0]->getPropertyPath() => $violations[0]->getMessage()];
+                }
+
+                return null === $error;
+            });
+        } catch (ProfileWriteException $exception) {
+            return $this->refusal($exception);
         }
 
-        if (0 < count($violations = $validator->validate($socialNetworkProfile))) {
-            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, [$violations[0]->getPropertyPath() => $violations[0]->getMessage()]);
+        if (null !== $error) {
+            return $this->createErrors(JsonResponse::HTTP_BAD_REQUEST, $error);
         }
-
-        $this->managerRegistry->getManager()->flush();
 
         return $this->createStandardResponse($socialNetworkProfile, ['groups' => self::WRITE_GROUPS]);
     }
@@ -118,11 +135,13 @@ class SocialNetworkProfileController extends BaseController
     #[OA\Parameter(name: 'citySlug', in: 'path', description: 'Slug of the city', required: true, schema: new OA\Schema(type: 'string'))]
     #[OA\RequestBody(description: 'JSON representation of the social network profile to create', required: true, content: new OA\JsonContent(type: 'object'))]
     #[OA\Response(response: 200, description: 'Returned when successfully created')]
+    #[OA\Response(response: 400, description: 'Returned when the profile is not valid')]
+    #[OA\Response(response: 429, description: 'Returned when the daily limit of the account is reached')]
     #[ApiAccess(ApiScope::SocialNetworkWrite)]
     public function createSocialNetworkProfileAction(
         Request $request,
         City $city,
-        FeedsProfileRegistrar $feedsProfileRegistrar,
+        ProfileWriter $profileWriter,
         ValidatorInterface $validator,
         NetworkManagerInterface $networkManager,
     ): JsonResponse {
@@ -148,14 +167,10 @@ class SocialNetworkProfileController extends BaseController
             return new JsonResponse(['errors' => $errorMessages], Response::HTTP_BAD_REQUEST);
         }
 
-        $manager = $this->managerRegistry->getManager();
-        $manager->persist($newSocialNetworkProfile);
-        $manager->flush();
-
-        $feedsSynced = $feedsProfileRegistrar->register($newSocialNetworkProfile);
-
-        if ($feedsSynced) {
-            $manager->flush();
+        try {
+            $feedsSynced = $profileWriter->create($newSocialNetworkProfile, $this->apiTokenUser());
+        } catch (ProfileWriteException $exception) {
+            return $this->refusal($exception);
         }
 
         // Surface the feeds-sync outcome so a failed enrichment is not mistaken for a
@@ -176,17 +191,22 @@ class SocialNetworkProfileController extends BaseController
     #[OA\Response(response: 200, description: 'Returned when successfully deleted')]
     #[ApiAccess(ApiScope::SocialNetworkWrite)]
     public function deleteSocialNetworkProfileAction(
+        #[MapEntity(disabled: true)] City $city,
         SocialNetworkProfile $socialNetworkProfile,
-        FeedsProfileReleaser $feedsProfileReleaser,
+        ProfileWriter $profileWriter,
     ): JsonResponse {
+        $this->denyProfileOfOtherCity($socialNetworkProfile, $city);
         $this->denyForeignProfile($socialNetworkProfile);
 
         // Wie auf der Webseite: Ein Token schaltet das Profil ab, geloescht wird es nicht.
         // Bei feeds geloest wird nur, wenn kein anderes aktives Profil dieselbe
         // Feeds-ID traegt.
         if (null !== $this->apiTokenUser()) {
-            $feedsProfileReleaser->disable($socialNetworkProfile);
-            $this->managerRegistry->getManager()->flush();
+            try {
+                $profileWriter->disable($socialNetworkProfile, $this->apiTokenUser());
+            } catch (ProfileWriteException $exception) {
+                return $this->refusal($exception);
+            }
 
             return new JsonResponse(['status' => 'ok', 'disabledProfileId' => $socialNetworkProfile->getId()]);
         }
@@ -198,6 +218,29 @@ class SocialNetworkProfileController extends BaseController
         $manager->flush();
 
         return new JsonResponse(['status' => 'ok', 'deletedProfileId' => $id]);
+    }
+
+    private function refusal(ProfileWriteException $exception): JsonResponse
+    {
+        return match ($exception->refusal) {
+            ProfileWriteRefusal::Identifier => $this->createErrors(Response::HTTP_BAD_REQUEST, ['identifier' => 'A complete public http(s) address is required.']),
+            ProfileWriteRefusal::Foreign => $this->createErrors(Response::HTTP_FORBIDDEN, ['profile' => 'This profile belongs to another account.']),
+            ProfileWriteRefusal::Busy => $this->createErrors(Response::HTTP_CONFLICT, ['profile' => 'The profile is being changed right now, please try again.']),
+            ProfileWriteRefusal::AddLimit, ProfileWriteRefusal::ChangeLimit => $this->createErrors(Response::HTTP_TOO_MANY_REQUESTS, ['profile' => 'Daily limit reached, please try again tomorrow.']),
+        };
+    }
+
+    /**
+     * Das Profil gehoert der Stadt aus der Adresse, einer ihrer Touren oder Mini-Masses.
+     * Das Profil eines Kontos hat keine Stadt, dort genuegt denyForeignProfile().
+     */
+    private function denyProfileOfOtherCity(SocialNetworkProfile $socialNetworkProfile, City $city): void
+    {
+        $places = ContentPlace::placesOf($socialNetworkProfile);
+
+        if ([] !== $places && !\in_array($city, $places, true)) {
+            throw $this->createNotFoundException('Social network profile not found');
+        }
     }
 
     /**
