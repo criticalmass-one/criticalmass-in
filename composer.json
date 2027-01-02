@@ -20,7 +20,7 @@
         "php": ">=8.4",
         "ext-intl": "*",
         "ext-simplexml": "*",
-        "doctrine/orm": "~3.7.5",
+        "doctrine/orm": "~3.8.0",
         "doctrine/doctrine-bundle": "^3.3",
         "doctrine/doctrine-migrations-bundle": "^4.0",
         "vich/uploader-bundle": "^3.0",
