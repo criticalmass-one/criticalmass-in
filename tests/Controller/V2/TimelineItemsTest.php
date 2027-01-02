@@ -67,22 +67,23 @@ final class TimelineItemsTest extends AbstractV2TestCase
 
     public function testPhotosGoThroughThePhotoImageFunction(): void
     {
-        $photo = $this->em()->getRepository(Photo::class)->findOneBy([]);
+        $photo = $this->em()->getRepository(Photo::class)->findOneBy(['enabled' => true, 'deleted' => false], ['id' => 'ASC']);
         self::assertInstanceOf(Photo::class, $photo);
+        // Mit Profilbild steht der Avatar vor dem Foto.
+        $photo->getUser()->setImageName('avatar.jpg');
 
         $item = (new RidePhotoItem())->setRide($photo->getRide())->setCounter(1)->setRideEnabled(true)->addPreviewPhoto($photo);
         $item->setUser($photo->getUser())->setDateTime(new \DateTime());
         $html = $this->render('v2/Timeline/Items/ridePhoto.html.twig', ['item' => $item]);
         $twig = static::getContainer()->get('twig');
 
-        self::assertMatchesRegularExpression('/<img[^>]+src="([^"]+)"/', $html);
-        preg_match('/<img[^>]+src="([^"]+)"/', $html, $matches);
+        self::assertGreaterThan(0, preg_match_all('/<img[^>]+src="([^"]+)"/', $html, $matches));
 
         $urls = array_map(
             static fn (string $filter): string => $twig->createTemplate("{{ photo_image_url(photo, '$filter') }}")->render(['photo' => $photo]),
             ['gallery_photo_thumb', 'gallery_photo_standard'],
         );
-        self::assertContains($matches[1], $urls);
+        self::assertNotEmpty(array_intersect($matches[1], $urls));
     }
 
     /** Das Bild ist der ganze Verweis, ohne Text dafuer hat er keinen Namen. */
